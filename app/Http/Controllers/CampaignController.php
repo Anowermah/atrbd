@@ -2,16 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\ProcessCampaignImage;
 use App\Models\Campaign;
 use App\Models\CampaignFrame;
 use App\Models\CampaignSupporter;
 use App\Models\CampaignType;
 use App\Models\Category;
-use App\Models\GeneratedPhoto;
 use App\Models\PlatformSetting;
 use App\Models\Report;
 use App\Models\SavedCampaign;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -457,44 +456,7 @@ class CampaignController extends Controller
 
             $photoUrl = null;
             $mode = $campaign->showcase_mode ?: 'instant';
-            $status = ($mode === 'approval') ? 'pending' : 'published';
             $shareToShowcase = $request->boolean('share_to_showcase', true);
-
-            // Ensure campaign_supporters table and columns exist (web requests only)
-            if (! app()->runningInConsole() && ! app()->environment('testing') && Schema::hasTable('campaign_supporters')) {
-                if (! Schema::hasColumn('campaign_supporters', 'supporter_name')) {
-                    try {
-                        Schema::table('campaign_supporters', function (Blueprint $table) {
-                            $table->string('supporter_name')->nullable();
-                        });
-                    } catch (\Throwable $e) {
-                    }
-                }
-                if (! Schema::hasColumn('campaign_supporters', 'photo_url')) {
-                    try {
-                        Schema::table('campaign_supporters', function (Blueprint $table) {
-                            $table->string('photo_url', 500)->nullable();
-                        });
-                    } catch (\Throwable $e) {
-                    }
-                }
-                if (! Schema::hasColumn('campaign_supporters', 'status')) {
-                    try {
-                        Schema::table('campaign_supporters', function (Blueprint $table) {
-                            $table->string('status', 50)->default('published')->index();
-                        });
-                    } catch (\Throwable $e) {
-                    }
-                }
-                if (! Schema::hasColumn('campaign_supporters', 'likes_count')) {
-                    try {
-                        Schema::table('campaign_supporters', function (Blueprint $table) {
-                            $table->integer('likes_count')->default(0);
-                        });
-                    } catch (\Throwable $e) {
-                    }
-                }
-            }
 
             if ($shareToShowcase) {
                 $pubDir = public_path('storage/supporters');
@@ -507,7 +469,8 @@ class CampaignController extends Controller
                     @mkdir($storageDir, 0755, true);
                 }
 
-                // 1. Handle uploaded binary file directly (FormData priority)
+                // 1. Handle uploaded binary file directly in the request (FormData priority).
+                // The job does not receive uploaded files — they are temporary.
                 if ($request->hasFile('framed_photo') && $request->file('framed_photo')->isValid()) {
                     try {
                         $file = $request->file('framed_photo');
@@ -533,66 +496,43 @@ class CampaignController extends Controller
                         Log::warning('Supporter file upload error: '.$uploadErr->getMessage());
                     }
                 }
-
-                // 2. Fallback to base64 string if file upload didn't produce photoUrl
-                if (! $photoUrl && $request->filled('framed_photo_base64')) {
-                    try {
-                        $base64 = (string) $request->input('framed_photo_base64');
-                        if (strlen($base64) <= 12 * 1024 * 1024) {
-                            $data = $base64;
-                            if (str_contains($base64, ';base64,')) {
-                                [, $bodyData] = explode(';base64,', $base64, 2);
-                                $data = $bodyData;
-                            }
-                            $data = str_replace(' ', '+', $data);
-                            $decoded = base64_decode($data, true);
-                            if ($decoded !== false && strlen($decoded) <= 8 * 1024 * 1024) {
-                                $imgInfo = @getimagesizefromstring($decoded);
-                                $mime = is_array($imgInfo) ? ($imgInfo['mime'] ?? '') : '';
-                                if (in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
-                                    $ext = match ($mime) {
-                                        'image/png' => 'png',
-                                        'image/webp' => 'webp',
-                                        default => 'jpg',
-                                    };
-                                    $filename = time().'_'.uniqid().'.'.$ext;
-                                    @file_put_contents($pubDir.'/'.$filename, $decoded);
-                                    @chmod($pubDir.'/'.$filename, 0644);
-                                    @file_put_contents($storageDir.'/'.$filename, $decoded);
-                                    @chmod($storageDir.'/'.$filename, 0644);
-                                    $photoUrl = '/storage/supporters/'.$filename;
-                                }
-                            }
-                        }
-                    } catch (\Throwable $b64Err) {
-                        Log::warning('Supporter base64 upload error: '.$b64Err->getMessage());
-                    }
-                }
             }
 
             $supporter = null;
+            $initialStatus = 'published';
             if (Schema::hasTable('campaign_supporters')) {
                 $supporter = CampaignSupporter::create([
                     'campaign_id' => $campaign->id,
                     'user_id' => Auth::id(),
                     'supporter_name' => $supporterName,
                     'photo_url' => $photoUrl,
-                    'status' => $photoUrl ? $status : 'published',
+                    'status' => $initialStatus,
                     'likes_count' => 0,
                 ]);
             }
 
-            if (Auth::check() && Schema::hasTable('generated_photos')) {
-                GeneratedPhoto::create([
-                    'user_id' => Auth::id(),
-                    'campaign_id' => $campaign->id,
-                    'image_url' => $photoUrl ?: $campaign->frame_url,
-                    'format' => $request->input('format', 'png'),
-                    'quality' => $request->input('quality', 'standard'),
-                ]);
+            // 2. Base64 fallback is processed in the background job, which
+            // updates this supporter row once the photo has been stored.
+            // In tests (sync queue) the job runs inline and updates the row
+            // before the response below is built.
+            ProcessCampaignImage::dispatch(
+                campaignId: $campaign->id,
+                supporterId: $supporter?->id,
+                photoData: $photoUrl ? null : $request->input('framed_photo_base64'),
+                supporterName: $supporterName,
+                userId: Auth::id(),
+                mode: $mode,
+                format: (string) $request->input('format', 'png'),
+                quality: (string) $request->input('quality', 'standard'),
+            );
+
+            if ($supporter) {
+                $supporter->refresh();
+                $photoUrl = $supporter->photo_url ?: $photoUrl;
+                $initialStatus = $supporter->status ?: $initialStatus;
             }
 
-            $finalStatus = $photoUrl ? $status : 'published';
+            $finalStatus = $photoUrl ? $initialStatus : 'no_photo';
             $message = 'ফ্রেম সফলভাবে ডাউনলোড হয়েছে!';
             if ($photoUrl) {
                 $message = ($finalStatus === 'pending')
@@ -603,7 +543,7 @@ class CampaignController extends Controller
             return response()->json([
                 'success' => true,
                 'supporters_count' => $campaign->supporters_count,
-                'showcase_status' => $photoUrl ? $finalStatus : 'no_photo',
+                'showcase_status' => $photoUrl ? $finalStatus : ($supporter ? 'processing' : 'no_photo'),
                 'has_photo' => ! empty($photoUrl),
                 'photo_url' => $photoUrl,
                 'supporter' => $supporter ? [
