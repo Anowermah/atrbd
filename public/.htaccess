@@ -1,3 +1,5 @@
+DirectoryIndex index.php
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes +FollowSymLinks
@@ -5,8 +7,13 @@
 
     RewriteEngine On
 
-    # Force HTTPS
-    RewriteCond %{HTTPS} off
+    # Block hidden dotfiles except .well-known (SSL verification)
+    RewriteRule (^|/)\.(?!well-known) - [F,L]
+
+    # Force HTTPS (Cloudflare / reverse-proxy safe, skips local dev)
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteCond %{HTTP_HOST} !^(127\.0\.0\.1|localhost)(:\d+)?$ [NC]
     RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
     # Handle Authorization Header
@@ -29,10 +36,15 @@
 </IfModule>
 
 <IfModule mod_headers.c>
-    # Ensure fresh HTML delivery so clients always receive latest bundle hashes
+    # Ensure fresh HTML delivery so clients always receive latest Inertia/Vite bundle hashes
     <FilesMatch "\.(php|html)$">
         Header set Cache-Control "no-cache, no-store, must-revalidate"
         Header set Pragma "no-cache"
         Header set Expires 0
+    </FilesMatch>
+
+    # Long-term cache for hashed Vite build assets
+    <FilesMatch "\.(js|css|mjs|wasm|svg|png|jpg|jpeg|webp|woff2?)$">
+        Header set Cache-Control "public, max-age=2592000"
     </FilesMatch>
 </IfModule>
