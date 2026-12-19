@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\LoginHistory;
 use App\Models\User;
+use App\Models\UserNotification;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,7 +51,30 @@ class RegisteredUserController extends Controller
             $userData['phone'] = $request->phone;
         }
 
+        $refCode = trim((string) ($request->input('ref') ?: $request->cookie('ff_ref', '') ?: session('ff_ref', '')));
+        if ($refCode !== '' && Schema::hasColumn('users', 'referred_by_id')) {
+            $referrer = User::where('referral_code', $refCode)->first();
+            if ($referrer) {
+                $userData['referred_by_id'] = $referrer->id;
+            }
+        }
+
         $user = User::create($userData);
+        if (Schema::hasColumn('users', 'referral_code')) {
+            $user->ensureReferralCode();
+        }
+        if (Schema::hasTable('user_notifications')) {
+            UserNotification::notifyUser(
+                $user->id,
+                'ফ্রেমফিউশনে স্বাগতম!',
+                'আপনার অ্যাকাউন্ট তৈরি হয়েছে। ৫ দিন ফ্রি বিজনেস ট্রায়াল ও ৫টি ফ্রি নিউজ কার্ড উপভোগ করুন।',
+                'success',
+                '/dashboard'
+            );
+        }
+        if (Schema::hasTable('login_histories')) {
+            LoginHistory::recordForUser($user->id, $request->ip(), $request->userAgent());
+        }
 
         event(new Registered($user));
 

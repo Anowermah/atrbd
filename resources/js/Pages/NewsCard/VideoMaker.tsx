@@ -1,0 +1,433 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Head } from '@inertiajs/react';
+import MainLayout from '@/Layouts/MainLayout';
+import { useLanguage } from '@/Context/LanguageContext';
+import { getFontStack } from '@/lib/canvasTextHelpers';
+import { Video, Upload, Play, Download, Volume2, Loader2, Sparkles, Mic, Square } from 'lucide-react';
+
+const REEL_STYLES = [
+    { id: 'news_card', label: 'নিউজ কার্ড', bg: '#09090B', header: '#DC2626' },
+    { id: 'tv_news', label: 'টিভি নিউজ', bg: '#0F172A', header: '#B91C1C' },
+    { id: 'clean_caption', label: 'ক্লিন ক্যাপশন', bg: '#18181B', header: '#2563EB' },
+    { id: 'big_text', label: 'বড় অক্ষর', bg: '#111827', header: '#D97706' },
+    { id: 'cinematic', label: 'সিনেমাটিক', bg: '#020617', header: '#7C3AED' },
+    { id: 'classic', label: 'ক্লাসিক', bg: '#1E1B4B', header: '#4F46E5' },
+    { id: 'breaking', label: 'ব্রেকিং', bg: '#450A0A', header: '#EF4444' },
+    { id: 'premium', label: 'প্রিমিয়াম', bg: '#064E3B', header: '#10B981' },
+    { id: 'frame', label: 'ফ্রেম', bg: '#1F2937', header: '#EC4899' },
+] as const;
+
+const VOICE_PRESETS = [
+    'পুরুষ ১ — আরিফ (গম্ভীর সংবাদ)',
+    'পুরুষ ২ — তানভীর (দ্রুত ব্রেকিং)',
+    'পুরুষ ৩ — রাফি (ডকুমেন্টারি)',
+    'পুরুষ ৪ — সাকিব (স্পোর্টস)',
+    'পুরুষ ৫ — মাহবুব (টকশো)',
+    'পুরুষ ৬ — হাসান (ইসলামিক)',
+    'পুরুষ ৭ — জয় (টেক)',
+    'নারী ১ — তাসনিম (প্রাইম নিউজ)',
+    'নারী ২ — নুসরাত (সফট স্টোরি)',
+    'নারী ৩ — ফারহানা (লাইফস্টাইল)',
+    'নারী ৪ — মিথিলা (ব্রেকিং)',
+    'নারী ৫ — সাদিয়া (ফিচার)',
+];
+
+export default function VideoMaker({ initialHeadline }: { initialHeadline: string }) {
+    const { language } = useLanguage();
+    const [headline, setHeadline] = useState(initialHeadline);
+    const [voiceScript, setVoiceScript] = useState(initialHeadline);
+    const [orgName, setOrgName] = useState('FrameFusion News');
+    const [locationLabel, setLocationLabel] = useState('ঢাকা');
+    const [tickerText, setTickerText] = useState('ব্রেকিং আপডেট · সরাসরি সম্প্রচার · বিস্তারিত কমেন্টে');
+    const [durationSec, setDurationSec] = useState<8 | 10 | 12 | 15>(10);
+    const [selectedStyle, setSelectedStyle] = useState<string>('news_card');
+    const [accentColor, setAccentColor] = useState('#DC2626');
+    const [voiceMode, setVoiceMode] = useState<'ai' | 'record' | 'video' | 'music_only'>('ai');
+    const [voicePreset, setVoicePreset] = useState(VOICE_PRESETS[0]);
+    const [photo, setPhoto] = useState<HTMLImageElement | null>(null);
+    const [audioFile, setAudioFile] = useState<File | null>(null);
+    const [recordedAudioUrl, setRecordedAudioUrl] = useState<string | null>(null);
+    const [isMicRecording, setIsMicRecording] = useState(false);
+    const [isGeneratingScript, setIsGeneratingScript] = useState(false);
+    const [isRecording, setIsRecording] = useState(false);
+    const [progress, setProgress] = useState(0);
+    const [videoUrl, setVideoUrl] = useState<string | null>(null);
+
+    const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const micRecorderRef = useRef<MediaRecorder | null>(null);
+
+    const activeStyle = REEL_STYLES.find((s) => s.id === selectedStyle) || REEL_STYLES[0];
+
+    const drawReelFrame = (ctx: CanvasRenderingContext2D, t: number) => {
+        const w = 720;
+        const h = 1280;
+        const font = getFontStack('Hind Siliguri');
+        const headerCol = accentColor || activeStyle.header;
+
+        ctx.fillStyle = activeStyle.bg;
+        ctx.fillRect(0, 0, w, h);
+
+        if (photo) {
+            ctx.save();
+            const zoom = 1 + t * 0.14;
+            const imgRatio = photo.width / Math.max(1, photo.height);
+            let dw = w * zoom;
+            let dh = dw / imgRatio;
+            if (dh < h * 0.72 * zoom) {
+                dh = h * 0.72 * zoom;
+                dw = dh * imgRatio;
+            }
+            ctx.drawImage(photo, (w - dw) / 2, (h * 0.42 - dh / 2), dw, dh);
+            ctx.restore();
+        } else {
+            const g = ctx.createLinearGradient(0, 0, w, h);
+            g.addColorStop(0, activeStyle.header);
+            g.addColorStop(1, activeStyle.bg);
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, w, h);
+        }
+
+        const overlay = ctx.createLinearGradient(0, h * 0.35, 0, h);
+        overlay.addColorStop(0, 'rgba(9,9,11,0)');
+        overlay.addColorStop(0.55, 'rgba(9,9,11,0.88)');
+        overlay.addColorStop(1, activeStyle.bg);
+        ctx.fillStyle = overlay;
+        ctx.fillRect(0, h * 0.35, w, h * 0.65);
+
+        // Top ticker bar
+        ctx.fillStyle = headerCol;
+        ctx.fillRect(0, 0, w, 86);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 28px ${font}`;
+        ctx.textAlign = 'left';
+        ctx.fillText(`🔴 ${orgName || 'FrameFusion Reel'}`, 32, 54);
+
+        if (locationLabel.trim()) {
+            ctx.textAlign = 'right';
+            ctx.font = `700 22px ${font}`;
+            ctx.fillText(`📍 ${locationLabel}`, w - 28, 52);
+        }
+
+        // Progress bar
+        ctx.fillStyle = '#FACC15';
+        ctx.fillRect(0, 86, w * t, 8);
+
+        // Animated Headline Reveal
+        const fontSize = selectedStyle === 'big_text' ? 50 : 42;
+        const slideOffset = Math.max(0, 1 - t * 4) * 50;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, t * 4 + 0.25);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `800 ${fontSize}px ${font}`;
+        ctx.textAlign = 'center';
+        const words = headline.split(/\s+/);
+        const lines: string[] = [];
+        let cur = '';
+        for (const wd of words) {
+            const test = cur ? `${cur} ${wd}` : wd;
+            if (ctx.measureText(test).width > w - 96 && cur) {
+                lines.push(cur);
+                cur = wd;
+            } else {
+                cur = test;
+            }
+        }
+        if (cur) lines.push(cur);
+
+        lines.slice(0, 4).forEach((ln, idx) => {
+            ctx.fillText(ln, w / 2, h * 0.66 + slideOffset + idx * (fontSize + 14));
+        });
+        ctx.restore();
+
+        // Bottom scrolling ticker
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(0, h - 84, w, 84);
+        ctx.fillStyle = '#FACC15';
+        ctx.font = `700 22px ${font}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(tickerText || 'বিস্তারিত কমেন্টে · FrameFusion Video Studio', w / 2, h - 34);
+    };
+
+    useEffect(() => {
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        canvas.width = 720;
+        canvas.height = 1280;
+        const ctx = canvas.getContext('2d');
+        if (ctx) drawReelFrame(ctx, 0.35);
+    }, [headline, orgName, accentColor, photo, selectedStyle, locationLabel, tickerText]);
+
+    const handlePhoto = (file?: File) => {
+        if (!file) return;
+        const img = new Image();
+        img.onload = () => setPhoto(img);
+        img.src = URL.createObjectURL(file);
+    };
+
+    const handleAiScript = async (mode: 'expand' | 'shorten') => {
+        setIsGeneratingScript(true);
+        try {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const resp = await fetch('/api/news-card/ai-script', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                body: JSON.stringify({ headline: voiceScript || headline, mode }),
+            });
+            const data = await resp.json();
+            if (data.success && data.script) {
+                setVoiceScript(data.script);
+            }
+        } finally {
+            setIsGeneratingScript(false);
+        }
+    };
+
+    const handleSpeakPreview = () => {
+        if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utter = new SpeechSynthesisUtterance(voiceScript || headline);
+            utter.lang = 'bn-BD';
+            utter.pitch = voicePreset.includes('নারী') ? 1.15 : 0.95;
+            window.speechSynthesis.speak(utter);
+        }
+    };
+
+    const toggleMicRecord = async () => {
+        if (isMicRecording && micRecorderRef.current) {
+            micRecorderRef.current.stop();
+            setIsMicRecording(false);
+            return;
+        }
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const rec = new MediaRecorder(stream);
+            const chunks: Blob[] = [];
+            rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data);
+            rec.onstop = () => {
+                stream.getTracks().forEach((t) => t.stop());
+                setRecordedAudioUrl(URL.createObjectURL(new Blob(chunks, { type: 'audio/webm' })));
+            };
+            micRecorderRef.current = rec;
+            rec.start();
+            setIsMicRecording(true);
+        } catch {
+            alert('মাইক্রোফোন অ্যাক্সেস পাওয়া যায়নি।');
+        }
+    };
+
+    const handleGenerateReel = async () => {
+        const canvas = canvasRef.current;
+        if (!canvas || typeof MediaRecorder === 'undefined') {
+            alert('Your browser does not support client-side video recording.');
+            return;
+        }
+        setIsRecording(true);
+        setProgress(0);
+        setVideoUrl(null);
+
+        if (voiceMode === 'ai') handleSpeakPreview();
+
+        const stream = canvas.captureStream(30);
+        let audioEl: HTMLAudioElement | null = null;
+        if (voiceMode === 'record' && recordedAudioUrl) {
+            audioEl = new Audio(recordedAudioUrl);
+            audioEl.play().catch(() => {});
+        } else if (audioFile) {
+            audioEl = new Audio(URL.createObjectURL(audioFile));
+            audioEl.play().catch(() => {});
+        }
+
+        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
+        const recorder = new MediaRecorder(stream, { mimeType });
+        const chunks: Blob[] = [];
+        recorder.ondataavailable = (e) => {
+            if (e.data.size > 0) chunks.push(e.data);
+        };
+        recorder.onstop = () => {
+            if (audioEl) audioEl.pause();
+            const blob = new Blob(chunks, { type: 'video/webm' });
+            setVideoUrl(URL.createObjectURL(blob));
+            setIsRecording(false);
+            setProgress(100);
+        };
+
+        recorder.start();
+        const totalMs = durationSec * 1000;
+        const startTime = performance.now();
+        const ctx = canvas.getContext('2d');
+
+        const step = (now: number) => {
+            const elapsed = now - startTime;
+            const t = Math.min(1, elapsed / totalMs);
+            if (ctx) drawReelFrame(ctx, t);
+            setProgress(Math.round(t * 100));
+            if (t < 1) {
+                requestAnimationFrame(step);
+            } else {
+                recorder.stop();
+            }
+        };
+        requestAnimationFrame(step);
+    };
+
+    return (
+        <MainLayout>
+            <Head title={language === 'bn' ? 'ভিডিও নিউজ ও রিল স্টুডিও' : 'Video News & Reel Studio'} />
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs">
+                    <div className="flex items-center gap-3">
+                        <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                            <Video className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <h1 className="text-xl font-extrabold text-slate-900">ভিডিও নিউজ ও রিল স্টুডিও</h1>
+                            <p className="text-xs text-slate-500">৯টি রিল স্টাইল, AI কণ্ঠ/ভয়েস রেকর্ড ও AI স্ক্রিপ্ট জেনারেটর</p>
+                        </div>
+                    </div>
+
+                    {/* Voice Mode Selector */}
+                    <div className="space-y-2">
+                        <label className="text-xs font-bold text-slate-700 block">ভয়েস মোড নির্বাচন করুন</label>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            {([
+                                { id: 'ai', label: 'AI কণ্ঠ' },
+                                { id: 'record', label: 'কণ্ঠ রেকর্ড' },
+                                { id: 'video', label: 'ভিডিওর কথা' },
+                                { id: 'music_only', label: 'শুধু মিউজিক' },
+                            ] as const).map((vm) => (
+                                <button
+                                    key={vm.id}
+                                    type="button"
+                                    onClick={() => setVoiceMode(vm.id)}
+                                    className={`py-2 px-3 rounded-xl border text-xs font-bold ${voiceMode === vm.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                                >
+                                    {vm.label}
+                                </button>
+                            ))}
+                        </div>
+
+                        {voiceMode === 'ai' && (
+                            <select value={voicePreset} onChange={(e) => setVoicePreset(e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-bold">
+                                {VOICE_PRESETS.map((vp) => <option key={vp} value={vp}>{vp}</option>)}
+                            </select>
+                        )}
+
+                        {voiceMode === 'record' && (
+                            <div className="flex items-center gap-3 p-3 rounded-xl bg-rose-50 border border-rose-200">
+                                <button
+                                    type="button"
+                                    onClick={toggleMicRecord}
+                                    className={`px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 ${isMicRecording ? 'bg-slate-900' : 'bg-rose-600'}`}
+                                >
+                                    {isMicRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+                                    <span>{isMicRecording ? 'রেকর্ড থামান' : 'ভয়েস রেকর্ড শুরু করুন'}</span>
+                                </button>
+                                {recordedAudioUrl && <audio src={recordedAudioUrl} controls className="h-8 flex-1" />}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Headline & AI Script */}
+                    <div className="space-y-3">
+                        <div>
+                            <label className="text-xs font-bold text-slate-700 block mb-1">ভিডিও শিরোনাম</label>
+                            <input type="text" value={headline} onChange={(e) => setHeadline(e.target.value)} className="w-full rounded-xl border-slate-200 text-sm font-bold" />
+                        </div>
+
+                        <div>
+                            <div className="flex items-center justify-between mb-1">
+                                <label className="text-xs font-bold text-slate-700">AI যা পড়বে (৬০–১২০ শব্দ)</label>
+                                <div className="flex gap-1.5">
+                                    <button type="button" disabled={isGeneratingScript} onClick={() => handleAiScript('expand')} className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-[11px] font-bold hover:bg-indigo-100">
+                                        {isGeneratingScript ? '...' : '✨ AI দিয়ে লিখুন'}
+                                    </button>
+                                    <button type="button" disabled={isGeneratingScript} onClick={() => handleAiScript('shorten')} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold hover:bg-slate-200">
+                                        ছোট করুন
+                                    </button>
+                                </div>
+                            </div>
+                            <textarea rows={3} value={voiceScript} onChange={(e) => setVoiceScript(e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
+                        </div>
+                    </div>
+
+                    {/* 9 Reel Styles */}
+                    <div className="space-y-2">
+                        <label className="text-xs font-bold text-slate-700 block">কার্ড স্টাইল (৯টি প্রিসেট)</label>
+                        <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                            {REEL_STYLES.map((st) => (
+                                <button
+                                    key={st.id}
+                                    type="button"
+                                    onClick={() => {
+                                        setSelectedStyle(st.id);
+                                        setAccentColor(st.header);
+                                    }}
+                                    className={`py-2 px-2 rounded-xl border text-[11px] font-bold ${selectedStyle === st.id ? 'bg-brand-600 text-white border-brand-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}
+                                >
+                                    {st.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <input type="text" placeholder="প্রতিষ্ঠান" value={orgName} onChange={(e) => setOrgName(e.target.value)} className="rounded-xl border-slate-200 text-xs" />
+                        <input type="text" placeholder="লোকেশন (ঢাকা)" value={locationLabel} onChange={(e) => setLocationLabel(e.target.value)} className="rounded-xl border-slate-200 text-xs" />
+                        <select value={durationSec} onChange={(e) => setDurationSec(Number(e.target.value) as any)} className="rounded-xl border-slate-200 text-xs font-bold">
+                            <option value={8}>৮ সেকেন্ড</option>
+                            <option value={10}>১০ সেকেন্ড</option>
+                            <option value={12}>১২ সেকেন্ড</option>
+                            <option value={15}>১৫ সেকেন্ড</option>
+                        </select>
+                    </div>
+
+                    <input type="text" placeholder="নিচের টিকার টেক্সট..." value={tickerText} onChange={(e) => setTickerText(e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <label className="flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold cursor-pointer">
+                            <Upload className="w-4 h-4 text-brand-600" />
+                            <span>{photo ? 'ছবি পরিবর্তন করুন' : 'ব্যাকগ্রাউন্ড ছবি দিন'}</span>
+                            <input type="file" accept="image/*" className="hidden" onChange={(e) => handlePhoto(e.target.files?.[0])} />
+                        </label>
+                        <label className="flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-bold cursor-pointer">
+                            <Volume2 className="w-4 h-4 text-brand-600" />
+                            <span>{audioFile ? audioFile.name : 'মিউজিক / অডিও (ঐচ্ছিক)'}</span>
+                            <input type="file" accept="audio/*" className="hidden" onChange={(e) => setAudioFile(e.target.files?.[0] || null)} />
+                        </label>
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                        <button type="button" onClick={handleSpeakPreview} className="text-xs font-bold text-brand-600 hover:underline flex items-center gap-1">
+                            <Play className="w-3.5 h-3.5" /> AI ভয়েস প্রিভিউ শুনুন
+                        </button>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={handleGenerateReel}
+                        disabled={isRecording}
+                        className="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md"
+                    >
+                        {isRecording ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                        <span>{isRecording ? `ভিডিও তৈরি হচ্ছে... ${progress}%` : 'ভিডিও তৈরি করুন'}</span>
+                    </button>
+
+                    {videoUrl && (
+                        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3">
+                            <video src={videoUrl} controls className="w-full max-h-80 rounded-xl bg-black" />
+                            <a href={videoUrl} download="framefusion-news-reel.webm" className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                                <Download className="w-4 h-4" />
+                                <span>রিল ভিডিও ডাউনলোড করুন (WEBM)</span>
+                            </a>
+                        </div>
+                    )}
+                </div>
+
+                <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-5 flex flex-col items-center">
+                    <p className="text-xs font-bold text-slate-500 mb-3">9:16 Reel Canvas Preview ({activeStyle.label})</p>
+                    <canvas ref={canvasRef} className="max-h-[540px] w-auto rounded-2xl shadow-lg bg-black" />
+                </div>
+            </div>
+        </MainLayout>
+    );
+}

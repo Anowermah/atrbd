@@ -10,7 +10,7 @@ import {
     Upload, Sliders, Download, CheckCircle, Shield,
     Users, HeartHandshake, Flag, GraduationCap, Cpu,
     Trophy, Briefcase, ChevronRight, Compass, Heart,
-    Camera, User, Scissors
+    Camera, User, Scissors, PlayCircle
 } from 'lucide-react';
 
 interface CategoryData {
@@ -37,6 +37,8 @@ interface HomeProps {
     trendingCampaigns: CampaignData[];
     featuredCampaigns: CampaignData[];
     recentCampaigns: CampaignData[];
+    editorsChoiceCampaigns?: CampaignData[];
+    tutorialVideos?: { id: number; title: string; title_bn?: string; video_url: string; duration?: string }[];
     heroSlides?: HeroSlideData[];
     communitySupporters?: CommunitySupporterItem[];
     stats: {
@@ -50,6 +52,8 @@ export default function Home({
     trendingCampaigns = [],
     featuredCampaigns = [],
     recentCampaigns = [],
+    editorsChoiceCampaigns = [],
+    tutorialVideos = [],
     heroSlides = [],
     communitySupporters = [],
     stats,
@@ -496,6 +500,57 @@ export default function Home({
                     ))}
                 </div>
             </section>
+
+            {/* EDITOR'S CHOICE COLLECTION */}
+            {editorsChoiceCampaigns.length > 0 && (
+                <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="flex items-center justify-between mb-6">
+                        <div>
+                            <h2 className="text-xl sm:text-2xl font-black text-gray-900">
+                                {language === 'bn' ? 'এডিটরস চয়েস কালেকশন' : "Editor's Choice Collection"}
+                            </h2>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                                {language === 'bn' ? 'এডিটরদের বাছাইকৃত সেরা ক্যাম্পেইন ফ্রেম' : 'Hand-picked campaign frames by our editorial team'}
+                            </p>
+                        </div>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                        {editorsChoiceCampaigns.map((camp) => (
+                            <CampaignCard key={camp.id} campaign={camp} />
+                        ))}
+                    </div>
+                </section>
+            )}
+
+            {/* TUTORIAL VIDEOS & QUICK SUITE */}
+            {tutorialVideos.length > 0 && (
+                <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="flex items-center justify-between mb-6">
+                        <div>
+                            <h2 className="text-xl sm:text-2xl font-black text-gray-900 flex items-center gap-2">
+                                <PlayCircle className="w-6 h-6 text-rose-600" />
+                                <span>{language === 'bn' ? 'ভিডিও টিউটোরিয়াল ও গাইড' : 'Video Tutorials'}</span>
+                            </h2>
+                        </div>
+                        <Link href="/tutorials" className="text-xs font-bold text-brand-600 hover:text-brand-700 flex items-center gap-1">
+                            <span>{language === 'bn' ? 'সকল ভিডিও দেখুন' : 'View All Videos'}</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                        {tutorialVideos.map((v) => (
+                            <div key={v.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+                                <div className="aspect-video bg-slate-900">
+                                    <iframe src={v.video_url} title={v.title} className="w-full h-full" allowFullScreen />
+                                </div>
+                                <div className="p-3.5">
+                                    <h3 className="text-xs font-extrabold text-slate-900 line-clamp-1">{language === 'bn' ? (v.title_bn || v.title) : v.title}</h3>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+            )}
 
             {/* LIVE COMMUNITY SUPPORTERS SHOWCASE */}
             {communitySupporters && communitySupporters.length > 0 && (

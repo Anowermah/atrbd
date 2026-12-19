@@ -27,6 +27,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'campaigns/*/generate',
             'campaigns/*/supporters/*/like',
             'api/ai/*',
+            'api/v1/news-card/webhook',
+            'payments/callback/*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

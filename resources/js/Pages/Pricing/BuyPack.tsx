@@ -1,0 +1,151 @@
+import React, { useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
+import MainLayout from '@/Layouts/MainLayout';
+import { Volume2, Video, ArrowLeft, Wallet, CreditCard, Sparkles } from 'lucide-react';
+
+interface Props {
+    kind: 'voice' | 'reel';
+    walletBalance: number;
+    remainingReels: number;
+    remainingVoices: number;
+}
+
+export default function BuyPack({ kind: initialKind, walletBalance, remainingReels, remainingVoices }: Props) {
+    const [kind, setKind] = useState<'voice' | 'reel'>(initialKind);
+    const [gateway, setGateway] = useState<'bkash' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet'>('bkash');
+    const [customQty, setCustomQty] = useState<number>(100);
+
+    const voicePacks = [
+        { qty: 10, price: 50, label: '১০টি AI কণ্ঠ', badge: 'স্টার্টার' },
+        { qty: 20, price: 95, label: '২০টি AI কণ্ঠ', badge: 'জনপ্রিয়' },
+        { qty: 50, price: 225, label: '৫০টি AI কণ্ঠ', badge: 'সাশ্রয়ী' },
+    ];
+
+    const reelPacks = [
+        { qty: 10, price: 49, label: '১০টি রিল ভিডিও', badge: 'বেসিক' },
+        { qty: 30, price: 129, label: '৩০টি রিল ভিডিও', badge: 'জনপ্রিয়' },
+        { qty: 100, price: 349, label: '১০০টি রিল ভিডিও', badge: 'প্রো প্যাক' },
+    ];
+
+    const packs = kind === 'voice' ? voicePacks : reelPacks;
+    const customUnitRate = kind === 'voice' ? (customQty >= 500 ? 3 : customQty >= 200 ? 3.5 : 4) : 3.5;
+
+    const buy = (qty: number) => {
+        router.post('/checkout', {
+            item_type: kind === 'voice' ? 'voice_pack' : 'reel_pack',
+            quantity: qty,
+            gateway,
+        });
+    };
+
+    return (
+        <MainLayout>
+            <Head title="AI কণ্ঠ ও রিল ভিডিও প্যাক কিনুন" />
+            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
+                <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">
+                    <ArrowLeft className="w-4 h-4" /> ড্যাশবোর্ডে ফিরুন
+                </Link>
+
+                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                        <div>
+                            <h1 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2">
+                                <Sparkles className="w-6 h-6 text-brand-600" />
+                                <span>রিল ভিডিও ও AI কণ্ঠ প্যাক</span>
+                            </h1>
+                            <p className="text-xs text-slate-500 mt-1">
+                                বর্তমান ব্যালেন্স: রিল {remainingReels}টি · AI কণ্ঠ {remainingVoices}টি · ওয়ালেট ৳{Math.round(walletBalance)}
+                            </p>
+                        </div>
+
+                        <div className="flex bg-slate-100 p-1 rounded-xl text-xs font-bold">
+                            <button
+                                type="button"
+                                onClick={() => setKind('voice')}
+                                className={`px-4 py-2 rounded-lg flex items-center gap-1.5 ${kind === 'voice' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'}`}
+                            >
+                                <Volume2 className="w-4 h-4 text-purple-600" /> AI কণ্ঠ (৪৫ দিন)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setKind('reel')}
+                                className={`px-4 py-2 rounded-lg flex items-center gap-1.5 ${kind === 'reel' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'}`}
+                            >
+                                <Video className="w-4 h-4 text-rose-600" /> রিল ভিডিও (৯০ দিন)
+                            </button>
+                        </div>
+                    </div>
+
+                    {/* Payment Gateway */}
+                    <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+                        <span className="font-bold text-slate-700 flex items-center gap-1 mr-1">
+                            <CreditCard className="w-4 h-4 text-brand-600" /> পেমেন্ট:
+                        </span>
+                        {([
+                            { id: 'bkash', label: 'bKash' },
+                            { id: 'nagad', label: 'Nagad' },
+                            { id: 'rocket', label: 'Rocket' },
+                            { id: 'sslcommerz', label: 'Card / SSLCommerz' },
+                            { id: 'wallet', label: `ওয়ালেট (৳${Math.round(walletBalance)})` },
+                        ] as const).map((g) => (
+                            <button
+                                key={g.id}
+                                type="button"
+                                onClick={() => setGateway(g.id)}
+                                className={`px-3 py-1.5 rounded-xl font-bold border ${gateway === g.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}`}
+                            >
+                                {g.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                        {packs.map((p) => (
+                            <div key={p.qty} className="rounded-2xl border border-slate-200 p-5 flex flex-col justify-between space-y-4 hover:border-brand-400 transition-all">
+                                <div>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-[10px] font-bold">{p.badge}</span>
+                                    <h3 className="text-lg font-extrabold text-slate-900 mt-2">{p.label}</h3>
+                                    <p className="text-2xl font-black text-slate-900 mt-1">৳{p.price}</p>
+                                    <p className="text-[11px] text-slate-500 mt-1">মেয়াদ: {kind === 'voice' ? '৪৫ দিন' : '৯০ দিন'}</p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => buy(p.qty)}
+                                    className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-extrabold"
+                                >
+                                    এখনই কিনুন
+                                </button>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Custom Quantity */}
+                    <div className="p-5 rounded-2xl bg-indigo-50/60 border border-indigo-200 flex flex-wrap items-center justify-between gap-4">
+                        <div className="space-y-1">
+                            <h3 className="text-sm font-extrabold text-indigo-950">কাস্টম পরিমাণ (বাল্ক ছাড়)</h3>
+                            <p className="text-xs text-indigo-700">১০০ / ২০০ / ৫০০+ ক্রেডিট নিলে প্রতি ক্রেডিট মাত্র ৳{customUnitRate}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <input
+                                type="number"
+                                min={10}
+                                max={2000}
+                                value={customQty}
+                                onChange={(e) => setCustomQty(Math.max(10, Number(e.target.value || 100)))}
+                                className="w-28 rounded-xl border-indigo-200 text-xs font-bold"
+                            />
+                            <button
+                                type="button"
+                                onClick={() => buy(customQty)}
+                                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center gap-1.5"
+                            >
+                                <Wallet className="w-3.5 h-3.5" />
+                                <span>কিনুন (৳{Math.round(customQty * customUnitRate)})</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </MainLayout>
+    );
+}

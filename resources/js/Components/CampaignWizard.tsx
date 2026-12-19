@@ -126,11 +126,11 @@ export default function CampaignWizard({ categories, campaignTypes = [] }: Campa
         formData.append('default_zoom', String(defaultZoom));
         if (campaignType === 'event_notice') {
             formData.append('slots_config', JSON.stringify(slotsConfig));
-            if (campaignTypeId) {
-                formData.append('campaign_type_id', String(campaignTypeId));
-            }
-            formData.append('layout_config', JSON.stringify(layoutConfig));
         }
+        if (campaignTypeId) {
+            formData.append('campaign_type_id', String(campaignTypeId));
+        }
+        formData.append('layout_config', JSON.stringify(layoutConfig));
 
         router.post('/campaigns', formData, {
             onSuccess: () => {

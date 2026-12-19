@@ -1,0 +1,300 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Campaign;
+use App\Models\CreatorFollow;
+use App\Models\DesignResource;
+use App\Models\Poll;
+use App\Models\PollVote;
+use App\Models\TutorialVideo;
+use App\Models\User;
+use App\Services\PlatformStarterDataService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class CommunityHubController extends Controller
+{
+    /**
+     * Design Resources Hub (Calligraphy, Icon, Logo, PSD, Typography, Vector).
+     */
+    public function resources(Request $request): Response
+    {
+        PlatformStarterDataService::ensureResources();
+
+        $search = trim((string) $request->query('search', ''));
+        $category = (string) $request->query('category', 'all');
+        $tier = (string) $request->query('tier', 'all');
+        $sort = (string) $request->query('sort', 'newest');
+
+        $query = DesignResource::with('creator:id,name,username,is_verified')
+            ->where('status', 'published');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                    ->orWhere('title_bn', 'like', "%{$search}%")
+                    ->orWhere('category', 'like', "%{$search}%");
+            });
+        }
+
+        if ($category !== 'all' && $category !== '') {
+            $query->where('category', $category);
+        }
+
+        if ($tier === 'free') {
+            $query->where('is_premium', false);
+        } elseif ($tier === 'pro') {
+            $query->where('is_premium', true);
+        }
+
+        if ($sort === 'downloads') {
+            $query->orderByDesc('downloads_count');
+        } elseif ($sort === 'popular') {
+            $query->orderByDesc('downloads_count')->latest();
+        } else {
+            $query->latest();
+        }
+
+        return Inertia::render('Resources/Index', [
+            'resources' => $query->paginate(12)->withQueryString(),
+            'filters' => [
+                'search' => $search,
+                'category' => $category,
+                'tier' => $tier,
+                'sort' => $sort,
+            ],
+        ]);
+    }
+
+    /**
+     * Upload a new design resource (authenticated creators/admins).
+     */
+    public function storeResource(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'title' => 'required|string|max:200',
+            'title_bn' => 'nullable|string|max:200',
+            'category' => 'required|in:calligraphy,icon,logo,psd,typography,vector',
+            'resource_file' => 'required|file|max:20480',
+            'is_premium' => 'boolean',
+            'price' => 'nullable|numeric|min:0',
+        ]);
+
+        $file = $request->file('resource_file');
+        $filename = time().'_res_'.Str::slug($validated['title']).'.'.$file->getClientOriginalExtension();
+        $file->storeAs('resources', $filename, 'public');
+        $pubDir = public_path('storage/resources');
+        if (! is_dir($pubDir)) {
+            @mkdir($pubDir, 0755, true);
+        }
+        $stored = storage_path('app/public/resources/'.$filename);
+        if (file_exists($stored)) {
+            @copy($stored, $pubDir.'/'.$filename);
+        }
+
+        DesignResource::create([
+            'user_id' => Auth::id(),
+            'title' => $validated['title'],
+            'title_bn' => $validated['title_bn'] ?? null,
+            'slug' => Str::slug($validated['title']).'-'.time(),
+            'category' => $validated['category'],
+            'file_url' => '/storage/resources/'.$filename,
+            'preview_url' => in_array(strtolower($file->getClientOriginalExtension()), ['png', 'jpg', 'jpeg', 'webp', 'svg'], true)
+                ? '/storage/resources/'.$filename
+                : '/storage/frames/bangladesh-independence.png',
+            'file_format' => strtoupper($file->getClientOriginalExtension()),
+            'file_size_kb' => (int) ceil($file->getSize() / 1024),
+            'is_premium' => $request->boolean('is_premium'),
+            'price' => $request->boolean('is_premium') ? (float) ($validated['price'] ?? 30) : 0,
+            'status' => 'published',
+        ]);
+
+        return back()->with('success', 'রিসোর্স সফলভাবে আপলোড হয়েছে!');
+    }
+
+    /**
+     * Download a design resource and increment download count.
+     */
+    public function downloadResource(int $id): BinaryFileResponse|RedirectResponse
+    {
+        $resource = DesignResource::findOrFail($id);
+        $resource->increment('downloads_count');
+
+        $rel = ltrim(str_replace('/storage/', '', $resource->file_url), '/');
+        $path = storage_path('app/public/'.$rel);
+        if (! file_exists($path)) {
+            $path = public_path(ltrim($resource->file_url, '/'));
+        }
+
+        if (file_exists($path)) {
+            return response()->download($path);
+        }
+
+        return back()->with('error', 'ফাইলটি পাওয়া যায়নি।');
+    }
+
+    /**
+     * Creators Leaderboard with follower, portfolio & supporter metrics.
+     */
+    public function creators(): Response
+    {
+        $followedIds = Auth::check() && Schema::hasTable('creator_follows')
+            ? CreatorFollow::where('follower_id', Auth::id())->pluck('creator_id')->all()
+            : [];
+
+        $creators = User::query()
+            ->whereIn('role', ['creator', 'admin', 'super_admin'])
+            ->where('status', 'active')
+            ->withCount('campaigns')
+            ->get()
+            ->map(function (User $u) use ($followedIds) {
+                $followers = Schema::hasTable('creator_follows')
+                    ? CreatorFollow::where('creator_id', $u->id)->count()
+                    : 0;
+                $totalSupporters = Campaign::where('creator_id', $u->id)->sum('supporters_count');
+
+                return [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'username' => $u->username,
+                    'avatar_url' => $u->avatar_url,
+                    'bio' => $u->bio,
+                    'is_verified' => (bool) $u->is_verified,
+                    'campaigns_count' => (int) $u->campaigns_count,
+                    'supporters_sum' => (int) $totalSupporters,
+                    'followers_count' => $followers,
+                    'is_following' => in_array($u->id, $followedIds, true),
+                ];
+            })
+            ->sortByDesc('supporters_sum')
+            ->values();
+
+        return Inertia::render('Creators/Index', [
+            'creators' => $creators,
+        ]);
+    }
+
+    /**
+     * Follow or unfollow a creator.
+     */
+    public function toggleFollow(int $creatorId): JsonResponse
+    {
+        if (! Auth::check()) {
+            return response()->json(['success' => false, 'message' => 'Login required'], 401);
+        }
+
+        $existing = CreatorFollow::where('follower_id', Auth::id())
+            ->where('creator_id', $creatorId)
+            ->first();
+
+        if ($existing) {
+            $existing->delete();
+            $following = false;
+        } else {
+            CreatorFollow::create([
+                'follower_id' => Auth::id(),
+                'creator_id' => $creatorId,
+            ]);
+            $following = true;
+        }
+
+        return response()->json([
+            'success' => true,
+            'following' => $following,
+            'followers_count' => CreatorFollow::where('creator_id', $creatorId)->count(),
+        ]);
+    }
+
+    /**
+     * Public Opinion Polls page.
+     */
+    public function polls(): Response
+    {
+        PlatformStarterDataService::ensurePolls();
+
+        $voterHash = $this->resolveVoterHash();
+        $votedPollMap = Schema::hasTable('poll_votes')
+            ? PollVote::where('voter_hash', $voterHash)->pluck('option_index', 'poll_id')->all()
+            : [];
+
+        $polls = Poll::where('is_active', true)->latest()->get()->map(function (Poll $poll) use ($votedPollMap) {
+            return array_merge($poll->toArray(), [
+                'user_voted_index' => $votedPollMap[$poll->id] ?? null,
+            ]);
+        });
+
+        return Inertia::render('Polls/Index', [
+            'polls' => $polls,
+        ]);
+    }
+
+    /**
+     * Cast a vote on a public poll.
+     */
+    public function votePoll(Request $request, int $id): JsonResponse
+    {
+        $poll = Poll::where('is_active', true)->findOrFail($id);
+        $validated = $request->validate([
+            'option_index' => 'required|integer|min:0',
+        ]);
+
+        $options = $poll->options;
+        $idx = (int) $validated['option_index'];
+        if (! isset($options[$idx])) {
+            return response()->json(['success' => false, 'message' => 'Invalid option'], 422);
+        }
+
+        $voterHash = $this->resolveVoterHash();
+        $already = PollVote::where('poll_id', $poll->id)->where('voter_hash', $voterHash)->exists();
+        if ($already) {
+            return response()->json(['success' => false, 'message' => 'আপনি ইতিমধ্যেই এই পোলে ভোট দিয়েছেন!'], 409);
+        }
+
+        PollVote::create([
+            'poll_id' => $poll->id,
+            'user_id' => Auth::id(),
+            'voter_hash' => $voterHash,
+            'option_index' => $idx,
+        ]);
+
+        $options[$idx]['votes'] = (int) ($options[$idx]['votes'] ?? 0) + 1;
+        $poll->update([
+            'options' => $options,
+            'total_votes' => (int) $poll->total_votes + 1,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'poll' => array_merge($poll->fresh()->toArray(), ['user_voted_index' => $idx]),
+        ]);
+    }
+
+    /**
+     * Tutorial Videos archive page.
+     */
+    public function tutorials(): Response
+    {
+        PlatformStarterDataService::ensureTutorials();
+
+        return Inertia::render('Tutorials/Index', [
+            'videos' => TutorialVideo::where('is_active', true)->orderBy('sort_order')->get(),
+        ]);
+    }
+
+    private function resolveVoterHash(): string
+    {
+        if (Auth::check()) {
+            return hash('sha256', 'user_'.Auth::id());
+        }
+
+        return hash('sha256', 'ip_'.request()->ip().'_'.(string) request()->userAgent());
+    }
+}

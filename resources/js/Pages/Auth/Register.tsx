@@ -8,10 +8,14 @@ import { FormEventHandler } from 'react';
 
 export default function Register() {
     const { platform_settings } = usePage().props as any;
+    const initialRef = typeof window !== 'undefined'
+        ? (new URLSearchParams(window.location.search).get('ref') || '')
+        : '';
     const { data, setData, post, processing, errors, reset } = useForm({
         name: '',
         email: '',
         phone: '',
+        ref: initialRef,
         password: '',
         password_confirmation: '',
     });

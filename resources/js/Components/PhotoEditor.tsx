@@ -8,12 +8,14 @@ import {
     Type, Copy, Check, MessageCircle, Layers,
     Calendar, Clock, MapPin, User, Award, FileText,
     Palette, Minus, Plus, X, Loader2, Scissors, Undo2, Wand2,
-    Eraser, Paintbrush
+    Eraser, Paintbrush, QrCode, AlignLeft, AlignCenter, AlignRight
 } from 'lucide-react';
+import { QRCodeCanvas } from 'qrcode.react';
 import { Link, usePage, router } from '@inertiajs/react';
 import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotConfigurator';
 import AdSlot from './AdSlot';
 import { getStudioCutout } from '@/lib/studioStorage';
+import { BANGLA_FONT_OPTIONS, getFontStack, drawStyledTextLine, drawCanvasQrBadge } from '@/lib/canvasTextHelpers';
 
 interface CampaignProps {
     id: number;
@@ -464,6 +466,27 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [textShadow, setTextShadow] = useState(true);
     const [textBgStyle, setTextBgStyle] = useState<'dark_pill' | 'gold_ribbon' | 'brand_pill' | 'transparent'>('dark_pill');
     const [textSize, setTextSize] = useState<'sm' | 'md' | 'lg'>('md');
+    const [textFontFamily, setTextFontFamily] = useState<string>('Hind Siliguri');
+    const [textHighlightColor, setTextHighlightColor] = useState<string>('#FACC15');
+    const [textStrokeColor, setTextStrokeColor] = useState<string>('#000000');
+    const [textStrokeWidth, setTextStrokeWidth] = useState<number>(0);
+    const [textShadowColor, setTextShadowColor] = useState<string>('#000000');
+    const [textShadowBlur, setTextShadowBlur] = useState<number>(6);
+    const [textRotation, setTextRotation] = useState<number>(0);
+    const [textAlign, setTextAlign] = useState<'left' | 'center' | 'right'>('center');
+    const [dragTarget, setDragTarget] = useState<'photo' | 'text'>('photo');
+    const [isDraggingText, setIsDraggingText] = useState<boolean>(false);
+    const [textDragOrigin, setTextDragOrigin] = useState<{ startX: number; startY: number; origX: number; origY: number }>({
+        startX: 0, startY: 0, origX: 50, origY: 86,
+    });
+    const [isDemoPreview, setIsDemoPreview] = useState<boolean>(false);
+
+    // Canvas-Embedded QR Code State
+    const [enableCanvasQr, setEnableCanvasQr] = useState<boolean>(false);
+    const [canvasQrUrl, setCanvasQrUrl] = useState<string>(pageUrl || 'https://framefusion.atrbd.com');
+    const [canvasQrPosition, setCanvasQrPosition] = useState<'bottom_right' | 'bottom_left' | 'top_right' | 'top_left'>('bottom_right');
+    const [canvasQrSize, setCanvasQrSize] = useState<number>(0.11);
+    const qrCanvasRef = useRef<HTMLDivElement | null>(null);
 
     // 1. Load Campaign Transparent Frame (supports switching active frame)
     useEffect(() => {
@@ -752,8 +775,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         // Clear canvas
         ctx.clearRect(0, 0, width, height);
 
-        // LAYER 1: Draw User Photo underneath
-        if (userImage) {
+        // LAYER 1: Draw User Photo underneath (Hidden during Hold-to-Preview Demo so user sees clean frame)
+        if (userImage && !isDemoPreview) {
             ctx.save();
 
             // Set Image Filters
@@ -811,6 +834,21 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             ctx.drawImage(activePhoto, -drawW / 2, -drawH / 2, drawW, drawH);
 
             ctx.restore();
+        } else if (isDemoPreview) {
+            ctx.fillStyle = '#0F172A';
+            ctx.fillRect(0, 0, width, height);
+            const demoGrad = ctx.createRadialGradient(width / 2, height * 0.42, width * 0.05, width / 2, height / 2, width * 0.65);
+            demoGrad.addColorStop(0, '#4F46E5');
+            demoGrad.addColorStop(1, '#0F172A');
+            ctx.fillStyle = demoGrad;
+            ctx.fillRect(0, 0, width, height);
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.beginPath();
+            ctx.arc(width / 2, height * 0.36, width * 0.14, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(width / 2, height * 0.68, width * 0.25, width * 0.18, 0, Math.PI, Math.PI * 2);
+            ctx.fill();
         } else {
             // Draw placeholder pattern if no user photo uploaded yet
             ctx.fillStyle = '#F3F4F6';
@@ -822,7 +860,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             ctx.fillText(t('uploadPhoto'), width / 2, height / 2);
         }
 
-        // LAYER 2 & 3: Custom Text Drawing Function (Supports X-Offset, Y-Offset, and Z-Offset Depth/Layering)
+        // LAYER 2 & 3: Custom Text Drawing Function (Supports Fonts, Highlights, Stroke, Shadow, Rotation, Dragging, Z-Layer)
         const drawCustomText = () => {
             if (!enableText || !primaryText.trim()) return;
 
@@ -832,7 +870,6 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             const pText = primaryText.trim();
             const sText = secondaryText.trim();
 
-            // Responsive font sizing based on canvas width
             const sizeMap = {
                 sm: { base: width * 0.040, sub: width * 0.026 },
                 md: { base: width * 0.052, sub: width * 0.032 },
@@ -841,24 +878,23 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             const currentSize = sizeMap[textSize] || sizeMap.md;
             const baseFontSize = currentSize.base;
             const subFontSize = currentSize.sub;
+            const fontStack = getFontStack(textFontFamily);
 
-            // Universal multilingual font stack
-            const fontStack = '"Hind Siliguri", "Noto Sans Bengali", "SolaimanLipi", "Inter", -apple-system, sans-serif';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-
-            // Calculate Y position (Fine-tune Y-Offset)
             let yPos = (textYOffset / 100) * height;
             if (textPosition === 'bottom') yPos = height * 0.86;
             if (textPosition === 'top') yPos = height * 0.14;
             if (textPosition === 'center') yPos = height * 0.50;
-
-            // Calculate X position (Fine-tune X-Offset)
             const xPos = (textXOffset / 100) * width;
 
-            // Measure text for background pill / ribbon
+            ctx.translate(xPos, yPos);
+            if (textRotation !== 0) {
+                ctx.rotate((textRotation * Math.PI) / 180);
+            }
+
+            // Measure plain text without *highlight* markers for pill width
+            const cleanPrimary = pText.replace(/\*([^*]+)\*/g, '$1');
             ctx.font = `bold ${Math.round(baseFontSize)}px ${fontStack}`;
-            const pMetrics = ctx.measureText(pText);
+            const pMetrics = ctx.measureText(cleanPrimary);
             ctx.font = `500 ${Math.round(subFontSize)}px ${fontStack}`;
             const sMetrics = sText ? ctx.measureText(sText) : { width: 0 };
             const maxTextWidth = Math.max(pMetrics.width, sMetrics.width);
@@ -868,11 +904,10 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             const pillW = Math.min(width * 0.88, maxTextWidth + pillPaddingX * 2);
             const pillH = sText ? (baseFontSize + subFontSize + pillPaddingY * 2) : (baseFontSize + pillPaddingY * 2);
 
-            // Draw background pill / ribbon if selected
             if (textBgStyle !== 'transparent') {
                 ctx.save();
-                const rx = xPos - pillW / 2;
-                const ry = yPos - pillH / 2;
+                const rx = -pillW / 2;
+                const ry = -pillH / 2;
                 const radius = Math.round(pillH / 2);
 
                 if (textBgStyle === 'dark_pill') {
@@ -907,38 +942,52 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 ctx.restore();
             }
 
-            // High contrast text shadow / Z-Offset 3D depth
-            if (textShadow || textZOffset > 0) {
-                ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-                ctx.shadowBlur = Math.round((4 + textZOffset * 1.5) * scaleMultiplier);
-                ctx.shadowOffsetX = 0;
-                ctx.shadowOffsetY = Math.round(Math.max(1, textZOffset * 1.2) * scaleMultiplier);
-            }
+            const primaryY = sText ? -(subFontSize * 0.45) : 0;
+            const localAlignX = textAlign === 'left' ? -pillW / 2 + pillPaddingX : textAlign === 'right' ? pillW / 2 - pillPaddingX : 0;
+            const effectiveBlur = textShadow ? Math.round((textShadowBlur + textZOffset * 1.5) * scaleMultiplier) : 0;
 
-            const primaryY = sText ? yPos - (subFontSize * 0.45) : yPos;
-
-            // 3D Extrusion effect when textZOffset > 1
             if (textZOffset > 1) {
                 ctx.save();
                 ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+                ctx.font = `bold ${Math.round(baseFontSize)}px ${fontStack}`;
+                ctx.textAlign = textAlign;
+                ctx.textBaseline = 'middle';
                 const depthSteps = Math.min(4, Math.round(textZOffset));
                 for (let d = 1; d <= depthSteps; d++) {
-                    ctx.fillText(pText, xPos, primaryY + (d * scaleMultiplier));
+                    ctx.fillText(cleanPrimary, localAlignX, primaryY + (d * scaleMultiplier));
                 }
                 ctx.restore();
             }
 
-            // Draw Primary Text
-            ctx.font = `bold ${Math.round(baseFontSize)}px ${fontStack}`;
-            ctx.fillStyle = textColor;
-            ctx.fillText(pText, xPos, primaryY);
+            drawStyledTextLine(ctx, pText, localAlignX, primaryY, {
+                fontWeight: 'bold',
+                fontSize: baseFontSize,
+                fontFamily: textFontFamily,
+                color: textColor,
+                highlightColor: textHighlightColor,
+                strokeColor: textStrokeColor,
+                strokeWidth: textStrokeWidth * scaleMultiplier,
+                shadowColor: textShadowColor,
+                shadowBlur: effectiveBlur,
+                shadowOffsetY: Math.round(Math.max(1, textZOffset * 1.2) * scaleMultiplier),
+                align: textAlign,
+            });
 
-            // Draw Secondary Subtitle
             if (sText) {
-                ctx.font = `600 ${Math.round(subFontSize)}px ${fontStack}`;
-                ctx.fillStyle = textBgStyle === 'gold_ribbon' ? '#FEF3C7' : 'rgba(255, 255, 255, 0.9)';
-                const secondaryY = yPos + (baseFontSize * 0.7);
-                ctx.fillText(sText, xPos, secondaryY);
+                const secondaryY = baseFontSize * 0.7;
+                drawStyledTextLine(ctx, sText, localAlignX, secondaryY, {
+                    fontWeight: 600,
+                    fontSize: subFontSize,
+                    fontFamily: textFontFamily,
+                    color: textBgStyle === 'gold_ribbon' ? '#FEF3C7' : 'rgba(255, 255, 255, 0.92)',
+                    highlightColor: textHighlightColor,
+                    strokeColor: textStrokeColor,
+                    strokeWidth: Math.max(0, (textStrokeWidth * 0.6) * scaleMultiplier),
+                    shadowColor: textShadowColor,
+                    shadowBlur: effectiveBlur,
+                    shadowOffsetY: Math.round(scaleMultiplier),
+                    align: textAlign,
+                });
             }
 
             ctx.restore();
@@ -1145,6 +1194,14 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             ctx.restore();
         }
 
+        // LAYER 4B: Canvas-Embedded QR Code Overlay
+        if (enableCanvasQr && canvasQrUrl.trim()) {
+            const qrCanvasEl = qrCanvasRef.current?.querySelector('canvas') as HTMLCanvasElement | null;
+            if (qrCanvasEl) {
+                drawCanvasQrBadge(ctx, qrCanvasEl, width, height, canvasQrPosition, canvasQrSize);
+            }
+        }
+
         // LAYER 4: Attribution Watermark (Admin Controlled Twibbonize Feature)
         if (enableWatermark && watermarkText) {
             ctx.save();
@@ -1233,6 +1290,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         saturation, grayscale, sepia, aspectRatio, t,
         enableText, primaryText, secondaryText, textPosition, textXOffset, textYOffset, textZOffset, textZLayer, 
         textColor, textShadow, textBgStyle, textSize,
+        textFontFamily, textHighlightColor, textStrokeColor, textStrokeWidth, textShadowColor, textShadowBlur, textRotation, textAlign,
+        isDemoPreview, enableCanvasQr, canvasQrUrl, canvasQrPosition, canvasQrSize,
         enableWatermark, watermarkText, watermarkPosition,
         campaign.campaign_type,
         eventDate, eventTime, eventVenue, eventTopic, speakerTitle, speakerName,
@@ -1251,13 +1310,18 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
     // Mouse / Touch Dragging & Manual Brush Tool Handling
     const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-        if (!userImage) return;
-        if (isBrushActive) {
+        if (isBrushActive && userImage) {
             setIsPainting(true);
             lastBrushPointRef.current = null;
             applyBrushStroke(e.clientX, e.clientY);
             return;
         }
+        if (dragTarget === 'text' && enableText && primaryText.trim()) {
+            setIsDraggingText(true);
+            setTextDragOrigin({ startX: e.clientX, startY: e.clientY, origX: textXOffset, origY: textYOffset });
+            return;
+        }
+        if (!userImage) return;
         setIsDragging(true);
         setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
     };
@@ -1269,6 +1333,15 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             if (isPainting) {
                 applyBrushStroke(e.clientX, e.clientY);
             }
+            return;
+        }
+        if (isDraggingText) {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const dxPct = ((e.clientX - textDragOrigin.startX) / Math.max(1, rect.width)) * 100;
+            const dyPct = ((e.clientY - textDragOrigin.startY) / Math.max(1, rect.height)) * 100;
+            setTextPosition('custom');
+            setTextXOffset(Math.min(92, Math.max(8, Math.round(textDragOrigin.origX + dxPct))));
+            setTextYOffset(Math.min(92, Math.max(8, Math.round(textDragOrigin.origY + dyPct))));
             return;
         }
         if (!isDragging) return;
@@ -1284,6 +1357,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             lastBrushPointRef.current = null;
             return;
         }
+        setIsDraggingText(false);
         setIsDragging(false);
     };
 
@@ -1294,18 +1368,25 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             lastBrushPointRef.current = null;
             return;
         }
+        setIsDraggingText(false);
         setIsDragging(false);
     };
 
     const handleTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
-        if (!userImage) return;
-        if (isBrushActive && e.touches.length === 1) {
+        if (isBrushActive && userImage && e.touches.length === 1) {
             setIsPainting(true);
             lastBrushPointRef.current = null;
             const touch = e.touches[0];
             applyBrushStroke(touch.clientX, touch.clientY);
             return;
         }
+        if (dragTarget === 'text' && enableText && primaryText.trim() && e.touches.length === 1) {
+            const touch = e.touches[0];
+            setIsDraggingText(true);
+            setTextDragOrigin({ startX: touch.clientX, startY: touch.clientY, origX: textXOffset, origY: textYOffset });
+            return;
+        }
+        if (!userImage) return;
         if (e.touches.length === 2) {
             setIsDragging(false);
             const dx = e.touches[0].clientX - e.touches[1].clientX;
@@ -1329,6 +1410,16 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             if (isPainting) {
                 applyBrushStroke(touch.clientX, touch.clientY);
             }
+            return;
+        }
+        if (isDraggingText && e.touches.length === 1) {
+            const touch = e.touches[0];
+            const rect = e.currentTarget.getBoundingClientRect();
+            const dxPct = ((touch.clientX - textDragOrigin.startX) / Math.max(1, rect.width)) * 100;
+            const dyPct = ((touch.clientY - textDragOrigin.startY) / Math.max(1, rect.height)) * 100;
+            setTextPosition('custom');
+            setTextXOffset(Math.min(92, Math.max(8, Math.round(textDragOrigin.origX + dxPct))));
+            setTextYOffset(Math.min(92, Math.max(8, Math.round(textDragOrigin.origY + dyPct))));
             return;
         }
         if (e.touches.length === 2 && pinchStartDist) {
@@ -1355,6 +1446,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             setBrushPos(null);
             return;
         }
+        setIsDraggingText(false);
         if (e.touches.length < 2) {
             setPinchStartDist(null);
         }
@@ -2193,17 +2285,189 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     <div className="space-y-4 pt-1">
                                         {/* Primary Text (Name) */}
                                         <div className="space-y-1">
-                                            <label className="text-xs font-bold text-gray-700 block">
-                                                {language === 'bn' ? 'আপনার নাম বা মূল লেখা' : 'Your Name / Main Text'}
-                                            </label>
+                                            <div className="flex items-center justify-between">
+                                                <label className="text-xs font-bold text-gray-700 block">
+                                                    {language === 'bn' ? 'আপনার নাম বা মূল লেখা' : 'Your Name / Main Text'}
+                                                </label>
+                                                <span className="text-[10px] text-amber-600 font-semibold">
+                                                    {language === 'bn' ? '*শব্দ* লিখলে হাইলাইট হবে' : 'Use *word* to highlight'}
+                                                </span>
+                                            </div>
                                             <input
                                                 type="text"
                                                 value={primaryText}
                                                 onChange={(e) => setPrimaryText(e.target.value)}
-                                                placeholder={language === 'bn' ? 'যেমন: মোহাম্মদ আনোয়ার' : 'e.g. John Doe / Eid Mubarak'}
+                                                placeholder={language === 'bn' ? 'যেমন: মোহাম্মদ *আনোয়ার*' : 'e.g. John *Doe* / Eid Mubarak'}
                                                 className="w-full px-3.5 py-2 text-xs rounded-xl border border-gray-200 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 font-medium"
                                                 maxLength={45}
                                             />
+                                        </div>
+
+                                        {/* Font Family & Alignment */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <div className="space-y-1">
+                                                <label className="text-[11px] font-bold text-gray-700 block">
+                                                    {language === 'bn' ? 'বাংলা/ইংরেজি ফন্ট' : 'Font Family'}
+                                                </label>
+                                                <select
+                                                    value={textFontFamily}
+                                                    onChange={(e) => setTextFontFamily(e.target.value)}
+                                                    className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-gray-200 bg-white font-semibold text-gray-800 focus:ring-2 focus:ring-brand-500"
+                                                >
+                                                    {BANGLA_FONT_OPTIONS.map((f) => (
+                                                        <option key={f.id} value={f.id}>
+                                                            {language === 'bn' ? f.labelBn : f.label}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                            <div className="space-y-1">
+                                                <label className="text-[11px] font-bold text-gray-700 block">
+                                                    {language === 'bn' ? 'অ্যালাইনমেন্ট' : 'Alignment'}
+                                                </label>
+                                                <div className="grid grid-cols-3 gap-1">
+                                                    {([
+                                                        { id: 'left', icon: AlignLeft },
+                                                        { id: 'center', icon: AlignCenter },
+                                                        { id: 'right', icon: AlignRight },
+                                                    ] as const).map((al) => {
+                                                        const Icon = al.icon;
+                                                        return (
+                                                            <button
+                                                                key={al.id}
+                                                                type="button"
+                                                                onClick={() => setTextAlign(al.id)}
+                                                                className={`py-1.5 rounded-xl border flex items-center justify-center transition-all ${
+                                                                    textAlign === al.id
+                                                                        ? 'border-brand-500 bg-brand-50 text-brand-700'
+                                                                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
+                                                                }`}
+                                                            >
+                                                                <Icon className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Colors, Stroke, Shadow & Rotation */}
+                                        <div className="p-3 rounded-2xl bg-slate-50/90 border border-slate-200/80 space-y-3">
+                                            <div className="grid grid-cols-2 gap-2.5">
+                                                <div className="space-y-1">
+                                                    <label className="text-[11px] font-bold text-gray-700 block">
+                                                        {language === 'bn' ? 'লেখার রঙ' : 'Text Color'}
+                                                    </label>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <input
+                                                            type="color"
+                                                            value={textColor}
+                                                            onChange={(e) => setTextColor(e.target.value)}
+                                                            className="w-7 h-7 rounded-lg border border-gray-200 cursor-pointer p-0.5 bg-white"
+                                                        />
+                                                        {['#FFFFFF', '#0F172A', '#FACC15', '#EF4444'].map((c) => (
+                                                            <button
+                                                                key={c}
+                                                                type="button"
+                                                                onClick={() => setTextColor(c)}
+                                                                className={`w-5 h-5 rounded-full border ${textColor === c ? 'ring-2 ring-brand-500 border-white' : 'border-gray-300'}`}
+                                                                style={{ backgroundColor: c }}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <label className="text-[11px] font-bold text-gray-700 block">
+                                                        {language === 'bn' ? 'হাইলাইট (*word*)' : 'Highlight (*word*)'}
+                                                    </label>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <input
+                                                            type="color"
+                                                            value={textHighlightColor}
+                                                            onChange={(e) => setTextHighlightColor(e.target.value)}
+                                                            className="w-7 h-7 rounded-lg border border-gray-200 cursor-pointer p-0.5 bg-white"
+                                                        />
+                                                        {['#FACC15', '#34D399', '#F472B6', '#38BDF8'].map((c) => (
+                                                            <button
+                                                                key={c}
+                                                                type="button"
+                                                                onClick={() => setTextHighlightColor(c)}
+                                                                className={`w-5 h-5 rounded-full border ${textHighlightColor === c ? 'ring-2 ring-brand-500 border-white' : 'border-gray-300'}`}
+                                                                style={{ backgroundColor: c }}
+                                                            />
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-slate-200/70">
+                                                <div className="space-y-1">
+                                                    <div className="flex items-center justify-between text-[11px] font-semibold text-gray-700">
+                                                        <span>{language === 'bn' ? 'বর্ডার/স্ট্রোক' : 'Stroke'}</span>
+                                                        <div className="flex items-center gap-1">
+                                                            <input
+                                                                type="color"
+                                                                value={textStrokeColor}
+                                                                onChange={(e) => setTextStrokeColor(e.target.value)}
+                                                                className="w-4 h-4 rounded border border-gray-200 cursor-pointer p-0"
+                                                            />
+                                                            <span className="font-mono text-purple-700">{textStrokeWidth}px</span>
+                                                        </div>
+                                                    </div>
+                                                    <input
+                                                        type="range"
+                                                        min="0"
+                                                        max="15"
+                                                        step="1"
+                                                        value={textStrokeWidth}
+                                                        onChange={(e) => setTextStrokeWidth(parseInt(e.target.value, 10))}
+                                                        className="w-full accent-purple-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
+                                                    />
+                                                </div>
+                                                <div className="space-y-1">
+                                                    <div className="flex items-center justify-between text-[11px] font-semibold text-gray-700">
+                                                        <span>{language === 'bn' ? 'শ্যাডো ব্লার' : 'Shadow'}</span>
+                                                        <div className="flex items-center gap-1">
+                                                            <input
+                                                                type="color"
+                                                                value={textShadowColor}
+                                                                onChange={(e) => setTextShadowColor(e.target.value)}
+                                                                className="w-4 h-4 rounded border border-gray-200 cursor-pointer p-0"
+                                                            />
+                                                            <span className="font-mono text-purple-700">{textShadowBlur}px</span>
+                                                        </div>
+                                                    </div>
+                                                    <input
+                                                        type="range"
+                                                        min="0"
+                                                        max="20"
+                                                        step="1"
+                                                        value={textShadowBlur}
+                                                        onChange={(e) => {
+                                                            const v = parseInt(e.target.value, 10);
+                                                            setTextShadowBlur(v);
+                                                            setTextShadow(v > 0);
+                                                        }}
+                                                        className="w-full accent-purple-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-1 pt-1 border-t border-slate-200/70">
+                                                <div className="flex items-center justify-between text-[11px] font-semibold text-gray-700">
+                                                    <span>{language === 'bn' ? 'টেক্সট রোটেশন' : 'Text Rotation'}</span>
+                                                    <span className="font-mono text-purple-700 font-bold">{textRotation}°</span>
+                                                </div>
+                                                <input
+                                                    type="range"
+                                                    min="-180"
+                                                    max="180"
+                                                    step="1"
+                                                    value={textRotation}
+                                                    onChange={(e) => setTextRotation(parseInt(e.target.value, 10))}
+                                                    className="w-full accent-purple-600 h-1.5 bg-slate-200 rounded-lg cursor-pointer"
+                                                />
+                                            </div>
                                         </div>
 
                                         {/* Secondary Text (Designation / District / Slogan) */}
@@ -2638,6 +2902,66 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                                 className="w-full px-3 py-1.5 text-xs rounded-xl border border-purple-200 bg-white text-slate-800 focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
                                                 maxLength={50}
                                             />
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* Canvas-Embedded QR Code Card */}
+                                <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl space-y-2.5">
+                                    <label className="flex items-center justify-between cursor-pointer select-none">
+                                        <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                                            <QrCode className="w-3.5 h-3.5 text-brand-600" />
+                                            {language === 'bn' ? 'ছবির ভেতরে QR কোড যোগ করুন' : 'Embed QR Code on Image'}
+                                        </span>
+                                        <input
+                                            type="checkbox"
+                                            checked={enableCanvasQr}
+                                            onChange={(e) => setEnableCanvasQr(e.target.checked)}
+                                            className="rounded text-brand-600 focus:ring-brand-500 w-4 h-4 cursor-pointer"
+                                        />
+                                    </label>
+                                    {enableCanvasQr && (
+                                        <div className="space-y-2 pt-2 border-t border-slate-200">
+                                            <input
+                                                type="url"
+                                                value={canvasQrUrl}
+                                                onChange={(e) => setCanvasQrUrl(e.target.value)}
+                                                placeholder="https://..."
+                                                className="w-full px-3 py-1.5 text-xs rounded-xl border border-slate-200 bg-white"
+                                            />
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                {([
+                                                    { id: 'bottom_right', label: language === 'bn' ? 'নিচে ডানে' : 'Bottom Right' },
+                                                    { id: 'bottom_left', label: language === 'bn' ? 'নিচে বামে' : 'Bottom Left' },
+                                                    { id: 'top_right', label: language === 'bn' ? 'উপরে ডানে' : 'Top Right' },
+                                                    { id: 'top_left', label: language === 'bn' ? 'উপরে বামে' : 'Top Left' },
+                                                ] as const).map((pos) => (
+                                                    <button
+                                                        key={pos.id}
+                                                        type="button"
+                                                        onClick={() => setCanvasQrPosition(pos.id)}
+                                                        className={`py-1 px-2 rounded-lg text-[10px] font-bold border ${
+                                                            canvasQrPosition === pos.id
+                                                                ? 'border-brand-500 bg-brand-50 text-brand-700'
+                                                                : 'border-slate-200 bg-white text-slate-600'
+                                                        }`}
+                                                    >
+                                                        {pos.label}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                            <div className="flex items-center justify-between text-[10px] font-semibold text-slate-600">
+                                                <span>{language === 'bn' ? 'QR সাইজ' : 'QR Size'}</span>
+                                                <input
+                                                    type="range"
+                                                    min="0.08"
+                                                    max="0.18"
+                                                    step="0.01"
+                                                    value={canvasQrSize}
+                                                    onChange={(e) => setCanvasQrSize(parseFloat(e.target.value))}
+                                                    className="w-32 accent-brand-600"
+                                                />
+                                            </div>
                                         </div>
                                     )}
                                 </div>
@@ -3336,7 +3660,52 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                                     onChange={(e) => e.target.files?.[0] && handleFileUpload(e.target.files[0])}
                                                 />
                                             </label>
+
+                                            {/* Drag Target Switcher when Custom Text enabled */}
+                                            {enableText && primaryText.trim() && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setDragTarget((prev) => (prev === 'photo' ? 'text' : 'photo'))}
+                                                    className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl border transition-all shrink-0 whitespace-nowrap ${
+                                                        dragTarget === 'text'
+                                                            ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                                                            : 'bg-white text-slate-700 border-slate-200/80 hover:bg-slate-100'
+                                                    }`}
+                                                >
+                                                    <Move className="w-3.5 h-3.5 shrink-0" />
+                                                    <span>
+                                                        {dragTarget === 'text'
+                                                            ? (language === 'bn' ? 'মুভ: লেখা' : 'Move: Text')
+                                                            : (language === 'bn' ? 'মুভ: ছবি' : 'Move: Photo')}
+                                                    </span>
+                                                </button>
+                                            )}
+
+                                            {/* Hold-to-Preview Demo Button */}
+                                            <button
+                                                type="button"
+                                                onMouseDown={() => setIsDemoPreview(true)}
+                                                onMouseUp={() => setIsDemoPreview(false)}
+                                                onMouseLeave={() => setIsDemoPreview(false)}
+                                                onTouchStart={() => setIsDemoPreview(true)}
+                                                onTouchEnd={() => setIsDemoPreview(false)}
+                                                className={`flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold rounded-xl border transition-all shrink-0 whitespace-nowrap select-none ${
+                                                    isDemoPreview
+                                                        ? 'bg-indigo-600 text-white border-indigo-600'
+                                                        : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'
+                                                }`}
+                                            >
+                                                <Eye className="w-3.5 h-3.5 shrink-0" />
+                                                <span>{language === 'bn' ? 'চাপ দিয়ে ডেমো দেখুন' : 'Hold for Demo'}</span>
+                                            </button>
                                         </div>
+
+                                        {/* Hidden QR Canvas Source for Canvas Compositing */}
+                                        {enableCanvasQr && canvasQrUrl.trim() && (
+                                            <div ref={qrCanvasRef} className="hidden" aria-hidden="true">
+                                                <QRCodeCanvas value={canvasQrUrl.trim()} size={256} includeMargin />
+                                            </div>
+                                        )}
                                     </>
                                 ) : (
                                     <div className="flex items-center justify-center pt-1">

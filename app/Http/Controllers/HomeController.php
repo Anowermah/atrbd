@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\Campaign;
-use App\Models\Category;
 use App\Models\CampaignSupporter;
+use App\Models\Category;
 use App\Models\HeroSlide;
-use Illuminate\Http\Request;
+use App\Models\TutorialVideo;
+use App\Services\PlatformStarterDataService;
+use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class HomeController extends Controller
@@ -46,7 +48,7 @@ class HomeController extends Controller
         // Safe defensive loading for hero slides
         try {
             HeroSlide::ensureTableExists();
-            $heroSlides = \Illuminate\Support\Facades\Schema::hasTable('hero_slides')
+            $heroSlides = Schema::hasTable('hero_slides')
                 ? HeroSlide::active()->get()
                 : collect([]);
         } catch (\Throwable $e) {
@@ -55,7 +57,7 @@ class HomeController extends Controller
 
         // Community Showcase Supporters for Homepage Live Feed
         $communitySupporters = [];
-        if (\Illuminate\Support\Facades\Schema::hasTable('campaign_supporters')) {
+        if (Schema::hasTable('campaign_supporters')) {
             try {
                 $communitySupporters = CampaignSupporter::where('status', 'published')
                     ->whereNotNull('photo_url')
@@ -83,11 +85,34 @@ class HomeController extends Controller
             }
         }
 
+        $editorsChoiceCampaigns = [];
+        if (Schema::hasColumn('campaigns', 'is_editors_choice')) {
+            $editorsChoiceCampaigns = Campaign::with(['creator', 'category'])
+                ->where('status', 'published')
+                ->where('visibility', 'public')
+                ->where('is_editors_choice', true)
+                ->orderByDesc('supporters_count')
+                ->take(3)
+                ->get();
+        }
+
+        $tutorialVideos = [];
+        try {
+            if (Schema::hasTable('tutorial_videos')) {
+                PlatformStarterDataService::ensureTutorials();
+                $tutorialVideos = TutorialVideo::where('is_active', true)->orderBy('sort_order')->take(3)->get();
+            }
+        } catch (\Throwable $e) {
+            $tutorialVideos = [];
+        }
+
         return Inertia::render('Home', [
             'categories' => $categories,
             'trendingCampaigns' => $trendingCampaigns,
             'featuredCampaigns' => $featuredCampaigns,
             'recentCampaigns' => $recentCampaigns,
+            'editorsChoiceCampaigns' => $editorsChoiceCampaigns,
+            'tutorialVideos' => $tutorialVideos,
             'heroSlides' => $heroSlides,
             'communitySupporters' => $communitySupporters,
             'stats' => [
@@ -97,4 +122,3 @@ class HomeController extends Controller
         ]);
     }
 }
-

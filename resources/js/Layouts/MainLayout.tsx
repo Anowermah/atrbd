@@ -25,7 +25,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
     const isBgRemoverPage = url.startsWith('/remove-bg');
 
     return (
-        <div className="min-h-screen flex flex-col bg-[#F8F9FC] font-sans antialiased text-[#171923] w-full max-w-full min-w-0">
+        <div className="min-h-screen flex flex-col bg-[#F8F9FC] font-sans antialiased text-[#171923] w-full max-w-full min-w-0 overflow-x-clip">
             {/* Sticky Top Header (Pinned at top on mobile and desktop) */}
             <div className="sticky top-0 z-40 w-full shrink-0">
                 {hasAnnouncement && (

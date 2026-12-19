@@ -5,7 +5,8 @@ import {
     Home, Compass, Plus, Flame, User, 
     ShieldCheck, LayoutDashboard, Users, Layers, 
     Settings, LogOut, Sparkles, Image,
-    Bookmark, Globe, ArrowRight, X, ExternalLink, Scissors
+    Bookmark, Globe, ArrowRight, X, ExternalLink, Scissors,
+    Newspaper, CalendarDays, Video, Calculator, Award, BarChart3, CreditCard
 } from 'lucide-react';
 
 export default function MobileBottomNav() {
@@ -407,6 +408,110 @@ export default function MobileBottomNav() {
                                             <Flame className="w-4 h-4 sm:w-5 sm:h-5" />
                                         </div>
                                         <span className="text-[11px] sm:text-xs font-bold text-gray-800 line-clamp-1">{t('trending')}</span>
+                                    </Link>
+
+                                    <Link
+                                        href="/news-card"
+                                        onClick={() => setSheetOpen(false)}
+                                        className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-rose-50/70 hover:bg-rose-100/70 border border-rose-200/70 text-center transition-all active:scale-95"
+                                    >
+                                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center mb-1 shadow-xs">
+                                            <Newspaper className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <span className="text-[11px] sm:text-xs font-bold text-rose-900 line-clamp-1">
+                                            {language === 'bn' ? 'নিউজ কার্ড' : 'News Card'}
+                                        </span>
+                                    </Link>
+
+                                    <Link
+                                        href="/daily-card"
+                                        onClick={() => setSheetOpen(false)}
+                                        className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-indigo-50/70 hover:bg-indigo-100/70 border border-indigo-200/70 text-center transition-all active:scale-95"
+                                    >
+                                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center mb-1 shadow-xs">
+                                            <CalendarDays className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <span className="text-[11px] sm:text-xs font-bold text-indigo-900 line-clamp-1">
+                                            {language === 'bn' ? 'ডেইলি কার্ড' : 'Daily Card'}
+                                        </span>
+                                    </Link>
+
+                                    <Link
+                                        href="/news-card/video"
+                                        onClick={() => setSheetOpen(false)}
+                                        className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-gray-50 hover:bg-brand-50/60 border border-gray-100 text-center transition-all active:scale-95"
+                                    >
+                                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center mb-1 shadow-xs">
+                                            <Video className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <span className="text-[11px] sm:text-xs font-bold text-gray-800 line-clamp-1">
+                                            {language === 'bn' ? 'রিল ভিডিও' : 'Reel Maker'}
+                                        </span>
+                                    </Link>
+
+                                    <Link
+                                        href="/design-resources"
+                                        onClick={() => setSheetOpen(false)}
+                                        className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-gray-50 hover:bg-brand-50/60 border border-gray-100 text-center transition-all active:scale-95"
+                                    >
+                                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center mb-1 shadow-xs">
+                                            <Layers className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <span className="text-[11px] sm:text-xs font-bold text-gray-800 line-clamp-1">
+                                            {language === 'bn' ? 'রিসোর্স হাব' : 'Resources'}
+                                        </span>
+                                    </Link>
+
+                                    <Link
+                                        href="/creators"
+                                        onClick={() => setSheetOpen(false)}
+                                        className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-gray-50 hover:bg-brand-50/60 border border-gray-100 text-center transition-all active:scale-95"
+                                    >
+                                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center mb-1 shadow-xs">
+                                            <Award className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <span className="text-[11px] sm:text-xs font-bold text-gray-800 line-clamp-1">
+                                            {language === 'bn' ? 'ক্রিয়েটর' : 'Creators'}
+                                        </span>
+                                    </Link>
+
+                                    <Link
+                                        href="/polls"
+                                        onClick={() => setSheetOpen(false)}
+                                        className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-gray-50 hover:bg-brand-50/60 border border-gray-100 text-center transition-all active:scale-95"
+                                    >
+                                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-sky-100 text-sky-600 flex items-center justify-center mb-1 shadow-xs">
+                                            <BarChart3 className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <span className="text-[11px] sm:text-xs font-bold text-gray-800 line-clamp-1">
+                                            {language === 'bn' ? 'পোল' : 'Polls'}
+                                        </span>
+                                    </Link>
+
+                                    <Link
+                                        href="/tools"
+                                        onClick={() => setSheetOpen(false)}
+                                        className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-gray-50 hover:bg-brand-50/60 border border-gray-100 text-center transition-all active:scale-95"
+                                    >
+                                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-100 text-teal-600 flex items-center justify-center mb-1 shadow-xs">
+                                            <Calculator className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <span className="text-[11px] sm:text-xs font-bold text-gray-800 line-clamp-1">
+                                            {language === 'bn' ? 'ফ্রি টুলস' : 'Tools'}
+                                        </span>
+                                    </Link>
+
+                                    <Link
+                                        href="/pricing"
+                                        onClick={() => setSheetOpen(false)}
+                                        className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-brand-50 hover:bg-brand-100 border border-brand-200 text-center transition-all active:scale-95"
+                                    >
+                                        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center mb-1 shadow-xs">
+                                            <CreditCard className="w-4 h-4 sm:w-5 sm:h-5" />
+                                        </div>
+                                        <span className="text-[11px] sm:text-xs font-bold text-brand-900 line-clamp-1">
+                                            {language === 'bn' ? 'প্রাইসিং' : 'Pricing'}
+                                        </span>
                                     </Link>
 
                                     {user && (

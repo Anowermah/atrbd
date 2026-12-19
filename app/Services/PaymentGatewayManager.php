@@ -1,0 +1,311 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Campaign;
+use App\Models\DesignResource;
+use App\Models\PaymentTransaction;
+use App\Models\PlatformSetting;
+use App\Models\PurchasedItem;
+use App\Models\SubscriptionPlan;
+use App\Models\User;
+use App\Models\UserNotification;
+use App\Models\UserSubscription;
+use App\Models\WalletTransaction;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+
+class PaymentGatewayManager
+{
+    /**
+     * Initiate a payment across bKash, Nagad, SSLCommerz/Rocket, Wallet, or local Sandbox.
+     *
+     * @return array{redirect_url: string, mode: string, transaction: PaymentTransaction}
+     */
+    public function initiate(
+        int $userId,
+        string $payableType,
+        int $payableId,
+        float $amount,
+        string $gateway,
+        array $metadata = []
+    ): array {
+        $txId = 'FF'.strtoupper(Str::random(10));
+
+        $tx = PaymentTransaction::create([
+            'user_id' => $userId,
+            'payable_type' => $payableType,
+            'payable_id' => $payableId,
+            'gateway' => $gateway,
+            'transaction_id' => $txId,
+            'amount' => $amount,
+            'currency' => 'BDT',
+            'status' => 'pending',
+            'metadata' => $metadata,
+        ]);
+
+        if ($gateway === 'wallet') {
+            $user = User::find($userId);
+            if ($user && (float) $user->wallet_balance >= $amount && $payableType !== 'wallet_deposit') {
+                $newBalance = round((float) $user->wallet_balance - $amount, 2);
+                $user->update(['wallet_balance' => $newBalance]);
+
+                if (Schema::hasTable('wallet_transactions')) {
+                    WalletTransaction::create([
+                        'user_id' => $userId,
+                        'type' => 'purchase',
+                        'amount' => $amount,
+                        'balance_after' => $newBalance,
+                        'gateway' => 'wallet',
+                        'status' => 'completed',
+                        'reference_id' => $txId,
+                        'note' => (string) ($metadata['item_name'] ?? 'Wallet Purchase'),
+                    ]);
+                }
+
+                $this->markPaid($tx, 'WALLET-'.$txId);
+
+                return [
+                    'redirect_url' => route('dashboard', ['paid' => 1]),
+                    'mode' => 'wallet',
+                    'transaction' => $tx,
+                ];
+            }
+        }
+
+        if ($gateway === 'sslcommerz') {
+            $storeId = trim((string) PlatformSetting::get('sslcommerz_store_id', ''));
+            $storePass = trim((string) PlatformSetting::get('sslcommerz_store_password', ''));
+            if ($storeId !== '' && $storePass !== '') {
+                try {
+                    $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
+                    $endpoint = $isSandbox
+                        ? 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php'
+                        : 'https://securepay.sslcommerz.com/gwprocess/v4/api.php';
+
+                    $resp = Http::asForm()->timeout(10)->post($endpoint, [
+                        'store_id' => $storeId,
+                        'store_passwd' => $storePass,
+                        'total_amount' => $amount,
+                        'currency' => 'BDT',
+                        'tran_id' => $txId,
+                        'success_url' => route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'success']),
+                        'fail_url' => route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'fail']),
+                        'cancel_url' => route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'cancel']),
+                        'cus_name' => $metadata['customer_name'] ?? 'FrameFusion User',
+                        'cus_email' => $metadata['customer_email'] ?? 'user@framefusion.com',
+                        'cus_phone' => $metadata['customer_phone'] ?? '01700000000',
+                        'product_name' => $metadata['item_name'] ?? 'FrameFusion Plan',
+                        'product_category' => 'Digital',
+                        'product_profile' => 'non-physical-goods',
+                        'shipping_method' => 'NO',
+                    ]);
+                    if ($resp->successful() && ! empty($resp->json('GatewayPageURL'))) {
+                        return [
+                            'redirect_url' => (string) $resp->json('GatewayPageURL'),
+                            'mode' => 'live_sslcommerz',
+                            'transaction' => $tx,
+                        ];
+                    }
+                } catch (\Throwable) {
+                }
+            }
+        }
+
+        // Sandbox / local checkout confirmation page for bKash, Nagad, Rocket & Cards
+        return [
+            'redirect_url' => route('payments.sandbox', ['tx' => $txId]),
+            'mode' => 'sandbox',
+            'transaction' => $tx,
+        ];
+    }
+
+    /**
+     * Mark a transaction as paid and fulfill subscription, wallet deposit, or item access + 20% referral bonus.
+     */
+    public function markPaid(PaymentTransaction $tx, ?string $gatewayRef = null): void
+    {
+        if ($tx->status === 'paid') {
+            return;
+        }
+
+        $tx->update([
+            'status' => 'paid',
+            'gateway_ref' => $gatewayRef ?: ('REF-'.strtoupper(Str::random(8))),
+            'paid_at' => now(),
+        ]);
+
+        if (! $tx->user_id) {
+            return;
+        }
+
+        $user = User::find($tx->user_id);
+        if (! $user) {
+            return;
+        }
+
+        // 1. Wallet Deposit
+        if ($tx->payable_type === 'wallet_deposit') {
+            $newBalance = round((float) $user->wallet_balance + (float) $tx->amount, 2);
+            $user->update(['wallet_balance' => $newBalance]);
+
+            if (Schema::hasTable('wallet_transactions')) {
+                WalletTransaction::create([
+                    'user_id' => $user->id,
+                    'type' => 'deposit',
+                    'amount' => $tx->amount,
+                    'balance_after' => $newBalance,
+                    'gateway' => $tx->gateway,
+                    'status' => 'completed',
+                    'reference_id' => $tx->transaction_id,
+                    'note' => 'ওয়ালেটে টাকা যোগ ('.$tx->gateway.')',
+                ]);
+            }
+
+            UserNotification::notifyUser(
+                $user->id,
+                'ওয়ালেট ডিপোজিট সফল',
+                'আপনার ওয়ালেটে ৳'.number_format((float) $tx->amount, 2).' যোগ করা হয়েছে।',
+                'wallet',
+                '/dashboard/transactions'
+            );
+
+            return;
+        }
+
+        // 2. Add-on Voice or Reel Pack
+        if (in_array($tx->payable_type, ['voice_pack', 'reel_pack'], true)) {
+            $meta = is_array($tx->metadata) ? $tx->metadata : [];
+            $qty = max(1, (int) ($meta['quantity'] ?? 10));
+            $sub = UserSubscription::where('user_id', $user->id)->where('status', 'active')->latest()->first();
+
+            if ($sub) {
+                if ($tx->payable_type === 'voice_pack') {
+                    $sub->increment('remaining_voices', $qty);
+                } else {
+                    $sub->increment('remaining_reels', $qty);
+                }
+            } else {
+                $fallbackPlan = SubscriptionPlan::first();
+                if ($fallbackPlan) {
+                    UserSubscription::create([
+                        'user_id' => $user->id,
+                        'subscription_plan_id' => $fallbackPlan->id,
+                        'status' => 'active',
+                        'starts_at' => now(),
+                        'ends_at' => now()->addDays($tx->payable_type === 'voice_pack' ? 45 : 90),
+                        'remaining_reels' => $tx->payable_type === 'reel_pack' ? $qty : 0,
+                        'remaining_voices' => $tx->payable_type === 'voice_pack' ? $qty : 0,
+                    ]);
+                }
+            }
+
+            $this->recordPurchasedItem($user->id, $tx, (string) ($meta['item_name'] ?? 'Add-on Pack'));
+            $this->creditReferralCommission($user, $tx);
+
+            return;
+        }
+
+        // 3. Subscription Plan
+        if ($tx->payable_type === SubscriptionPlan::class) {
+            $plan = SubscriptionPlan::find($tx->payable_id);
+            if ($plan) {
+                UserSubscription::where('user_id', $user->id)
+                    ->where('status', 'active')
+                    ->update(['status' => 'expired']);
+
+                UserSubscription::create([
+                    'user_id' => $user->id,
+                    'subscription_plan_id' => $plan->id,
+                    'status' => 'active',
+                    'starts_at' => now(),
+                    'ends_at' => now()->addDays($plan->duration_days),
+                    'remaining_reels' => $plan->reel_limit,
+                    'remaining_voices' => $plan->ai_voice_limit,
+                ]);
+
+                $this->recordPurchasedItem($user->id, $tx, $plan->name_bn ?: $plan->name);
+                $this->creditReferralCommission($user, $tx);
+            }
+
+            return;
+        }
+
+        // 4. Paid Campaign Frame or Design Resource
+        if ($tx->payable_type === Campaign::class) {
+            $camp = Campaign::find($tx->payable_id);
+            $this->recordPurchasedItem($user->id, $tx, $camp ? ($camp->title_bn ?: $camp->title) : 'Premium Frame');
+            $this->creditReferralCommission($user, $tx);
+        } elseif ($tx->payable_type === DesignResource::class) {
+            $res = DesignResource::find($tx->payable_id);
+            $this->recordPurchasedItem($user->id, $tx, $res ? ($res->title_bn ?: $res->title) : 'Design Resource');
+            $this->creditReferralCommission($user, $tx);
+        }
+    }
+
+    private function recordPurchasedItem(int $userId, PaymentTransaction $tx, string $title): void
+    {
+        if (! Schema::hasTable('purchased_items')) {
+            return;
+        }
+
+        PurchasedItem::create([
+            'user_id' => $userId,
+            'purchasable_type' => $tx->payable_type,
+            'purchasable_id' => $tx->payable_id,
+            'title' => $title,
+            'amount' => $tx->amount,
+            'payment_transaction_id' => $tx->id,
+        ]);
+
+        UserNotification::notifyUser(
+            $userId,
+            'ক্রয় সফল হয়েছে',
+            "{$title} (৳".number_format((float) $tx->amount, 0).') সফলভাবে সক্রিয় হয়েছে।',
+            'success',
+            '/dashboard/purchased'
+        );
+    }
+
+    private function creditReferralCommission(User $buyer, PaymentTransaction $tx): void
+    {
+        if (! $buyer->referred_by_id || (float) $tx->amount <= 0) {
+            return;
+        }
+
+        $referrer = User::find($buyer->referred_by_id);
+        if (! $referrer || $referrer->id === $buyer->id) {
+            return;
+        }
+
+        $commission = round((float) $tx->amount * 0.20, 2);
+        if ($commission <= 0) {
+            return;
+        }
+
+        $newBalance = round((float) $referrer->wallet_balance + $commission, 2);
+        $referrer->update(['wallet_balance' => $newBalance]);
+
+        if (Schema::hasTable('wallet_transactions')) {
+            WalletTransaction::create([
+                'user_id' => $referrer->id,
+                'type' => 'referral_bonus',
+                'amount' => $commission,
+                'balance_after' => $newBalance,
+                'gateway' => 'referral',
+                'status' => 'completed',
+                'reference_id' => $tx->transaction_id,
+                'note' => $buyer->name.'-এর প্যাকেজ ক্রয়ে ২০% রেফারেল বোনাস',
+            ]);
+        }
+
+        UserNotification::notifyUser(
+            $referrer->id,
+            'রেফারেল বোনাস পেয়েছেন!',
+            "{$buyer->name} প্যাকেজ কেনায় আপনার ওয়ালেটে ৳".number_format($commission, 2).' যোগ হয়েছে।',
+            'wallet',
+            '/refer'
+        );
+    }
+}

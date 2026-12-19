@@ -40,12 +40,18 @@ class Campaign extends Model
         'layout_config',
         'enable_showcase',
         'showcase_mode',
+        'is_premium',
+        'price',
+        'is_editors_choice',
     ];
 
     protected $casts = [
         'is_featured' => 'boolean',
         'is_trending' => 'boolean',
         'enable_showcase' => 'boolean',
+        'is_premium' => 'boolean',
+        'is_editors_choice' => 'boolean',
+        'price' => 'decimal:2',
         'supporters_count' => 'integer',
         'views_count' => 'integer',
         'start_date' => 'date',

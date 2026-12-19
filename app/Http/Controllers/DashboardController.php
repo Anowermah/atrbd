@@ -4,29 +4,58 @@ namespace App\Http\Controllers;
 
 use App\Models\Campaign;
 use App\Models\GeneratedPhoto;
+use App\Models\KycVerification;
+use App\Models\LoginHistory;
+use App\Models\PaymentTransaction;
+use App\Models\PurchasedItem;
 use App\Models\SavedCampaign;
+use App\Models\SubscriptionPlan;
+use App\Models\SupportMessage;
+use App\Models\User;
+use App\Models\UserNotification;
+use App\Models\UserSubscription;
+use App\Models\WalletTransaction;
+use App\Services\PaymentGatewayManager;
+use App\Services\PlatformStarterDataService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
+use Inertia\Response;
 
 class DashboardController extends Controller
 {
+    public function __construct(
+        private readonly PaymentGatewayManager $gatewayManager
+    ) {}
+
     /**
      * Dashboard Overview
      */
-    public function index()
+    public function index(): Response
     {
         $user = Auth::user();
+        if (Schema::hasColumn('users', 'referral_code')) {
+            $user->ensureReferralCode();
+        }
 
-        $campaignsCount = Campaign::where('creator_id', $user->id)->count();
-        $totalSupporters = (int) (Campaign::where('creator_id', $user->id)->sum('supporters_count') ?? 0);
+        $campaignsQuery = Campaign::where('creator_id', $user->id);
+        $campaignsCount = (clone $campaignsQuery)->count();
+        $liveCount = (clone $campaignsQuery)->where('status', 'published')->count();
+        $pendingCount = (clone $campaignsQuery)->where('status', 'pending')->count();
+        $totalViews = (int) ((clone $campaignsQuery)->sum('views_count') ?? 0);
+        $totalSupporters = (int) ((clone $campaignsQuery)->sum('supporters_count') ?? 0);
         $generatedPhotosCount = Schema::hasTable('generated_photos') ? GeneratedPhoto::where('user_id', $user->id)->count() : 0;
         $savedCampaignsCount = Schema::hasTable('saved_campaigns') ? SavedCampaign::where('user_id', $user->id)->count() : 0;
 
-        $recentCampaigns = Campaign::where('creator_id', $user->id)
+        $allUserCampaigns = Campaign::with('category')
+            ->where('creator_id', $user->id)
             ->latest()
-            ->take(5)
+            ->take(40)
             ->get();
 
         $recentGenerated = Schema::hasTable('generated_photos')
@@ -37,15 +66,361 @@ class DashboardController extends Controller
                 ->get()
             : collect([]);
 
+        $activeSub = Schema::hasTable('user_subscriptions')
+            ? UserSubscription::with('plan')->where('user_id', $user->id)->where('status', 'active')->latest()->first()
+            : null;
+
+        $latestKyc = Schema::hasTable('kyc_verifications')
+            ? KycVerification::where('user_id', $user->id)->latest()->first()
+            : null;
+
+        $purchasedItems = Schema::hasTable('purchased_items')
+            ? PurchasedItem::where('user_id', $user->id)->latest()->take(20)->get()
+            : collect([]);
+
+        $loginHistories = Schema::hasTable('login_histories')
+            ? LoginHistory::where('user_id', $user->id)->latest('logged_in_at')->take(12)->get()
+            : collect([]);
+
+        $supportMessages = Schema::hasTable('support_messages')
+            ? SupportMessage::where('user_id', $user->id)->orderBy('id')->take(40)->get()
+            : collect([]);
+
+        $referralJoined = Schema::hasColumn('users', 'referred_by_id')
+            ? User::where('referred_by_id', $user->id)->count()
+            : 0;
+
+        $referralEarnings = Schema::hasTable('wallet_transactions')
+            ? (float) WalletTransaction::where('user_id', $user->id)->where('type', 'referral_bonus')->sum('amount')
+            : 0.0;
+
         return Inertia::render('Dashboard/Overview', [
             'stats' => [
                 'totalCampaigns' => $campaignsCount,
+                'liveCampaigns' => $liveCount,
+                'pendingCampaigns' => $pendingCount,
+                'totalViews' => $totalViews,
                 'totalSupporters' => $totalSupporters,
                 'generatedPhotos' => $generatedPhotosCount,
                 'savedCampaigns' => $savedCampaignsCount,
+                'purchasedCount' => $purchasedItems->count(),
             ],
-            'recentCampaigns' => $recentCampaigns,
+            'wallet' => [
+                'balance' => (float) ($user->wallet_balance ?? 0),
+                'kycStatus' => (string) ($user->kyc_status ?? 'unverified'),
+                'latestKyc' => $latestKyc,
+            ],
+            'quotas' => [
+                'freeCards' => (int) ($user->free_news_cards_remaining ?? 5),
+                'reels' => (int) ($activeSub?->remaining_reels ?? 2),
+                'voices' => (int) ($activeSub?->remaining_voices ?? 0),
+                'planName' => $activeSub?->plan?->name_bn ?: $activeSub?->plan?->name,
+                'planEndsAt' => $activeSub?->ends_at?->format('d M Y'),
+            ],
+            'trial' => [
+                'eligible' => $user->trial_started_at === null,
+                'days' => $user->referred_by_id ? 7 : 5,
+                'startedAt' => $user->trial_started_at?->toIso8601String(),
+            ],
+            'referral' => [
+                'code' => $user->referral_code ?? '',
+                'url' => url('/register?ref='.($user->referral_code ?? '')),
+                'joinedCount' => $referralJoined,
+                'earnings' => $referralEarnings,
+            ],
+            'recentCampaigns' => $allUserCampaigns,
             'recentGenerated' => $recentGenerated,
+            'purchasedItems' => $purchasedItems,
+            'loginHistories' => $loginHistories,
+            'supportMessages' => $supportMessages,
+        ]);
+    }
+
+    /**
+     * Deposit money into user's wallet (min ৳50).
+     */
+    public function depositWallet(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'amount' => 'required|numeric|min:50|max:100000',
+            'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,sandbox',
+        ]);
+
+        $user = Auth::user();
+        $init = $this->gatewayManager->initiate(
+            $user->id,
+            'wallet_deposit',
+            $user->id,
+            (float) $validated['amount'],
+            $validated['gateway'],
+            [
+                'item_name' => 'ওয়ালেট ডিপোজিট (৳'.round((float) $validated['amount']).')',
+                'customer_name' => $user->name,
+                'customer_email' => $user->email,
+                'customer_phone' => $user->phone,
+            ]
+        );
+
+        return redirect()->away($init['redirect_url']);
+    }
+
+    /**
+     * Request wallet withdrawal via bKash / Nagad / Rocket (KYC required).
+     */
+    public function withdrawWallet(Request $request): RedirectResponse
+    {
+        $user = User::findOrFail(Auth::id());
+        if (($user->kyc_status ?? 'unverified') !== 'verified') {
+            return back()->with('error', 'ভেরিফিকেশন প্রয়োজন! টাকা উত্তোলনের আগে আপনার অ্যাকাউন্ট ভেরিফাই করুন।');
+        }
+
+        $validated = $request->validate([
+            'amount' => 'required|numeric|min:100|max:50000',
+            'gateway' => 'required|in:bkash,nagad,rocket',
+            'account_number' => ['required', 'string', 'regex:/^01[3-9]\d{8}$/'],
+        ]);
+
+        $amount = (float) $validated['amount'];
+        if ((float) $user->wallet_balance < $amount) {
+            return back()->with('error', 'ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই।');
+        }
+
+        $newBalance = round((float) $user->wallet_balance - $amount, 2);
+        $user->update(['wallet_balance' => $newBalance]);
+
+        WalletTransaction::create([
+            'user_id' => $user->id,
+            'type' => 'withdraw',
+            'amount' => $amount,
+            'balance_after' => $newBalance,
+            'gateway' => $validated['gateway'],
+            'account_number' => $validated['account_number'],
+            'status' => 'pending',
+            'reference_id' => 'WD'.strtoupper(uniqid()),
+            'note' => strtoupper($validated['gateway']).' নম্বরে উত্তোলন অনুরোধ: '.$validated['account_number'],
+        ]);
+
+        UserNotification::notifyUser(
+            $user->id,
+            'উত্তোলনের আবেদন গৃহীত',
+            '৳'.number_format($amount, 0).' টাকা উত্তোলনের আবেদন পেন্ডিং রয়েছে।',
+            'wallet',
+            '/dashboard/transactions'
+        );
+
+        return back()->with('success', 'টাকা উত্তোলনের আবেদন জমা হয়েছে! অ্যাডমিন অনুমোদনের পর পাঠানো হবে।');
+    }
+
+    /**
+     * Submit KYC Verification documents (Selfie + NID/Passport/Driving License).
+     */
+    public function submitKyc(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'document_type' => 'required|in:nid,passport,driving_license',
+            'document_number' => 'required|string|max:80',
+            'selfie_file' => 'required|image|max:5120',
+            'front_file' => 'required|image|max:5120',
+            'back_file' => 'nullable|image|max:5120',
+        ]);
+
+        $user = Auth::user();
+        $selfieUrl = $this->storeKycFile($request->file('selfie_file'), 'selfie_'.$user->id);
+        $frontUrl = $this->storeKycFile($request->file('front_file'), 'front_'.$user->id);
+        $backUrl = $request->hasFile('back_file')
+            ? $this->storeKycFile($request->file('back_file'), 'back_'.$user->id)
+            : null;
+
+        KycVerification::create([
+            'user_id' => $user->id,
+            'document_type' => $validated['document_type'],
+            'document_number' => $validated['document_number'],
+            'selfie_url' => $selfieUrl,
+            'front_image_url' => $frontUrl,
+            'back_image_url' => $backUrl,
+            'status' => 'pending',
+        ]);
+
+        $user->update(['kyc_status' => 'pending']);
+
+        UserNotification::notifyUser(
+            $user->id,
+            'ভেরিফিকেশন ডকুমেন্ট জমা হয়েছে',
+            'আপনার KYC তথ্য পর্যালোচনার জন্য জমা হয়েছে। অনুমোদনের পর ওয়ালেট উত্তোলন আনলক হবে।',
+            'kyc',
+            '/dashboard'
+        );
+
+        return back()->with('success', 'ভেরিফিকেশন তথ্য সফলভাবে জমা হয়েছে!');
+    }
+
+    /**
+     * Activate 5-day (or 7-day if referred) free Business trial.
+     */
+    public function startTrial(): RedirectResponse
+    {
+        $user = Auth::user();
+        if ($user->trial_started_at !== null) {
+            return back()->with('error', 'আপনি ইতিমধ্যেই ফ্রি ট্রায়াল ব্যবহার করেছেন।');
+        }
+
+        PlatformStarterDataService::ensurePlans();
+        $plan = SubscriptionPlan::where('slug', 'business-monthly')->first() ?? SubscriptionPlan::first();
+        $days = $user->referred_by_id ? 7 : 5;
+
+        if ($plan) {
+            UserSubscription::where('user_id', $user->id)
+                ->where('status', 'active')
+                ->update(['status' => 'expired']);
+
+            UserSubscription::create([
+                'user_id' => $user->id,
+                'subscription_plan_id' => $plan->id,
+                'status' => 'active',
+                'starts_at' => now(),
+                'ends_at' => now()->addDays($days),
+                'remaining_reels' => 25,
+                'remaining_voices' => 5,
+            ]);
+        }
+
+        $user->update(['trial_started_at' => now()]);
+
+        UserNotification::notifyUser(
+            $user->id,
+            "{$days} দিনের ফ্রি ট্রায়াল চালু হয়েছে!",
+            'বিজনেস প্যাকেজের সব প্রিমিয়াম সুবিধা উপভোগ করুন।',
+            'success',
+            '/news-card/maker'
+        );
+
+        return back()->with('success', "অভিনন্দন! {$days} দিনের ফ্রি বিজনেস ট্রায়াল চালু হয়েছে।");
+    }
+
+    /**
+     * Wallet & Payment Transactions History page.
+     */
+    public function transactions(): Response
+    {
+        $user = Auth::user();
+        $walletTx = Schema::hasTable('wallet_transactions')
+            ? WalletTransaction::where('user_id', $user->id)->latest()->paginate(15)
+            : [];
+        $paymentTx = Schema::hasTable('payment_transactions')
+            ? PaymentTransaction::where('user_id', $user->id)->latest()->take(20)->get()
+            : [];
+
+        return Inertia::render('Dashboard/Transactions', [
+            'walletBalance' => (float) ($user->wallet_balance ?? 0),
+            'walletTransactions' => $walletTx,
+            'paymentTransactions' => $paymentTx,
+        ]);
+    }
+
+    /**
+     * Purchased items page.
+     */
+    public function purchased(): Response
+    {
+        $items = Schema::hasTable('purchased_items')
+            ? PurchasedItem::where('user_id', Auth::id())->latest()->paginate(15)
+            : [];
+
+        return Inertia::render('Dashboard/Purchased', [
+            'items' => $items,
+        ]);
+    }
+
+    /**
+     * Referral & Affiliate page (/refer).
+     */
+    public function refer(): Response
+    {
+        $user = Auth::user();
+        $code = $user->ensureReferralCode();
+        $joined = User::where('referred_by_id', $user->id)->count();
+        $paidCount = Schema::hasTable('wallet_transactions')
+            ? WalletTransaction::where('user_id', $user->id)->where('type', 'referral_bonus')->count()
+            : 0;
+        $earnings = Schema::hasTable('wallet_transactions')
+            ? (float) WalletTransaction::where('user_id', $user->id)->where('type', 'referral_bonus')->sum('amount')
+            : 0.0;
+        $bonusLogs = Schema::hasTable('wallet_transactions')
+            ? WalletTransaction::where('user_id', $user->id)->where('type', 'referral_bonus')->latest()->take(15)->get()
+            : [];
+
+        return Inertia::render('Dashboard/Refer', [
+            'referralCode' => $code,
+            'referralUrl' => url('/register?ref='.$code),
+            'stats' => [
+                'joinedCount' => $joined,
+                'paidCount' => $paidCount,
+                'earnings' => $earnings,
+            ],
+            'bonusLogs' => $bonusLogs,
+        ]);
+    }
+
+    /**
+     * Notifications center (/notifications).
+     */
+    public function notifications(): Response
+    {
+        $items = Schema::hasTable('user_notifications')
+            ? UserNotification::where('user_id', Auth::id())->latest()->paginate(20)
+            : [];
+
+        return Inertia::render('Dashboard/Notifications', [
+            'notifications' => $items,
+        ]);
+    }
+
+    /**
+     * Mark all notifications as read.
+     */
+    public function markAllNotificationsRead(): RedirectResponse|JsonResponse
+    {
+        if (Schema::hasTable('user_notifications')) {
+            UserNotification::where('user_id', Auth::id())
+                ->whereNull('read_at')
+                ->update(['read_at' => now()]);
+        }
+
+        if (request()->expectsJson()) {
+            return response()->json(['success' => true]);
+        }
+
+        return back()->with('success', 'সব নটিফিকেশন পড়া হয়েছে হিসেবে চিহ্নিত করা হয়েছে।');
+    }
+
+    /**
+     * Send a live support message from user dashboard.
+     */
+    public function sendSupportMessage(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'message' => 'required|string|max:1000',
+        ]);
+
+        $userId = (int) Auth::id();
+        $userMsg = SupportMessage::create([
+            'user_id' => $userId,
+            'sender_type' => 'user',
+            'message' => trim($validated['message']),
+            'is_read' => false,
+        ]);
+
+        $botReplyText = $this->matchSupportAutoReply($validated['message']);
+        $botMsg = SupportMessage::create([
+            'user_id' => $userId,
+            'sender_type' => 'bot',
+            'message' => $botReplyText,
+            'is_read' => true,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'messages' => [$userMsg, $botMsg],
         ]);
     }
 
@@ -76,7 +451,7 @@ class DashboardController extends Controller
                 ->where('user_id', $user->id)
                 ->latest()
                 ->paginate(12)
-            : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 12);
+            : new LengthAwarePaginator([], 0, 12);
 
         return Inertia::render('Dashboard/MyPhotos', [
             'photos' => $photos,
@@ -94,7 +469,7 @@ class DashboardController extends Controller
                 ->where('user_id', $user->id)
                 ->latest()
                 ->paginate(12)
-            : new \Illuminate\Pagination\LengthAwarePaginator([], 0, 12);
+            : new LengthAwarePaginator([], 0, 12);
 
         return Inertia::render('Dashboard/Saved', [
             'savedCampaigns' => $saved,
@@ -129,5 +504,36 @@ class DashboardController extends Controller
 
         return back()->with('success', 'Campaign deleted successfully.');
     }
-}
 
+    private function storeKycFile(UploadedFile $file, string $prefix): string
+    {
+        $filename = time().'_'.$prefix.'.'.$file->getClientOriginalExtension();
+        $file->storeAs('kyc', $filename, 'public');
+        $pubDir = public_path('storage/kyc');
+        if (! is_dir($pubDir)) {
+            @mkdir($pubDir, 0755, true);
+        }
+        $stored = storage_path('app/public/kyc/'.$filename);
+        if (file_exists($stored)) {
+            @copy($stored, $pubDir.'/'.$filename);
+        }
+
+        return '/storage/kyc/'.$filename;
+    }
+
+    private function matchSupportAutoReply(string $message): string
+    {
+        $text = mb_strtolower($message);
+        if (str_contains($text, 'প্যাকেজ') || str_contains($text, 'দাম') || str_contains($text, 'price')) {
+            return 'আমাদের স্টার্টার প্যাকেজ ৳২৯৯ (১৫ দিন), প্রো ৳৬৯৯ (৩০ দিন) ও বিজনেস ৳১২৯৯ (৩০ দিন)। বিস্তারিত দেখতে /pricing পেজে যান।';
+        }
+        if (str_contains($text, 'রিল') || str_contains($text, 'কণ্ঠ') || str_contains($text, 'voice')) {
+            return 'আপনি /news-card/video থেকে ৮-১৫ সেকেন্ডের রিল ও AI ভয়েস তৈরি করতে পারবেন এবং /news-card/buy-pack থেকে আলাদা প্যাক কিনতে পারবেন।';
+        }
+        if (str_contains($text, 'লোগো') || str_contains($text, 'ওয়েবসাইট') || str_contains($text, 'পেজ')) {
+            return 'আপনার প্রতিষ্ঠানের লোগো, স্পন্সর ব্যানার ও ওয়েবসাইট/টেলিগ্রাম যুক্ত করতে /news-card/setup পেজে যান।';
+        }
+
+        return 'আপনার বার্তাটি সাপোর্ট টিমের কাছে পৌঁছেছে (#'.random_int(1000, 9999).')। আমাদের প্রতিনিধি দ্রুত উত্তর দেবেন অথবা জরুরি সহায়তায় WhatsApp-এ যোগাযোগ করুন।';
+    }
+}

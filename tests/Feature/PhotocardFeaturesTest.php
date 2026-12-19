@@ -1,0 +1,218 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\NewsCardTemplate;
+use App\Models\PaymentTransaction;
+use App\Models\Poll;
+use App\Models\PortalAutomation;
+use App\Models\SubscriptionPlan;
+use App\Models\User;
+use App\Services\NewsArticleExtractorService;
+use App\Services\NewsAutomationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class PhotocardFeaturesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_news_card_directory_and_maker_render_successfully(): void
+    {
+        $this->get('/news-card')->assertStatus(200);
+        $this->get('/news-card/maker')->assertStatus(200);
+        $this->get('/news-card/video')->assertStatus(200);
+        $this->get('/news-card/api-docs')->assertStatus(200);
+
+        $this->assertGreaterThan(0, NewsCardTemplate::count());
+    }
+
+    public function test_news_article_extractor_parses_html_and_blocks_private_urls(): void
+    {
+        $extractor = app(NewsArticleExtractorService::class);
+
+        $this->assertFalse($extractor->isPublicHttpUrl('http://127.0.0.1/secret'));
+        $this->assertFalse($extractor->isPublicHttpUrl('http://192.168.1.1/admin'));
+        $this->assertFalse($extractor->isPublicHttpUrl('file:///etc/passwd'));
+
+        $parsed = $extractor->parseHtml(
+            '<html><head><meta property="og:title" content="সংবাদ শিরোনাম"><meta property="og:description" content="বিস্তারিত বিবরণ"><meta property="og:site_name" content="Daily Test"><meta property="og:image" content="/uploads/hero.jpg"></head><body></body></html>',
+            'https://example.com/news/1'
+        );
+
+        $this->assertTrue($parsed['success']);
+        $this->assertSame('সংবাদ শিরোনাম', $parsed['title']);
+        $this->assertSame('Daily Test', $parsed['site_name']);
+        $this->assertSame(['https://example.com/uploads/hero.jpg'], $parsed['images']);
+    }
+
+    public function test_guest_news_card_quota_allows_two_and_blocks_third(): void
+    {
+        $tpl = NewsCardTemplate::create([
+            'name' => 'Classic',
+            'slug' => 'classic-test',
+            'category' => 'general',
+            'style_key' => 'classic_paper',
+        ]);
+
+        $payload = [
+            'template_id' => $tpl->id,
+            'headline' => 'টেস্ট শিরোনাম',
+        ];
+
+        $this->postJson('/api/news-card/save', $payload)->assertStatus(200)->assertJsonPath('guest_used', 1);
+        $this->postJson('/api/news-card/save', $payload)->assertStatus(200)->assertJsonPath('guest_used', 2);
+        $this->postJson('/api/news-card/save', $payload)->assertStatus(403)->assertJsonPath('quota_exceeded', true);
+    }
+
+    public function test_news_card_zip_download_returns_zip_archive(): void
+    {
+        $tinyPng = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+
+        $response = $this->post('/api/news-card/download-zip', [
+            'cards' => [
+                ['filename' => 'card1.png', 'data_url' => $tinyPng],
+                ['filename' => 'card2.png', 'data_url' => $tinyPng],
+            ],
+        ]);
+
+        $response->assertStatus(200);
+        $this->assertStringContainsString('framefusion-news-cards.zip', (string) $response->headers->get('content-disposition'));
+    }
+
+    public function test_daily_card_page_and_64_district_api_work(): void
+    {
+        $this->get('/daily-card')->assertStatus(200);
+
+        $resp = $this->getJson('/api/daily-card/data?district=chattogram&day=tomorrow');
+        $resp->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('bundle.district.slug', 'chattogram')
+            ->assertJsonStructure([
+                'bundle' => [
+                    'dates' => ['english_bn', 'bangla', 'hijri', 'weekday_bn'],
+                    'prayerTimes' => ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'],
+                    'weather' => ['temp_c', 'condition_bn'],
+                    'divisionWeather',
+                    'history' => ['year', 'text'],
+                ],
+            ]);
+    }
+
+    public function test_pricing_sandbox_payment_activates_subscription(): void
+    {
+        $user = User::factory()->create();
+        $this->get('/pricing')->assertStatus(200);
+
+        $plan = SubscriptionPlan::where('slug', 'pro-monthly')->firstOrFail();
+
+        $this->actingAs($user)
+            ->post('/checkout', [
+                'item_type' => 'plan',
+                'item_id' => $plan->id,
+                'gateway' => 'bkash',
+            ])
+            ->assertRedirect();
+
+        $tx = PaymentTransaction::where('user_id', $user->id)->firstOrFail();
+        $this->assertSame('pending', $tx->status);
+
+        $this->actingAs($user)
+            ->post('/payments/callback/bkash', [
+                'tx' => $tx->transaction_id,
+                'result' => 'success',
+            ])
+            ->assertRedirect(route('pricing'));
+
+        $this->assertDatabaseHas('payment_transactions', [
+            'id' => $tx->id,
+            'status' => 'paid',
+        ]);
+        $this->assertDatabaseHas('user_subscriptions', [
+            'user_id' => $user->id,
+            'subscription_plan_id' => $plan->id,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_resources_creators_polls_and_tutorials_pages_work(): void
+    {
+        $this->get('/design-resources')->assertStatus(200);
+        $this->get('/creators')->assertStatus(200);
+        $this->get('/polls')->assertStatus(200);
+        $this->get('/tutorials')->assertStatus(200);
+
+        $poll = Poll::firstOrFail();
+        $before = $poll->total_votes;
+
+        $this->postJson("/polls/{$poll->id}/vote", ['option_index' => 0])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('poll.total_votes', $before + 1);
+
+        // Duplicate vote from same user/IP is blocked
+        $this->postJson("/polls/{$poll->id}/vote", ['option_index' => 1])
+            ->assertStatus(409);
+    }
+
+    public function test_bangladesh_utility_tools_routes_render_successfully(): void
+    {
+        $routes = [
+            '/tools',
+            '/tools/age-calculator',
+            '/tools/taka-in-words',
+            '/tools/land-calculator',
+            '/tools/gpa-calculator',
+            '/tools/zakat-calculator',
+            '/namaz-time',
+            '/ramadan',
+            '/calendar',
+            '/holidays',
+            '/kobe',
+            '/tour',
+            '/exam-routine',
+        ];
+
+        foreach ($routes as $url) {
+            $this->get($url)->assertStatus(200);
+        }
+    }
+
+    public function test_news_pilot_webhook_and_sensitive_topic_detector(): void
+    {
+        $user = User::factory()->create();
+        $portal = PortalAutomation::create([
+            'user_id' => $user->id,
+            'name' => 'Demo Portal',
+            'site_url' => 'https://example.com',
+            'feed_type' => 'webhook',
+            'api_key' => 'ff_test_secret_key_123',
+            'is_active' => true,
+        ]);
+
+        $this->postJson('/api/v1/news-card/webhook', [
+            'title' => 'ব্রেকিং নিউজ ওয়েবহুক টেস্ট',
+            'url' => 'https://example.com/post/1',
+        ], ['X-API-Key' => 'ff_test_secret_key_123'])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('automation_logs', [
+            'portal_automation_id' => $portal->id,
+            'article_url' => 'https://example.com/post/1',
+        ]);
+
+        $automation = app(NewsAutomationService::class);
+        $this->assertNotNull($automation->detectSensitiveTopic('নির্বাচন ফলাফল ঘোষণা', 'ভোট গণনা চলছে'));
+        $this->assertNull($automation->detectSensitiveTopic('প্রযুক্তি মেলা শুরু', 'ঢাকায় নতুন সফটওয়্যার প্রদর্শনী'));
+    }
+
+    public function test_admin_photocard_hub_is_protected_and_accessible_to_admin(): void
+    {
+        $user = User::factory()->create(['role' => 'user']);
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($user)->get('/admin/photocard-hub')->assertStatus(403);
+        $this->actingAs($admin)->get('/admin/photocard-hub')->assertStatus(200);
+    }
+}

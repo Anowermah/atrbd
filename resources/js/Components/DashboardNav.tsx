@@ -1,17 +1,21 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { useLanguage } from '@/Context/LanguageContext';
-import { LayoutDashboard, PlusCircle, Image, Bookmark, Settings } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Image, Bookmark, Settings, Wallet, ShoppingBag, Users, Bell } from 'lucide-react';
 
 export default function DashboardNav() {
     const { url } = usePage();
-    const { t } = useLanguage();
+    const { language, t } = useLanguage();
 
     const links = [
         { href: '/dashboard', label: t('dashboard'), icon: LayoutDashboard, exact: true },
         { href: '/dashboard/campaigns', label: t('myCampaigns'), icon: PlusCircle },
         { href: '/dashboard/photos', label: t('myPhotos'), icon: Image },
         { href: '/dashboard/saved', label: t('savedCampaigns'), icon: Bookmark },
+        { href: '/dashboard/purchased', label: language === 'bn' ? 'কেনা আইটেম' : 'Purchased', icon: ShoppingBag },
+        { href: '/dashboard/transactions', label: language === 'bn' ? 'লেনদেন' : 'Transactions', icon: Wallet },
+        { href: '/refer', label: language === 'bn' ? 'রেফার ও আয়' : 'Refer & Earn', icon: Users },
+        { href: '/notifications', label: language === 'bn' ? 'নটিফিকেশন' : 'Notifications', icon: Bell },
         { href: '/profile', label: t('profileSettings'), icon: Settings },
     ];
 
@@ -40,4 +44,3 @@ export default function DashboardNav() {
         </div>
     );
 }
-

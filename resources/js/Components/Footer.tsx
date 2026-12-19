@@ -232,6 +232,21 @@ export default function Footer() {
                                             {t('howItWorks')}
                                         </Link>
                                     </li>
+                                    <li>
+                                        <Link href="/news-card" className="hover:text-brand-600 transition-colors inline-block py-0.5">
+                                            {language === 'bn' ? 'নিউজ কার্ড মেকার' : 'News Card Maker'}
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link href="/daily-card" className="hover:text-brand-600 transition-colors inline-block py-0.5">
+                                            {language === 'bn' ? 'ডেইলি রেডি কার্ড' : 'Daily Ready Cards'}
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link href="/design-resources" className="hover:text-brand-600 transition-colors inline-block py-0.5">
+                                            {language === 'bn' ? 'রিসোর্স হাব' : 'Design Resources'}
+                                        </Link>
+                                    </li>
                                 </ul>
                             </div>
 
@@ -241,6 +256,26 @@ export default function Footer() {
                                     {t('quickLinks')}
                                 </h4>
                                 <ul className="space-y-2 text-xs sm:text-sm text-slate-600 font-medium">
+                                    <li>
+                                        <Link href="/tools" className="hover:text-brand-600 transition-colors inline-block py-0.5">
+                                            {language === 'bn' ? 'ফ্রি ইউটিলিটি টুলস' : 'Free Utility Tools'}
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link href="/creators" className="hover:text-brand-600 transition-colors inline-block py-0.5">
+                                            {language === 'bn' ? 'ক্রিয়েটর লিডারবোর্ড' : 'Creators Leaderboard'}
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link href="/polls" className="hover:text-brand-600 transition-colors inline-block py-0.5">
+                                            {language === 'bn' ? 'পাবলিক পোল' : 'Public Polls'}
+                                        </Link>
+                                    </li>
+                                    <li>
+                                        <Link href="/pricing" className="hover:text-brand-600 transition-colors inline-block py-0.5">
+                                            {language === 'bn' ? 'প্রাইসিং ও প্যাকেজ' : 'Pricing Plans'}
+                                        </Link>
+                                    </li>
                                     <li>
                                         <Link href="/campaigns/create" className="hover:text-brand-600 transition-colors inline-block py-0.5">
                                             {t('createCampaign')}

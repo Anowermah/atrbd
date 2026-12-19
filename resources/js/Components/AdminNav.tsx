@@ -16,6 +16,7 @@ export default function AdminNav() {
         { href: '/admin/categories', label: 'Categories', icon: Grid },
         { href: '/admin/campaign-types', label: 'Campaign Types', icon: Wand2 },
         { href: '/admin/advertisements', label: 'বিজ্ঞাপন (Ads)', icon: Megaphone },
+        { href: '/admin/photocard-hub', label: 'PhotoCard Hub', icon: Wand2 },
         { href: '/admin/reports', label: 'Reports', icon: ShieldAlert },
         { href: '/admin/settings', label: 'Settings', icon: Settings },
         { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },

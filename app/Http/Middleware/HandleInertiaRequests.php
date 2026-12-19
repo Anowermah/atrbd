@@ -6,6 +6,7 @@ use App\Models\Advertisement;
 use App\Models\Campaign;
 use App\Models\PlatformSetting;
 use App\Models\Report;
+use App\Models\UserNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -45,6 +46,20 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
             ],
+            'notifications_summary' => function () use ($request) {
+                $user = $request->user();
+                if (! $user || ! Schema::hasTable('user_notifications')) {
+                    return ['unreadCount' => 0, 'items' => []];
+                }
+                try {
+                    return [
+                        'unreadCount' => UserNotification::where('user_id', $user->id)->whereNull('read_at')->count(),
+                        'items' => UserNotification::where('user_id', $user->id)->latest()->take(6)->get(),
+                    ];
+                } catch (\Throwable) {
+                    return ['unreadCount' => 0, 'items' => []];
+                }
+            },
             'platform_settings' => fn () => PlatformSetting::publicKeyMap(),
             'admin_badges' => function () use ($request) {
                 $user = $request->user();

@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Campaign;
+use App\Models\DesignResource;
+use App\Models\PaymentTransaction;
+use App\Models\SubscriptionPlan;
+use App\Models\UserSubscription;
+use App\Services\PaymentGatewayManager;
+use App\Services\PlatformStarterDataService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class PaymentController extends Controller
+{
+    public function __construct(
+        private readonly PaymentGatewayManager $gatewayManager
+    ) {}
+
+    /**
+     * Display Pricing & Subscription Plans.
+     */
+    public function pricing(): Response
+    {
+        PlatformStarterDataService::ensurePlans();
+
+        $plans = SubscriptionPlan::where('is_active', true)->orderBy('sort_order')->get();
+        $activeSub = Auth::check() && Schema::hasTable('user_subscriptions')
+            ? UserSubscription::with('plan')->where('user_id', Auth::id())->where('status', 'active')->latest()->first()
+            : null;
+
+        return Inertia::render('Pricing/Index', [
+            'plans' => $plans,
+            'activeSubscription' => $activeSub,
+        ]);
+    }
+
+    /**
+     * Add-on Reel Video & AI Voice Pack store page (/news-card/buy-pack).
+     */
+    public function buyPack(Request $request): Response
+    {
+        $kind = $request->query('kind', 'voice') === 'reel' ? 'reel' : 'voice';
+        $activeSub = Auth::check() && Schema::hasTable('user_subscriptions')
+            ? UserSubscription::where('user_id', Auth::id())->where('status', 'active')->latest()->first()
+            : null;
+
+        return Inertia::render('Pricing/BuyPack', [
+            'kind' => $kind,
+            'walletBalance' => Auth::check() ? (float) (Auth::user()?->wallet_balance ?? 0) : 0,
+            'remainingReels' => (int) ($activeSub?->remaining_reels ?? 0),
+            'remainingVoices' => (int) ($activeSub?->remaining_voices ?? 0),
+        ]);
+    }
+
+    /**
+     * Initiate checkout for a subscription plan, paid frame, paid resource, or add-on pack.
+     */
+    public function checkout(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'item_type' => 'required|in:plan,campaign,resource,voice_pack,reel_pack',
+            'item_id' => 'nullable|integer',
+            'quantity' => 'nullable|integer|min:1|max:5000',
+            'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,sandbox,wallet',
+        ]);
+
+        $qty = max(1, (int) ($validated['quantity'] ?? 10));
+
+        [$payableType, $payableId, $amount, $itemName] = match ($validated['item_type']) {
+            'plan' => (function () use ($validated) {
+                $plan = SubscriptionPlan::findOrFail((int) $validated['item_id']);
+
+                return [SubscriptionPlan::class, $plan->id, (float) $plan->price, $plan->name_bn ?: $plan->name];
+            })(),
+            'campaign' => (function () use ($validated) {
+                $camp = Campaign::findOrFail((int) $validated['item_id']);
+
+                return [Campaign::class, $camp->id, max(10.0, (float) ($camp->price ?: 30)), $camp->title_bn ?: $camp->title];
+            })(),
+            'resource' => (function () use ($validated) {
+                $res = DesignResource::findOrFail((int) $validated['item_id']);
+
+                return [DesignResource::class, $res->id, max(10.0, (float) ($res->price ?: 30)), $res->title_bn ?: $res->title];
+            })(),
+            'voice_pack' => (function () use ($qty) {
+                $price = match ($qty) {
+                    10 => 50.0,
+                    20 => 95.0,
+                    50 => 225.0,
+                    default => $qty >= 500 ? $qty * 3.0 : ($qty >= 200 ? $qty * 3.5 : $qty * 4.0),
+                };
+
+                return ['voice_pack', $qty, $price, "AI কণ্ঠ প্যাক ({$qty}টি)"];
+            })(),
+            'reel_pack' => (function () use ($qty) {
+                $price = match ($qty) {
+                    10 => 49.0,
+                    30 => 129.0,
+                    100 => 349.0,
+                    default => $qty * 3.5,
+                };
+
+                return ['reel_pack', $qty, $price, "রিল ভিডিও প্যাক ({$qty}টি)"];
+            })(),
+        };
+
+        $init = $this->gatewayManager->initiate(
+            (int) Auth::id(),
+            $payableType,
+            $payableId,
+            $amount,
+            $validated['gateway'],
+            [
+                'item_name' => $itemName,
+                'quantity' => $qty,
+                'customer_name' => Auth::user()?->name,
+                'customer_email' => Auth::user()?->email,
+                'customer_phone' => Auth::user()?->phone,
+            ]
+        );
+
+        if ($init['mode'] === 'wallet') {
+            return redirect()->route('dashboard')->with('success', "{$itemName} ওয়ালেট থেকে কেনা সফল হয়েছে!");
+        }
+
+        return redirect()->away($init['redirect_url']);
+    }
+
+    /**
+     * Local/Sandbox checkout confirmation view (bKash / Nagad / Rocket / Card).
+     */
+    public function sandboxCheckout(string $tx): Response
+    {
+        $transaction = PaymentTransaction::where('transaction_id', $tx)
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+
+        return Inertia::render('Pricing/SandboxCheckout', [
+            'transaction' => $transaction,
+        ]);
+    }
+
+    /**
+     * Confirm sandbox payment or handle gateway callback.
+     */
+    public function callback(Request $request, string $gateway): RedirectResponse
+    {
+        $txId = (string) ($request->input('tx') ?: $request->input('tran_id', ''));
+        $tx = PaymentTransaction::where('transaction_id', $txId)->firstOrFail();
+
+        $result = (string) $request->input('result', 'success');
+        if ($result === 'success') {
+            $this->gatewayManager->markPaid($tx, (string) $request->input('gateway_ref', ''));
+
+            if ($tx->payable_type === 'wallet_deposit') {
+                return redirect()->route('dashboard')->with('success', 'ওয়ালেটে ৳'.number_format((float) $tx->amount, 0).' সফলভাবে যোগ হয়েছে!');
+            }
+
+            return redirect()->route('pricing')->with('success', 'পেমেন্ট সফল হয়েছে! আপনার প্যাকেজ সক্রিয় করা হয়েছে।');
+        }
+
+        $tx->update(['status' => $result === 'cancel' ? 'cancelled' : 'failed']);
+
+        return redirect()->route('pricing')->with('error', 'পেমেন্ট সম্পন্ন হয়নি। আবার চেষ্টা করুন।');
+    }
+}

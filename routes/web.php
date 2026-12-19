@@ -1,17 +1,25 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminPhotocardHubController;
 use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
 use App\Http\Controllers\BackgroundRemoverController;
 use App\Http\Controllers\CampaignController;
+use App\Http\Controllers\CommunityHubController;
+use App\Http\Controllers\DailyCardController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\NewsAutomationController;
+use App\Http\Controllers\NewsCardController;
+use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaticPageController;
+use App\Http\Controllers\UtilityToolsController;
 use App\Models\Campaign;
 use App\Models\Category;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 
@@ -29,6 +37,69 @@ Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.c
 Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
 Route::get('/tools/bg-remover', fn () => redirect()->route('tools.bg-remover'));
 Route::get('/api/tools/frames-search', [BackgroundRemoverController::class, 'searchFrames'])->name('api.tools.frames-search')->middleware('throttle:60,1');
+
+// News Photo Card Maker Suite
+Route::get('/news-card', [NewsCardController::class, 'index'])->name('news-card.index');
+Route::get('/news-card/maker', [NewsCardController::class, 'maker'])->name('news-card.maker');
+Route::get('/news-card/templates', fn () => redirect()->route('news-card.index'));
+Route::get('/news-card/video', [NewsAutomationController::class, 'videoMaker'])->name('news-card.video');
+Route::get('/news-card/api-docs', [NewsAutomationController::class, 'apiDocs'])->name('news-card.api-docs');
+Route::post('/api/news-card/fetch-url', [NewsCardController::class, 'fetchUrl'])->name('api.news-card.fetch-url')->middleware('throttle:30,1');
+Route::get('/api/news-card/image-proxy', [NewsCardController::class, 'imageProxy'])->name('api.news-card.image-proxy')->middleware('throttle:60,1');
+Route::post('/api/news-card/favorite', [NewsCardController::class, 'toggleFavorite'])->name('api.news-card.favorite');
+Route::post('/api/news-card/save', [NewsCardController::class, 'storeCard'])->name('api.news-card.save')->middleware('throttle:40,1');
+Route::post('/api/news-card/download-zip', [NewsCardController::class, 'downloadZip'])->name('api.news-card.download-zip')->middleware('throttle:20,1');
+Route::post('/api/news-card/ai-script', [NewsAutomationController::class, 'generateAiScript'])->name('api.news-card.ai-script')->middleware('throttle:30,1');
+Route::post('/api/v1/news-card/webhook', [NewsAutomationController::class, 'webhookGenerate'])->name('api.news-card.webhook')->middleware('throttle:60,1');
+
+Route::middleware(['auth'])->group(function () {
+    Route::get('/news-card/setup', [NewsCardController::class, 'brandSetup'])->name('news-card.setup');
+    Route::post('/news-card/brand', [NewsCardController::class, 'saveBrand'])->name('news-card.brand.save');
+    Route::get('/news-card/my-cards', [NewsCardController::class, 'myCards'])->name('news-card.my-cards');
+    Route::get('/news-card/automation', [NewsAutomationController::class, 'automation'])->name('news-card.automation');
+    Route::post('/news-card/automation/portals', [NewsAutomationController::class, 'storePortal'])->name('news-card.automation.store');
+    Route::post('/news-card/automation/portals/{id}/sync', [NewsAutomationController::class, 'syncPortal'])->whereNumber('id')->name('news-card.automation.sync');
+    Route::get('/news-card/auto-news', [NewsAutomationController::class, 'autoNews'])->name('news-card.auto-news');
+    Route::post('/news-card/auto-news/sources', [NewsAutomationController::class, 'storeSource'])->name('news-card.auto-news.source');
+    Route::post('/news-card/auto-news/run', [NewsAutomationController::class, 'fetchAutoNews'])->name('news-card.auto-news.run');
+    Route::post('/news-card/auto-news/drafts/{id}/status', [NewsAutomationController::class, 'updateDraftStatus'])->whereNumber('id')->name('news-card.auto-news.draft');
+});
+
+// 64-District Daily Ready Cards
+Route::get('/daily-card', [DailyCardController::class, 'index'])->name('daily-card.index');
+Route::get('/daily-card/auto-post', [DailyCardController::class, 'autoPost'])->name('daily-card.auto-post');
+Route::get('/api/daily-card/data', [DailyCardController::class, 'data'])->name('api.daily-card.data')->middleware('throttle:60,1');
+
+// Pricing, Add-on Packs & Bangladeshi Payment Gateways
+Route::get('/pricing', [PaymentController::class, 'pricing'])->name('pricing');
+Route::get('/news-card/pricing', fn () => redirect()->route('pricing'));
+Route::get('/news-card/buy-pack', [PaymentController::class, 'buyPack'])->name('news-card.buy-pack');
+Route::middleware(['auth'])->group(function () {
+    Route::post('/checkout', [PaymentController::class, 'checkout'])->name('checkout');
+    Route::get('/payments/sandbox/{tx}', [PaymentController::class, 'sandboxCheckout'])->name('payments.sandbox');
+});
+Route::match(['get', 'post'], '/payments/callback/{gateway}', [PaymentController::class, 'callback'])->name('payments.callback');
+
+// Design Resources Hub, Creators Leaderboard, Public Polls & Tutorial Videos
+Route::get('/design-resources', [CommunityHubController::class, 'resources'])->name('resources.index');
+Route::post('/design-resources', [CommunityHubController::class, 'storeResource'])->middleware('auth')->name('resources.store');
+Route::get('/design-resources/{id}/download', [CommunityHubController::class, 'downloadResource'])->whereNumber('id')->name('resources.download');
+Route::get('/creators', [CommunityHubController::class, 'creators'])->name('creators.index');
+Route::post('/creators/{creatorId}/follow', [CommunityHubController::class, 'toggleFollow'])->whereNumber('creatorId')->middleware('auth')->name('creators.follow');
+Route::get('/polls', [CommunityHubController::class, 'polls'])->name('polls.index');
+Route::post('/polls/{id}/vote', [CommunityHubController::class, 'votePoll'])->whereNumber('id')->name('polls.vote')->middleware('throttle:30,1');
+Route::get('/tutorials', [CommunityHubController::class, 'tutorials'])->name('tutorials.index');
+
+// 12 Bangladesh Utility Tools
+Route::get('/tools', [UtilityToolsController::class, 'index'])->name('tools.index');
+Route::get('/tools/{slug}', [UtilityToolsController::class, 'show'])->name('tools.show');
+Route::get('/namaz-time', fn (Request $r) => app(UtilityToolsController::class)->show($r, 'namaz-time'))->name('tools.namaz-time');
+Route::get('/ramadan', fn (Request $r) => app(UtilityToolsController::class)->show($r, 'ramadan'))->name('tools.ramadan');
+Route::get('/calendar', fn (Request $r) => app(UtilityToolsController::class)->show($r, 'calendar'))->name('tools.calendar');
+Route::get('/holidays', fn (Request $r) => app(UtilityToolsController::class)->show($r, 'holidays'))->name('tools.holidays');
+Route::get('/kobe', fn (Request $r) => app(UtilityToolsController::class)->show($r, 'kobe'))->name('tools.kobe');
+Route::get('/tour', fn (Request $r) => app(UtilityToolsController::class)->show($r, 'tour'))->name('tools.tour');
+Route::get('/exam-routine', fn (Request $r) => app(UtilityToolsController::class)->show($r, 'exam-routine'))->name('tools.exam-routine');
 
 // Campaign Create, Edit & Update (Requires Auth — static /create MUST come before /{slug})
 Route::middleware(['auth'])->group(function () {
@@ -233,6 +304,16 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard/campaigns', [DashboardController::class, 'myCampaigns'])->name('dashboard.campaigns');
     Route::get('/dashboard/photos', [DashboardController::class, 'myPhotos'])->name('dashboard.photos');
     Route::get('/dashboard/saved', [DashboardController::class, 'savedCampaigns'])->name('dashboard.saved');
+    Route::get('/dashboard/transactions', [DashboardController::class, 'transactions'])->name('dashboard.transactions');
+    Route::get('/dashboard/purchased', [DashboardController::class, 'purchased'])->name('dashboard.purchased');
+    Route::post('/dashboard/wallet/deposit', [DashboardController::class, 'depositWallet'])->name('dashboard.wallet.deposit');
+    Route::post('/dashboard/wallet/withdraw', [DashboardController::class, 'withdrawWallet'])->name('dashboard.wallet.withdraw');
+    Route::post('/dashboard/kyc', [DashboardController::class, 'submitKyc'])->name('dashboard.kyc');
+    Route::post('/dashboard/trial/start', [DashboardController::class, 'startTrial'])->name('dashboard.trial.start');
+    Route::post('/dashboard/support/send', [DashboardController::class, 'sendSupportMessage'])->name('dashboard.support.send');
+    Route::get('/refer', [DashboardController::class, 'refer'])->name('refer');
+    Route::get('/notifications', [DashboardController::class, 'notifications'])->name('notifications');
+    Route::post('/notifications/read-all', [DashboardController::class, 'markAllNotificationsRead'])->name('notifications.read-all');
     Route::post('/dashboard/campaigns/{id}/toggle-status', [DashboardController::class, 'toggleCampaignStatus'])->name('dashboard.campaigns.toggle');
     Route::delete('/dashboard/campaigns/{id}', [DashboardController::class, 'deleteCampaign'])->name('dashboard.campaigns.delete');
 
@@ -296,6 +377,16 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::delete('/advertisements/{id}', [AdvertisementController::class, 'destroy'])->name('admin.advertisements.destroy');
 
     Route::get('/analytics', [AdminController::class, 'analytics'])->name('admin.analytics');
+
+    // PhotoCard Hub Admin Controls
+    Route::get('/photocard-hub', [AdminPhotocardHubController::class, 'index'])->name('admin.photocard-hub');
+    Route::post('/photocard-hub/polls', [AdminPhotocardHubController::class, 'storePoll'])->name('admin.photocard-hub.polls.store');
+    Route::post('/photocard-hub/tutorials', [AdminPhotocardHubController::class, 'storeTutorial'])->name('admin.photocard-hub.tutorials.store');
+    Route::post('/photocard-hub/campaigns/{id}/flags', [AdminPhotocardHubController::class, 'toggleCampaignFlags'])->whereNumber('id')->name('admin.photocard-hub.campaigns.flags');
+    Route::post('/photocard-hub/gateway-settings', [AdminPhotocardHubController::class, 'updateGatewaySettings'])->name('admin.photocard-hub.gateway');
+    Route::post('/photocard-hub/kyc/{id}', [AdminPhotocardHubController::class, 'reviewKyc'])->whereNumber('id')->name('admin.photocard-hub.kyc');
+    Route::post('/photocard-hub/withdrawals/{id}', [AdminPhotocardHubController::class, 'reviewWithdrawal'])->whereNumber('id')->name('admin.photocard-hub.withdrawals');
+    Route::post('/photocard-hub/support-reply', [AdminPhotocardHubController::class, 'replySupport'])->name('admin.photocard-hub.support-reply');
 });
 
 require __DIR__.'/auth.php';
