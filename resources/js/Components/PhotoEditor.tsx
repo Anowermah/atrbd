@@ -483,7 +483,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
     // Canvas-Embedded QR Code State
     const [enableCanvasQr, setEnableCanvasQr] = useState<boolean>(false);
-    const [canvasQrUrl, setCanvasQrUrl] = useState<string>(pageUrl || 'https://framefusion.atrbd.com');
+    const [canvasQrUrl, setCanvasQrUrl] = useState<string>(pageUrl || 'https://atrbd.com');
     const [canvasQrPosition, setCanvasQrPosition] = useState<'bottom_right' | 'bottom_left' | 'top_right' | 'top_left'>('bottom_right');
     const [canvasQrSize, setCanvasQrSize] = useState<number>(0.11);
     const qrCanvasRef = useRef<HTMLDivElement | null>(null);

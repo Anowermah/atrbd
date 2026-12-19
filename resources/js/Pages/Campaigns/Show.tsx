@@ -1065,7 +1065,7 @@ export default function Show({
                         <div ref={qrCanvasRef} className="p-5 rounded-2xl bg-gradient-to-b from-slate-50 to-white border border-slate-200/80 shadow-inner flex flex-col items-center justify-center space-y-3">
                             <div className="p-3 bg-white rounded-2xl shadow-sm border border-slate-100 inline-block">
                                 <QRCodeCanvas
-                                    value={currentUrl || `https://framefusion.atrbd.com/campaigns/${campaign.slug}`}
+                                    value={currentUrl || `https://atrbd.com/campaigns/${campaign.slug}`}
                                     size={200}
                                     level="H"
                                     includeMargin={true}
@@ -1073,7 +1073,7 @@ export default function Show({
                             </div>
                             <div className="text-center">
                                 <span className="text-xs font-black text-slate-900 block truncate max-w-[220px]">{title}</span>
-                                <span className="text-[10px] text-slate-400 font-mono">framefusion.atrbd.com</span>
+                                <span className="text-[10px] text-slate-400 font-mono">{typeof window !== 'undefined' ? window.location.host : 'atrbd.com'}</span>
                             </div>
                         </div>
 

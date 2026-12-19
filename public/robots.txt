@@ -7,4 +7,4 @@ Disallow: /login
 Disallow: /register
 Disallow: /password/
 
-Sitemap: https://framefusion.atrbd.com/sitemap.xml
+Sitemap: https://atrbd.com/sitemap.xml

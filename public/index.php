@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 define('LARAVEL_START', microtime(true));
 
 // Auto-check for vendor/autoload.php
-if (!file_exists(__DIR__.'/../vendor/autoload.php')) {
+if (! file_exists(__DIR__.'/../vendor/autoload.php')) {
     http_response_code(503);
     header('Content-Type: text/html; charset=utf-8');
     ?>
@@ -30,6 +30,10 @@ if (!file_exists(__DIR__.'/../vendor/autoload.php')) {
         <div class="box">
             <span class="badge">FrameFusion Platform</span>
             <h1>সার্ভার ইনিশিয়ালাইজেশন প্রয়োজন (Setup Required)</h1>
+            <?php $openBasedir = (string) ini_get('open_basedir'); ?>
+            <?php if ($openBasedir !== '') { ?>
+            <p style="color:#fbbf24;">সতর্কতা: PHP <code>open_basedir</code> চালু আছে (<code><?php echo htmlspecialchars($openBasedir, ENT_QUOTES, 'UTF-8'); ?></code>)। যদি <strong>aaPanel</strong> বা হোস্টিংয়ে সাইটের ডিরেক্টরি <code>/public</code> করা থাকে, তাহলে <strong>Anti-XSS attack (open_basedir)</strong> অপশনটি বন্ধ করুন অথবা <code>public/.user.ini</code> ডিলিট করুন — নইলে PHP <code>../vendor/autoload.php</code> পড়তে পারবে না।</p>
+            <?php } ?>
             <p>সার্ভারে <code>vendor/</code> (Composer Dependencies) ফোল্ডারটি পাওয়া যায়নি।</p>
             <p>আপনার <strong>cPanel Terminal</strong> অথবা <strong>SSH</strong> এ প্রজেক্টের রুট ডিরেক্টরিতে গিয়ে নিচের কমান্ডগুলো রান করুন:</p>
             <pre>composer install --optimize-autoloader
@@ -44,17 +48,17 @@ php artisan storage:link</pre>
 }
 
 // Auto-create .env from .env.example if missing
-if (!file_exists(__DIR__.'/../.env') && file_exists(__DIR__.'/../.env.example')) {
+if (! file_exists(__DIR__.'/../.env') && file_exists(__DIR__.'/../.env.example')) {
     @copy(__DIR__.'/../.env.example', __DIR__.'/../.env');
 }
 
 // Ensure database.sqlite exists if sqlite is used
-if (!file_exists(__DIR__.'/../database/database.sqlite') && file_exists(__DIR__.'/../database')) {
+if (! file_exists(__DIR__.'/../database/database.sqlite') && file_exists(__DIR__.'/../database')) {
     @touch(__DIR__.'/../database/database.sqlite');
 }
 
 // Auto-symlink storage if missing
-if (!file_exists(__DIR__.'/storage') && file_exists(__DIR__.'/../storage/app/public')) {
+if (! file_exists(__DIR__.'/storage') && file_exists(__DIR__.'/../storage/app/public')) {
     @symlink(__DIR__.'/../storage/app/public', __DIR__.'/storage');
 }
 
