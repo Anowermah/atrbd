@@ -67,6 +67,7 @@ class PlatformSetting extends Model
             'require_campaign_approval' => false,
             'google_login_enabled' => true,
             'maintenance_mode' => false,
+            'enable_dark_mode' => false,
 
             // Gamification & Badges
             'badges_enabled' => true,
@@ -88,7 +89,7 @@ class PlatformSetting extends Model
             'allow_multi_frame_campaigns' => true,
             'max_frames_per_campaign' => 5,
 
-            // SEO & Analytics
+            // AI Assistant & Chatbot Studio Controls
             'meta_title' => 'FrameFusion - Custom Photo Campaign & Twibbon Platform',
             'meta_description' => 'Create, customize, and celebrate visual photo campaigns and twibbons effortlessly.',
             'meta_keywords' => 'twibbon, photo frame, campaign, profile frame, photo editor, twibbon bangladesh, framefusion',
@@ -103,6 +104,13 @@ class PlatformSetting extends Model
             'page_about_content' => '',
             'page_privacy_content' => '',
             'page_terms_content' => '',
+
+            // Platform Feature Controls
+            'premium_portfolio_enabled' => true,
+            'batch_processing_enabled' => true,
+            'community_showcase_enabled' => true,
+            'custom_fonts_enabled' => true,
+            'element_library_enabled' => true,
 
             // AI Assistant & Chatbot Studio Controls
             'ai_assistant_enabled' => true,
