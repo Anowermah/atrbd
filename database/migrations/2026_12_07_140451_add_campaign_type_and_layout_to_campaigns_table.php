@@ -11,10 +11,20 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('campaigns', function (Blueprint $table) {
-            $table->foreignId('campaign_type_id')->nullable()->after('category_id')->constrained('campaign_types')->nullOnDelete();
-            $table->json('layout_config')->nullable()->after('slots_config');
-        });
+        if (Schema::hasTable('campaigns')) {
+            Schema::table('campaigns', function (Blueprint $table) {
+                if (! Schema::hasColumn('campaigns', 'campaign_type_id')) {
+                    if (Schema::hasTable('campaign_types')) {
+                        $table->foreignId('campaign_type_id')->nullable()->after('category_id')->constrained('campaign_types')->nullOnDelete();
+                    } else {
+                        $table->unsignedBigInteger('campaign_type_id')->nullable()->after('category_id');
+                    }
+                }
+                if (! Schema::hasColumn('campaigns', 'layout_config')) {
+                    $table->json('layout_config')->nullable()->after('slots_config');
+                }
+            });
+        }
     }
 
     /**
@@ -22,9 +32,18 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('campaigns', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('campaign_type_id');
-            $table->dropColumn('layout_config');
-        });
+        if (Schema::hasTable('campaigns')) {
+            Schema::table('campaigns', function (Blueprint $table) {
+                if (Schema::hasColumn('campaigns', 'campaign_type_id')) {
+                    // If campaign_type_id was added as foreignId with constrained FK, dropConstrainedForeignId would work.
+                    // But since the up() method may have added unsignedBigInteger when campaign_types table doesn't exist,
+                    // we use dropColumn which works for both cases.
+                    $table->dropColumn('campaign_type_id');
+                }
+                if (Schema::hasColumn('campaigns', 'layout_config')) {
+                    $table->dropColumn('layout_config');
+                }
+            });
+        }
     }
 };

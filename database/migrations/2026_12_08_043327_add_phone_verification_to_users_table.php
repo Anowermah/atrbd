@@ -11,12 +11,22 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->string('phone', 20)->nullable()->unique()->after('email');
-            $table->timestamp('phone_verified_at')->nullable()->after('email_verified_at');
-            $table->string('phone_otp', 6)->nullable()->after('phone_verified_at');
-            $table->timestamp('phone_otp_expires_at')->nullable()->after('phone_otp');
-        });
+        if (Schema::hasTable('users')) {
+            Schema::table('users', function (Blueprint $table) {
+                if (! Schema::hasColumn('users', 'phone')) {
+                    $table->string('phone', 20)->nullable()->unique()->after('email');
+                }
+                if (! Schema::hasColumn('users', 'phone_verified_at')) {
+                    $table->timestamp('phone_verified_at')->nullable()->after('email_verified_at');
+                }
+                if (! Schema::hasColumn('users', 'phone_otp')) {
+                    $table->string('phone_otp', 6)->nullable()->after('phone_verified_at');
+                }
+                if (! Schema::hasColumn('users', 'phone_otp_expires_at')) {
+                    $table->timestamp('phone_otp_expires_at')->nullable()->after('phone_otp');
+                }
+            });
+        }
     }
 
     /**
@@ -24,8 +34,16 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            $table->dropColumn(['phone', 'phone_verified_at', 'phone_otp', 'phone_otp_expires_at']);
-        });
+        if (Schema::hasTable('users')) {
+            Schema::table('users', function (Blueprint $table) {
+                $cols = array_filter(
+                    ['phone', 'phone_verified_at', 'phone_otp', 'phone_otp_expires_at'],
+                    fn (string $c) => Schema::hasColumn('users', $c)
+                );
+                if (! empty($cols)) {
+                    $table->dropColumn($cols);
+                }
+            });
+        }
     }
 };
