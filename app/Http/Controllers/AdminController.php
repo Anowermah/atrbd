@@ -182,6 +182,16 @@ class AdminController extends Controller implements HasMiddleware
             'enable_ai_bg_removal',
             'hero_slider_enabled',
             'google_login_enabled',
+            'enable_dark_mode',
+            'badges_enabled',
+            'points_system_enabled',
+            'level_system_enabled',
+            'achievement_tracking_enabled',
+            'premium_portfolio_enabled',
+            'batch_processing_enabled',
+            'community_showcase_enabled',
+            'custom_fonts_enabled',
+            'element_library_enabled',
         ];
 
         $validated = $request->validate([

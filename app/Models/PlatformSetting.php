@@ -68,6 +68,15 @@ class PlatformSetting extends Model
             'google_login_enabled' => true,
             'maintenance_mode' => false,
 
+            // Gamification & Badges
+            'badges_enabled' => true,
+            'points_system_enabled' => true,
+            'level_system_enabled' => true,
+            'achievement_tracking_enabled' => true,
+            'default_badge_points' => 10,
+            'max_level' => 10,
+            'badge_categories' => ['Beginner', 'Intermediate', 'Expert', 'Master'],
+
             // Twibbonize & Advanced Campaign Engine
             'enable_campaign_captions' => true,
             'default_campaign_hashtags' => '#FrameFusion #Campaign #PhotoFrame',

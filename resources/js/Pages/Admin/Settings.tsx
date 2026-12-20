@@ -54,6 +54,7 @@ export default function AdminSettings({
         require_campaign_approval: !!settings.require_campaign_approval,
         google_login_enabled: settings.google_login_enabled !== false,
         maintenance_mode: !!settings.maintenance_mode,
+        enable_dark_mode: !!settings.enable_dark_mode,
 
         // Twibbonize & Advanced Campaign Engine
         enable_campaign_captions: settings.enable_campaign_captions !== false,
@@ -97,6 +98,31 @@ export default function AdminSettings({
         enable_sms_verification: settings.enable_sms_verification !== false,
         bulksms_api_key: settings.bulksms_api_key || '',
         bulksms_sender_id: settings.bulksms_sender_id || '',
+
+        // Gamification & Badges
+        badges_enabled: settings.badges_enabled !== false,
+        points_system_enabled: !!settings.points_system_enabled,
+        level_system_enabled: !!settings.level_system_enabled,
+        achievement_tracking_enabled: !!settings.achievement_tracking_enabled,
+        default_badge_points: settings.default_badge_points || 10,
+        max_level: settings.max_level || 10,
+        badge_categories: settings.badge_categories || ['Beginner', 'Intermediate', 'Expert', 'Master'],
+
+        // Premium Portfolio & Profile
+        premium_portfolio_enabled: settings.premium_portfolio_enabled !== false,
+        portfolio_bio_enabled: !!settings.portfolio_bio_enabled,
+        portfolio_bio_placeholder: settings.portfolio_bio_placeholder || 'আমার সম্পর্কে কিছু লিখুন...',
+
+        // Batch Processing
+        batch_processing_enabled: settings.batch_processing_enabled !== false,
+        batch_queue_size: settings.batch_queue_size || 10,
+
+        // Community Showcase
+        community_showcase_enabled: settings.community_showcase_enabled !== false,
+
+        // Custom Fonts & Element Library
+        custom_fonts_enabled: settings.custom_fonts_enabled !== false,
+        element_library_enabled: settings.element_library_enabled !== false,
     });
 
     type SettingsTab = 'branding' | 'hero' | 'contact' | 'features' | 'ai' | 'seo' | 'pages';
@@ -1074,11 +1100,251 @@ export default function AdminSettings({
                                             </div>
                                         </div>
                                     </div>
+                                            {/* Gamification, Portfolio, Batch & Community Controls */}
+                                            <div className="pt-6 border-t border-gray-200/80">
+                                                <div className="mb-4">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-indigo-100 text-indigo-800 rounded-md">
+                                                            Gamification & Portfolio
+                                                        </span>
+                                                        <h4 className="text-sm font-extrabold text-gray-900">Gamification, Portfolio & Batch Controls</h4>
+                                                    </div>
+                                                    <p className="text-xs text-gray-500 mt-0.5">Badges, points, levels, and portfolio management</p>
+                                                </div>
+
+                                                <div className="space-y-4">
+                                                    {/* Badges Enabled */}
+                                                    <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                        <div>
+                                                            <span className="text-xs font-bold text-gray-900 block">Badge System</span>
+                                                            <span className="text-[11px] text-gray-500">Enable/disable badge system for campaign achievements</span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.badges_enabled}
+                                                                onChange={e => handleChange('badges_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                        </label>
+                                                    </div>
+
+                                                    {/* Active Points System */}
+                                                    <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                        <div>
+                                                            <span className="text-xs font-bold text-gray-900 block">Active Points System</span>
+                                                            <span className="text-[11px] text-gray-500">Track points for supporter interactions</span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.points_system_enabled}
+                                                                onChange={e => handleChange('points_system_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                        </label>
+                                                        <div className="ml-4 text-right">
+                                                            <input
+                                                                type="number"
+                                                                min={1}
+                                                                max={100}
+                                                                value={formData.default_badge_points}
+                                                                onChange={e => handleChange('default_badge_points', parseInt(e.target.value) || 10)}
+                                                                className="w-24 p-1.5 rounded-xl border border-gray-200 text-xs bg-white text-center font-bold"
+                                                                placeholder="10"
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Level System */}
+                                                    <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                        <div>
+                                                            <span className="text-xs font-bold text-gray-900 block">Level System</span>
+                                                            <span className="text-[11px] text-gray-500">Enable level progression for badge accumulation</span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.level_system_enabled}
+                                                                onChange={e => handleChange('level_system_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                        </label>
+                                                        <div className="ml-4 text-right">
+                                                            <input
+                                                                type="number"
+                                                                min={1}
+                                                                max={50}
+                                                                value={formData.max_level}
+                                                                onChange={e => handleChange('max_level', parseInt(e.target.value) || 10)}
+                                                                className="w-24 p-1.5 rounded-xl border border-gray-200 text-xs bg-white text-center font-bold"
+                                                                placeholder="10"
+                                                            />
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Achievement Tracking */}
+                                                    <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                        <div>
+                                                            <span className="text-xs font-bold text-gray-900 block">Achievement Tracking</span>
+                                                            <span className="text-[11px] text-gray-500">Track and display user achievements</span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.achievement_tracking_enabled}
+                                                                onChange={e => handleChange('achievement_tracking_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                        </label>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Premium Portfolio Controls */}
+                                            <div className="pt-4 border-t border-gray-200/80">
+                                                <div className="space-y-3">
+                                                    <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                        <div>
+                                                            <span className="text-xs font-bold text-gray-900 block">Premium Portfolio</span>
+                                                            <span className="text-[11px] text-gray-500">Enable premium profile features</span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.premium_portfolio_enabled}
+                                                                onChange={e => handleChange('premium_portfolio_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                        </label>
+                                                    </div>
+
+                                                    <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                        <div>
+                                                            <span className="text-xs font-bold text-gray-900 block">Portfolio Bio</span>
+                                                            <span className="text-[11px] text-gray-500">Allow supporters to add a bio description</span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.portfolio_bio_enabled}
+                                                                onChange={e => handleChange('portfolio_bio_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                        </label>
+                                                    </div>
+
+                                                    <div className="space-y-1">
+                                                        <label className="text-[11px] font-bold text-gray-700 whitespace-nowrap">Bio Placeholder:</label>
+                                                        <input
+                                                            type="text"
+                                                            value={formData.portfolio_bio_placeholder}
+                                                            onChange={e => handleChange('portfolio_bio_placeholder', e.target.value)}
+                                                            className="w-full p-2 rounded-xl border border-gray-200 bg-white text-xs"
+                                                            placeholder="আমার সম্পর্কে কিছু লিখুন..."
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Batch Processing Controls */}
+                                            <div className="pt-4 border-t border-gray-200/80">
+                                                <div className="space-y-3">
+                                                    <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                        <div>
+                                                            <span className="text-xs font-bold text-gray-900 block">Batch Processing</span>
+                                                            <span className="text-[11px] text-gray-500">Process multiple campaigns at once</span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.batch_processing_enabled}
+                                                                onChange={e => handleChange('batch_processing_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                        </label>
+                                                    </div>
+
+                                                    <div className="space-y-1">
+                                                        <label className="text-[11px] font-bold text-gray-700 whitespace-nowrap">Batch Queue Size:</label>
+                                                        <input
+                                                            type="number"
+                                                            min={1}
+                                                            max={50}
+                                                            value={formData.batch_queue_size}
+                                                            onChange={e => handleChange('batch_queue_size', parseInt(e.target.value) || 10)}
+                                                            className="w-24 p-1.5 rounded-xl border border-gray-200 text-xs bg-white text-center font-bold"
+                                                            placeholder="10"
+                                                        />
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Community Showcase Controls */}
+                                            <div className="pt-4 border-t border-gray-200/80">
+                                                <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                    <div>
+                                                        <span className="text-xs font-bold text-gray-900 block">Community Showcase</span>
+                                                        <span className="text-[11px] text-gray-500">Enable community feed display</span>
+                                                    </div>
+                                                    <label className="relative inline-flex items-center cursor-pointer">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={formData.community_showcase_enabled}
+                                                            onChange={e => handleChange('community_showcase_enabled', e.target.checked)}
+                                                            className="sr-only peer"
+                                                        />
+                                                        <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                    </label>
+                                                </div>
+                                            </div>
+
+                                            {/* Custom Fonts & Element Library */}
+                                            <div className="pt-4 border-t border-gray-200/80">
+                                                <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                    <div>
+                                                        <span className="text-xs font-bold text-gray-900 block">Custom Fonts & Elements</span>
+                                                        <span className="text-[11px] text-gray-500">Access additional fonts and design elements</span>
+                                                    </div>
+                                                    <label className="relative inline-flex items-center cursor-pointer">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={formData.custom_fonts_enabled}
+                                                            onChange={e => handleChange('custom_fonts_enabled', e.target.checked)}
+                                                            className="sr-only peer"
+                                                        />
+                                                        <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                    </label>
+                                                </div>
+
+                                                <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                    <div>
+                                                        <span className="text-xs font-bold text-gray-900 block">Element Library</span>
+                                                        <span className="text-[11px] text-gray-500">Enable element library for drag-and-drop components</span>
+                                                    </div>
+                                                    <label className="relative inline-flex items-center cursor-pointer">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={formData.element_library_enabled}
+                                                            onChange={e => handleChange('element_library_enabled', e.target.checked)}
+                                                            className="sr-only peer"
+                                                        />
+                                                        <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             )}
-
-                            {/* TAB 5: SEO & Web Analytics */}
-                            {activeTab === 'seo' && (
+                                                                        {activeTab === 'seo' && (
                                 <div className="space-y-5">
                                     <div className="border-b border-gray-100 pb-3">
                                         <h3 className="text-base font-bold text-gray-900">SEO & Tracking Analytics</h3>
