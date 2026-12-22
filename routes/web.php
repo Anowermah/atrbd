@@ -327,9 +327,17 @@ Route::middleware(['auth'])->group(function () {
 // Admin Dashboard Routes
 Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/', [AdminController::class, 'index'])->name('admin.index');
+    Route::get('/profile', [AdminController::class, 'adminProfile'])->name('admin.profile');
+    Route::post('/profile', [AdminController::class, 'updateAdminProfile'])->name('admin.profile.update');
+    Route::post('/profile/password', [AdminController::class, 'updateAdminPassword'])->name('admin.profile.password');
+    Route::post('/profile/logout-others', [AdminController::class, 'logoutOtherSessions'])->name('admin.profile.logout-others');
+
     Route::get('/users', [AdminController::class, 'users'])->name('admin.users');
     Route::get('/users/{id}', [AdminController::class, 'showUser'])->name('admin.users.show');
     Route::put('/users/{id}', [AdminController::class, 'updateUserProfile'])->name('admin.users.update');
+    Route::post('/users/{id}/wallet-adjust', [AdminController::class, 'adjustUserWallet'])->name('admin.users.wallet-adjust');
+    Route::post('/users/{id}/subscription', [AdminController::class, 'assignUserSubscription'])->name('admin.users.subscription');
+    Route::post('/users/{id}/notify', [AdminController::class, 'sendUserNotification'])->name('admin.users.notify');
     Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
     Route::post('/users/{id}/toggle-phone-verification', [AdminController::class, 'togglePhoneVerification'])->name('admin.users.toggle-phone');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');

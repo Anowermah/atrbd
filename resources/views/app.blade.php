@@ -116,7 +116,7 @@
         <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
         <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
         <link rel="shortcut icon" href="{{ $faviconUrl }}">
-        <meta name="theme-color" content="{{ \App\Models\PlatformSetting::get('primary_color', '#635BFF') }}">
+        <meta name="theme-color" content="{{ \App\Models\PlatformSetting::get('primary_color', '#0a6b0a') }}">
 
         <!-- Structured Data (JSON-LD) for Search Engines -->
         @if($isCampaignPage)
@@ -207,7 +207,7 @@
         @vite(['resources/js/app.tsx', "resources/js/Pages/{$page['component']}.tsx"])
         @inertiaHead
     </head>
-    <body class="font-sans antialiased bg-[#F8F9FC] text-[#171923] selection:bg-brand-500 selection:text-white">
+    <body class="font-sans antialiased bg-[#f0fdf4] text-[#0f172a] selection:bg-brand-600 selection:text-white">
         @if(!empty($gaId) && str_starts_with($gaId, 'GTM-'))
             <!-- Google Tag Manager (noscript) -->
             <noscript><iframe src="https://www.googletagmanager.com/ns.html?id={{ $gaId }}"
@@ -215,19 +215,19 @@
             <!-- End Google Tag Manager (noscript) -->
         @endif
         <!-- Initial Instant Loader (Smoothly fades out once React mounts) -->
-        <div id="initial-page-loader" style="position:fixed;inset:0;z-index:99999;background:#F8F9FC;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,-apple-system,sans-serif;transition:opacity 0.25s ease-out;">
-            <div style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#635BFF,#8B5CF6);display:flex;align-items:center;justify-content:center;box-shadow:0 10px 25px -5px rgba(99,91,255,0.35);margin-bottom:16px;">
+        <div id="initial-page-loader" style="position:fixed;inset:0;z-index:99999;background:#f0fdf4;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Hind Siliguri',system-ui,-apple-system,sans-serif;transition:opacity 0.25s ease-out;">
+            <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#0a6b0a,#047857);display:flex;align-items:center;justify-content:center;box-shadow:0 12px 28px -6px rgba(10,107,10,0.38);margin-bottom:16px;">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
                     <circle cx="9" cy="9" r="2"/>
                     <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
                 </svg>
             </div>
-            <div style="width:24px;height:24px;border:3px solid #E2E8F0;border-top-color:#635BFF;border-radius:50%;animation:ffSpin 0.75s linear infinite;"></div>
+            <div style="width:24px;height:24px;border:3px solid #dcfce7;border-top-color:#0a6b0a;border-radius:50%;animation:ffSpin 0.75s linear infinite;"></div>
             <style>@keyframes ffSpin{to{transform:rotate(360deg)}}</style>
             <div id="loader-fallback-prompt" style="display:none;margin-top:16px;text-align:center;">
                 <p style="font-size:12px;color:#64748B;margin:0 0 8px 0;">লোড হতে কিছুটা সময় নিচ্ছে?</p>
-                <button onclick="window.location.reload(true)" style="padding:6px 14px;font-size:11px;font-weight:700;color:#635BFF;background:#EEF2FF;border:1px solid #C7D2FE;border-radius:8px;cursor:pointer;">রিফ্রেশ করুন</button>
+                <button onclick="window.location.reload(true)" style="padding:6px 14px;font-size:11px;font-weight:700;color:#0a6b0a;background:#dcfce7;border:1px solid #86efac;border-radius:8px;cursor:pointer;">রিফ্রেশ করুন</button>
             </div>
             <script>
                 setTimeout(function(){

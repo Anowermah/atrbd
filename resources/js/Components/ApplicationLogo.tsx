@@ -5,15 +5,16 @@ interface LogoProps {
     className?: string;
     showTagline?: boolean;
     size?: 'sm' | 'md' | 'lg';
+    inverted?: boolean;
 }
 
-export default function ApplicationLogo({ className = '', showTagline = false, size = 'md' }: LogoProps) {
+export default function ApplicationLogo({ className = '', showTagline = false, size = 'md', inverted = false }: LogoProps) {
     const { platform_settings } = (usePage?.()?.props || {}) as any;
     const siteName = platform_settings?.site_name || 'FrameFusion';
     const siteTagline = platform_settings?.site_tagline || 'Create • Customize • Celebrate';
     const siteLogo = platform_settings?.site_logo;
 
-    const iconSize = size === 'sm' ? 26 : size === 'lg' ? 42 : 34;
+    const iconSize = size === 'sm' ? 28 : size === 'lg' ? 42 : 34;
     const textSize = size === 'sm' ? 'text-base sm:text-lg' : size === 'lg' ? 'text-2xl sm:text-3xl' : 'text-lg sm:text-xl';
 
     return (
@@ -30,15 +31,15 @@ export default function ApplicationLogo({ className = '', showTagline = false, s
                         xmlns="http://www.w3.org/2000/svg"
                         className="drop-shadow-sm transition-transform hover:scale-105 duration-200"
                     >
-                        <rect x="4" y="4" width="40" height="40" rx="12" fill="url(#brandGrad)" />
+                        <rect x="4" y="4" width="40" height="40" rx="13" fill="url(#brandEmeraldGrad)" />
                         <rect x="11" y="11" width="26" height="26" rx="8" stroke="#FFFFFF" strokeWidth="3" strokeDasharray="6 3" />
                         <circle cx="24" cy="24" r="6" fill="#FFFFFF" />
-                        <circle cx="34" cy="14" r="3" fill="#FF6B8A" />
+                        <circle cx="34" cy="14" r="3.2" fill="#FBBF24" />
                         <defs>
-                            <linearGradient id="brandGrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-                                <stop stopColor="#635BFF" />
-                                <stop offset="0.6" stopColor="#8B5CF6" />
-                                <stop offset="1" stopColor="#FF6B8A" />
+                            <linearGradient id="brandEmeraldGrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
+                                <stop stopColor="#0a6b0a" />
+                                <stop offset="0.55" stopColor="#047857" />
+                                <stop offset="1" stopColor="#10b981" />
                             </linearGradient>
                         </defs>
                     </svg>
@@ -48,15 +49,17 @@ export default function ApplicationLogo({ className = '', showTagline = false, s
                 <div className={`flex items-center leading-none ${textSize}`}>
                     {siteName === 'FrameFusion' ? (
                         <span className="font-black tracking-tight inline-flex items-center">
-                            <span className="text-slate-900">Frame</span>
-                            <span className="text-brand-600">Fusion</span>
+                            <span className={inverted ? 'text-white' : 'text-slate-900'}>Frame</span>
+                            <span className={inverted ? 'text-emerald-300' : 'text-brand-600'}>Fusion</span>
                         </span>
                     ) : (
-                        <span className="text-slate-900 font-black tracking-tight">{siteName}</span>
+                        <span className={`font-black tracking-tight ${inverted ? 'text-white' : 'text-slate-900'}`}>
+                            {siteName}
+                        </span>
                     )}
                 </div>
                 {showTagline && (
-                    <span className="text-[10px] text-gray-500 font-medium tracking-wider uppercase mt-0.5">
+                    <span className={`text-[10px] font-medium tracking-wider uppercase mt-0.5 ${inverted ? 'text-emerald-200/80' : 'text-slate-500'}`}>
                         {siteTagline}
                     </span>
                 )}

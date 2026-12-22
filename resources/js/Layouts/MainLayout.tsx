@@ -27,7 +27,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
     const isBgRemoverPage = url.startsWith('/remove-bg');
 
     return (
-        <div className="min-h-screen flex flex-col bg-[#F8F9FC] font-sans antialiased text-[#171923] w-full max-w-full min-w-0 overflow-x-clip">
+        <div className="min-h-screen flex flex-col bg-mint-dots font-sans antialiased text-[#0f172a] w-full max-w-full min-w-0 overflow-x-clip">
             {/* Sticky Top Header (Pinned at top on mobile and desktop) */}
             <div className="sticky top-0 z-40 w-full shrink-0">
                 {isMaintenance && isAdmin && (
@@ -38,7 +38,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                 {hasAnnouncement && (
                     <aside 
                         aria-label="Announcement"
-                        className="bg-gradient-to-r from-purple-700 via-brand-600 to-indigo-700 text-white text-xs font-semibold px-4 py-2 flex items-center justify-between shadow-xs"
+                        className="bg-gradient-to-r from-[#0a6b0a] via-[#065f46] to-[#047857] text-white text-xs font-semibold px-4 py-2 flex items-center justify-between shadow-xs"
                     >
                         <div className="flex-1 flex items-center justify-center gap-2 text-center">
                             <Megaphone className="w-3.5 h-3.5 animate-bounce shrink-0 text-amber-300" />

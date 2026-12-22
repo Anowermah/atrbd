@@ -8,11 +8,18 @@ use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\GeneratedPhoto;
 use App\Models\HeroSlide;
+use App\Models\KycVerification;
 use App\Models\PlatformSetting;
 use App\Models\Report;
 use App\Models\SiteVisit;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
+use App\Models\UserLoginHistory;
+use App\Models\UserNotification;
+use App\Models\UserSubscription;
+use App\Models\WalletTransaction;
 use Carbon\Carbon;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -20,10 +27,12 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Inertia\Response as InertiaResponse;
 
 class AdminController extends Controller implements HasMiddleware
 {
@@ -1057,7 +1066,7 @@ class AdminController extends Controller implements HasMiddleware
     /**
      * Display a specific User's full profile and campaigns for Super Admin / Admin
      */
-    public function showUser(int $id)
+    public function showUser(int $id): InertiaResponse
     {
         $targetUser = User::withCount('campaigns')->findOrFail($id);
         $campaigns = Campaign::where('creator_id', $targetUser->id)
@@ -1066,11 +1075,315 @@ class AdminController extends Controller implements HasMiddleware
 
         $totalSupporters = (int) $campaigns->sum('supporters_count');
 
+        $walletTransactions = Schema::hasTable('wallet_transactions')
+            ? WalletTransaction::query()
+                ->where('user_id', $targetUser->id)
+                ->latest()
+                ->limit(10)
+                ->get()
+            : [];
+
+        $latestKyc = Schema::hasTable('kyc_verifications')
+            ? KycVerification::query()
+                ->where('user_id', $targetUser->id)
+                ->latest()
+                ->first()
+            : null;
+
+        $activeSubscription = Schema::hasTable('user_subscriptions')
+            ? UserSubscription::query()
+                ->with('plan')
+                ->where('user_id', $targetUser->id)
+                ->where('status', 'active')
+                ->where(function ($q) {
+                    $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
+                })
+                ->latest()
+                ->first()
+            : null;
+
+        $availablePlans = Schema::hasTable('subscription_plans')
+            ? SubscriptionPlan::query()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->get(['id', 'name', 'name_bn', 'price', 'duration_days', 'reel_limit', 'ai_voice_limit'])
+            : [];
+
+        $loginHistories = Schema::hasTable('user_login_histories')
+            ? UserLoginHistory::query()
+                ->where('user_id', $targetUser->id)
+                ->latest('logged_in_at')
+                ->limit(8)
+                ->get(['id', 'ip_address', 'device_label', 'logged_in_at'])
+            : [];
+
+        $referralsCount = Schema::hasColumn('users', 'referred_by_id')
+            ? User::where('referred_by_id', $targetUser->id)->count()
+            : 0;
+
+        $referralEarnings = Schema::hasTable('wallet_transactions')
+            ? (float) WalletTransaction::query()
+                ->where('user_id', $targetUser->id)
+                ->where('type', 'referral')
+                ->where('status', 'completed')
+                ->sum('amount')
+            : 0.0;
+
         return Inertia::render('Admin/UserProfile', [
             'targetUser' => $targetUser,
             'campaigns' => $campaigns,
             'totalSupporters' => $totalSupporters,
+            'walletTransactions' => $walletTransactions,
+            'latestKyc' => $latestKyc,
+            'activeSubscription' => $activeSubscription,
+            'availablePlans' => $availablePlans,
+            'loginHistories' => $loginHistories,
+            'referralStats' => [
+                'count' => $referralsCount,
+                'earnings' => $referralEarnings,
+                'code' => $targetUser->referral_code,
+            ],
         ]);
+    }
+
+    /**
+     * Dedicated Admin / Super Admin Profile, Security, Sessions & Team Page
+     */
+    public function adminProfile(): InertiaResponse
+    {
+        $admin = Auth::user();
+
+        $loginHistories = Schema::hasTable('user_login_histories')
+            ? UserLoginHistory::query()
+                ->where('user_id', $admin->id)
+                ->latest('logged_in_at')
+                ->limit(10)
+                ->get(['id', 'ip_address', 'device_label', 'logged_in_at'])
+            : [];
+
+        $adminTeam = User::query()
+            ->whereIn('role', ['super_admin', 'admin'])
+            ->orderByRaw("CASE WHEN role = 'super_admin' THEN 0 ELSE 1 END")
+            ->orderBy('name')
+            ->get(['id', 'name', 'email', 'phone', 'role', 'status', 'avatar_url', 'created_at']);
+
+        $platformSummary = [
+            'totalUsers' => User::count(),
+            'totalCampaigns' => Campaign::count(),
+            'pendingCampaigns' => Campaign::where('status', 'pending')->count(),
+            'pendingKyc' => Schema::hasTable('kyc_verifications')
+                ? KycVerification::where('status', 'pending')->count()
+                : 0,
+            'maintenanceMode' => (bool) PlatformSetting::get('maintenance_mode', false),
+            'bkashEnabled' => (bool) PlatformSetting::get('bkash_enabled', true),
+            'phpVersion' => PHP_VERSION,
+            'laravelVersion' => app()->version(),
+        ];
+
+        return Inertia::render('Admin/Profile', [
+            'adminUser' => $admin,
+            'loginHistories' => $loginHistories,
+            'adminTeam' => $adminTeam,
+            'platformSummary' => $platformSummary,
+        ]);
+    }
+
+    /**
+     * Update current Admin's own profile & avatar
+     */
+    public function updateAdminProfile(Request $request): RedirectResponse
+    {
+        $admin = Auth::user();
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$admin->id],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'bio' => ['nullable', 'string', 'max:500'],
+            'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        unset($validated['avatar']);
+
+        if ($request->hasFile('avatar')) {
+            $path = $request->file('avatar')->store('avatars', 'public');
+            $admin->avatar_url = '/storage/'.$path;
+        }
+
+        $admin->fill($validated);
+        $admin->save();
+
+        return back()->with('success', 'অ্যাডমিন প্রোফাইল সফলভাবে আপডেট হয়েছে।');
+    }
+
+    /**
+     * Change current Admin's password
+     */
+    public function updateAdminPassword(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'current_password' => ['required', 'current_password'],
+            'password' => ['required', 'string', 'min:8', 'confirmed'],
+        ]);
+
+        $admin = Auth::user();
+        $admin->password = Hash::make($validated['password']);
+        $admin->save();
+
+        return back()->with('success', 'পাসওয়ার্ড সফলভাবে পরিবর্তন করা হয়েছে।');
+    }
+
+    /**
+     * Log out current Admin from all other devices/browsers
+     */
+    public function logoutOtherSessions(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'password' => ['required', 'current_password'],
+        ]);
+
+        Auth::logoutOtherDevices($validated['password']);
+
+        return back()->with('success', 'অন্য সব ডিভাইসের সেশন সফলভাবে লগআউট করা হয়েছে।');
+    }
+
+    /**
+     * Adjust a user's wallet balance directly from Admin User Profile
+     */
+    public function adjustUserWallet(Request $request, int $id): RedirectResponse
+    {
+        $targetUser = User::findOrFail($id);
+        $currentUser = Auth::user();
+
+        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can adjust a Super Admin wallet.');
+        }
+
+        $validated = $request->validate([
+            'direction' => ['required', 'in:credit,debit'],
+            'amount' => ['required', 'numeric', 'min:1', 'max:500000'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $amount = round((float) $validated['amount'], 2);
+        $direction = $validated['direction'];
+        $note = trim((string) ($validated['note'] ?? ''));
+
+        $error = null;
+
+        DB::transaction(function () use ($targetUser, $amount, $direction, $note, &$error) {
+            $locked = User::query()->whereKey($targetUser->id)->lockForUpdate()->firstOrFail();
+            $currentBalance = (float) ($locked->wallet_balance ?? 0);
+
+            if ($direction === 'debit' && $currentBalance < $amount) {
+                $error = 'ইউজারের ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই।';
+
+                return;
+            }
+
+            $newBalance = $direction === 'credit'
+                ? $currentBalance + $amount
+                : $currentBalance - $amount;
+
+            $locked->wallet_balance = $newBalance;
+            $locked->save();
+
+            if (Schema::hasTable('wallet_transactions')) {
+                WalletTransaction::create([
+                    'user_id' => $locked->id,
+                    'type' => $direction === 'credit' ? 'deposit' : 'withdraw',
+                    'amount' => $amount,
+                    'balance_after' => $newBalance,
+                    'gateway' => 'admin_manual',
+                    'status' => 'completed',
+                    'note' => $note !== '' ? $note : ($direction === 'credit' ? 'Admin Wallet Credit' : 'Admin Wallet Debit'),
+                ]);
+            }
+        });
+
+        if ($error !== null) {
+            return back()->with('error', $error);
+        }
+
+        $label = $direction === 'credit' ? "৳{$amount} যোগ করা হয়েছে" : "৳{$amount} কর্তন করা হয়েছে";
+        UserNotification::notifyUser(
+            $targetUser->id,
+            'ওয়ালেট ব্যালেন্স আপডেট',
+            "অ্যাডমিন আপনার ওয়ালেটে {$label}।".($note !== '' ? " নোট: {$note}" : ''),
+            'wallet',
+            '/dashboard/transactions'
+        );
+
+        return back()->with('success', "{$targetUser->name}-এর ওয়ালেটে {$label}।");
+    }
+
+    /**
+     * Manually assign or extend a user's subscription plan from Admin User Profile
+     */
+    public function assignUserSubscription(Request $request, int $id): RedirectResponse
+    {
+        $targetUser = User::findOrFail($id);
+
+        if (! Schema::hasTable('user_subscriptions') || ! Schema::hasTable('subscription_plans')) {
+            return back()->with('error', 'সাবস্ক্রিপশন টেবিল ডাটাবেজে পাওয়া যায়নি।');
+        }
+
+        $validated = $request->validate([
+            'plan_id' => ['required', 'integer', 'exists:subscription_plans,id'],
+            'duration_days' => ['nullable', 'integer', 'min:1', 'max:3650'],
+        ]);
+
+        $plan = SubscriptionPlan::findOrFail($validated['plan_id']);
+        $days = (int) ($validated['duration_days'] ?: $plan->duration_days ?: 30);
+
+        UserSubscription::query()
+            ->where('user_id', $targetUser->id)
+            ->where('status', 'active')
+            ->update(['status' => 'expired']);
+
+        UserSubscription::create([
+            'user_id' => $targetUser->id,
+            'subscription_plan_id' => $plan->id,
+            'status' => 'active',
+            'starts_at' => now(),
+            'ends_at' => now()->addDays($days),
+            'remaining_reels' => (int) ($plan->reel_limit ?? 0),
+            'remaining_voices' => (int) ($plan->ai_voice_limit ?? 0),
+        ]);
+
+        UserNotification::notifyUser(
+            $targetUser->id,
+            'প্রিমিয়াম প্যাকেজ সক্রিয় হয়েছে',
+            "অ্যাডমিন আপনার অ্যাকাউন্টে {$plan->name} ({$days} দিন) চালু করেছেন।",
+            'subscription',
+            '/dashboard'
+        );
+
+        return back()->with('success', "{$targetUser->name}-এর জন্য {$plan->name} ({$days} দিন) চালু করা হয়েছে।");
+    }
+
+    /**
+     * Send a direct in-app notification to a user from Admin User Profile
+     */
+    public function sendUserNotification(Request $request, int $id): RedirectResponse
+    {
+        $targetUser = User::findOrFail($id);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:150'],
+            'message' => ['required', 'string', 'max:1000'],
+            'link' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        UserNotification::notifyUser(
+            $targetUser->id,
+            $validated['title'],
+            $validated['message'],
+            'admin',
+            $validated['link'] ?: '/dashboard'
+        );
+
+        return back()->with('success', "{$targetUser->name}-কে নটিফিকেশন পাঠানো হয়েছে।");
     }
 
     /**

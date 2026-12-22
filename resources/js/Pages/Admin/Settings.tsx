@@ -173,13 +173,13 @@ export default function AdminSettings({
     };
 
     const tabs = [
-        { id: 'branding', label: 'Branding & Identity', icon: Globe },
-        { id: 'hero', label: 'Hero & Event Slider', icon: Layout },
-        { id: 'contact', label: 'Contact & Socials', icon: Share2 },
-        { id: 'features', label: 'Platform Controls', icon: Sliders },
-        { id: 'ai', label: 'AI Studio & Chatbot', icon: Sparkles },
-        { id: 'seo', label: 'SEO & Analytics', icon: Search },
-        { id: 'pages', label: 'Static Pages Content', icon: FileText },
+        { id: 'branding', label: 'ব্র্যান্ডিং ও লোগো', icon: Globe },
+        { id: 'hero', label: 'হিরো ও স্লাইডার', icon: Layout },
+        { id: 'contact', label: 'যোগাযোগ ও সোশ্যাল', icon: Share2 },
+        { id: 'features', label: 'ফিচার ও মডিউল সুইচ', icon: Sliders },
+        { id: 'ai', label: 'AI ও SMS OTP', icon: Sparkles },
+        { id: 'seo', label: 'SEO ও ট্র্যাকিং', icon: Search },
+        { id: 'pages', label: 'স্ট্যাটিক পেজ', icon: FileText },
     ];
 
     // Hero Slide Modal & Form State
@@ -377,29 +377,29 @@ export default function AdminSettings({
     };
 
     return (
-        <AdminLayout title="Platform Settings" subtitle="Configure site identity, SEO, AI Studio, and SMS OTP gateway">
-            <Head title="Platform Control & Settings - Admin FrameFusion" />
+        <AdminLayout title="সাইট সেটিংস" subtitle="ব্র্যান্ডিং, হিরো স্লাইডার, ফিচার সুইচ, AI, SMS OTP এবং SEO সহজ ট্যাব থেকে নিয়ন্ত্রণ করুন">
+            <Head title="সাইট সেটিংস - অ্যাডমিন" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Platform Settings</h1>
-                        <p className="text-xs text-slate-500 mt-0.5">Configure system settings and branding options</p>
+            <div className="space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-[20px] border border-emerald-100 px-5 py-3.5 shadow-card">
+                    <div className="text-xs text-slate-600 font-semibold">
+                        💡 bKash ও অন্যান্য পেমেন্ট গেটওয়ে চালু/বন্ধ করতে{' '}
+                        <a href="/admin/photocard-hub" className="text-brand-700 font-extrabold underline">
+                            পেমেন্ট, KYC ও হাব
+                        </a>{' '}
+                        পেজে যান।
                     </div>
-
                     {saved && (
-                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
-                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            <span>Saved to database!</span>
+                        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 text-brand-700 text-xs font-extrabold border border-emerald-200">
+                            <CheckCircle2 className="w-4 h-4 text-brand-600" />
+                            <span>সফলভাবে সেভ হয়েছে!</span>
                         </div>
                     )}
                 </div>
 
-                {/* AdminNav removed: unified in AdminLayout */}
-
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                    {/* Settings Sidebar Tabs (Horizontal swipe on mobile, vertical sidebar on desktop) */}
-                    <div className="lg:col-span-3 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-1.5 sm:p-2 lg:p-2.5 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible scrollbar-none [-webkit-overflow-scrolling:touch]">
+                    {/* Clean Emerald Tab Sidebar */}
+                    <div className="lg:col-span-3 bg-white rounded-[22px] border border-emerald-100 shadow-card p-2 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible scrollbar-none [-webkit-overflow-scrolling:touch]">
                         {tabs.map(tab => {
                             const Icon = tab.icon;
                             const isActive = activeTab === tab.id;
@@ -408,13 +408,13 @@ export default function AdminSettings({
                                     key={tab.id}
                                     type="button"
                                     onClick={() => setActiveTab(tab.id as any)}
-                                    className={`flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold transition-all text-left shrink-0 active:scale-95 ${
+                                    className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all text-left shrink-0 active:scale-95 ${
                                         isActive 
-                                            ? 'bg-slate-900 text-white shadow-xs font-bold' 
-                                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                                            ? 'emerald-gradient text-white shadow-sm font-extrabold' 
+                                            : 'text-slate-600 hover:text-brand-700 hover:bg-brand-50'
                                     }`}
                                 >
-                                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-brand-600/70'}`} />
                                     <span className="whitespace-nowrap">{tab.label}</span>
                                 </button>
                             );
@@ -422,7 +422,7 @@ export default function AdminSettings({
                     </div>
 
                     {/* Settings Form Body */}
-                    <div className="lg:col-span-9 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 lg:p-8">
+                    <div className="lg:col-span-9 bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-7">
                         <form onSubmit={handleSubmit} className="space-y-6">
                             {/* TAB 1: Branding & Identity */}
                             {activeTab === 'branding' && (

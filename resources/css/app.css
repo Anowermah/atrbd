@@ -2,13 +2,29 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer utilities {
+    .bg-mint-dots {
+        background-color: #f0fdf4;
+        background-image: radial-gradient(#dcfce7 1.25px, transparent 1.25px);
+        background-size: 28px 28px;
+    }
+
+    .emerald-gradient {
+        background: linear-gradient(135deg, #0a6b0a 0%, #047857 100%);
+    }
+}
+
 html.dark body {
-    background-color: #0b1120;
-    color: #e2e8f0;
+    background-color: #020617;
+    color: #f8fafc;
+}
+
+html.dark .bg-mint-dots {
+    background-color: #020617 !important;
+    background-image: radial-gradient(rgba(16, 185, 129, 0.09) 1px, transparent 1px) !important;
 }
 
 html.dark header,
-html.dark footer,
 html.dark .bg-white {
     background-color: #111827 !important;
     color: #e2e8f0;
@@ -16,6 +32,7 @@ html.dark .bg-white {
 }
 
 html.dark .bg-\[\#F8F9FC\],
+html.dark .bg-\[\#f0fdf4\],
 html.dark .bg-slate-50,
 html.dark .bg-gray-50 {
     background-color: #0f172a !important;
