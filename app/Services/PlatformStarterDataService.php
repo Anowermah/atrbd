@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\DesignResource;
 use App\Models\ExamRoutine;
+use App\Models\PlatformSetting;
 use App\Models\Poll;
 use App\Models\SubscriptionPlan;
 use App\Models\TutorialVideo;
@@ -189,7 +190,15 @@ class PlatformStarterDataService
 
     public static function ensureTutorials(): void
     {
-        if (! Schema::hasTable('tutorial_videos') || TutorialVideo::count() > 0) {
+        if (! Schema::hasTable('tutorial_videos')) {
+            return;
+        }
+
+        if ((bool) PlatformSetting::get('tutorials_seeded', false) || TutorialVideo::count() > 0) {
+            if (! (bool) PlatformSetting::get('tutorials_seeded', false)) {
+                PlatformSetting::set('tutorials_seeded', true, 'boolean');
+            }
+
             return;
         }
 
@@ -202,6 +211,8 @@ class PlatformStarterDataService
         foreach ($videos as $v) {
             TutorialVideo::create($v);
         }
+
+        PlatformSetting::set('tutorials_seeded', true, 'boolean');
     }
 
     public static function ensureExamRoutines(): void

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
     Sparkles,
@@ -22,6 +22,10 @@ import {
     CheckCircle2,
     XCircle,
     RefreshCw,
+    Edit2,
+    ArrowUp,
+    ArrowDown,
+    X,
 } from 'lucide-react';
 
 type HubTab = 'finance' | 'templates' | 'plans' | 'resources' | 'community';
@@ -146,6 +150,7 @@ export default function PhotocardHub({
     isSuperAdmin = false,
     bkashStatus = {},
     bkashConfig = {},
+    tutorialsConfig = {},
     newsTemplates = [],
     resources = [],
     polls = [],
@@ -160,9 +165,23 @@ export default function PhotocardHub({
     recentSupportMessages = [],
     gatewayConfig = {},
 }: any) {
-    const [activeTab, setActiveTab] = useState<HubTab>('finance');
+    const { url: currentUrl } = usePage();
+    const validTabs: HubTab[] = ['finance', 'templates', 'plans', 'resources', 'community'];
+    const resolveTabFromUrl = (): HubTab => {
+        if (typeof window === 'undefined') return 'finance';
+        const raw = new URLSearchParams(window.location.search).get('tab');
+        if (raw === 'tutorials') return 'community';
+        return raw && validTabs.includes(raw as HubTab) ? (raw as HubTab) : 'finance';
+    };
+
+    const [activeTab, setActiveTab] = useState<HubTab>(resolveTabFromUrl);
     const [campaignSearch, setCampaignSearch] = useState('');
     const [testingBkash, setTestingBkash] = useState(false);
+    const [editingTutorialId, setEditingTutorialId] = useState<number | null>(null);
+
+    useEffect(() => {
+        setActiveTab(resolveTabFromUrl());
+    }, [currentUrl]);
 
     const bkashForm = useForm({
         bkash_enabled: bkashConfig.bkash_enabled ?? true,
@@ -175,7 +194,32 @@ export default function PhotocardHub({
     });
 
     const pollForm = useForm({ question_bn: '', options_raw: "হ্যাঁ\nনা" });
-    const videoForm = useForm({ title_bn: '', video_url: '', category: 'news-card' });
+    const videoForm = useForm({ title_bn: '', video_url: '', category: 'frame', duration: '' });
+    const editVideoForm = useForm({ title_bn: '', video_url: '', category: 'frame', duration: '' });
+    const tutorialSettingsForm = useForm({
+        tutorials_enabled: tutorialsConfig.tutorials_enabled ?? true,
+        tutorials_show_on_home: tutorialsConfig.tutorials_show_on_home ?? true,
+        tutorials_home_limit: Number(tutorialsConfig.tutorials_home_limit || 3),
+        tutorials_home_title: tutorialsConfig.tutorials_home_title || 'ভিডিও টিউটোরিয়াল ও গাইড',
+    });
+
+    const tutorialCategories = [
+        { id: 'frame', label: 'ফটো ফ্রেম' },
+        { id: 'news-card', label: 'নিউজ কার্ড' },
+        { id: 'ai', label: 'AI টুলস' },
+        { id: 'payment', label: 'পেমেন্ট ও প্যাকেজ' },
+        { id: 'general', label: 'সাধারণ গাইড' },
+    ];
+
+    const startEditTutorial = (v: any) => {
+        setEditingTutorialId(v.id);
+        editVideoForm.setData({
+            title_bn: v.title_bn || v.title || '',
+            video_url: v.video_url || '',
+            category: v.category || 'general',
+            duration: v.duration || '',
+        });
+    };
     const routineForm = useForm({
         title_bn: '',
         board_name: 'সকল শিক্ষা বোর্ড',
@@ -1004,37 +1048,235 @@ export default function PhotocardHub({
                                 </div>
                             </div>
 
-                            {/* Tutorials */}
-                            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                            {/* Tutorials & Guides Full Control Center */}
+                            <div className="bg-white rounded-2xl border border-emerald-200/80 p-5 space-y-5 shadow-2xs">
+                                {/* Master Visibility & Homepage Display Controls */}
                                 <form
                                     onSubmit={(e) => {
                                         e.preventDefault();
-                                        videoForm.post('/admin/photocard-hub/tutorials', { preserveScroll: true, onSuccess: () => videoForm.reset() });
+                                        tutorialSettingsForm.post('/admin/photocard-hub/tutorials/settings', { preserveScroll: true });
+                                    }}
+                                    className="p-4 rounded-2xl bg-brand-50/70 border border-emerald-200/70 space-y-3"
+                                >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                            <PlayCircle className="w-4 h-4 text-brand-600" /> ভিডিও টিউটোরিয়াল ও গাইড কন্ট্রোল
+                                        </h2>
+                                        <a href="/tutorials" target="_blank" rel="noreferrer" className="text-[11px] font-extrabold text-brand-700 hover:underline">
+                                            পাবলিক পেজ দেখুন →
+                                        </a>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-bold">
+                                        <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-emerald-100 cursor-pointer">
+                                            <span className="text-slate-700">টিউটোরিয়াল মডিউল চালু</span>
+                                            <input
+                                                type="checkbox"
+                                                checked={tutorialSettingsForm.data.tutorials_enabled}
+                                                onChange={(e) => tutorialSettingsForm.setData('tutorials_enabled', e.target.checked)}
+                                                className="rounded text-brand-600 focus:ring-brand-600"
+                                            />
+                                        </label>
+                                        <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-emerald-100 cursor-pointer">
+                                            <span className="text-slate-700">হোমপেজে ব্যান্ড দেখান</span>
+                                            <input
+                                                type="checkbox"
+                                                checked={tutorialSettingsForm.data.tutorials_show_on_home}
+                                                onChange={(e) => tutorialSettingsForm.setData('tutorials_show_on_home', e.target.checked)}
+                                                className="rounded text-brand-600 focus:ring-brand-600"
+                                            />
+                                        </label>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                                        <input
+                                            type="text"
+                                            required
+                                            placeholder="হোমপেজ সেকশন শিরোনাম"
+                                            value={tutorialSettingsForm.data.tutorials_home_title}
+                                            onChange={(e) => tutorialSettingsForm.setData('tutorials_home_title', e.target.value)}
+                                            className="sm:col-span-2 rounded-xl border-emerald-200 text-xs font-bold"
+                                        />
+                                        <select
+                                            value={tutorialSettingsForm.data.tutorials_home_limit}
+                                            onChange={(e) => tutorialSettingsForm.setData('tutorials_home_limit', Number(e.target.value))}
+                                            className="rounded-xl border-emerald-200 text-xs font-bold"
+                                        >
+                                            <option value={3}>হোমপেজে ৩টি</option>
+                                            <option value={6}>হোমপেজে ৬টি</option>
+                                            <option value={9}>হোমপেজে ৯টি</option>
+                                        </select>
+                                    </div>
+
+                                    <div className="flex justify-end">
+                                        <button
+                                            type="submit"
+                                            disabled={tutorialSettingsForm.processing}
+                                            className="px-4 py-1.5 rounded-full emerald-gradient text-white text-xs font-extrabold flex items-center gap-1.5"
+                                        >
+                                            <Save className="w-3.5 h-3.5" />
+                                            <span>{tutorialSettingsForm.processing ? 'সেভ হচ্ছে...' : 'কন্ট্রোল সেভ করুন'}</span>
+                                        </button>
+                                    </div>
+                                </form>
+
+                                {/* Add New Video Form */}
+                                <form
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        videoForm.post('/admin/photocard-hub/tutorials', {
+                                            preserveScroll: true,
+                                            onSuccess: () => videoForm.reset('title_bn', 'video_url', 'duration'),
+                                        });
                                     }}
                                     className="space-y-3"
                                 >
-                                    <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                                        <PlayCircle className="w-4 h-4 text-rose-600" /> টিউটোরিয়াল ভিডিও যুক্ত করুন
-                                    </h2>
-                                    <input type="text" required placeholder="ভিডিওর শিরোনাম..." value={videoForm.data.title_bn} onChange={(e) => videoForm.setData('title_bn', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
-                                    <input type="url" required placeholder="YouTube Embed URL (https://www.youtube.com/embed/...)" value={videoForm.data.video_url} onChange={(e) => videoForm.setData('video_url', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
-                                    <button type="submit" className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">ভিডিও যুক্ত করুন</button>
+                                    <h3 className="text-xs font-black text-slate-900">নতুন টিউটোরিয়াল ভিডিও যুক্ত করুন</h3>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="ভিডিওর শিরোনাম (যেমন: ১০ সেকেন্ডে ফটো ফ্রেম বানানোর নিয়ম)"
+                                        value={videoForm.data.title_bn}
+                                        onChange={(e) => videoForm.setData('title_bn', e.target.value)}
+                                        className="w-full rounded-xl border-slate-200 text-xs font-semibold"
+                                    />
+                                    <input
+                                        type="url"
+                                        required
+                                        placeholder="যেকোনো YouTube লিংক (watch?v= / youtu.be/ / shorts/ / embed/)..."
+                                        value={videoForm.data.video_url}
+                                        onChange={(e) => videoForm.setData('video_url', e.target.value)}
+                                        className="w-full rounded-xl border-slate-200 text-xs"
+                                    />
+                                    <div className="grid grid-cols-2 gap-2">
+                                        <select
+                                            value={videoForm.data.category}
+                                            onChange={(e) => videoForm.setData('category', e.target.value)}
+                                            className="rounded-xl border-slate-200 text-xs font-bold"
+                                        >
+                                            {tutorialCategories.map((c) => (
+                                                <option key={c.id} value={c.id}>{c.label}</option>
+                                            ))}
+                                        </select>
+                                        <input
+                                            type="text"
+                                            placeholder="সময়কাল (যেমন: 02:30)"
+                                            value={videoForm.data.duration}
+                                            onChange={(e) => videoForm.setData('duration', e.target.value)}
+                                            className="rounded-xl border-slate-200 text-xs"
+                                        />
+                                    </div>
+                                    <button type="submit" disabled={videoForm.processing} className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold">
+                                        {videoForm.processing ? 'যুক্ত হচ্ছে...' : '+ ভিডিও যুক্ত করুন'}
+                                    </button>
                                 </form>
 
-                                <div className="pt-3 border-t border-slate-100 space-y-2">
-                                    {tutorials.map((v: any) => (
-                                        <div key={v.id} className="p-2.5 rounded-xl bg-slate-50 flex items-center justify-between gap-2 text-xs">
-                                            <span className="font-semibold text-slate-800 truncate">{v.title_bn || v.title}</span>
-                                            <div className="flex items-center gap-1.5 shrink-0">
-                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/tutorials/${v.id}/toggle`, {}, { preserveScroll: true })} className={`px-2 py-1 rounded-lg font-bold text-[11px] ${v.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
-                                                    {v.is_active ? 'চালু' : 'বন্ধ'}
-                                                </button>
-                                                <button type="button" onClick={() => confirm('টিউটোরিয়াল মুছবেন?') && router.delete(`/admin/photocard-hub/tutorials/${v.id}`, { preserveScroll: true })} className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
-                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                </button>
+                                {/* Tutorial Videos List with Reorder, Edit, Toggle, Delete */}
+                                <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                                    <div className="text-[11px] font-extrabold text-slate-500">মোট ভিডিও: {tutorials.length}টি</div>
+                                    {tutorials.length === 0 ? (
+                                        <p className="text-xs text-slate-400 text-center py-4">কোনো টিউটোরিয়াল ভিডিও নেই।</p>
+                                    ) : (
+                                        tutorials.map((v: any, idx: number) => (
+                                            <div key={v.id} className="p-3 rounded-2xl bg-slate-50 border border-slate-200/70 space-y-2.5 text-xs">
+                                                {editingTutorialId === v.id ? (
+                                                    <form
+                                                        onSubmit={(e) => {
+                                                            e.preventDefault();
+                                                            editVideoForm.put(`/admin/photocard-hub/tutorials/${v.id}`, {
+                                                                preserveScroll: true,
+                                                                onSuccess: () => setEditingTutorialId(null),
+                                                            });
+                                                        }}
+                                                        className="space-y-2"
+                                                    >
+                                                        <div className="flex items-center justify-between">
+                                                            <span className="font-extrabold text-brand-700">ভিডিও এডিট করুন</span>
+                                                            <button type="button" onClick={() => setEditingTutorialId(null)} className="p-1 rounded-lg hover:bg-slate-200">
+                                                                <X className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </div>
+                                                        <input type="text" required value={editVideoForm.data.title_bn} onChange={(e) => editVideoForm.setData('title_bn', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-bold" />
+                                                        <input type="url" required value={editVideoForm.data.video_url} onChange={(e) => editVideoForm.setData('video_url', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
+                                                        <div className="grid grid-cols-2 gap-2">
+                                                            <select value={editVideoForm.data.category} onChange={(e) => editVideoForm.setData('category', e.target.value)} className="rounded-xl border-slate-200 text-xs font-bold">
+                                                                {tutorialCategories.map((c) => (
+                                                                    <option key={c.id} value={c.id}>{c.label}</option>
+                                                                ))}
+                                                            </select>
+                                                            <input type="text" placeholder="02:30" value={editVideoForm.data.duration} onChange={(e) => editVideoForm.setData('duration', e.target.value)} className="rounded-xl border-slate-200 text-xs" />
+                                                        </div>
+                                                        <div className="flex justify-end gap-2">
+                                                            <button type="button" onClick={() => setEditingTutorialId(null)} className="px-3 py-1 rounded-full bg-slate-200 text-slate-700 font-bold">বাতিল</button>
+                                                            <button type="submit" disabled={editVideoForm.processing} className="px-4 py-1 rounded-full emerald-gradient text-white font-extrabold">সেভ</button>
+                                                        </div>
+                                                    </form>
+                                                ) : (
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                                            {v.thumbnail_url ? (
+                                                                <img src={v.thumbnail_url} alt="" className="w-14 h-9 rounded-lg object-cover border border-slate-200 shrink-0" />
+                                                            ) : (
+                                                                <div className="w-14 h-9 rounded-lg bg-brand-50 text-brand-600 flex items-center justify-center shrink-0">
+                                                                    <PlayCircle className="w-4 h-4" />
+                                                                </div>
+                                                            )}
+                                                            <div className="min-w-0">
+                                                                <p className="font-bold text-slate-900 truncate">{v.title_bn || v.title}</p>
+                                                                <p className="text-[10px] text-slate-500">
+                                                                    {tutorialCategories.find((c) => c.id === v.category)?.label || v.category}
+                                                                    {v.duration ? ` · ${v.duration}` : ''}
+                                                                </p>
+                                                            </div>
+                                                        </div>
+                                                        <div className="flex items-center gap-1 shrink-0">
+                                                            <button
+                                                                type="button"
+                                                                disabled={idx === 0}
+                                                                onClick={() => router.post(`/admin/photocard-hub/tutorials/${v.id}/move`, { direction: 'up' }, { preserveScroll: true })}
+                                                                className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-brand-700 disabled:opacity-30"
+                                                                title="উপরে নিন"
+                                                            >
+                                                                <ArrowUp className="w-3 h-3" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={idx === tutorials.length - 1}
+                                                                onClick={() => router.post(`/admin/photocard-hub/tutorials/${v.id}/move`, { direction: 'down' }, { preserveScroll: true })}
+                                                                className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-brand-700 disabled:opacity-30"
+                                                                title="নিচে নিন"
+                                                            >
+                                                                <ArrowDown className="w-3 h-3" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => startEditTutorial(v)}
+                                                                className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-brand-700"
+                                                                title="এডিট করুন"
+                                                            >
+                                                                <Edit2 className="w-3 h-3" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => router.post(`/admin/photocard-hub/tutorials/${v.id}/toggle`, {}, { preserveScroll: true })}
+                                                                className={`px-2 py-1 rounded-lg font-bold text-[10px] ${v.is_active ? 'bg-emerald-100 text-brand-700' : 'bg-slate-200 text-slate-600'}`}
+                                                            >
+                                                                {v.is_active ? 'চালু' : 'বন্ধ'}
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => confirm('টিউটোরিয়াল মুছবেন?') && router.delete(`/admin/photocard-hub/tutorials/${v.id}`, { preserveScroll: true })}
+                                                                className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
+                                                                title="মুছুন"
+                                                            >
+                                                                <Trash2 className="w-3 h-3" />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                )}
                                             </div>
-                                        </div>
-                                    ))}
+                                        ))
+                                    )}
                                 </div>
                             </div>
                         </div>

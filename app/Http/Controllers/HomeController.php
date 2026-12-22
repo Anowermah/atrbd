@@ -6,6 +6,7 @@ use App\Models\Campaign;
 use App\Models\CampaignSupporter;
 use App\Models\Category;
 use App\Models\HeroSlide;
+use App\Models\PlatformSetting;
 use App\Models\TutorialVideo;
 use App\Services\PlatformStarterDataService;
 use Illuminate\Support\Facades\Schema;
@@ -96,11 +97,20 @@ class HomeController extends Controller
                 ->get();
         }
 
+        $tutorialsEnabled = (bool) PlatformSetting::get('tutorials_enabled', true);
+        $tutorialsShowOnHome = (bool) PlatformSetting::get('tutorials_show_on_home', true);
+        $tutorialsHomeLimit = max(1, min(12, (int) PlatformSetting::get('tutorials_home_limit', 3)));
+        $tutorialSectionTitle = (string) PlatformSetting::get('tutorials_home_title', 'ভিডিও টিউটোরিয়াল ও গাইড');
+
         $tutorialVideos = [];
         try {
-            if (Schema::hasTable('tutorial_videos')) {
+            if ($tutorialsEnabled && $tutorialsShowOnHome && Schema::hasTable('tutorial_videos')) {
                 PlatformStarterDataService::ensureTutorials();
-                $tutorialVideos = TutorialVideo::where('is_active', true)->orderBy('sort_order')->take(3)->get();
+                $tutorialVideos = TutorialVideo::where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderByDesc('id')
+                    ->take($tutorialsHomeLimit)
+                    ->get();
             }
         } catch (\Throwable $e) {
             $tutorialVideos = [];
@@ -113,6 +123,7 @@ class HomeController extends Controller
             'recentCampaigns' => $recentCampaigns,
             'editorsChoiceCampaigns' => $editorsChoiceCampaigns,
             'tutorialVideos' => $tutorialVideos,
+            'tutorialSectionTitle' => $tutorialSectionTitle,
             'heroSlides' => $heroSlides,
             'communitySupporters' => $communitySupporters,
             'stats' => [

@@ -29,6 +29,7 @@ import {
     UserCog,
     PanelLeftClose,
     PanelLeftOpen,
+    PlayCircle,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -109,6 +110,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 },
                 { href: '/admin/categories', label: 'ক্যাটাগরি', icon: Grid },
                 { href: '/admin/campaign-types', label: 'ক্যাম্পেইন টাইপ', icon: Wand2 },
+                { href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও গাইড', icon: PlayCircle },
                 { href: '/admin/advertisements', label: 'বিজ্ঞাপন (Ads)', icon: Megaphone },
             ],
         },
@@ -148,7 +150,8 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'ইউজার ও রোল ম্যানেজমেন্ট', keywords: 'users role verify suspend ban', href: '/admin/users', icon: Users },
             { label: 'ফ্রেম ও ক্যাম্পেইন ম্যানেজার', keywords: 'campaigns frames approve feature trending', href: '/admin/campaigns', icon: Layers },
             { label: 'নতুন ফ্রেম তৈরি করুন', keywords: 'create new campaign add frame', href: '/campaigns/create', icon: Plus },
-            { label: 'পেমেন্ট (bKash), KYC ও হাব', keywords: 'bkash payment photocard hub kyc withdraw wallet plans templates polls tutorials', href: '/admin/photocard-hub', icon: Newspaper },
+            { label: 'পেমেন্ট (bKash), KYC ও হাব', keywords: 'bkash payment photocard hub kyc withdraw wallet plans templates', href: '/admin/photocard-hub', icon: Newspaper },
+            { label: 'টিউটোরিয়াল ভিডিও ও গাইড কন্ট্রোল', keywords: 'tutorials video youtube guide polls routines', href: '/admin/photocard-hub?tab=community', icon: PlayCircle },
             { label: 'ক্যাটাগরি ম্যানেজার', keywords: 'categories group sort', href: '/admin/categories', icon: Grid },
             { label: 'ক্যাম্পেইন টাইপ', keywords: 'types layout builder', href: '/admin/campaign-types', icon: Wand2 },
             { label: 'বিজ্ঞাপন ম্যানেজার (Ads)', keywords: 'ads banners popup monetization', href: '/admin/advertisements', icon: Megaphone },
@@ -177,6 +180,9 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         }
         if (item.exact) {
             return url === item.href || url === `${item.href}/`;
+        }
+        if (item.href === '/admin/photocard-hub') {
+            return url === '/admin/photocard-hub' || (url.startsWith('/admin/photocard-hub?') && !url.includes('tab=community'));
         }
         return url === item.href || url.startsWith(`${item.href}/`) || url.startsWith(`${item.href}?`);
     };

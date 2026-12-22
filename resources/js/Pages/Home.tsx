@@ -38,6 +38,7 @@ interface HomeProps {
     recentCampaigns: CampaignData[];
     editorsChoiceCampaigns?: CampaignData[];
     tutorialVideos?: { id: number; title: string; title_bn?: string; video_url: string; duration?: string }[];
+    tutorialSectionTitle?: string;
     heroSlides?: HeroSlideData[];
     communitySupporters?: CommunitySupporterItem[];
     stats: {
@@ -53,6 +54,7 @@ export default function Home({
     recentCampaigns = [],
     editorsChoiceCampaigns = [],
     tutorialVideos = [],
+    tutorialSectionTitle,
     heroSlides = [],
     communitySupporters = [],
     stats,
@@ -440,7 +442,7 @@ export default function Home({
                                 <span className="p-1.5 rounded-xl bg-brand-600 text-white">
                                     <PlayCircle className="w-5 h-5" />
                                 </span>
-                                <span>{language === 'bn' ? 'ভিডিও টিউটোরিয়াল ও গাইড' : 'Video Tutorials'}</span>
+                                <span>{language === 'bn' ? (tutorialSectionTitle || 'ভিডিও টিউটোরিয়াল ও গাইড') : 'Video Tutorials'}</span>
                             </h2>
                             <Link href="/tutorials" className="text-xs font-extrabold text-brand-700 hover:text-brand-800 flex items-center gap-1 bg-white px-3.5 py-1.5 rounded-full border border-emerald-200">
                                 <span>{language === 'bn' ? 'সকল ভিডিও' : 'All Videos'}</span>
@@ -453,10 +455,15 @@ export default function Home({
                                     <div className="aspect-video bg-slate-900">
                                         <iframe src={v.video_url} title={v.title} className="w-full h-full" allowFullScreen />
                                     </div>
-                                    <div className="p-4">
+                                    <div className="p-4 flex items-center justify-between gap-2">
                                         <h3 className="text-xs sm:text-sm font-extrabold text-slate-900 line-clamp-1">
                                             {language === 'bn' ? (v.title_bn || v.title) : v.title}
                                         </h3>
+                                        {v.duration && (
+                                            <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 text-[10px] font-extrabold shrink-0">
+                                                {v.duration}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             ))}

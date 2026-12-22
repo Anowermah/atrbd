@@ -393,7 +393,10 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/photocard-hub/polls/{id}/toggle', [AdminPhotocardHubController::class, 'togglePoll'])->whereNumber('id')->name('admin.photocard-hub.polls.toggle');
     Route::delete('/photocard-hub/polls/{id}', [AdminPhotocardHubController::class, 'destroyPoll'])->whereNumber('id')->name('admin.photocard-hub.polls.destroy');
 
+    Route::post('/photocard-hub/tutorials/settings', [AdminPhotocardHubController::class, 'updateTutorialSettings'])->name('admin.photocard-hub.tutorials.settings');
     Route::post('/photocard-hub/tutorials', [AdminPhotocardHubController::class, 'storeTutorial'])->name('admin.photocard-hub.tutorials.store');
+    Route::put('/photocard-hub/tutorials/{id}', [AdminPhotocardHubController::class, 'updateTutorial'])->whereNumber('id')->name('admin.photocard-hub.tutorials.update');
+    Route::post('/photocard-hub/tutorials/{id}/move', [AdminPhotocardHubController::class, 'moveTutorial'])->whereNumber('id')->name('admin.photocard-hub.tutorials.move');
     Route::post('/photocard-hub/tutorials/{id}/toggle', [AdminPhotocardHubController::class, 'toggleTutorial'])->whereNumber('id')->name('admin.photocard-hub.tutorials.toggle');
     Route::delete('/photocard-hub/tutorials/{id}', [AdminPhotocardHubController::class, 'destroyTutorial'])->whereNumber('id')->name('admin.photocard-hub.tutorials.destroy');
 

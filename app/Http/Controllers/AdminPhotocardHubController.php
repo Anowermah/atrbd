@@ -68,6 +68,12 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                 'bkash_username' => $isSuperAdmin ? $bkashCreds['username'] : '',
                 'bkash_app_key' => $isSuperAdmin ? $bkashCreds['app_key'] : '',
             ],
+            'tutorialsConfig' => [
+                'tutorials_enabled' => (bool) PlatformSetting::get('tutorials_enabled', true),
+                'tutorials_show_on_home' => (bool) PlatformSetting::get('tutorials_show_on_home', true),
+                'tutorials_home_limit' => (int) PlatformSetting::get('tutorials_home_limit', 3),
+                'tutorials_home_title' => (string) PlatformSetting::get('tutorials_home_title', 'ভিডিও টিউটোরিয়াল ও গাইড'),
+            ],
             'newsTemplates' => NewsCardTemplate::orderBy('sort_order')->orderByDesc('id')->get(),
             'resources' => DesignResource::with('creator:id,name,email')->latest()->take(50)->get(),
             'polls' => Poll::latest()->take(50)->get(),
@@ -202,19 +208,111 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'title_bn' => 'required|string|max:200',
+            'title' => 'nullable|string|max:200',
             'video_url' => 'required|url|max:500',
             'category' => 'required|string|max:50',
+            'duration' => 'nullable|string|max:20',
+            'sort_order' => 'nullable|integer|min:0|max:9999',
         ]);
 
+        $embedUrl = $this->normalizeVideoEmbedUrl($validated['video_url']);
+        $thumbUrl = $this->extractYoutubeThumbnail($embedUrl);
+        $nextOrder = isset($validated['sort_order'])
+            ? (int) $validated['sort_order']
+            : ((int) (TutorialVideo::max('sort_order') ?? 0) + 1);
+
         TutorialVideo::create([
-            'title' => $validated['title_bn'],
+            'title' => trim((string) ($validated['title'] ?? '')) ?: $validated['title_bn'],
             'title_bn' => $validated['title_bn'],
-            'video_url' => $validated['video_url'],
+            'video_url' => $embedUrl,
+            'thumbnail_url' => $thumbUrl,
+            'duration' => trim((string) ($validated['duration'] ?? '')) ?: null,
             'category' => $validated['category'],
+            'sort_order' => $nextOrder,
             'is_active' => true,
         ]);
 
-        return back()->with('success', 'টিউটোরিয়াল ভিডিও যুক্ত হয়েছে!');
+        PlatformSetting::set('tutorials_seeded', true, 'boolean');
+
+        return back()->with('success', 'টিউটোরিয়াল ভিডিও সফলভাবে যুক্ত হয়েছে!');
+    }
+
+    public function updateTutorial(Request $request, int $id): RedirectResponse
+    {
+        $video = TutorialVideo::findOrFail($id);
+
+        $validated = $request->validate([
+            'title_bn' => 'required|string|max:200',
+            'title' => 'nullable|string|max:200',
+            'video_url' => 'required|url|max:500',
+            'category' => 'required|string|max:50',
+            'duration' => 'nullable|string|max:20',
+            'sort_order' => 'nullable|integer|min:0|max:9999',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $embedUrl = $this->normalizeVideoEmbedUrl($validated['video_url']);
+        $thumbUrl = $this->extractYoutubeThumbnail($embedUrl);
+
+        $video->update([
+            'title' => trim((string) ($validated['title'] ?? '')) ?: $validated['title_bn'],
+            'title_bn' => $validated['title_bn'],
+            'video_url' => $embedUrl,
+            'thumbnail_url' => $thumbUrl ?: $video->thumbnail_url,
+            'duration' => trim((string) ($validated['duration'] ?? '')) ?: null,
+            'category' => $validated['category'],
+            'sort_order' => isset($validated['sort_order']) ? (int) $validated['sort_order'] : $video->sort_order,
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $video->is_active,
+        ]);
+
+        return back()->with('success', 'টিউটোরিয়াল ভিডিও আপডেট হয়েছে!');
+    }
+
+    public function moveTutorial(Request $request, int $id): RedirectResponse
+    {
+        $validated = $request->validate([
+            'direction' => 'required|in:up,down',
+        ]);
+
+        $videos = TutorialVideo::orderBy('sort_order')->orderByDesc('id')->get()->values();
+        $index = $videos->search(fn (TutorialVideo $item) => $item->id === $id);
+
+        if ($index === false) {
+            return back();
+        }
+
+        $targetIndex = $validated['direction'] === 'up' ? $index - 1 : $index + 1;
+        if ($targetIndex < 0 || $targetIndex >= $videos->count()) {
+            return back();
+        }
+
+        $ordered = $videos->all();
+        $temp = $ordered[$index];
+        $ordered[$index] = $ordered[$targetIndex];
+        $ordered[$targetIndex] = $temp;
+
+        foreach ($ordered as $pos => $item) {
+            $item->update(['sort_order' => $pos + 1]);
+        }
+
+        return back()->with('success', 'টিউটোরিয়াল ভিডিওর ক্রম আপডেট হয়েছে!');
+    }
+
+    public function updateTutorialSettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'tutorials_enabled' => 'required|boolean',
+            'tutorials_show_on_home' => 'required|boolean',
+            'tutorials_home_limit' => 'required|integer|min:1|max:12',
+            'tutorials_home_title' => 'required|string|max:150',
+        ]);
+
+        PlatformSetting::set('tutorials_enabled', (bool) $validated['tutorials_enabled'], 'boolean');
+        PlatformSetting::set('tutorials_show_on_home', (bool) $validated['tutorials_show_on_home'], 'boolean');
+        PlatformSetting::set('tutorials_home_limit', (int) $validated['tutorials_home_limit'], 'integer');
+        PlatformSetting::set('tutorials_home_title', trim($validated['tutorials_home_title']), 'string');
+
+        return back()->with('success', 'টিউটোরিয়াল সেকশন সেটিংস সংরক্ষিত হয়েছে!');
     }
 
     public function toggleTutorial(int $id): RedirectResponse
@@ -228,8 +326,39 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
     public function destroyTutorial(int $id): RedirectResponse
     {
         TutorialVideo::findOrFail($id)->delete();
+        PlatformSetting::set('tutorials_seeded', true, 'boolean');
 
         return back()->with('success', 'টিউটোরিয়াল ভিডিও মুছে ফেলা হয়েছে।');
+    }
+
+    /**
+     * Convert standard YouTube (watch, youtu.be, shorts, live) or Vimeo links into embeddable URLs.
+     */
+    private function normalizeVideoEmbedUrl(string $url): string
+    {
+        $trimmed = trim($url);
+
+        if (preg_match('~(?:youtube\.com/(?:watch\?v=|embed/|shorts/|live/)|youtu\.be/)([A-Za-z0-9_-]{11})~i', $trimmed, $m)) {
+            return 'https://www.youtube.com/embed/'.$m[1];
+        }
+
+        if (preg_match('~vimeo\.com/(?:video/)?(\d+)~i', $trimmed, $m)) {
+            return 'https://player.vimeo.com/video/'.$m[1];
+        }
+
+        return $trimmed;
+    }
+
+    /**
+     * Extract YouTube thumbnail image URL from an embed URL.
+     */
+    private function extractYoutubeThumbnail(string $embedUrl): ?string
+    {
+        if (preg_match('~youtube\.com/embed/([A-Za-z0-9_-]{11})~i', $embedUrl, $m)) {
+            return 'https://img.youtube.com/vi/'.$m[1].'/hqdefault.jpg';
+        }
+
+        return null;
     }
 
     public function storeTemplate(Request $request): RedirectResponse
