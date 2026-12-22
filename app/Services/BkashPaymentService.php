@@ -143,9 +143,7 @@ class BkashPaymentService
                 'username' => $c['username'],
                 'password' => $c['password'],
             ])->withOptions([
-                'curl' => defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')
-                    ? [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]
-                    : [],
+                'force_ip_resolve' => 'v4',
             ])->timeout(15)->post($this->baseUrl().'/tokenized/checkout/token/grant', [
                 'app_key' => $c['app_key'],
                 'app_secret' => $c['app_secret'],
@@ -268,8 +266,11 @@ class BkashPaymentService
             $resp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
+                'User-Agent' => 'FrameFusion-ATRBD/1.0',
                 'Authorization' => $tokenRes['id_token'],
                 'X-APP-Key' => $c['app_key'],
+            ])->withOptions([
+                'force_ip_resolve' => 'v4',
             ])->timeout(20)->post($this->baseUrl().'/tokenized/checkout/create', [
                 'mode' => '0011',
                 'payerReference' => substr($payerRef, 0, 50),
@@ -362,8 +363,11 @@ class BkashPaymentService
             $resp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
+                'User-Agent' => 'FrameFusion-ATRBD/1.0',
                 'Authorization' => $tokenRes['id_token'],
                 'X-APP-Key' => $c['app_key'],
+            ])->withOptions([
+                'force_ip_resolve' => 'v4',
             ])->timeout(30)->post($this->baseUrl().'/tokenized/checkout/execute', [
                 'paymentID' => $paymentId,
             ]);
@@ -378,8 +382,11 @@ class BkashPaymentService
             $queryResp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
+                'User-Agent' => 'FrameFusion-ATRBD/1.0',
                 'Authorization' => $tokenRes['id_token'],
                 'X-APP-Key' => $c['app_key'],
+            ])->withOptions([
+                'force_ip_resolve' => 'v4',
             ])->timeout(15)->post($this->baseUrl().'/tokenized/checkout/payment/status', [
                 'paymentID' => $paymentId,
             ]);
