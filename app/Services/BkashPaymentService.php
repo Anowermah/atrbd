@@ -165,7 +165,7 @@ class BkashPaymentService
 
             if ($resp->successful() && $token !== '' && ($statusCode === '' || $statusCode === '0000')) {
                 try {
-                    Cache::put($cacheKey, $token, now()->addMinutes(50));
+                    Cache::put($cacheKey, $token, now()->addMinutes(55));
                 } catch (\Throwable) {
                 }
 
@@ -173,6 +173,14 @@ class BkashPaymentService
                     'success' => true,
                     'id_token' => $token,
                     'message' => 'bKash টোকেন সফলভাবে পাওয়া গেছে ('.$this->modeLabel().')।',
+                ];
+            }
+
+            if ($resp->status() === 429) {
+                return [
+                    'success' => false,
+                    'id_token' => null,
+                    'message' => "bKash রেট-লিমিট [{$this->modeLabel()} / HTTP 429]: খুব কম সময়ে একাধিকবার টোকেন চাওয়া হয়েছে। অনুগ্রহ করে ২-৫ মিনিট অপেক্ষা করে আবার চেষ্টা করুন।",
                 ];
             }
 
@@ -218,8 +226,8 @@ class BkashPaymentService
      */
     public function testConnection(): array
     {
-        $this->clearTokenCache();
-        $res = $this->grantToken(true);
+        // Reuse valid cached token if already obtained to avoid bKash HTTP 429 rate-limits on /token/grant
+        $res = $this->grantToken(false);
         $mode = $this->modeLabel();
 
         PlatformSetting::set('bkash_last_test_status', $res['success'] ? 'connected' : 'failed', 'string');
