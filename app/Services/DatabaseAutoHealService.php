@@ -1,0 +1,553 @@
+<?php
+
+namespace App\Services;
+
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+class DatabaseAutoHealService
+{
+    /**
+     * Ensure all Photocard, News Card, Automation, Monetization, Community,
+     * Utility Tools, Wallet, KYC, and Notification tables/columns exist.
+     * Safe and idempotent for cPanel shared hosting without CLI migrate access.
+     */
+    public static function ensureExtendedSchema(): void
+    {
+        // Fast-path check: skip heavy checks when latest tables & columns already exist
+        if (
+            Schema::hasTable('news_card_templates') &&
+            Schema::hasTable('subscription_plans') &&
+            Schema::hasTable('design_resources') &&
+            Schema::hasTable('polls') &&
+            Schema::hasTable('tutorial_videos') &&
+            Schema::hasTable('exam_routines') &&
+            Schema::hasTable('wallet_transactions') &&
+            Schema::hasTable('kyc_verifications') &&
+            Schema::hasTable('user_notifications') &&
+            Schema::hasTable('purchased_items') &&
+            Schema::hasTable('portal_automations') &&
+            Schema::hasColumn('users', 'wallet_balance') &&
+            Schema::hasColumn('campaigns', 'is_editors_choice') &&
+            Schema::hasColumn('user_news_brands', 'daily_autopost_district')
+        ) {
+            return;
+        }
+
+        // 1. Campaigns Photocard columns
+        try {
+            if (Schema::hasTable('campaigns')) {
+                Schema::table('campaigns', function (Blueprint $table) {
+                    if (! Schema::hasColumn('campaigns', 'is_premium')) {
+                        $table->boolean('is_premium')->default(false)->index();
+                    }
+                    if (! Schema::hasColumn('campaigns', 'price')) {
+                        $table->decimal('price', 10, 2)->default(0);
+                    }
+                    if (! Schema::hasColumn('campaigns', 'is_editors_choice')) {
+                        $table->boolean('is_editors_choice')->default(false)->index();
+                    }
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        // 2. Users Wallet / Referral / KYC columns
+        try {
+            if (Schema::hasTable('users')) {
+                Schema::table('users', function (Blueprint $table) {
+                    if (! Schema::hasColumn('users', 'wallet_balance')) {
+                        $table->decimal('wallet_balance', 12, 2)->default(0);
+                    }
+                    if (! Schema::hasColumn('users', 'referral_code')) {
+                        $table->string('referral_code', 24)->nullable()->unique();
+                    }
+                    if (! Schema::hasColumn('users', 'referred_by_id')) {
+                        $table->unsignedBigInteger('referred_by_id')->nullable()->index();
+                    }
+                    if (! Schema::hasColumn('users', 'kyc_status')) {
+                        $table->string('kyc_status', 30)->default('unverified')->index();
+                    }
+                    if (! Schema::hasColumn('users', 'trial_started_at')) {
+                        $table->timestamp('trial_started_at')->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'free_news_cards_remaining')) {
+                        $table->integer('free_news_cards_remaining')->default(5);
+                    }
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        // 3. News Card Suite tables
+        try {
+            if (! Schema::hasTable('news_card_templates')) {
+                Schema::create('news_card_templates', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('name');
+                    $table->string('name_bn')->nullable();
+                    $table->string('slug')->unique();
+                    $table->string('category', 50)->default('general')->index();
+                    $table->string('style_key', 60)->default('classic_paper');
+                    $table->json('config')->nullable();
+                    $table->boolean('is_premium')->default(false)->index();
+                    $table->boolean('is_no_photo')->default(false)->index();
+                    $table->boolean('is_active')->default(true)->index();
+                    $table->integer('sort_order')->default(0);
+                    $table->unsignedInteger('uses_count')->default(0);
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('user_news_brands')) {
+                Schema::create('user_news_brands', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->unique();
+                    $table->string('org_name')->nullable();
+                    $table->string('logo_url', 500)->nullable();
+                    $table->string('primary_color', 20)->default('#d32f2f');
+                    $table->string('highlight_color', 20)->default('#facc15');
+                    $table->string('default_font', 80)->default('Hind Siliguri');
+                    $table->string('default_ratio', 10)->default('4:5');
+                    $table->string('website_url', 500)->nullable();
+                    $table->string('facebook_page', 500)->nullable();
+                    $table->string('youtube_channel', 500)->nullable();
+                    $table->string('phone', 40)->nullable();
+                    $table->string('card_language', 10)->default('bn');
+                    $table->string('sponsor_ad_name', 150)->nullable();
+                    $table->string('sponsor_ad_image_url', 500)->nullable();
+                    $table->string('sponsor_ad_note', 255)->nullable();
+                    $table->string('telegram_bot_token', 255)->nullable();
+                    $table->string('telegram_channel_id', 120)->nullable();
+                    $table->boolean('daily_autopost_enabled')->default(false);
+                    $table->string('daily_autopost_time', 10)->default('08:00');
+                    $table->string('daily_autopost_district', 60)->default('dhaka');
+                    $table->timestamps();
+                });
+            } else {
+                Schema::table('user_news_brands', function (Blueprint $table) {
+                    if (! Schema::hasColumn('user_news_brands', 'website_url')) {
+                        $table->string('website_url', 500)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'facebook_page')) {
+                        $table->string('facebook_page', 500)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'youtube_channel')) {
+                        $table->string('youtube_channel', 500)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'phone')) {
+                        $table->string('phone', 40)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'card_language')) {
+                        $table->string('card_language', 10)->default('bn');
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'sponsor_ad_name')) {
+                        $table->string('sponsor_ad_name', 150)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'sponsor_ad_image_url')) {
+                        $table->string('sponsor_ad_image_url', 500)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'sponsor_ad_note')) {
+                        $table->string('sponsor_ad_note', 255)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'telegram_bot_token')) {
+                        $table->string('telegram_bot_token', 255)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'telegram_channel_id')) {
+                        $table->string('telegram_channel_id', 120)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'daily_autopost_enabled')) {
+                        $table->boolean('daily_autopost_enabled')->default(false);
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'daily_autopost_time')) {
+                        $table->string('daily_autopost_time', 10)->default('08:00');
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'daily_autopost_district')) {
+                        $table->string('daily_autopost_district', 60)->default('dhaka');
+                    }
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('saved_news_cards')) {
+                Schema::create('saved_news_cards', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->unsignedBigInteger('template_id')->nullable()->index();
+                    $table->string('headline', 500);
+                    $table->string('subtitle', 500)->nullable();
+                    $table->string('category_badge', 100)->nullable();
+                    $table->json('image_urls')->nullable();
+                    $table->string('rendered_url', 500)->nullable();
+                    $table->string('qr_link', 500)->nullable();
+                    $table->string('module_type', 40)->default('standard');
+                    $table->json('module_data')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('news_card_favorites')) {
+                Schema::create('news_card_favorites', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->unsignedBigInteger('template_id')->index();
+                    $table->timestamps();
+                    $table->unique(['user_id', 'template_id']);
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        // 4. Automation & Monetization tables
+        try {
+            if (! Schema::hasTable('portal_automations')) {
+                Schema::create('portal_automations', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('name');
+                    $table->string('site_url', 500);
+                    $table->string('feed_type', 30)->default('rss');
+                    $table->string('feed_url', 500)->nullable();
+                    $table->string('api_key', 80)->unique();
+                    $table->string('fb_page_id', 100)->nullable();
+                    $table->text('fb_access_token')->nullable();
+                    $table->boolean('auto_post_fb')->default(false);
+                    $table->boolean('first_comment_link')->default(true);
+                    $table->unsignedBigInteger('default_template_id')->nullable();
+                    $table->boolean('is_active')->default(true);
+                    $table->timestamp('last_synced_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('automation_logs')) {
+                Schema::create('automation_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('portal_automation_id')->index();
+                    $table->string('article_url', 500);
+                    $table->string('article_title', 500)->nullable();
+                    $table->string('card_image_url', 500)->nullable();
+                    $table->string('fb_post_id', 120)->nullable();
+                    $table->string('status', 30)->default('pending');
+                    $table->text('message')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('auto_news_sources')) {
+                Schema::create('auto_news_sources', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('name');
+                    $table->string('rss_url', 500);
+                    $table->string('category', 80)->default('general');
+                    $table->boolean('is_active')->default(true);
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('auto_news_drafts')) {
+                Schema::create('auto_news_drafts', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('title', 500);
+                    $table->longText('body');
+                    $table->json('source_urls')->nullable();
+                    $table->string('image_url', 500)->nullable();
+                    $table->string('category', 80)->default('general');
+                    $table->boolean('is_sensitive')->default(false);
+                    $table->string('sensitive_reason')->nullable();
+                    $table->string('status', 30)->default('draft')->index();
+                    $table->string('published_url', 500)->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('subscription_plans')) {
+                Schema::create('subscription_plans', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('name');
+                    $table->string('name_bn')->nullable();
+                    $table->string('slug')->unique();
+                    $table->string('billing_cycle', 30)->default('monthly');
+                    $table->integer('duration_days')->default(30);
+                    $table->decimal('price', 10, 2)->default(0);
+                    $table->json('features')->nullable();
+                    $table->integer('reel_limit')->default(5);
+                    $table->integer('ai_voice_limit')->default(2);
+                    $table->boolean('is_popular')->default(false);
+                    $table->boolean('is_active')->default(true);
+                    $table->integer('sort_order')->default(0);
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('user_subscriptions')) {
+                Schema::create('user_subscriptions', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->unsignedBigInteger('subscription_plan_id')->index();
+                    $table->string('status', 30)->default('active')->index();
+                    $table->timestamp('starts_at')->nullable();
+                    $table->timestamp('ends_at')->nullable();
+                    $table->integer('remaining_reels')->default(0);
+                    $table->integer('remaining_voices')->default(0);
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('payment_transactions')) {
+                Schema::create('payment_transactions', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('payable_type', 100);
+                    $table->unsignedBigInteger('payable_id');
+                    $table->string('gateway', 40)->default('sandbox');
+                    $table->string('transaction_id', 100)->unique();
+                    $table->string('gateway_ref', 150)->nullable();
+                    $table->decimal('amount', 10, 2)->default(0);
+                    $table->string('currency', 10)->default('BDT');
+                    $table->string('status', 30)->default('pending')->index();
+                    $table->json('metadata')->nullable();
+                    $table->timestamp('paid_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        // 5. Community Resources, Polls, Tutorials & Exam Routines
+        try {
+            if (! Schema::hasTable('design_resources')) {
+                Schema::create('design_resources', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('title');
+                    $table->string('title_bn')->nullable();
+                    $table->string('slug')->unique();
+                    $table->string('category', 50)->default('vector')->index();
+                    $table->text('description')->nullable();
+                    $table->string('file_url', 500);
+                    $table->string('preview_url', 500)->nullable();
+                    $table->string('file_format', 30)->default('png');
+                    $table->unsignedInteger('file_size_kb')->default(0);
+                    $table->boolean('is_premium')->default(false)->index();
+                    $table->decimal('price', 10, 2)->default(0);
+                    $table->unsignedInteger('downloads_count')->default(0);
+                    $table->string('status', 30)->default('published')->index();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('creator_follows')) {
+                Schema::create('creator_follows', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('follower_id')->index();
+                    $table->unsignedBigInteger('creator_id')->index();
+                    $table->timestamps();
+                    $table->unique(['follower_id', 'creator_id']);
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('polls')) {
+                Schema::create('polls', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('question', 500);
+                    $table->string('question_bn', 500)->nullable();
+                    $table->string('slug')->unique();
+                    $table->string('category', 60)->default('general');
+                    $table->json('options');
+                    $table->unsignedInteger('total_votes')->default(0);
+                    $table->timestamp('closes_at')->nullable();
+                    $table->boolean('is_active')->default(true)->index();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('poll_votes')) {
+                Schema::create('poll_votes', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('poll_id')->index();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('voter_hash', 64)->index();
+                    $table->unsignedInteger('option_index');
+                    $table->timestamps();
+                    $table->unique(['poll_id', 'voter_hash']);
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('tutorial_videos')) {
+                Schema::create('tutorial_videos', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('title');
+                    $table->string('title_bn')->nullable();
+                    $table->string('video_url', 500);
+                    $table->string('thumbnail_url', 500)->nullable();
+                    $table->string('duration', 30)->nullable();
+                    $table->string('category', 50)->default('general');
+                    $table->integer('sort_order')->default(0);
+                    $table->boolean('is_active')->default(true)->index();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('exam_routines')) {
+                Schema::create('exam_routines', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('title');
+                    $table->string('title_bn')->nullable();
+                    $table->string('board_name', 100)->default('All Boards');
+                    $table->string('exam_year', 10)->default('2027');
+                    $table->date('exam_date')->nullable();
+                    $table->json('subjects');
+                    $table->string('pdf_url', 500)->nullable();
+                    $table->boolean('is_active')->default(true)->index();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        // 6. Wallet, KYC, Notifications, Support, Login History & Purchased Items
+        try {
+            if (! Schema::hasTable('wallet_transactions')) {
+                Schema::create('wallet_transactions', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('type', 30)->index();
+                    $table->decimal('amount', 12, 2);
+                    $table->decimal('balance_after', 12, 2)->default(0);
+                    $table->string('gateway', 40)->nullable();
+                    $table->string('account_number', 60)->nullable();
+                    $table->string('status', 30)->default('completed')->index();
+                    $table->string('reference_id', 100)->nullable();
+                    $table->string('note', 500)->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('kyc_verifications')) {
+                Schema::create('kyc_verifications', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('document_type', 40);
+                    $table->string('document_number', 100);
+                    $table->string('selfie_url', 500);
+                    $table->string('front_image_url', 500);
+                    $table->string('back_image_url', 500)->nullable();
+                    $table->string('status', 30)->default('pending')->index();
+                    $table->string('admin_note', 500)->nullable();
+                    $table->timestamp('reviewed_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('user_notifications')) {
+                Schema::create('user_notifications', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('title', 200);
+                    $table->text('message');
+                    $table->string('type', 30)->default('info');
+                    $table->string('link', 500)->nullable();
+                    $table->timestamp('read_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('support_messages')) {
+                Schema::create('support_messages', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('sender_type', 20)->default('user');
+                    $table->text('message');
+                    $table->boolean('is_read')->default(false);
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('login_histories')) {
+                Schema::create('login_histories', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('ip_address', 64)->nullable();
+                    $table->string('user_agent', 500)->nullable();
+                    $table->string('device_label', 120)->nullable();
+                    $table->timestamp('logged_in_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('purchased_items')) {
+                Schema::create('purchased_items', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('purchasable_type', 120);
+                    $table->unsignedBigInteger('purchasable_id');
+                    $table->string('title', 255);
+                    $table->decimal('amount', 10, 2)->default(0);
+                    $table->unsignedBigInteger('payment_transaction_id')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+    }
+}

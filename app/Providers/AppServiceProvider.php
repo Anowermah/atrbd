@@ -236,6 +236,12 @@ class AppServiceProvider extends ServiceProvider
                 }
             } catch (\Throwable $e) {}
 
+            // Auto-heal all Photocard, News Card, Pricing, Resources, Polls, Tutorials,
+            // Exam Routines, Wallet, KYC & Notification tables on cPanel shared hosting
+            try {
+                \App\Services\DatabaseAutoHealService::ensureExtendedSchema();
+            } catch (\Throwable $e) {}
+
             // Auto-heal default event poster campaign if missing
             try {
                 if (Schema::hasTable('campaigns') && !\App\Models\Campaign::where('slug', 'jumar-khutbah-event-poster')->exists()) {
