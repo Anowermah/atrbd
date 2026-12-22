@@ -336,7 +336,7 @@ class CampaignController extends Controller
                     // Right Column Content (x: 630 to 1150)
                     $textColor = imagecolorallocate($img, 17, 24, 39);
                     $subtextColor = imagecolorallocate($img, 107, 114, 128);
-                    $siteName = PlatformSetting::get('site_name', 'FrameFusion');
+                    $siteName = PlatformSetting::get('site_name', 'ATRBD');
 
                     // Category Pill Badge
                     $catName = strtoupper($campaign->category ? $campaign->category->name : 'FEATURED FRAME');

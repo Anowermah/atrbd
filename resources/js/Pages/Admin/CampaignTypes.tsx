@@ -102,7 +102,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
             title="Campaign Types"
             subtitle="Create and customize dynamic campaign types & default Canva-style fields"
         >
-            <Head title="Campaign Types - Admin FrameFusion" />
+            <Head title="Campaign Types - Admin ATRBD" />
 
             <div className="space-y-6">
 

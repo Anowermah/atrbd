@@ -79,7 +79,7 @@ export default function AdminCategories({ categories = [] }: { categories: Categ
 
     return (
         <AdminLayout title="Categories Management" subtitle="Organize campaign categories and display order">
-            <Head title="Category Management - Admin FrameFusion" />
+            <Head title="Category Management - Admin ATRBD" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
                 <div>

@@ -89,7 +89,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
     // Watermark Configuration
     const enableWatermark = !!platform_settings?.enable_watermark;
-    const watermarkText = platform_settings?.watermark_text || 'FrameFusion';
+    const watermarkText = platform_settings?.watermark_text || 'ATRBD';
     const watermarkPosition = platform_settings?.watermark_position || 'bottom_right';
 
     // AI Background Removal Feature Switch (Super Admin Controlled)
@@ -100,8 +100,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const pageUrl = typeof window !== 'undefined' ? `${window.location.origin}/campaigns/${campaign.slug}` : '';
     const studioCaption = campaign.caption_template ||
         (language === 'bn'
-            ? `আমি "${campaign.title_bn || campaign.title}" ক্যাম্পেইনে অংশ নিয়েছি! আপনিও আপনার ছবি ফ্রেম করুন: ${pageUrl} #FrameFusion #Twibbon`
-            : `I just framed my photo for "${campaign.title}"! Create yours now at: ${pageUrl} #FrameFusion #Campaign #Twibbon`);
+            ? `আমি "${campaign.title_bn || campaign.title}" ক্যাম্পেইনে অংশ নিয়েছি! আপনিও আপনার ছবি ফ্রেম করুন: ${pageUrl} #ATRBD #Twibbon`
+            : `I just framed my photo for "${campaign.title}"! Create yours now at: ${pageUrl} #ATRBD #Campaign #Twibbon`);
 
     // Images state
     const [userImage, setUserImage] = useState<HTMLImageElement | null>(null);
@@ -1503,7 +1503,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
                 // Auto download file
                 const link = document.createElement('a');
-                link.download = `framefusion-${campaign.slug}.${exportFormat}`;
+                link.download = `atrbd-${campaign.slug}.${exportFormat}`;
                 link.href = url;
                 document.body.appendChild(link);
                 link.click();

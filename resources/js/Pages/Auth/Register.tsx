@@ -34,7 +34,7 @@ export default function Register() {
 
             <div className="text-center mb-6">
                 <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Create an Account</h1>
-                <p className="text-sm text-gray-500 mt-1">Join FrameFusion to create and share frames</p>
+                <p className="text-sm text-gray-500 mt-1">Join ATRBD to create and share frames</p>
             </div>
 
             {/* Google Social Login */}

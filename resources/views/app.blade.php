@@ -6,11 +6,11 @@
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
         @php
-            $siteName = \App\Models\PlatformSetting::get('site_name', config('app.name', 'FrameFusion'));
+            $siteName = \App\Models\PlatformSetting::get('site_name', config('app.name', 'ATRBD'));
             $siteTagline = \App\Models\PlatformSetting::get('site_tagline', 'Create. Customize. Celebrate.');
-            $defaultDescription = \App\Models\PlatformSetting::get('meta_description', 'FrameFusion - Create, customize, and celebrate visual photo campaigns and twibbons effortlessly.');
-            $defaultKeywords = \App\Models\PlatformSetting::get('meta_keywords', 'twibbon, photo frame, campaign, profile frame, photo editor, twibbon bangladesh, framefusion');
-            $twitterHandle = \App\Models\PlatformSetting::get('twitter_handle', '@FrameFusion');
+            $defaultDescription = \App\Models\PlatformSetting::get('meta_description', 'ATRBD (atrbd.com) - Create, customize, and share Bangladeshi photo frames, twibbons, and news photo cards effortlessly.');
+            $defaultKeywords = \App\Models\PlatformSetting::get('meta_keywords', 'atrbd, photo frame, news card, twibbon bangladesh, campaign frame, photo editor, atrbd.com');
+            $twitterHandle = \App\Models\PlatformSetting::get('twitter_handle', '@atrbd');
             $googleVerification = \App\Models\PlatformSetting::get('google_site_verification', '');
             $faviconUrl = \App\Models\PlatformSetting::get('site_favicon', '/favicon.ico');
 

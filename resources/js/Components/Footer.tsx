@@ -8,7 +8,7 @@ export default function Footer() {
     const { platform_settings } = (usePage?.()?.props || {}) as any;
     const { language, setLanguage, t } = useLanguage();
 
-    const siteName = platform_settings?.site_name || 'FrameFusion';
+    const siteName = platform_settings?.site_name || 'ATRBD';
     const siteTagline = language === 'bn'
         ? (platform_settings?.site_tagline_bn || 'তৈরি করুন • সাজান • উদযাপন করুন')
         : (platform_settings?.site_tagline || 'Create • Customize • Celebrate');

@@ -1,15 +1,15 @@
 {
     "id": "/",
-    "name": "FrameFusion - Photo Frame & Twibbon Studio",
-    "short_name": "FrameFusion",
-    "description": "Create, customize, and celebrate visual photo campaigns, frames, and twibbons effortlessly.",
+    "name": "ATRBD - Photo Frame & News Card Studio",
+    "short_name": "ATRBD",
+    "description": "Create, customize, and share visual photo frames, campaigns, and news photo cards on atrbd.com.",
     "start_url": "/?source=pwa",
     "scope": "/",
     "display": "standalone",
     "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
     "orientation": "portrait-primary",
-    "background_color": "#F8F9FC",
-    "theme_color": "#635BFF",
+    "background_color": "#f0fdf4",
+    "theme_color": "#0a6b0a",
     "lang": "bn",
     "categories": ["photo", "graphics", "social", "utilities"],
     "icons": [
@@ -46,7 +46,7 @@
             "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
         },
         {
-            "name": "নতুন ক্যাম্পেইন (Create)",
+            "name": "নতুন ফ্রেম (Create)",
             "short_name": "Create",
             "url": "/campaigns/create",
             "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]

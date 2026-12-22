@@ -134,7 +134,7 @@ export default function PwaInstallBanner() {
                     <div className="bg-slate-900/95 backdrop-blur-md text-white rounded-2xl border border-white/10 shadow-2xl p-3.5 flex items-center gap-3">
                         <img
                             src="/icons/icon-192.png"
-                            alt="FrameFusion App"
+                            alt="ATRBD App"
                             className="w-11 h-11 rounded-xl shrink-0 shadow-md"
                         />
 
@@ -142,7 +142,7 @@ export default function PwaInstallBanner() {
                             <div className="flex items-center gap-1.5">
                                 <Smartphone className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                                 <span className="text-xs font-black tracking-tight truncate">
-                                    FrameFusion অ্যাপ ইনস্টল করুন
+                                    ATRBD অ্যাপ ইনস্টল করুন
                                 </span>
                             </div>
                             {isIosHint ? (

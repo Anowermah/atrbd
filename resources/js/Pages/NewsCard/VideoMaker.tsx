@@ -36,7 +36,7 @@ export default function VideoMaker({ initialHeadline }: { initialHeadline: strin
     const { language } = useLanguage();
     const [headline, setHeadline] = useState(initialHeadline);
     const [voiceScript, setVoiceScript] = useState(initialHeadline);
-    const [orgName, setOrgName] = useState('FrameFusion News');
+    const [orgName, setOrgName] = useState('ATRBD News');
     const [locationLabel, setLocationLabel] = useState('ঢাকা');
     const [tickerText, setTickerText] = useState('ব্রেকিং আপডেট · সরাসরি সম্প্রচার · বিস্তারিত কমেন্টে');
     const [durationSec, setDurationSec] = useState<8 | 10 | 12 | 15>(10);
@@ -100,7 +100,7 @@ export default function VideoMaker({ initialHeadline }: { initialHeadline: strin
         ctx.fillStyle = '#FFFFFF';
         ctx.font = `800 28px ${font}`;
         ctx.textAlign = 'left';
-        ctx.fillText(`🔴 ${orgName || 'FrameFusion Reel'}`, 32, 54);
+        ctx.fillText(`🔴 ${orgName || 'ATRBD Reel'}`, 32, 54);
 
         if (locationLabel.trim()) {
             ctx.textAlign = 'right';
@@ -145,7 +145,7 @@ export default function VideoMaker({ initialHeadline }: { initialHeadline: strin
         ctx.fillStyle = '#FACC15';
         ctx.font = `700 22px ${font}`;
         ctx.textAlign = 'center';
-        ctx.fillText(tickerText || 'বিস্তারিত কমেন্টে · FrameFusion Video Studio', w / 2, h - 34);
+        ctx.fillText(tickerText || 'বিস্তারিত কমেন্টে · ATRBD Video Studio', w / 2, h - 34);
     };
 
     useEffect(() => {
@@ -415,7 +415,7 @@ export default function VideoMaker({ initialHeadline }: { initialHeadline: strin
                     {videoUrl && (
                         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3">
                             <video src={videoUrl} controls className="w-full max-h-80 rounded-xl bg-black" />
-                            <a href={videoUrl} download="framefusion-news-reel.webm" className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                            <a href={videoUrl} download="atrbd-news-reel.webm" className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5">
                                 <Download className="w-4 h-4" />
                                 <span>রিল ভিডিও ডাউনলোড করুন (WEBM)</span>
                             </a>

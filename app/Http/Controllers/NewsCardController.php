@@ -152,7 +152,7 @@ class NewsCardController extends Controller
 
         try {
             $resp = Http::withHeaders([
-                'User-Agent' => 'Mozilla/5.0 (compatible; FrameFusionBot/1.0)',
+                'User-Agent' => 'Mozilla/5.0 (compatible; ATRBDBot/1.0)',
             ])->timeout(8)->get($url);
 
             if (! $resp->successful()) {
@@ -391,7 +391,7 @@ class NewsCardController extends Controller
             return response()->json(['success' => false, 'message' => 'Zip extension not available.'], 500);
         }
 
-        $tempZip = sys_get_temp_dir().DIRECTORY_SEPARATOR.'framefusion_cards_'.time().'_'.uniqid().'.zip';
+        $tempZip = sys_get_temp_dir().DIRECTORY_SEPARATOR.'atrbd_cards_'.time().'_'.uniqid().'.zip';
         $zip = new ZipArchive;
         if ($zip->open($tempZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             return response()->json(['success' => false, 'message' => 'Could not create ZIP archive.'], 500);
@@ -413,7 +413,7 @@ class NewsCardController extends Controller
 
         $zip->close();
 
-        return response()->download($tempZip, 'framefusion-news-cards.zip')->deleteFileAfterSend(true);
+        return response()->download($tempZip, 'atrbd-news-cards.zip')->deleteFileAfterSend(true);
     }
 
     /**

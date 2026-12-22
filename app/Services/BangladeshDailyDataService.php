@@ -321,7 +321,7 @@ class BangladeshDailyDataService
                     $date->month,
                     $date->day
                 );
-                $resp = Http::withHeaders(['User-Agent' => 'FrameFusion/1.0'])->timeout(5)->get($url);
+                $resp = Http::withHeaders(['User-Agent' => 'ATRBD/1.0'])->timeout(5)->get($url);
                 if ($resp->successful()) {
                     $events = $resp->json('events');
                     if (is_array($events) && ! empty($events)) {

@@ -133,7 +133,7 @@ class FrameGeneratorService
             // Bottom Banner Text
             imagestring($img, 5, 80, $h - 160, $meta['banner_text'], $gold);
             imagestring($img, 4, 80, $h - 110, $meta['sub_text'], $white);
-            imagestring($img, 3, $w - 280, $h - 70, "#FrameFusionCampaign", $gold);
+            imagestring($img, 3, $w - 280, $h - 70, "#ATRBDCampaign", $gold);
 
             // Save PNG with transparency
             imagepng($img, $filePath, 8);

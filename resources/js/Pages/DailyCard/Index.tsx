@@ -84,7 +84,7 @@ function DailyCardCanvas({
         } else {
             ctx.fillStyle = '#FFFFFF';
             ctx.font = `800 32px ${font}`;
-            ctx.fillText(orgName || 'FrameFusion', 48, 86);
+            ctx.fillText(orgName || 'ATRBD', 48, 86);
         }
 
         // District & Date pill
@@ -221,7 +221,7 @@ function DailyCardCanvas({
         ctx.textAlign = 'center';
         ctx.fillStyle = '#E2E8F0';
         ctx.font = `700 24px ${font}`;
-        ctx.fillText(`${orgName || 'FrameFusion'} · Daily Ready Card`, w / 2, h - 28);
+        ctx.fillText(`${orgName || 'ATRBD'} · Daily Ready Card`, w / 2, h - 28);
 
         onReady?.(`${kind}_${styleVariant}`, canvas);
     }, [kind, styleVariant, bundle, historyText, orgName, logoImg, primaryColor, ratio]);
@@ -257,7 +257,7 @@ export default function DailyCardIndex({ districts, bundle: initialBundle }: { d
     const [bundle, setBundle] = useState<DailyBundle>(initialBundle);
     const [districtSlug, setDistrictSlug] = useState(initialBundle.district.slug);
     const [day, setDay] = useState<'today' | 'tomorrow'>(initialBundle.day);
-    const [orgName, setOrgName] = useState('FrameFusion Daily');
+    const [orgName, setOrgName] = useState('ATRBD Daily');
     const [primaryColor, setPrimaryColor] = useState('#D32F2F');
     const [ratio, setRatio] = useState<'4:5' | '1:1'>('4:5');
     const [historyText, setHistoryText] = useState(initialBundle.history.text);

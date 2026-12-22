@@ -317,7 +317,7 @@ export default function MobileBottomNav() {
                                 /* Guest Auth Prompt Card */
                                 <div className="p-4 rounded-2xl bg-gradient-to-br from-brand-500 to-purple-600 text-white shadow-lg shadow-brand-500/25">
                                     <h4 className="text-sm sm:text-base font-black">
-                                        {language === 'bn' ? 'ফ্রেমফিউশনে স্বাগতম! ✨' : 'Welcome to FrameFusion! ✨'}
+                                        {language === 'bn' ? 'এটিআর বিডি-তে স্বাগতম! ✨' : 'Welcome to ATRBD! ✨'}
                                     </h4>
                                     <p className="text-xs text-white/80 mt-1 leading-relaxed">
                                         {language === 'bn' 

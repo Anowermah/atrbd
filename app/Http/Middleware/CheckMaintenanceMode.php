@@ -31,7 +31,7 @@ class CheckMaintenanceMode
             ], 503);
         }
 
-        $siteName = e((string) PlatformSetting::get('site_name', 'FrameFusion'));
+        $siteName = e((string) PlatformSetting::get('site_name', 'ATRBD'));
         $contactEmail = e((string) PlatformSetting::get('contact_email', ''));
 
         $html = <<<HTML

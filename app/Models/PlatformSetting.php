@@ -40,15 +40,15 @@ class PlatformSetting extends Model
     {
         return [
             // Branding & General
-            'site_name' => 'FrameFusion',
+            'site_name' => 'ATRBD',
             'site_tagline' => 'Create. Customize. Celebrate.',
             'site_logo' => '',
             'site_favicon' => '/favicon.ico',
-            'primary_color' => '#635BFF',
-            'footer_text' => 'FrameFusion. All rights reserved. High-Performance Campaign & Twibbon Platform.',
+            'primary_color' => '#0a6b0a',
+            'footer_text' => 'ATRBD (atrbd.com). All rights reserved. Photo Frame & News Card Platform.',
 
             // Contact & Social
-            'contact_email' => 'support@framefusion.io',
+            'contact_email' => 'info@atrbd.com',
             'contact_phone' => '+880 1700-000000',
             'contact_address' => 'Dhaka, Bangladesh',
             'social_facebook' => 'https://facebook.com',
@@ -87,21 +87,21 @@ class PlatformSetting extends Model
 
             // Twibbonize & Advanced Campaign Engine
             'enable_campaign_captions' => true,
-            'default_campaign_hashtags' => '#FrameFusion #Campaign #PhotoFrame',
+            'default_campaign_hashtags' => '#ATRBD #PhotoFrame #NewsCard',
             'enable_qr_code_sharing' => true,
             'enable_watermark' => false,
-            'watermark_text' => 'FrameFusion',
+            'watermark_text' => 'ATRBD',
             'watermark_position' => 'bottom_right',
             'enable_external_action_links' => true,
             'allow_multi_frame_campaigns' => true,
             'max_frames_per_campaign' => 5,
 
             // AI Assistant & Chatbot Studio Controls
-            'meta_title' => 'FrameFusion - Custom Photo Campaign & Twibbon Platform',
-            'meta_description' => 'Create, customize, and celebrate visual photo campaigns and twibbons effortlessly.',
-            'meta_keywords' => 'twibbon, photo frame, campaign, profile frame, photo editor, twibbon bangladesh, framefusion',
+            'meta_title' => 'ATRBD - Photo Frame, Twibbon & News Card Platform',
+            'meta_description' => 'ATRBD (atrbd.com) - Create, customize, and share Bangladeshi photo frames, twibbons, and news photo cards effortlessly.',
+            'meta_keywords' => 'atrbd, photo frame, news card, twibbon bangladesh, campaign frame, photo editor, atrbd.com',
             'og_default_image' => '',
-            'twitter_handle' => '@FrameFusion',
+            'twitter_handle' => '@atrbd',
             'google_site_verification' => '',
             'google_analytics_id' => '',
             'custom_header_scripts' => '',
@@ -156,8 +156,8 @@ class PlatformSetting extends Model
             'ai_assistant_enabled' => true,
             'ai_chat_widget_enabled' => true,
             'ai_studio_page_enabled' => true,
-            'ai_bot_name' => 'FrameFusion AI',
-            'ai_bot_name_bn' => 'ফ্রেমফিউশন এআই',
+            'ai_bot_name' => 'ATRBD AI',
+            'ai_bot_name_bn' => 'এটিআর বিডি এআই',
             'ai_welcome_message_bn' => 'স্বাগতম! আপনি কী ধরণের ফ্রেম তৈরি বা খুঁজতে চান? আমাকে জানান (যেমন: বিজয় দিবস, জন্মদিন, মাহফিল বা রাজনৈতিক পোস্টার)।',
             'ai_welcome_message_en' => 'Welcome! What kind of campaign frame are you looking for or creating? Tell me (e.g. Victory Day, Birthday, Notice Poster)!',
             'ai_suggestions' => "বিজয় দিবসের ফ্রেম\nজন্মদিনের শুভেচ্ছা ফ্রেম\nমাহফিল নোটিশ পোস্টার\nসাধারণ ফ্রেম",

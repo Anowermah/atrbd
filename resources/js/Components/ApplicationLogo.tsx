@@ -10,7 +10,7 @@ interface LogoProps {
 
 export default function ApplicationLogo({ className = '', showTagline = false, size = 'md', inverted = false }: LogoProps) {
     const { platform_settings } = (usePage?.()?.props || {}) as any;
-    const siteName = platform_settings?.site_name || 'FrameFusion';
+    const siteName = platform_settings?.site_name || 'ATRBD';
     const siteTagline = platform_settings?.site_tagline || 'Create • Customize • Celebrate';
     const siteLogo = platform_settings?.site_logo;
 
@@ -47,10 +47,10 @@ export default function ApplicationLogo({ className = '', showTagline = false, s
             )}
             <div className="flex flex-col shrink-0">
                 <div className={`flex items-center leading-none ${textSize}`}>
-                    {siteName === 'FrameFusion' ? (
+                    {siteName === 'ATRBD' ? (
                         <span className="font-black tracking-tight inline-flex items-center">
-                            <span className={inverted ? 'text-white' : 'text-slate-900'}>Frame</span>
-                            <span className={inverted ? 'text-emerald-300' : 'text-brand-600'}>Fusion</span>
+                            <span className={inverted ? 'text-white' : 'text-slate-900'}>ATR</span>
+                            <span className={inverted ? 'text-emerald-300' : 'text-brand-600'}>BD</span>
                         </span>
                     ) : (
                         <span className={`font-black tracking-tight ${inverted ? 'text-white' : 'text-slate-900'}`}>

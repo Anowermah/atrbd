@@ -311,7 +311,7 @@ export default function AiFrameMiniStudio({
 
                 const dataUrl = exportCanvas.toDataURL('image/png', 1.0);
                 const link = document.createElement('a');
-                link.download = `${campaign?.slug || 'framefusion'}-framed-photo.png`;
+                link.download = `${campaign?.slug || 'atrbd'}-framed-photo.png`;
                 link.href = dataUrl;
                 document.body.appendChild(link);
                 link.click();

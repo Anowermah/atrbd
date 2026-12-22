@@ -36,7 +36,7 @@ export default function SandboxCheckout({
                     </div>
                     <div>
                         <p className="text-xs font-bold uppercase text-brand-600">{transaction.gateway} Gateway Checkout</p>
-                        <h1 className="text-xl font-extrabold text-slate-900 mt-1">{transaction.metadata?.item_name || 'FrameFusion Order'}</h1>
+                        <h1 className="text-xl font-extrabold text-slate-900 mt-1">{transaction.metadata?.item_name || 'ATRBD Order'}</h1>
                         <p className="text-2xl font-black text-slate-900 mt-2">৳{Math.round(Number(transaction.amount))} {transaction.currency}</p>
                         <p className="text-[11px] text-slate-500 font-mono mt-1">TX: {transaction.transaction_id}</p>
                     </div>

@@ -44,8 +44,8 @@ export default function AiChatWidget() {
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
     const botName = language === 'bn' 
-        ? (platform_settings?.ai_bot_name_bn || 'ফ্রেমফিউশন এআই') 
-        : (platform_settings?.ai_bot_name || 'FrameFusion AI');
+        ? (platform_settings?.ai_bot_name_bn || 'এটিআর বিডি এআই') 
+        : (platform_settings?.ai_bot_name || 'ATRBD AI');
 
     const defaultWelcome = language === 'bn'
         ? (platform_settings?.ai_welcome_message_bn || 'স্বাগতম! আপনি কী ধরণের ফ্রেম তৈরি বা খুঁজতে চান? আমাকে জানান (যেমন: বিজয় দিবস, জন্মদিন, মাহফিল বা রাজনৈতিক পোস্টার)।')
@@ -344,7 +344,7 @@ export default function AiChatWidget() {
     const handleDownload = (dataUrl: string, campaignTitle: string) => {
         const a = document.createElement('a');
         a.href = dataUrl;
-        const cleanTitle = (campaignTitle || 'framefusion').toLowerCase().replace(/[^a-z0-9]/gi, '-');
+        const cleanTitle = (campaignTitle || 'atrbd').toLowerCase().replace(/[^a-z0-9]/gi, '-');
         a.download = `${cleanTitle}-frame.png`;
         document.body.appendChild(a);
         a.click();

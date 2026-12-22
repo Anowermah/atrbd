@@ -139,7 +139,7 @@ class BkashPaymentService
             $resp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
-                'User-Agent' => 'FrameFusion-ATRBD/1.0',
+                'User-Agent' => 'ATRBD/1.0',
                 'username' => $c['username'],
                 'password' => $c['password'],
             ])->withOptions([
@@ -274,7 +274,7 @@ class BkashPaymentService
             $resp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
-                'User-Agent' => 'FrameFusion-ATRBD/1.0',
+                'User-Agent' => 'ATRBD/1.0',
                 'Authorization' => $tokenRes['id_token'],
                 'X-APP-Key' => $c['app_key'],
             ])->withOptions([
@@ -371,7 +371,7 @@ class BkashPaymentService
             $resp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
-                'User-Agent' => 'FrameFusion-ATRBD/1.0',
+                'User-Agent' => 'ATRBD/1.0',
                 'Authorization' => $tokenRes['id_token'],
                 'X-APP-Key' => $c['app_key'],
             ])->withOptions([
@@ -390,7 +390,7 @@ class BkashPaymentService
             $queryResp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
-                'User-Agent' => 'FrameFusion-ATRBD/1.0',
+                'User-Agent' => 'ATRBD/1.0',
                 'Authorization' => $tokenRes['id_token'],
                 'X-APP-Key' => $c['app_key'],
             ])->withOptions([

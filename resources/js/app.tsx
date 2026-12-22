@@ -6,7 +6,7 @@ import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { LanguageProvider } from '@/Context/LanguageContext';
 
-const appName = import.meta.env.VITE_APP_NAME || 'FrameFusion';
+const appName = import.meta.env.VITE_APP_NAME || 'ATRBD';
 
 // Auto-recover from chunk load errors when a new build is deployed
 window.addEventListener('vite:preloadError', (event) => {

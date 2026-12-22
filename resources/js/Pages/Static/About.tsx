@@ -20,7 +20,7 @@ export default function About({ customContent }: { customContent?: string }) {
                         Empowering Communities Through Visual Expression
                     </h1>
                     <p className="text-sm sm:text-base text-gray-600 max-w-2xl mx-auto leading-relaxed">
-                        FrameFusion was built to revolutionize how people, movements, universities, and causes celebrate milestones and rally community support online.
+                        ATRBD was built to revolutionize how people, movements, universities, and causes celebrate milestones and rally community support online.
                     </p>
                 </div>
 
@@ -65,7 +65,7 @@ export default function About({ customContent }: { customContent?: string }) {
                         <div className="p-8 sm:p-12 rounded-3xl bg-linear-to-br from-brand-600 via-purple-600 to-indigo-700 text-white text-center space-y-6">
                             <h2 className="text-2xl sm:text-3xl font-black">Ready to launch your own viral campaign?</h2>
                             <p className="text-sm text-purple-100 max-w-xl mx-auto">
-                                Join hundreds of creative designers, campus organizers, and global advocates already using FrameFusion.
+                                Join hundreds of creative designers, campus organizers, and global advocates already using ATRBD.
                             </p>
                             <Link
                                 href="/campaigns/create"

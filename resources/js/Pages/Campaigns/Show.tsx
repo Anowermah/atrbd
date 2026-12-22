@@ -298,8 +298,8 @@ export default function Show({
 
     const smartCaption = campaign.caption_template ||
         (language === 'bn'
-            ? `আমি "${title}" ক্যাম্পেইনকে সমর্থন জানিয়ে আমার ছবি তৈরি করেছি! আপনিও এখনই আপনার ছবি ফ্রেম করুন: ${currentUrl} #FrameFusion #Twibbon`
-            : `I just customized my photo in support of "${title}"! Create yours now at: ${currentUrl} #FrameFusion #Campaign #Twibbon`);
+            ? `আমি "${title}" ক্যাম্পেইনকে সমর্থন জানিয়ে আমার ছবি তৈরি করেছি! আপনিও এখনই আপনার ছবি ফ্রেম করুন: ${currentUrl} #ATRBD #Twibbon`
+            : `I just customized my photo in support of "${title}"! Create yours now at: ${currentUrl} #ATRBD #Campaign #Twibbon`);
 
     const handleCopyCaption = () => {
         navigator.clipboard.writeText(smartCaption);
@@ -311,7 +311,7 @@ export default function Show({
         const canvas = qrCanvasRef.current?.querySelector('canvas');
         if (!canvas) return;
         const link = document.createElement('a');
-        link.download = `framefusion-${campaign.slug}-qr.png`;
+        link.download = `atrbd-${campaign.slug}-qr.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
     };
@@ -379,15 +379,15 @@ export default function Show({
     return (
         <MainLayout>
             <Head>
-                <title>{`${title} | ${categoryName ? categoryName + ' | ' : ''}FrameFusion`}</title>
-                <meta name="description" content={description || 'Create and customize this campaign photo frame on FrameFusion.'} />
+                <title>{`${title} | ${categoryName ? categoryName + ' | ' : ''}ATRBD`}</title>
+                <meta name="description" content={description || 'Create and customize this campaign photo frame on ATRBD.'} />
                 <meta name="keywords" content={`${campaign.tags || ''}, ${title}, photo frame, twibbon, campaign`} />
                 <link rel="canonical" href={campaign.canonical_url || currentUrl} />
 
                 {/* Open Graph / Facebook / WhatsApp */}
                 <meta property="og:type" content="article" />
-                <meta property="og:title" content={`${title} | FrameFusion`} />
-                <meta property="og:description" content={description || 'Create and customize this campaign photo frame on FrameFusion.'} />
+                <meta property="og:title" content={`${title} | ATRBD`} />
+                <meta property="og:description" content={description || 'Create and customize this campaign photo frame on ATRBD.'} />
                 <meta property="og:url" content={campaign.canonical_url || currentUrl} />
                 <meta property="og:image" content={shareImageUrl} />
                 <meta property="og:image:width" content="1200" />
@@ -395,8 +395,8 @@ export default function Show({
 
                 {/* Twitter / X */}
                 <meta name="twitter:card" content="summary_large_image" />
-                <meta name="twitter:title" content={`${title} | FrameFusion`} />
-                <meta name="twitter:description" content={description || 'Create and customize this campaign photo frame on FrameFusion.'} />
+                <meta name="twitter:title" content={`${title} | ATRBD`} />
+                <meta name="twitter:description" content={description || 'Create and customize this campaign photo frame on ATRBD.'} />
                 <meta name="twitter:image" content={shareImageUrl} />
             </Head>
 
@@ -510,7 +510,7 @@ export default function Show({
 
                                 <p className="text-xs text-gray-500 flex items-center gap-1.5 flex-wrap">
                                     <span>{t('creator')}:</span>
-                                    <span className="text-gray-900 font-bold">{campaign.creator?.name || 'FrameFusion Creator'}</span>
+                                    <span className="text-gray-900 font-bold">{campaign.creator?.name || 'ATRBD Creator'}</span>
                                     {campaign.creator?.is_verified && (
                                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 text-[10px] font-black border border-blue-200">
                                             <BadgeCheck className="w-3.5 h-3.5 text-blue-600 fill-blue-100" />

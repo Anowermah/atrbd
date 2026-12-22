@@ -66,7 +66,7 @@ class RegisteredUserController extends Controller
         if (Schema::hasTable('user_notifications')) {
             UserNotification::notifyUser(
                 $user->id,
-                'ফ্রেমফিউশনে স্বাগতম!',
+                'এটিআর বিডি-তে স্বাগতম!',
                 'আপনার অ্যাকাউন্ট তৈরি হয়েছে। ৫ দিন ফ্রি বিজনেস ট্রায়াল ও ৫টি ফ্রি নিউজ কার্ড উপভোগ করুন।',
                 'success',
                 '/dashboard'

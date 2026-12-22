@@ -18,7 +18,7 @@ class StaticPageController extends Controller
     {
         return Inertia::render('Static/Contact', [
             'contactInfo' => [
-                'email' => PlatformSetting::get('contact_email', 'support@framefusion.io'),
+                'email' => PlatformSetting::get('contact_email', 'info@atrbd.com'),
                 'phone' => PlatformSetting::get('contact_phone', '+880 1700-000000'),
                 'address' => PlatformSetting::get('contact_address', 'Dhaka, Bangladesh'),
             ],

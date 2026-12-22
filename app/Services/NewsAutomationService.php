@@ -27,7 +27,7 @@ class NewsAutomationService
         }
 
         try {
-            $resp = Http::withHeaders(['User-Agent' => 'FrameFusionBot/1.0'])->timeout(8)->get($feedUrl);
+            $resp = Http::withHeaders(['User-Agent' => 'ATRBDBot/1.0'])->timeout(8)->get($feedUrl);
             if (! $resp->successful()) {
                 return [];
             }

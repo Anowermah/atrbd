@@ -582,7 +582,7 @@ export default function BgRemover({
         const canvas = canvasRef.current;
         if (!canvas) return;
         const link = document.createElement('a');
-        link.download = `framefusion-cutout-${Date.now()}.png`;
+        link.download = `atrbd-cutout-${Date.now()}.png`;
         link.href = canvas.toDataURL('image/png', 1.0);
         link.click();
     };
@@ -669,7 +669,7 @@ export default function BgRemover({
     return (
         <MainLayout>
             <Head>
-                <title>{language === 'bn' ? 'এআই ব্যাকগ্রাউন্ড রিমুভার ও ফটো স্টুডিও - FrameFusion' : 'Free AI Background Remover & Photo Studio - FrameFusion'}</title>
+                <title>{language === 'bn' ? 'এআই ব্যাকগ্রাউন্ড রিমুভার ও ফটো স্টুডিও - ATRBD' : 'Free AI Background Remover & Photo Studio - ATRBD'}</title>
                 <meta name="description" content="১-ক্লিকে বিনামূল্যে যেকোনো ছবির ব্যাকগ্রাউন্ড সরান, ইরেজার দিয়ে নিখুঁত করুন এবং সরাসরি আকর্ষণীয় ফ্রেমে যুক্ত করুন।" />
             </Head>
 
@@ -1455,7 +1455,7 @@ export default function BgRemover({
                                                     </h4>
                                                     <div className="mt-2 flex items-center justify-between text-[10px]">
                                                         <span className="text-slate-500">
-                                                            {camp.creator?.name || 'FrameFusion'}
+                                                            {camp.creator?.name || 'ATRBD'}
                                                         </span>
                                                         <span className="font-bold text-purple-600 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
                                                             <span>{language === 'bn' ? 'বসান' : 'Apply'}</span>

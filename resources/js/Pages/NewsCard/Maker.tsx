@@ -93,7 +93,7 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
     const [headline, setHeadline] = useState('বাংলাদেশে *ডিজিটাল* ফটো কার্ড তৈরিতে নতুন মাইলফলক');
     const [subtitle, setSubtitle] = useState('যেকোনো খবরের লিংক পেস্ট করেই ১ ক্লিকে তৈরি করুন আকর্ষণীয় নিউজ ফটো কার্ড');
     const [categoryBadge, setCategoryBadge] = useState('জাতীয়');
-    const [orgName, setOrgName] = useState(brand?.org_name || 'FrameFusion News');
+    const [orgName, setOrgName] = useState(brand?.org_name || 'ATRBD News');
     const [qrLink, setQrLink] = useState('');
     const [ratio, setRatio] = useState<'4:5' | '1:1'>(brand?.default_ratio || '4:5');
     const [fontFamily, setFontFamily] = useState(brand?.default_font || 'Hind Siliguri');
@@ -305,7 +305,7 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
 
         const a = document.createElement('a');
         a.href = dataUrl;
-        a.download = `framefusion-news-${tpl.slug}.png`;
+        a.download = `atrbd-news-${tpl.slug}.png`;
         a.click();
     };
 
@@ -338,7 +338,7 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
-            a.download = 'framefusion-news-cards.zip';
+            a.download = 'atrbd-news-cards.zip';
             a.click();
             URL.revokeObjectURL(url);
         } finally {

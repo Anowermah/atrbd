@@ -24,7 +24,7 @@ export default function AdminAnalytics({ stats, visitorStats }: { stats: any; vi
             title="Analytics & Insights"
             subtitle="Visitor traffic, device split, and campaign engagement metrics"
         >
-            <Head title="Analytics - Admin FrameFusion" />
+            <Head title="Analytics - Admin ATRBD" />
 
             <div className="space-y-6">
 

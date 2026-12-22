@@ -24,7 +24,7 @@ export default function Privacy({ customContent }: { customContent?: string }) {
                             <section className="space-y-2">
                                 <h2 className="text-base font-bold text-gray-900">1. Client-Side Image Processing</h2>
                                 <p>
-                                    FrameFusion prioritizes user privacy. When you upload photos to customize campaign frames, image compositing, zooming, and adjustments occur locally within your browser using HTML5 Canvas. We do not automatically store your personal photos on our servers unless you explicitly opt-in to publish them to a public supporter gallery.
+                                    ATRBD prioritizes user privacy. When you upload photos to customize campaign frames, image compositing, zooming, and adjustments occur locally within your browser using HTML5 Canvas. We do not automatically store your personal photos on our servers unless you explicitly opt-in to publish them to a public supporter gallery.
                                 </p>
                             </section>
 

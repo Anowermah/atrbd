@@ -20,12 +20,12 @@ export default function AdminSettings({
 }) {
     const [formData, setFormData] = useState<Record<string, any>>({
         // Branding & General
-        site_name: settings.site_name || 'FrameFusion',
+        site_name: settings.site_name || 'ATRBD',
         site_tagline: settings.site_tagline || 'Create. Customize. Celebrate.',
         site_logo: settings.site_logo || '',
         site_favicon: settings.site_favicon || '/favicon.ico',
         primary_color: settings.primary_color || '#635BFF',
-        footer_text: settings.footer_text || 'FrameFusion. All rights reserved. High-Performance Campaign & Twibbon Platform.',
+        footer_text: settings.footer_text || 'ATRBD. All rights reserved. High-Performance Campaign & Twibbon Platform.',
 
         // Hero & Homepage Banner
         hero_slider_enabled: settings.hero_slider_enabled !== false,
@@ -40,7 +40,7 @@ export default function AdminSettings({
         announcement_enabled: !!settings.announcement_enabled,
 
         // Contact & Social
-        contact_email: settings.contact_email || 'support@framefusion.io',
+        contact_email: settings.contact_email || 'info@atrbd.com',
         contact_phone: settings.contact_phone || '+880 1700-000000',
         contact_address: settings.contact_address || 'Dhaka, Bangladesh',
         social_facebook: settings.social_facebook || 'https://facebook.com',
@@ -58,21 +58,21 @@ export default function AdminSettings({
 
         // Twibbonize & Advanced Campaign Engine
         enable_campaign_captions: settings.enable_campaign_captions !== false,
-        default_campaign_hashtags: settings.default_campaign_hashtags || '#FrameFusion #Campaign #PhotoFrame',
+        default_campaign_hashtags: settings.default_campaign_hashtags || '#ATRBD #Campaign #PhotoFrame',
         enable_qr_code_sharing: settings.enable_qr_code_sharing !== false,
         enable_watermark: !!settings.enable_watermark,
-        watermark_text: settings.watermark_text || 'FrameFusion',
+        watermark_text: settings.watermark_text || 'ATRBD',
         watermark_position: settings.watermark_position || 'bottom_right',
         enable_external_action_links: settings.enable_external_action_links !== false,
         allow_multi_frame_campaigns: settings.allow_multi_frame_campaigns !== false,
         max_frames_per_campaign: settings.max_frames_per_campaign || 5,
 
         // SEO & Analytics
-        meta_title: settings.meta_title || 'FrameFusion - Custom Photo Campaign & Twibbon Platform',
+        meta_title: settings.meta_title || 'ATRBD - Custom Photo Campaign & Twibbon Platform',
         meta_description: settings.meta_description || 'Create, customize, and celebrate visual photo campaigns and twibbons effortlessly.',
         meta_keywords: settings.meta_keywords || 'twibbon, photo frame, campaign, profile frame, photo editor',
         og_default_image: settings.og_default_image || '',
-        twitter_handle: settings.twitter_handle || '@FrameFusion',
+        twitter_handle: settings.twitter_handle || '@atrbd',
         google_site_verification: settings.google_site_verification || '',
         google_analytics_id: settings.google_analytics_id || '',
         custom_header_scripts: settings.custom_header_scripts || '',
@@ -87,8 +87,8 @@ export default function AdminSettings({
         ai_assistant_enabled: settings.ai_assistant_enabled !== false,
         ai_chat_widget_enabled: settings.ai_chat_widget_enabled !== false,
         ai_studio_page_enabled: settings.ai_studio_page_enabled !== false,
-        ai_bot_name: settings.ai_bot_name || 'FrameFusion AI',
-        ai_bot_name_bn: settings.ai_bot_name_bn || 'ফ্রেমফিউশন এআই',
+        ai_bot_name: settings.ai_bot_name || 'ATRBD AI',
+        ai_bot_name_bn: settings.ai_bot_name_bn || 'এটিআর বিডি এআই',
         ai_welcome_message_bn: settings.ai_welcome_message_bn || 'স্বাগতম! আপনি কী ধরণের ফ্রেম তৈরি বা খুঁজতে চান? আমাকে জানান (যেমন: বিজয় দিবস, জন্মদিন, মাহফিল বা রাজনৈতিক পোস্টার)।',
         ai_welcome_message_en: settings.ai_welcome_message_en || 'Welcome! What kind of campaign frame are you looking for or creating? Tell me (e.g. Victory Day, Birthday, Notice Poster)!',
         ai_suggestions: settings.ai_suggestions || "বিজয় দিবসের ফ্রেম\nজন্মদিনের শুভেচ্ছা ফ্রেম\nমাহফিল নোটিশ পোস্টার\nসাধারণ ফ্রেম",
@@ -440,7 +440,7 @@ export default function AdminSettings({
                                                 value={formData.site_name}
                                                 onChange={e => handleChange('site_name', e.target.value)}
                                                 className="w-full p-2.5 rounded-xl border border-gray-200"
-                                                placeholder="e.g. FrameFusion"
+                                                placeholder="e.g. ATRBD"
                                             />
                                         </div>
 
@@ -989,7 +989,7 @@ export default function AdminSettings({
                                                             value={formData.default_campaign_hashtags}
                                                             onChange={e => handleChange('default_campaign_hashtags', e.target.value)}
                                                             className="w-full p-2 rounded-xl border border-gray-200 text-xs bg-white"
-                                                            placeholder="#FrameFusion #Campaign #ProfileFrame"
+                                                            placeholder="#ATRBD #Campaign #ProfileFrame"
                                                         />
                                                     </div>
                                                 </div>
@@ -1069,7 +1069,7 @@ export default function AdminSettings({
                                                                     value={formData.watermark_text}
                                                                     onChange={e => handleChange('watermark_text', e.target.value)}
                                                                     className="w-full p-2 rounded-xl border border-gray-200 text-xs bg-white"
-                                                                    placeholder="FrameFusion"
+                                                                    placeholder="ATRBD"
                                                                 />
                                                             </div>
 
@@ -1445,7 +1445,7 @@ export default function AdminSettings({
                                                     value={formData.twitter_handle}
                                                     onChange={e => handleChange('twitter_handle', e.target.value)}
                                                     className="w-full p-2.5 rounded-xl border border-gray-200"
-                                                    placeholder="@FrameFusion"
+                                                    placeholder="@atrbd"
                                                 />
                                                 <span className="text-[10px] text-gray-400">Used for twitter:site and twitter:creator tags</span>
                                             </div>
@@ -1592,7 +1592,7 @@ export default function AdminSettings({
                                                     value={formData.ai_bot_name}
                                                     onChange={e => handleChange('ai_bot_name', e.target.value)}
                                                     className="w-full p-2.5 rounded-xl border border-gray-200 text-xs"
-                                                    placeholder="FrameFusion AI"
+                                                    placeholder="ATRBD AI"
                                                 />
                                             </div>
                                             <div className="space-y-1">
@@ -1602,7 +1602,7 @@ export default function AdminSettings({
                                                     value={formData.ai_bot_name_bn}
                                                     onChange={e => handleChange('ai_bot_name_bn', e.target.value)}
                                                     className="w-full p-2.5 rounded-xl border border-gray-200 text-xs"
-                                                    placeholder="ফ্রেমফিউশন এআই"
+                                                    placeholder="এটিআর বিডি এআই"
                                                 />
                                             </div>
                                         </div>

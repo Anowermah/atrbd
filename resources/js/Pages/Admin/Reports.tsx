@@ -10,7 +10,7 @@ export default function AdminReports({ reports }: { reports: any }) {
 
     return (
         <AdminLayout title="Reports & Moderation" subtitle="Review flagged campaigns and community reports">
-            <Head title="Content Reports - Admin FrameFusion" />
+            <Head title="Content Reports - Admin ATRBD" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
                 <div>

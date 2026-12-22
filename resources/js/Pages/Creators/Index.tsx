@@ -85,7 +85,7 @@ export default function CreatorsIndex({ creators: initialCreators }: { creators:
                                     <span>{c.is_following ? 'Following' : 'Follow'}</span>
                                 </button>
                             </div>
-                            <p className="text-xs text-slate-600 line-clamp-2">{c.bio || 'Creative frame designer on FrameFusion.'}</p>
+                            <p className="text-xs text-slate-600 line-clamp-2">{c.bio || 'Creative frame designer on ATRBD.'}</p>
                             <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
                                 <div>
                                     <p className="text-sm font-black text-slate-900">{c.campaigns_count}</p>

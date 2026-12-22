@@ -35,8 +35,8 @@ class AiStudioController extends Controller
             'categories' => $categories,
             'featuredCampaigns' => $featuredCampaigns,
             'aiSettings' => [
-                'bot_name' => PlatformSetting::get('ai_bot_name', 'FrameFusion AI'),
-                'bot_name_bn' => PlatformSetting::get('ai_bot_name_bn', 'ফ্রেমফিউশন এআই'),
+                'bot_name' => PlatformSetting::get('ai_bot_name', 'ATRBD AI'),
+                'bot_name_bn' => PlatformSetting::get('ai_bot_name_bn', 'এটিআর বিডি এআই'),
                 'welcome_bn' => PlatformSetting::get('ai_welcome_message_bn'),
                 'welcome_en' => PlatformSetting::get('ai_welcome_message_en'),
                 'suggestions' => array_filter(array_map('trim', explode("\n", PlatformSetting::get('ai_suggestions', '')))),
@@ -179,8 +179,8 @@ class AiStudioController extends Controller
             return response()->json([
                 'success' => true,
                 'reply' => $isBengali
-                    ? 'আমি ফ্রেমফিউশন এআই সহকারী। নিচে দেওয়া চমৎকার ফ্রেমগুলো থেকে আপনার পছন্দেরটি বেছে নিয়ে সরাসরি ছবি আপলোড করে নিন:'
-                    : 'I am FrameFusion AI Assistant. You can pick from our popular frames below to upload your photo and create your frame:',
+                    ? 'আমি এটিআর বিডি এআই সহকারী। নিচে দেওয়া চমৎকার ফ্রেমগুলো থেকে আপনার পছন্দেরটি বেছে নিয়ে সরাসরি ছবি আপলোড করে নিন:'
+                    : 'I am ATRBD AI Assistant. You can pick from our popular frames below to upload your photo and create your frame:',
                 'campaigns' => $this->getFallbackCampaigns(),
             ]);
         }
@@ -199,7 +199,7 @@ class AiStudioController extends Controller
                 ? "Always reply in friendly, polite Bengali (বাংলা). Keep replies concise and direct (max 2 short sentences)."
                 : "Always reply in friendly, polite English. Keep replies concise and direct (max 2 short sentences).";
 
-            $systemInstruction = "You are FrameFusion AI Assistant, a friendly and smart AI agent for an automated photo frame and twibbon platform in Bangladesh. "
+            $systemInstruction = "You are ATRBD AI Assistant, a friendly and smart AI agent for an automated photo frame and twibbon platform in Bangladesh. "
                 . "You help users discover frames, customize templates, and download their photo with frame. "
                 . $langInstruction . " "
                 . (!empty($titlesStr) ? "The user's query matched these available frames: {$titlesStr}. Mention that they can pick one below to start." : "Encourage them to explore popular categories or describe their occasion.");
@@ -245,8 +245,8 @@ class AiStudioController extends Controller
         // Greetings
         if (preg_match('/(hi|hello|hey|হাই|হ্যালো|সালাম|আসসালামু|নমস্কার)/u', $lower)) {
             return $isBengali
-                ? "আসসালামু আলাইকুম! আমি ফ্রেমফিউশন এআই সহকারী। আপনি কী ধরণের ফ্রেম তৈরি বা খুঁজতে চান? যেমন: বিজয় দিবস, জন্মদিন, মাহফিল বা নোটিশ পোস্টার।"
-                : "Hello! I am FrameFusion AI Assistant. What kind of campaign frame are you looking for? (e.g. Victory Day, Birthday, Notice Poster, Celebration).";
+                ? "আসসালামু আলাইকুম! আমি এটিআর বিডি এআই সহকারী। আপনি কী ধরণের ফ্রেম তৈরি বা খুঁজতে চান? যেমন: বিজয় দিবস, জন্মদিন, মাহফিল বা নোটিশ পোস্টার।"
+                : "Hello! I am ATRBD AI Assistant. What kind of campaign frame are you looking for? (e.g. Victory Day, Birthday, Notice Poster, Celebration).";
         }
 
         // Thank you

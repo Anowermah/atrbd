@@ -48,7 +48,7 @@ export default function HowItWorks() {
                         Step-by-Step Guide
                     </span>
                     <h1 className="text-3xl sm:text-4xl font-black text-gray-900 tracking-tight">
-                        How FrameFusion Works
+                        How ATRBD Works
                     </h1>
                     <p className="text-sm text-gray-500 max-w-lg mx-auto">
                         Learn how easy it is to participate in viral campaigns or launch your own movement.

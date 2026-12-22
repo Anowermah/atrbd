@@ -354,7 +354,7 @@ export function renderNewsCardToCanvas(
     ctx.fillText(dateStr, 44, footerY + 39);
 
     ctx.textAlign = 'right';
-    ctx.fillText(payload.orgName?.trim() || 'FrameFusion News Studio', width - (payload.qrCanvas ? 190 : 44), footerY + 39);
+    ctx.fillText(payload.orgName?.trim() || 'ATRBD News Studio', width - (payload.qrCanvas ? 190 : 44), footerY + 39);
     ctx.restore();
 
     if (payload.sponsorAdImg) {
@@ -374,7 +374,7 @@ export function renderNewsCardToCanvas(
         ctx.fillStyle = isDarkTheme ? 'rgba(255,255,255,0.28)' : 'rgba(15,23,42,0.22)';
         ctx.font = `700 26px ${fontStack}`;
         ctx.textAlign = 'center';
-        ctx.fillText('FrameFusion Free Preview', width / 2, Math.round(height * 0.48));
+        ctx.fillText('ATRBD Free Preview', width / 2, Math.round(height * 0.48));
         ctx.restore();
     }
 }

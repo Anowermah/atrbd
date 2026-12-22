@@ -38,7 +38,7 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
     const { language, t } = useLanguage();
     const { platform_settings } = (usePage?.()?.props || {}) as any;
 
-    const botName = language === 'bn' ? (aiSettings.bot_name_bn || 'ফ্রেমফিউশন এআই') : (aiSettings.bot_name || 'FrameFusion AI');
+    const botName = language === 'bn' ? (aiSettings.bot_name_bn || 'এটিআর বিডি এআই') : (aiSettings.bot_name || 'ATRBD AI');
     const welcomeText = language === 'bn'
         ? (aiSettings.welcome_bn || 'স্বাগতম! আপনি কী ধরণের ফ্রেম তৈরি বা খুঁজতে চান? আমাকে জানান (যেমন: বিজয় দিবস, জন্মদিন, মাহফিল বা রাজনৈতিক পোস্টার)।')
         : (aiSettings.welcome_en || 'Welcome! What kind of campaign frame are you looking for or creating? Tell me!');
@@ -274,7 +274,7 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
     const handleDownload = (dataUrl: string, title: string) => {
         const a = document.createElement('a');
         a.href = dataUrl;
-        const cleanTitle = (title || 'framefusion').toLowerCase().replace(/[^a-z0-9]/gi, '-');
+        const cleanTitle = (title || 'atrbd').toLowerCase().replace(/[^a-z0-9]/gi, '-');
         a.download = `${cleanTitle}-ai-frame.png`;
         document.body.appendChild(a);
         a.click();

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\PlatformSetting;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
 
@@ -31,6 +32,8 @@ class DatabaseAutoHealService
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district')
         ) {
+            self::syncLegacyBrandDefaults();
+
             return;
         }
 
@@ -547,6 +550,88 @@ class DatabaseAutoHealService
                     $table->timestamps();
                 });
             }
+        } catch (\Throwable) {
+        }
+
+        self::syncLegacyBrandDefaults();
+    }
+
+    /**
+     * One-time safe migration of untouched legacy FrameFusion defaults in platform_settings
+     * to match the live atrbd.com domain (ATRBD / info@atrbd.com / emerald #0a6b0a).
+     */
+    public static function syncLegacyBrandDefaults(): void
+    {
+        try {
+            if (! Schema::hasTable('platform_settings')) {
+                return;
+            }
+
+            if ((bool) PlatformSetting::get('brand_migrated_atrbd', false)) {
+                return;
+            }
+
+            $legacyReplacements = [
+                'site_name' => [
+                    'old' => ['FrameFusion', 'framefusion', ''],
+                    'new' => 'ATRBD',
+                ],
+                'primary_color' => [
+                    'old' => ['#635BFF', '#635bff'],
+                    'new' => '#0a6b0a',
+                ],
+                'contact_email' => [
+                    'old' => ['support@framefusion.io', 'support@atrbd.com', ''],
+                    'new' => 'info@atrbd.com',
+                ],
+                'footer_text' => [
+                    'old' => ['FrameFusion. All rights reserved. High-Performance Campaign & Twibbon Platform.', 'FrameFusion. All rights reserved.'],
+                    'new' => 'ATRBD (atrbd.com). All rights reserved. Photo Frame & News Card Platform.',
+                ],
+                'default_campaign_hashtags' => [
+                    'old' => ['#FrameFusion #Campaign #PhotoFrame'],
+                    'new' => '#ATRBD #PhotoFrame #NewsCard',
+                ],
+                'watermark_text' => [
+                    'old' => ['FrameFusion'],
+                    'new' => 'ATRBD',
+                ],
+                'meta_title' => [
+                    'old' => ['FrameFusion - Custom Photo Campaign & Twibbon Platform'],
+                    'new' => 'ATRBD - Photo Frame, Twibbon & News Card Platform',
+                ],
+                'meta_description' => [
+                    'old' => ['Create, customize, and celebrate visual photo campaigns and twibbons effortlessly.'],
+                    'new' => 'ATRBD (atrbd.com) - Create, customize, and share Bangladeshi photo frames, twibbons, and news photo cards effortlessly.',
+                ],
+                'meta_keywords' => [
+                    'old' => ['twibbon, photo frame, campaign, profile frame, photo editor, twibbon bangladesh, framefusion'],
+                    'new' => 'atrbd, photo frame, news card, twibbon bangladesh, campaign frame, photo editor, atrbd.com',
+                ],
+                'twitter_handle' => [
+                    'old' => ['@FrameFusion'],
+                    'new' => '@atrbd',
+                ],
+                'ai_bot_name' => [
+                    'old' => ['FrameFusion AI'],
+                    'new' => 'ATRBD AI',
+                ],
+                'ai_bot_name_bn' => [
+                    'old' => ['ফ্রেমফিউশন এআই'],
+                    'new' => 'এটিআর বিডি এআই',
+                ],
+            ];
+
+            $existing = PlatformSetting::whereIn('key', array_keys($legacyReplacements))->get()->keyBy('key');
+            foreach ($legacyReplacements as $key => $rule) {
+                $row = $existing->get($key);
+                if ($row === null || in_array(trim((string) $row->value), $rule['old'], true)) {
+                    PlatformSetting::set($key, $rule['new'], 'string');
+                }
+            }
+
+            PlatformSetting::set('brand_migrated_atrbd', true, 'boolean');
+            PlatformSetting::clearCache();
         } catch (\Throwable) {
         }
     }

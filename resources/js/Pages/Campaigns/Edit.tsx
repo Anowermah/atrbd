@@ -358,7 +358,7 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
                                     rows={2}
                                     value={captionTemplate}
                                     onChange={(e) => setCaptionTemplate(e.target.value)}
-                                    placeholder={language === 'bn' ? 'যেমন: আমি এই ক্যাম্পেইনকে সমর্থন করছি! আপনার ছবি তৈরি করুন... #FrameFusion' : 'e.g. I support this campaign! Frame your photo at... #FrameFusion #Twibbon'}
+                                    placeholder={language === 'bn' ? 'যেমন: আমি এই ক্যাম্পেইনকে সমর্থন করছি! আপনার ছবি তৈরি করুন... #ATRBD' : 'e.g. I support this campaign! Frame your photo at... #ATRBD #Twibbon'}
                                     className="w-full px-3.5 py-2 text-xs rounded-xl border border-violet-200 bg-white focus:ring-2 focus:ring-brand-500"
                                 />
                             </div>

@@ -23,7 +23,7 @@ export default function Refer({
         setTimeout(() => setCopied(false), 2000);
     };
 
-    const whatsappShare = `https://wa.me/?text=${encodeURIComponent(`ফ্রেমফিউশনে যোগ দিন এবং ৭ দিন ফ্রি বিজনেস ট্রায়াল পান: ${referralUrl}`)}`;
+    const whatsappShare = `https://wa.me/?text=${encodeURIComponent(`এটিআর বিডি-তে যোগ দিন এবং ৭ দিন ফ্রি বিজনেস ট্রায়াল পান: ${referralUrl}`)}`;
     const fbShare = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralUrl)}`;
 
     return (

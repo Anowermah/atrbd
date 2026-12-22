@@ -4,7 +4,7 @@ import MainLayout from '@/Layouts/MainLayout';
 import { Mail, Phone, MapPin, Send, CheckCircle2 } from 'lucide-react';
 
 export default function Contact({ contactInfo }: { contactInfo?: { email?: string; phone?: string; address?: string } }) {
-    const emailAddress = contactInfo?.email || 'support@framefusion.io';
+    const emailAddress = contactInfo?.email || 'info@atrbd.com';
     const locationAddress = contactInfo?.address || 'Dhaka, Bangladesh';
     const phoneNumber = contactInfo?.phone || '+880 1700-000000';
     const [name, setName] = useState('');

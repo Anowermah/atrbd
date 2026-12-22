@@ -161,7 +161,7 @@ export default function UsersPage({
             title="Users Management"
             subtitle="নিবন্ধিত ইউজার, রোল, ভেরিফিকেশন, পাসওয়ার্ড ও অ্যাকাউন্ট স্ট্যাটাস নিয়ন্ত্রণ করুন"
         >
-            <Head title="User Management - Admin FrameFusion" />
+            <Head title="User Management - Admin ATRBD" />
 
             <div className="space-y-5">
                 {/* Summary KPI Strip */}

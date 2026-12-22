@@ -3,7 +3,7 @@ export type Language = 'en' | 'bn';
 export const translations = {
     en: {
         // Brand & Navigation
-        brandName: 'FrameFusion',
+        brandName: 'ATRBD',
         tagline: 'Create. Customize. Celebrate.',
         explore: 'Explore',
         categories: 'Categories',
@@ -72,7 +72,7 @@ export const translations = {
         postComment: 'Post',
 
         // Photo Editor
-        photoEditor: 'FrameFusion Photo Studio',
+        photoEditor: 'ATRBD Photo Studio',
         uploadPhoto: 'Upload Your Photo',
         changePhoto: 'Change Photo',
         dragDropNotice: 'Drag & drop your photo here or click to browse (JPG, PNG, WebP)',
@@ -159,7 +159,7 @@ export const translations = {
         analytics: 'Analytics',
 
         // Footer
-        footerAbout: 'FrameFusion is the modern platform empowering communities, universities, organizations, and creators to amplify causes through shareable visual campaigns.',
+        footerAbout: 'ATRBD is the modern platform empowering communities, universities, organizations, and creators to amplify causes through shareable visual campaigns.',
         quickLinks: 'Quick Links',
         legal: 'Legal & Privacy',
         aboutUs: 'About Us',
@@ -170,7 +170,7 @@ export const translations = {
     },
     bn: {
         // Brand & Navigation
-        brandName: 'ফ্রেমফিউশন',
+        brandName: 'এটিআর বিডি',
         tagline: 'তৈরি করুন। সাজান। উদযাপন করুন।',
         explore: 'অনুসন্ধান',
         categories: 'ক্যাটাগরি',
@@ -239,7 +239,7 @@ export const translations = {
         postComment: 'পোস্ট করুন',
 
         // Photo Editor
-        photoEditor: 'ফ্রেমফিউশন ফটো স্টুডিও',
+        photoEditor: 'এটিআর বিডি ফটো স্টুডিও',
         uploadPhoto: 'আপনার ছবি আপলোড করুন',
         changePhoto: 'ছবি পরিবর্তন করুন',
         dragDropNotice: 'এখানে আপনার ছবি ড্রপ করুন অথবা ব্রাউজ করুন (JPG, PNG, WebP)',
@@ -326,7 +326,7 @@ export const translations = {
         analytics: 'অ্যানালিটিক্স',
 
         // Footer
-        footerAbout: 'ফ্রেমফিউশন একটি আধুনিক ভিজ্যুয়াল ক্যাম্পেইন প্ল্যাটফর্ম যা সামাজিক উদ্যোগ, বিশ্ববিদ্যালয়, প্রতিষ্ঠান ও ক্রিয়েটরদের সহজে প্রচার তৈরিতে সাহায্য করে।',
+        footerAbout: 'এটিআর বিডি একটি আধুনিক ভিজ্যুয়াল ক্যাম্পেইন প্ল্যাটফর্ম যা সামাজিক উদ্যোগ, বিশ্ববিদ্যালয়, প্রতিষ্ঠান ও ক্রিয়েটরদের সহজে প্রচার তৈরিতে সাহায্য করে।',
         quickLinks: 'প্রয়োজনীয় লিঙ্ক',
         legal: 'আইন ও গোপনীয়তা',
         aboutUs: 'আমাদের সম্পর্কে',

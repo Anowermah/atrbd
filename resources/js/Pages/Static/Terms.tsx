@@ -24,7 +24,7 @@ export default function Terms({ customContent }: { customContent?: string }) {
                             <section className="space-y-2">
                                 <h2 className="text-base font-bold text-gray-900">1. Acceptance of Terms</h2>
                                 <p>
-                                    By accessing or using FrameFusion, you agree to be bound by these terms. If you disagree with any part of these terms, you may not access the service.
+                                    By accessing or using ATRBD, you agree to be bound by these terms. If you disagree with any part of these terms, you may not access the service.
                                 </p>
                             </section>
 
@@ -38,7 +38,7 @@ export default function Terms({ customContent }: { customContent?: string }) {
                             <section className="space-y-2">
                                 <h2 className="text-base font-bold text-gray-900">3. Intellectual Property Rights</h2>
                                 <p>
-                                    You retain full ownership of the artwork and logos you upload. By publishing a campaign on FrameFusion, you grant platform users a non-exclusive license to personalize their profile photos with your frame border.
+                                    You retain full ownership of the artwork and logos you upload. By publishing a campaign on ATRBD, you grant platform users a non-exclusive license to personalize their profile photos with your frame border.
                                 </p>
                             </section>
                         </>

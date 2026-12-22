@@ -57,7 +57,7 @@ class PhoneVerificationController extends Controller
 
         $sent = $smsService->send(
             $validated['phone'],
-            "FrameFusion ভেরিফিকেশন কোড (OTP): {$otp}। কোডটি ১০ মিনিট পর্যন্ত কার্যকর থাকবে।"
+            "ATRBD ভেরিফিকেশন কোড (OTP): {$otp}। কোডটি ১০ মিনিট পর্যন্ত কার্যকর থাকবে।"
         );
 
         if (! $sent) {
