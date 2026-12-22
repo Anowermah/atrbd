@@ -95,6 +95,11 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                 'openweather_api_key' => $isSuperAdmin ? (string) PlatformSetting::get('openweather_api_key', '') : '',
                 'sslcommerz_store_id' => $isSuperAdmin ? (string) PlatformSetting::get('sslcommerz_store_id', '') : '',
                 'payment_sandbox_mode' => (bool) PlatformSetting::get('payment_sandbox_mode', true),
+                'bkash_enabled' => (bool) PlatformSetting::get('bkash_enabled', true),
+                'nagad_enabled' => (bool) PlatformSetting::get('nagad_enabled', false),
+                'rocket_enabled' => (bool) PlatformSetting::get('rocket_enabled', false),
+                'sslcommerz_enabled' => (bool) PlatformSetting::get('sslcommerz_enabled', false),
+                'wallet_payment_enabled' => (bool) PlatformSetting::get('wallet_payment_enabled', true),
                 'referral_commission_percent' => (int) PlatformSetting::get('referral_commission_percent', 20),
                 'trial_days_default' => (int) PlatformSetting::get('trial_days_default', 5),
                 'trial_days_referred' => (int) PlatformSetting::get('trial_days_referred', 7),
@@ -423,6 +428,19 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         }
 
         PlatformSetting::set('payment_sandbox_mode', $request->boolean('payment_sandbox_mode'), 'boolean');
+
+        if ($request->has('nagad_enabled')) {
+            PlatformSetting::set('nagad_enabled', $request->boolean('nagad_enabled'), 'boolean');
+        }
+        if ($request->has('rocket_enabled')) {
+            PlatformSetting::set('rocket_enabled', $request->boolean('rocket_enabled'), 'boolean');
+        }
+        if ($request->has('sslcommerz_enabled')) {
+            PlatformSetting::set('sslcommerz_enabled', $request->boolean('sslcommerz_enabled'), 'boolean');
+        }
+        if ($request->has('wallet_payment_enabled')) {
+            PlatformSetting::set('wallet_payment_enabled', $request->boolean('wallet_payment_enabled'), 'boolean');
+        }
 
         if ($request->filled('referral_commission_percent')) {
             $pct = max(0, min(50, (int) $request->input('referral_commission_percent')));

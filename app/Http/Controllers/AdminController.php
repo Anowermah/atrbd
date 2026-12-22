@@ -200,6 +200,10 @@ class AdminController extends Controller implements HasMiddleware
             'tutorials_enabled',
             'payment_sandbox_mode',
             'bkash_enabled',
+            'nagad_enabled',
+            'rocket_enabled',
+            'sslcommerz_enabled',
+            'wallet_payment_enabled',
             'bkash_sandbox_mode',
         ];
 

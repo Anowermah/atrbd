@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { Volume2, Video, ArrowLeft, Wallet, CreditCard, Sparkles } from 'lucide-react';
@@ -11,11 +11,40 @@ interface Props {
 }
 
 export default function BuyPack({ kind: initialKind, walletBalance, remainingReels, remainingVoices }: Props) {
-    const { flash } = usePage().props as any;
+    const { flash, platform_settings } = usePage().props as any;
     const [kind, setKind] = useState<'voice' | 'reel'>(initialKind);
-    const [gateway, setGateway] = useState<'bkash' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet'>('bkash');
+
+    const availableGateways = useMemo(() => {
+        const list: { id: 'bkash' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet'; label: string }[] = [];
+        if (platform_settings?.bkash_enabled !== false) {
+            list.push({ id: 'bkash', label: 'bKash' });
+        }
+        if (Boolean(platform_settings?.nagad_enabled)) {
+            list.push({ id: 'nagad', label: 'Nagad' });
+        }
+        if (Boolean(platform_settings?.rocket_enabled)) {
+            list.push({ id: 'rocket', label: 'Rocket' });
+        }
+        if (Boolean(platform_settings?.sslcommerz_enabled)) {
+            list.push({ id: 'sslcommerz', label: 'Card / SSLCommerz' });
+        }
+        if (platform_settings?.wallet_payment_enabled !== false) {
+            list.push({ id: 'wallet', label: `ওয়ালেট (৳${Math.round(walletBalance)})` });
+        }
+        return list;
+    }, [platform_settings, walletBalance]);
+
+    const [gateway, setGateway] = useState<'bkash' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet'>(
+        () => availableGateways[0]?.id || 'bkash'
+    );
     const [customQty, setCustomQty] = useState<number>(100);
     const [processing, setProcessing] = useState(false);
+
+    useEffect(() => {
+        if (availableGateways.length > 0 && !availableGateways.some((g) => g.id === gateway)) {
+            setGateway(availableGateways[0].id);
+        }
+    }, [availableGateways, gateway]);
 
     const voicePacks = [
         { qty: 10, price: 50, label: '১০টি AI কণ্ঠ', badge: 'স্টার্টার' },
@@ -101,22 +130,20 @@ export default function BuyPack({ kind: initialKind, walletBalance, remainingRee
                         <span className="font-bold text-slate-700 flex items-center gap-1 mr-1">
                             <CreditCard className="w-4 h-4 text-brand-600" /> পেমেন্ট:
                         </span>
-                        {([
-                            { id: 'bkash', label: 'bKash' },
-                            { id: 'nagad', label: 'Nagad' },
-                            { id: 'rocket', label: 'Rocket' },
-                            { id: 'sslcommerz', label: 'Card / SSLCommerz' },
-                            { id: 'wallet', label: `ওয়ালেট (৳${Math.round(walletBalance)})` },
-                        ] as const).map((g) => (
-                            <button
-                                key={g.id}
-                                type="button"
-                                onClick={() => setGateway(g.id)}
-                                className={`px-3 py-1.5 rounded-xl font-bold border ${gateway === g.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}`}
-                            >
-                                {g.label}
-                            </button>
-                        ))}
+                        {availableGateways.length === 0 ? (
+                            <span className="font-bold text-rose-600">কোনো পেমেন্ট মাধ্যম চালু নেই।</span>
+                        ) : (
+                            availableGateways.map((g) => (
+                                <button
+                                    key={g.id}
+                                    type="button"
+                                    onClick={() => setGateway(g.id)}
+                                    className={`px-3 py-1.5 rounded-xl font-bold border ${gateway === g.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}`}
+                                >
+                                    {g.label}
+                                </button>
+                            ))
+                        )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">

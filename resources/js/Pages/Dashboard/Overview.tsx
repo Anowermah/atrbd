@@ -68,9 +68,23 @@ export default function Overview({
     loginHistories = [],
     supportMessages: initialSupport = [],
 }: OverviewProps) {
-    const { auth, flash } = usePage().props as any;
+    const { auth, flash, platform_settings } = usePage().props as any;
     const user = auth?.user;
     const { language, t } = useLanguage();
+
+    const depositGateways: { id: string; label: string }[] = [];
+    if (platform_settings?.bkash_enabled !== false) {
+        depositGateways.push({ id: 'bkash', label: 'bKash' });
+    }
+    if (Boolean(platform_settings?.nagad_enabled)) {
+        depositGateways.push({ id: 'nagad', label: 'Nagad' });
+    }
+    if (Boolean(platform_settings?.rocket_enabled)) {
+        depositGateways.push({ id: 'rocket', label: 'Rocket' });
+    }
+    if (Boolean(platform_settings?.sslcommerz_enabled)) {
+        depositGateways.push({ id: 'sslcommerz', label: 'Card / SSLCommerz' });
+    }
 
     const [activeSectionTab, setActiveSectionTab] = useState<'frames' | 'purchased'>('frames');
     const [frameFilter, setFrameFilter] = useState<'all' | 'published' | 'pending' | 'draft'>('all');
@@ -90,7 +104,7 @@ export default function Overview({
     const [sendingChat, setSendingChat] = useState(false);
 
     // Forms
-    const depositForm = useForm({ amount: 100, gateway: 'bkash' });
+    const depositForm = useForm({ amount: 100, gateway: depositGateways[0]?.id || 'bkash' });
     const withdrawForm = useForm({ amount: 500, gateway: 'bkash', account_number: user?.phone || '' });
     const kycForm = useForm({
         document_type: 'nid',
@@ -441,7 +455,9 @@ export default function Overview({
                             <h3 className="text-base font-extrabold text-slate-900">ওয়ালেটে টাকা যোগ করুন</h3>
                             <button type="button" onClick={() => setAddMoneyOpen(false)}><X className="w-4 h-4" /></button>
                         </div>
-                        <p className="text-xs text-slate-500">সরাসরি পে করুন — সঙ্গে সঙ্গে যোগ হবে · bKash / Nagad / Rocket / কার্ড (ন্যূনতম ৳৫০)</p>
+                        <p className="text-xs text-slate-500">
+                            সরাসরি পে করুন — সঙ্গে সঙ্গে যোগ হবে · {depositGateways.map((g) => g.label).join(' / ') || 'কোনো গেটওয়ে চালু নেই'} (ন্যূনতম ৳৫০)
+                        </p>
                         <input
                             type="number"
                             min={50}
@@ -450,13 +466,16 @@ export default function Overview({
                             onChange={(e) => depositForm.setData('amount', Number(e.target.value))}
                             className="w-full rounded-xl border-slate-200 text-sm font-bold"
                         />
-                        <select value={depositForm.data.gateway} onChange={(e) => depositForm.setData('gateway', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-bold">
-                            <option value="bkash">bKash</option>
-                            <option value="nagad">Nagad</option>
-                            <option value="rocket">Rocket</option>
-                            <option value="sslcommerz">Card / SSLCommerz</option>
-                        </select>
-                        <button type="submit" disabled={depositForm.processing} className="w-full py-3 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">
+                        {depositGateways.length === 0 ? (
+                            <p className="text-xs font-bold text-rose-600">বর্তমানে কোনো ডিপোজিট গেটওয়ে চালু নেই।</p>
+                        ) : (
+                            <select value={depositForm.data.gateway} onChange={(e) => depositForm.setData('gateway', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-bold">
+                                {depositGateways.map((g) => (
+                                    <option key={g.id} value={g.id}>{g.label}</option>
+                                ))}
+                            </select>
+                        )}
+                        <button type="submit" disabled={depositForm.processing || depositGateways.length === 0} className="w-full py-3 rounded-xl bg-emerald-600 text-white text-xs font-extrabold disabled:opacity-50">
                             {depositForm.processing ? 'প্রসেস হচ্ছে...' : 'টাকা যোগ করুন'}
                         </button>
                     </form>

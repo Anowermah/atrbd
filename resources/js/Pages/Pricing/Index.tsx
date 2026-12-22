@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
@@ -24,11 +24,38 @@ export default function PricingIndex({
     activeSubscription: { plan?: PlanItem; ends_at?: string } | null;
 }) {
     const { language } = useLanguage();
-    const { flash } = usePage().props as any;
-    const [gateway, setGateway] = useState<'bkash' | 'nagad' | 'rocket' | 'sslcommerz'>('bkash');
+    const { flash, platform_settings } = usePage().props as any;
+
+    const availableGateways = useMemo(() => {
+        const list: { id: 'bkash' | 'nagad' | 'rocket' | 'sslcommerz'; label: string }[] = [];
+        if (platform_settings?.bkash_enabled !== false) {
+            list.push({ id: 'bkash', label: 'bKash' });
+        }
+        if (Boolean(platform_settings?.nagad_enabled)) {
+            list.push({ id: 'nagad', label: 'Nagad' });
+        }
+        if (Boolean(platform_settings?.rocket_enabled)) {
+            list.push({ id: 'rocket', label: 'Rocket' });
+        }
+        if (Boolean(platform_settings?.sslcommerz_enabled)) {
+            list.push({ id: 'sslcommerz', label: 'Card / SSLCommerz' });
+        }
+        return list;
+    }, [platform_settings]);
+
+    const [gateway, setGateway] = useState<'bkash' | 'nagad' | 'rocket' | 'sslcommerz'>(
+        () => availableGateways[0]?.id || 'bkash'
+    );
     const [processingPlanId, setProcessingPlanId] = useState<number | null>(null);
 
+    useEffect(() => {
+        if (availableGateways.length > 0 && !availableGateways.some((g) => g.id === gateway)) {
+            setGateway(availableGateways[0].id);
+        }
+    }, [availableGateways, gateway]);
+
     const handleSubscribe = (planId: number) => {
+        if (availableGateways.length === 0) return;
         setProcessingPlanId(planId);
         router.post(
             '/checkout',
@@ -43,6 +70,8 @@ export default function PricingIndex({
         );
     };
 
+    const gatewayBadgeText = availableGateways.map((g) => g.label).join(' · ') || 'অনলাইন পেমেন্ট';
+
     return (
         <MainLayout>
             <Head title={language === 'bn' ? 'প্রাইসিং ও সাবস্ক্রিপশন' : 'Pricing & Plans'} />
@@ -50,7 +79,7 @@ export default function PricingIndex({
                 <div className="text-center max-w-2xl mx-auto space-y-3">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 text-brand-700 text-xs font-extrabold">
                         <Sparkles className="w-3.5 h-3.5" />
-                        <span>bKash · Nagad · Rocket · Visa / Mastercard</span>
+                        <span>{gatewayBadgeText}</span>
                     </span>
                     <h1 className="text-3xl font-extrabold text-slate-900">
                         {language === 'bn' ? 'সহজ ও সাশ্রয়ী প্রাইসিং প্ল্যান' : 'Simple & Affordable Plans'}
@@ -83,23 +112,22 @@ export default function PricingIndex({
                     <span className="text-xs font-bold text-slate-700 flex items-center gap-1 mr-2">
                         <CreditCard className="w-4 h-4 text-brand-600" /> পেমেন্ট মাধ্যম:
                     </span>
-                    {([
-                        { id: 'bkash', label: 'bKash' },
-                        { id: 'nagad', label: 'Nagad' },
-                        { id: 'rocket', label: 'Rocket' },
-                        { id: 'sslcommerz', label: 'Card / SSLCommerz' },
-                    ] as const).map((g) => (
-                        <button
-                            key={g.id}
-                            type="button"
-                            onClick={() => setGateway(g.id)}
-                            className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border ${
-                                gateway === g.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'
-                            }`}
-                        >
-                            {g.label}
-                        </button>
-                    ))}
+                    {availableGateways.length === 0 ? (
+                        <span className="text-xs font-bold text-rose-600">বর্তমানে কোনো অনলাইন পেমেন্ট গেটওয়ে চালু নেই।</span>
+                    ) : (
+                        availableGateways.map((g) => (
+                            <button
+                                key={g.id}
+                                type="button"
+                                onClick={() => setGateway(g.id)}
+                                className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border ${
+                                    gateway === g.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'
+                                }`}
+                            >
+                                {g.label}
+                            </button>
+                        ))
+                    )}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -133,22 +161,28 @@ export default function PricingIndex({
 
                             <button
                                 type="button"
-                                disabled={processingPlanId !== null}
+                                disabled={processingPlanId !== null || availableGateways.length === 0}
                                 onClick={() => handleSubscribe(plan.id)}
                                 className={`mt-6 w-full py-3 rounded-xl text-xs font-extrabold transition-all disabled:opacity-60 ${
                                     plan.is_popular ? 'bg-brand-600 hover:bg-brand-700 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'
                                 }`}
                             >
-                                {processingPlanId === plan.id ? 'পেমেন্ট পেজে নেওয়া হচ্ছে...' : `${gateway.toUpperCase()} দিয়ে সাবস্ক্রাইব করুন`}
+                                {availableGateways.length === 0
+                                    ? 'পেমেন্ট বর্তমানে বন্ধ'
+                                    : processingPlanId === plan.id
+                                        ? 'পেমেন্ট পেজে নেওয়া হচ্ছে...'
+                                        : `${availableGateways.find((g) => g.id === gateway)?.label || gateway.toUpperCase()} দিয়ে সাবস্ক্রাইব করুন`}
                             </button>
                         </div>
                     ))}
                 </div>
 
-                <div className="text-center text-xs text-slate-500 flex items-center justify-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>আমরা গ্রহণ করি দেশি ও আন্তর্জাতিক কার্ড — bKash, Nagad, Rocket, Visa, Mastercard, Amex</span>
-                </div>
+                {availableGateways.length > 0 && (
+                    <div className="text-center text-xs text-slate-500 flex items-center justify-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                        <span>নিরাপদ অনলাইন পেমেন্ট — {gatewayBadgeText}</span>
+                    </div>
+                )}
             </div>
         </MainLayout>
     );

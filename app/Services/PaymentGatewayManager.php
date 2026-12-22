@@ -19,10 +19,23 @@ use Illuminate\Support\Str;
 
 class PaymentGatewayManager
 {
+    public function isGatewayEnabled(string $gateway): bool
+    {
+        return match ($gateway) {
+            'bkash' => (bool) PlatformSetting::get('bkash_enabled', true),
+            'nagad' => (bool) PlatformSetting::get('nagad_enabled', false),
+            'rocket' => (bool) PlatformSetting::get('rocket_enabled', false),
+            'sslcommerz' => (bool) PlatformSetting::get('sslcommerz_enabled', false),
+            'wallet' => (bool) PlatformSetting::get('wallet_payment_enabled', true),
+            'sandbox' => (bool) PlatformSetting::get('payment_sandbox_mode', true),
+            default => false,
+        };
+    }
+
     /**
      * Initiate a payment across bKash, Nagad, SSLCommerz/Rocket, Wallet, or local Sandbox.
      *
-     * @return array{redirect_url: string, mode: string, transaction: PaymentTransaction}
+     * @return array{redirect_url: string, mode: string, transaction: PaymentTransaction, error?: string}
      */
     public function initiate(
         int $userId,
@@ -45,6 +58,17 @@ class PaymentGatewayManager
             'status' => 'pending',
             'metadata' => $metadata,
         ]);
+
+        if (! $this->isGatewayEnabled($gateway)) {
+            $tx->update(['status' => 'failed']);
+
+            return [
+                'redirect_url' => '',
+                'mode' => 'unavailable',
+                'error' => strtoupper($gateway).' পেমেন্ট মাধ্যমটি বর্তমানে বন্ধ রাখা হয়েছে।',
+                'transaction' => $tx,
+            ];
+        }
 
         if ($gateway === 'wallet') {
             $user = User::find($userId);

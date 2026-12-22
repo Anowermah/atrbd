@@ -766,6 +766,63 @@ export default function PhotocardHub({
                             )}
                         </div>
 
+                        {/* Other Payment Gateways ON/OFF Visibility Manager */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                            <div>
+                                <h2 className="text-sm font-extrabold text-slate-900">পেমেন্ট গেটওয়ে চালু / বন্ধ কন্ট্রোল (সাইটে দৃশ্যমানতা)</h2>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    যেই গেটওয়েগুলো বন্ধ (OFF) থাকবে, সেগুলো প্রাইসিং, প্যাক ক্রয় ও ওয়ালেট ডিপোজিট পেজে দেখাবে না।
+                                </p>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                                {[
+                                    { key: 'bkash_enabled', label: 'bKash', desc: 'বিকাশ পেমেন্ট', active: Boolean(gatewayConfig.bkash_enabled ?? bkashStatus?.enabled) },
+                                    { key: 'nagad_enabled', label: 'Nagad', desc: 'নগদ পেমেন্ট', active: Boolean(gatewayConfig.nagad_enabled) },
+                                    { key: 'rocket_enabled', label: 'Rocket', desc: 'রকেট পেমেন্ট', active: Boolean(gatewayConfig.rocket_enabled) },
+                                    { key: 'sslcommerz_enabled', label: 'SSLCommerz', desc: 'কার্ড / ব্যাংক', active: Boolean(gatewayConfig.sslcommerz_enabled) },
+                                    { key: 'wallet_payment_enabled', label: 'Wallet', desc: 'ওয়ালেট ব্যালেন্স', active: gatewayConfig.wallet_payment_enabled !== false },
+                                ].map((gw) => (
+                                    <div
+                                        key={gw.key}
+                                        className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-3 ${
+                                            gw.active ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200'
+                                        }`}
+                                    >
+                                        <div className="flex items-center justify-between gap-2">
+                                            <div>
+                                                <div className="text-xs font-black text-slate-900">{gw.label}</div>
+                                                <div className="text-[11px] text-slate-500">{gw.desc}</div>
+                                            </div>
+                                            <span
+                                                className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                                    gw.active ? 'bg-emerald-600 text-white' : 'bg-slate-300 text-slate-700'
+                                                }`}
+                                            >
+                                                {gw.active ? 'চালু' : 'বন্ধ'}
+                                            </span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                router.post(
+                                                    '/admin/quick-toggle',
+                                                    { key: gw.key, value: !gw.active },
+                                                    { preserveScroll: true }
+                                                )
+                                            }
+                                            className={`w-full py-1.5 rounded-xl text-[11px] font-bold transition-all ${
+                                                gw.active
+                                                    ? 'bg-white border border-rose-200 text-rose-700 hover:bg-rose-50'
+                                                    : 'bg-slate-900 text-white hover:bg-slate-800'
+                                            }`}
+                                        >
+                                            {gw.active ? 'বন্ধ করুন' : 'চালু করুন'}
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
                         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
                             <h2 className="text-sm font-extrabold text-slate-900">সাবস্ক্রিপশন প্ল্যান ও প্রাইসিং কন্ট্রোল ({plans.length})</h2>
                             <div className="space-y-3">
