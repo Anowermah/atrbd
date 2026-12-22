@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class PaymentController extends Controller
 {
@@ -63,7 +64,7 @@ class PaymentController extends Controller
     /**
      * Initiate checkout for a subscription plan, paid frame, paid resource, or add-on pack.
      */
-    public function checkout(Request $request): RedirectResponse
+    public function checkout(Request $request): RedirectResponse|SymfonyResponse
     {
         $validated = $request->validate([
             'item_type' => 'required|in:plan,campaign,resource,voice_pack,reel_pack',
@@ -135,6 +136,10 @@ class PaymentController extends Controller
             return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash, SSLCommerz বা ওয়ালেট ব্যবহার করুন।'));
         }
 
+        if (in_array($init['mode'], ['bkash_live', 'bkash_sandbox', 'live_sslcommerz'], true)) {
+            return Inertia::location($init['redirect_url']);
+        }
+
         return redirect()->away($init['redirect_url']);
     }
 
@@ -164,7 +169,34 @@ class PaymentController extends Controller
     public function callback(Request $request, string $gateway): RedirectResponse
     {
         $txId = (string) ($request->input('tx') ?: $request->input('tran_id', ''));
-        $tx = PaymentTransaction::where('transaction_id', $txId)->firstOrFail();
+        $paymentId = (string) $request->input('paymentID', '');
+
+        // Handle malformed double-query fallback (e.g. tx=FF123?paymentID=...)
+        if (str_contains($txId, '?')) {
+            [$cleanTx, $extraQuery] = explode('?', $txId, 2);
+            $txId = $cleanTx;
+            parse_str($extraQuery, $extraParams);
+            if ($paymentId === '' && ! empty($extraParams['paymentID'])) {
+                $paymentId = (string) $extraParams['paymentID'];
+            }
+            if (! $request->filled('status') && ! empty($extraParams['status'])) {
+                $request->merge(['status' => (string) $extraParams['status']]);
+            }
+        }
+
+        $tx = null;
+        if ($txId !== '') {
+            $tx = PaymentTransaction::where('transaction_id', $txId)->first();
+        }
+        if (! $tx && $gateway === 'bkash' && $paymentId !== '') {
+            $tx = PaymentTransaction::where('gateway', 'bkash')
+                ->where('gateway_ref', $paymentId)
+                ->latest()
+                ->first();
+        }
+        if (! $tx) {
+            abort(404, 'Transaction not found.');
+        }
 
         if ($tx->gateway !== $gateway && $gateway !== 'sandbox') {
             abort(403, 'Gateway mismatch.');
@@ -177,9 +209,8 @@ class PaymentController extends Controller
         }
 
         // Handle real bKash Tokenized Checkout callback (query params: paymentID & status=success|failure|cancel)
-        if ($gateway === 'bkash' && $request->filled('paymentID')) {
+        if ($gateway === 'bkash' && $paymentId !== '') {
             $bkashStatus = strtolower((string) $request->input('status', 'failure'));
-            $paymentId = (string) $request->input('paymentID', '');
 
             if ($bkashStatus !== 'success') {
                 if ($tx->status === 'pending') {

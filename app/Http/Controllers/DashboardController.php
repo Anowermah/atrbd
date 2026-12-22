@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class DashboardController extends Controller
 {
@@ -140,7 +141,7 @@ class DashboardController extends Controller
     /**
      * Deposit money into user's wallet (min ৳50).
      */
-    public function depositWallet(Request $request): RedirectResponse
+    public function depositWallet(Request $request): RedirectResponse|SymfonyResponse
     {
         $validated = $request->validate([
             'amount' => 'required|numeric|min:50|max:100000',
@@ -164,6 +165,10 @@ class DashboardController extends Controller
 
         if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
             return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash বা SSLCommerz ব্যবহার করুন।'));
+        }
+
+        if (in_array($init['mode'], ['bkash_live', 'bkash_sandbox', 'live_sslcommerz'], true)) {
+            return Inertia::location($init['redirect_url']);
         }
 
         return redirect()->away($init['redirect_url']);

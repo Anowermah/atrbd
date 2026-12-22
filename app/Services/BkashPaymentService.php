@@ -232,9 +232,9 @@ class BkashPaymentService
             $payerRef = 'user'.$tx->user_id;
         }
 
+        // Use a query-free callback URL because bKash appends ?paymentID=...&status=...
         $callbackUrl = route('payments.callback', [
             'gateway' => 'bkash',
-            'tx' => $tx->transaction_id,
         ]);
 
         try {

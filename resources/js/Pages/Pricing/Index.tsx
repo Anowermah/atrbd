@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { CheckCircle2, Sparkles, CreditCard, ShieldCheck } from 'lucide-react';
@@ -24,14 +24,23 @@ export default function PricingIndex({
     activeSubscription: { plan?: PlanItem; ends_at?: string } | null;
 }) {
     const { language } = useLanguage();
+    const { flash } = usePage().props as any;
     const [gateway, setGateway] = useState<'bkash' | 'nagad' | 'rocket' | 'sslcommerz'>('bkash');
+    const [processingPlanId, setProcessingPlanId] = useState<number | null>(null);
 
     const handleSubscribe = (planId: number) => {
-        router.post('/checkout', {
-            item_type: 'plan',
-            item_id: planId,
-            gateway,
-        });
+        setProcessingPlanId(planId);
+        router.post(
+            '/checkout',
+            {
+                item_type: 'plan',
+                item_id: planId,
+                gateway,
+            },
+            {
+                onFinish: () => setProcessingPlanId(null),
+            }
+        );
     };
 
     return (
@@ -50,6 +59,17 @@ export default function PricingIndex({
                         {language === 'bn' ? 'ওয়াটারমার্ক-মুক্ত নিউজ কার্ড, ৬৪ জেলার ডেইলি কার্ড, রিল ভিডিও ও সব PRO রিসোর্স আনলক করুন।' : 'Unlock watermark-free cards, 64-district daily cards, Reel videos & all PRO resources.'}
                     </p>
                 </div>
+
+                {flash?.success && (
+                    <div className="max-w-xl mx-auto p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold text-center">
+                        {flash.success}
+                    </div>
+                )}
+                {flash?.error && (
+                    <div className="max-w-xl mx-auto p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold text-center">
+                        {flash.error}
+                    </div>
+                )}
 
                 {activeSubscription && (
                     <div className="max-w-xl mx-auto p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between">
@@ -113,12 +133,13 @@ export default function PricingIndex({
 
                             <button
                                 type="button"
+                                disabled={processingPlanId !== null}
                                 onClick={() => handleSubscribe(plan.id)}
-                                className={`mt-6 w-full py-3 rounded-xl text-xs font-extrabold transition-all ${
+                                className={`mt-6 w-full py-3 rounded-xl text-xs font-extrabold transition-all disabled:opacity-60 ${
                                     plan.is_popular ? 'bg-brand-600 hover:bg-brand-700 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'
                                 }`}
                             >
-                                {gateway.toUpperCase()} দিয়ে সাবস্ক্রাইব করুন
+                                {processingPlanId === plan.id ? 'পেমেন্ট পেজে নেওয়া হচ্ছে...' : `${gateway.toUpperCase()} দিয়ে সাবস্ক্রাইব করুন`}
                             </button>
                         </div>
                     ))}

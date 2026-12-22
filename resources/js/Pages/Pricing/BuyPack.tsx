@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { Volume2, Video, ArrowLeft, Wallet, CreditCard, Sparkles } from 'lucide-react';
 
@@ -11,9 +11,11 @@ interface Props {
 }
 
 export default function BuyPack({ kind: initialKind, walletBalance, remainingReels, remainingVoices }: Props) {
+    const { flash } = usePage().props as any;
     const [kind, setKind] = useState<'voice' | 'reel'>(initialKind);
     const [gateway, setGateway] = useState<'bkash' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet'>('bkash');
     const [customQty, setCustomQty] = useState<number>(100);
+    const [processing, setProcessing] = useState(false);
 
     const voicePacks = [
         { qty: 10, price: 50, label: '১০টি AI কণ্ঠ', badge: 'স্টার্টার' },
@@ -31,11 +33,18 @@ export default function BuyPack({ kind: initialKind, walletBalance, remainingRee
     const customUnitRate = kind === 'voice' ? (customQty >= 500 ? 3 : customQty >= 200 ? 3.5 : 4) : 3.5;
 
     const buy = (qty: number) => {
-        router.post('/checkout', {
-            item_type: kind === 'voice' ? 'voice_pack' : 'reel_pack',
-            quantity: qty,
-            gateway,
-        });
+        setProcessing(true);
+        router.post(
+            '/checkout',
+            {
+                item_type: kind === 'voice' ? 'voice_pack' : 'reel_pack',
+                quantity: qty,
+                gateway,
+            },
+            {
+                onFinish: () => setProcessing(false),
+            }
+        );
     };
 
     return (
@@ -45,6 +54,17 @@ export default function BuyPack({ kind: initialKind, walletBalance, remainingRee
                 <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">
                     <ArrowLeft className="w-4 h-4" /> ড্যাশবোর্ডে ফিরুন
                 </Link>
+
+                {flash?.success && (
+                    <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+                        {flash.success}
+                    </div>
+                )}
+                {flash?.error && (
+                    <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-bold">
+                        {flash.error}
+                    </div>
+                )}
 
                 <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
                     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -110,10 +130,11 @@ export default function BuyPack({ kind: initialKind, walletBalance, remainingRee
                                 </div>
                                 <button
                                     type="button"
+                                    disabled={processing}
                                     onClick={() => buy(p.qty)}
-                                    className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-extrabold"
+                                    className="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-extrabold disabled:opacity-60"
                                 >
-                                    এখনই কিনুন
+                                    {processing ? 'অপেক্ষা করুন...' : 'এখনই কিনুন'}
                                 </button>
                             </div>
                         ))}
