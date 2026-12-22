@@ -165,7 +165,8 @@ export default function PhotocardHub({
     recentSupportMessages = [],
     gatewayConfig = {},
 }: any) {
-    const { url: currentUrl } = usePage();
+    const { url: currentUrl, props: pageProps } = usePage() as any;
+    const requireKycForPortfolio = pageProps?.platform_settings?.require_kyc_for_portfolio !== false;
     const validTabs: HubTab[] = ['finance', 'templates', 'plans', 'resources', 'community'];
     const resolveTabFromUrl = (): HubTab => {
         if (typeof window === 'undefined') return 'finance';
@@ -361,9 +362,28 @@ export default function PhotocardHub({
                     <div className="space-y-6">
                         {/* Pending KYC */}
                         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                            <h2 className="text-sm font-extrabold text-slate-900">
-                                পেন্ডিং KYC ভেরিফিকেশন ({pendingKyc.length}) — প্রাইভেট সিকিউর স্টোরেজ
-                            </h2>
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <h2 className="text-sm font-extrabold text-slate-900">
+                                    পেন্ডিং KYC ভেরিফিকেশন ({pendingKyc.length}) — প্রাইভেট সিকিউর স্টোরেজ
+                                </h2>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        router.post(
+                                            '/admin/quick-toggle',
+                                            { key: 'require_kyc_for_portfolio', value: !requireKycForPortfolio },
+                                            { preserveScroll: true }
+                                        )
+                                    }
+                                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all ${
+                                        requireKycForPortfolio
+                                            ? 'bg-emerald-50 text-brand-700 border-emerald-200 hover:bg-emerald-100'
+                                            : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                    }`}
+                                >
+                                    পোর্টফোলিও KYC লক: {requireKycForPortfolio ? 'চালু (শুধু ভেরিফাইড)' : 'বন্ধ (সবার জন্য খোলা)'}
+                                </button>
+                            </div>
                             {pendingKyc.length === 0 ? (
                                 <p className="text-xs text-slate-400">কোনো পেন্ডিং KYC নেই।</p>
                             ) : (

@@ -114,6 +114,7 @@ class PlatformSetting extends Model
 
             // Platform Feature Controls
             'premium_portfolio_enabled' => true,
+            'require_kyc_for_portfolio' => true,
             'portfolio_bio_enabled' => false,
             'portfolio_bio_placeholder' => 'আমার সম্পর্কে কিছু লিখুন...',
             'batch_processing_enabled' => true,

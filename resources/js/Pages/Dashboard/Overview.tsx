@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import DashboardNav from '@/Components/DashboardNav';
@@ -95,6 +95,15 @@ export default function Overview({
     const [withdrawOpen, setWithdrawOpen] = useState(false);
     const [kycPromptOpen, setKycPromptOpen] = useState(false);
     const [kycModalOpen, setKycModalOpen] = useState(false);
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const openParam = new URLSearchParams(window.location.search).get('open');
+            if (openParam === 'kyc' && wallet.kycStatus !== 'verified') {
+                setKycModalOpen(true);
+            }
+        }
+    }, [wallet.kycStatus]);
     const [historyModalOpen, setHistoryModalOpen] = useState(false);
     const [liveChatOpen, setLiveChatOpen] = useState(false);
     const [copiedRef, setCopiedRef] = useState(false);

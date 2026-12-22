@@ -110,6 +110,7 @@ export default function AdminSettings({
 
         // Premium Portfolio & Profile
         premium_portfolio_enabled: settings.premium_portfolio_enabled !== false,
+        require_kyc_for_portfolio: settings.require_kyc_for_portfolio !== false,
         portfolio_bio_enabled: !!settings.portfolio_bio_enabled,
         portfolio_bio_placeholder: settings.portfolio_bio_placeholder || 'আমার সম্পর্কে কিছু লিখুন...',
 
@@ -1366,6 +1367,7 @@ export default function AdminSettings({
                                                         { key: 'design_resources_enabled', title: 'ডিজাইন রিসোর্স হাব', desc: '/design-resources (PSD, Vector)' },
                                                         { key: 'polls_enabled', title: 'পাবলিক পোল সিস্টেম', desc: '/polls ও ভোটিং' },
                                                         { key: 'tutorials_enabled', title: 'টিউটোরিয়াল ভিডিও সেকশন', desc: '/tutorials ভিডিও আর্কাইভ' },
+                                                        { key: 'require_kyc_for_portfolio', title: 'পোর্টফোলিওতে KYC ভেরিফিকেশন লক', desc: 'চালু থাকলে KYC ছাড়া ইউজার পোর্টফোলিও লক থাকবে; বন্ধ থাকলে সবার জন্য খোলা' },
                                                     ].map((mod) => (
                                                         <div key={mod.key} className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 border border-gray-200/70">
                                                             <div className="pr-2">

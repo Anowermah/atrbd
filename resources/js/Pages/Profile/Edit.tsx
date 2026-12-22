@@ -6,7 +6,7 @@ import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import { PageProps } from '@/types';
 import {
     User, Briefcase, ShieldCheck, Camera, Lock, CheckCircle2,
-    AlertTriangle, Globe, Phone, History, ArrowLeft
+    AlertTriangle, Globe, Phone, History, ArrowLeft, Clock, X
 } from 'lucide-react';
 
 interface LoginHistoryItem {
@@ -20,19 +20,30 @@ export default function Edit({
     mustVerifyEmail,
     status,
     kycStatus = 'unverified',
+    latestKyc = null,
     loginHistories = [],
 }: PageProps<{
     mustVerifyEmail: boolean;
     status?: string;
     kycStatus?: string;
+    latestKyc?: { id: number; status: string; admin_note?: string } | null;
     loginHistories?: LoginHistoryItem[];
 }>) {
-    const { auth, flash } = usePage().props as any;
+    const { auth, flash, platform_settings } = usePage().props as any;
     const user = auth?.user;
     const [activeTab, setActiveTab] = useState<'personal' | 'portfolio' | 'security'>('personal');
     const [avatarPreview, setAvatarPreview] = useState<string | null>(user?.avatar_url || null);
     const [avatarFailed, setAvatarFailed] = useState(false);
+    const [kycModalOpen, setKycModalOpen] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
+
+    const kycForm = useForm({
+        document_type: 'nid',
+        document_number: '',
+        selfie_file: null as File | null,
+        front_file: null as File | null,
+        back_file: null as File | null,
+    });
 
     // Phone OTP state
     const [phoneInput, setPhoneInput] = useState(user?.phone || '');
@@ -56,7 +67,8 @@ export default function Edit({
         avatar: null as File | null,
     });
 
-    const isPortfolioUnlocked = kycStatus === 'verified' || ['admin', 'super_admin'].includes(user?.role);
+    const requireKycForPortfolio = platform_settings?.require_kyc_for_portfolio !== false;
+    const isPortfolioUnlocked = !requireKycForPortfolio || kycStatus === 'verified' || ['admin', 'super_admin'].includes(user?.role);
 
     const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0] || null;
@@ -348,21 +360,48 @@ export default function Edit({
                 {activeTab === 'portfolio' && (
                     <div className="relative bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 sm:p-8 overflow-hidden">
                         {!isPortfolioUnlocked && (
-                            <div className="absolute inset-0 z-20 bg-white/75 backdrop-blur-sm flex items-center justify-center p-6">
+                            <div className="absolute inset-0 z-20 bg-white/80 backdrop-blur-sm flex items-center justify-center p-6">
                                 <div className="bg-white rounded-[24px] border border-emerald-200 shadow-2xl max-w-md w-full p-6 text-center space-y-3">
-                                    <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
-                                        <Lock className="w-6 h-6" />
-                                    </div>
-                                    <h3 className="text-base font-black text-slate-900">পোর্টফোলিও লক করা আছে</h3>
-                                    <p className="text-xs text-slate-600 leading-relaxed">
-                                        ক্রিয়েটর পোর্টফোলিও সেটআপ করতে এবং ডিজাইন সেল করে ইনকাম করতে প্রথমে ড্যাশবোর্ড থেকে KYC ভেরিফিকেশন সম্পন্ন করুন।
-                                    </p>
-                                    <Link
-                                        href="/dashboard"
-                                        className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md"
-                                    >
-                                        একাউন্ট ভেরিফাই করুন
-                                    </Link>
+                                    {kycStatus === 'pending' ? (
+                                        <>
+                                            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
+                                                <Clock className="w-6 h-6" />
+                                            </div>
+                                            <h3 className="text-base font-black text-slate-900">KYC রিভিউয়ের অপেক্ষায় আছে</h3>
+                                            <p className="text-xs text-slate-600 leading-relaxed">
+                                                আপনার ভেরিফিকেশন ডকুমেন্ট জমা হয়েছে। অ্যাডমিন অনুমোদন করলেই পোর্টফোলিও ও ক্রিয়েটর ইনকাম অটোমেটিক আনলক হয়ে যাবে।
+                                            </p>
+                                            <Link
+                                                href="/dashboard"
+                                                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 text-xs font-extrabold hover:bg-brand-100"
+                                            >
+                                                ড্যাশবোর্ডে ফিরে যান
+                                            </Link>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
+                                                <Lock className="w-6 h-6" />
+                                            </div>
+                                            <h3 className="text-base font-black text-slate-900">
+                                                {kycStatus === 'rejected' ? 'KYC পুনরায় জমা দিন' : 'পোর্টফোলিও লক করা আছে'}
+                                            </h3>
+                                            <p className="text-xs text-slate-600 leading-relaxed">
+                                                {kycStatus === 'rejected'
+                                                    ? (latestKyc?.admin_note
+                                                        ? `কারণ: ${latestKyc.admin_note} — অনুগ্রহ করে সঠিক ডকুমেন্ট দিয়ে পুনরায় জমা দিন।`
+                                                        : 'আপনার আগের KYC আবেদনটি বাতিল হয়েছে। অনুগ্রহ করে সঠিক ডকুমেন্ট দিয়ে পুনরায় জমা দিন।')
+                                                    : 'ক্রিয়েটর পোর্টফোলিও সেটআপ করতে এবং ডিজাইন সেল করে ইনকাম করতে আপনার NID/পাসপোর্ট দিয়ে KYC ভেরিফিকেশন সম্পন্ন করুন।'}
+                                            </p>
+                                            <button
+                                                type="button"
+                                                onClick={() => setKycModalOpen(true)}
+                                                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md hover:opacity-95 transition-all"
+                                            >
+                                                {kycStatus === 'rejected' ? 'পুনরায় KYC জমা দিন' : 'এখনই একাউন্ট ভেরিফাই করুন'}
+                                            </button>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         )}
@@ -488,6 +527,64 @@ export default function Edit({
                     </div>
                 )}
             </div>
+
+            {/* Direct Inline KYC Verification Modal */}
+            {kycModalOpen && (
+                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            kycForm.post('/dashboard/kyc', {
+                                forceFormData: true,
+                                preserveScroll: true,
+                                onSuccess: () => {
+                                    setKycModalOpen(false);
+                                    kycForm.reset();
+                                },
+                            });
+                        }}
+                        className="bg-white rounded-[24px] max-w-md w-full p-6 space-y-3.5 shadow-2xl border border-emerald-100"
+                    >
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-base font-black text-slate-900">ভেরিফিকেশন সেন্টার (KYC)</h3>
+                            <button type="button" onClick={() => setKycModalOpen(false)} className="p-1.5 rounded-full hover:bg-slate-100">
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                        <p className="text-xs text-slate-500">
+                            আপনার তথ্য সম্পূর্ণ গোপন ও নিরাপদ স্টোরেজে সংরক্ষিত থাকে।
+                        </p>
+                        <select
+                            value={kycForm.data.document_type}
+                            onChange={(e) => kycForm.setData('document_type', e.target.value)}
+                            className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                        >
+                            <option value="nid">জাতীয় পরিচয়পত্র (NID)</option>
+                            <option value="passport">পাসপোর্ট</option>
+                            <option value="driving_license">ড্রাইভিং লাইসেন্স</option>
+                        </select>
+                        <input
+                            type="text"
+                            required
+                            placeholder="ডকুমেন্ট নম্বর (যেমন: 1234567890)"
+                            value={kycForm.data.document_number}
+                            onChange={(e) => kycForm.setData('document_number', e.target.value)}
+                            className="w-full rounded-2xl border-slate-200 text-xs"
+                        />
+                        <div className="space-y-2 text-xs">
+                            <label className="block font-bold">আপনার সেলফি * (সর্বোচ্চ ৫MB)</label>
+                            <input type="file" required accept="image/*" onChange={(e) => kycForm.setData('selfie_file', e.target.files?.[0] || null)} className="w-full text-xs" />
+                            <label className="block font-bold">ডকুমেন্টের সামনের অংশ (Front Side) *</label>
+                            <input type="file" required accept="image/*" onChange={(e) => kycForm.setData('front_file', e.target.files?.[0] || null)} className="w-full text-xs" />
+                            <label className="block font-bold">ডকুমেন্টের পেছনের অংশ (Back Side)</label>
+                            <input type="file" accept="image/*" onChange={(e) => kycForm.setData('back_file', e.target.files?.[0] || null)} className="w-full text-xs" />
+                        </div>
+                        <button type="submit" disabled={kycForm.processing} className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50">
+                            {kycForm.processing ? 'জমা হচ্ছে...' : 'KYC তথ্য জমা দিন'}
+                        </button>
+                    </form>
+                </div>
+            )}
         </MainLayout>
     );
 }

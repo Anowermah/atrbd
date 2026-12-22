@@ -197,6 +197,7 @@ class AdminController extends Controller implements HasMiddleware
             'level_system_enabled',
             'achievement_tracking_enabled',
             'premium_portfolio_enabled',
+            'require_kyc_for_portfolio',
             'batch_processing_enabled',
             'community_showcase_enabled',
             'custom_fonts_enabled',

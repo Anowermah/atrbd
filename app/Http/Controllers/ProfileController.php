@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\KycVerification;
 use App\Models\UserLoginHistory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
@@ -30,10 +31,18 @@ class ProfileController extends Controller
                 ->get(['id', 'ip_address', 'device_label', 'logged_in_at'])
             : [];
 
+        $latestKyc = Schema::hasTable('kyc_verifications')
+            ? KycVerification::query()
+                ->where('user_id', $user->id)
+                ->latest()
+                ->first(['id', 'status', 'admin_note', 'created_at'])
+            : null;
+
         return Inertia::render('Profile/Edit', [
             'mustVerifyEmail' => $user instanceof MustVerifyEmail,
             'status' => session('status'),
             'kycStatus' => $user->kyc_status ?? 'unverified',
+            'latestKyc' => $latestKyc,
             'loginHistories' => $loginHistories,
         ]);
     }

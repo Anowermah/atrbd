@@ -404,14 +404,14 @@ export default function AdminUserProfile({
                                 <div className="flex flex-wrap items-center gap-2 text-slate-600 font-semibold">
                                     <span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200">ধরন: {latestKyc.document_type}</span>
                                     <span className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200">নম্বর: {latestKyc.document_number}</span>
-                                    <a href={`/admin/photocard-hub/kyc/${latestKyc.id}/document/selfie_path`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold inline-flex items-center gap-1">
+                                    <a href={`/admin/photocard-hub/kyc/${latestKyc.id}/document/selfie`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold inline-flex items-center gap-1">
                                         <FileText className="w-3 h-3" /> সেলফি
                                     </a>
-                                    <a href={`/admin/photocard-hub/kyc/${latestKyc.id}/document/front_path`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold inline-flex items-center gap-1">
+                                    <a href={`/admin/photocard-hub/kyc/${latestKyc.id}/document/front`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold inline-flex items-center gap-1">
                                         <FileText className="w-3 h-3" /> Front
                                     </a>
-                                    {latestKyc.back_path && (
-                                        <a href={`/admin/photocard-hub/kyc/${latestKyc.id}/document/back_path`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold inline-flex items-center gap-1">
+                                    {latestKyc.back_image_url && (
+                                        <a href={`/admin/photocard-hub/kyc/${latestKyc.id}/document/back`} target="_blank" rel="noreferrer" className="px-2.5 py-1 rounded-lg bg-brand-50 text-brand-700 font-bold inline-flex items-center gap-1">
                                             <FileText className="w-3 h-3" /> Back
                                         </a>
                                     )}
