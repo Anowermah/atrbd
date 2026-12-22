@@ -139,17 +139,31 @@ class BkashPaymentService
             $resp = Http::withHeaders([
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
+                'User-Agent' => 'FrameFusion-ATRBD/1.0',
                 'username' => $c['username'],
                 'password' => $c['password'],
+            ])->withOptions([
+                'curl' => defined('CURLOPT_IPRESOLVE') && defined('CURL_IPRESOLVE_V4')
+                    ? [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]
+                    : [],
             ])->timeout(15)->post($this->baseUrl().'/tokenized/checkout/token/grant', [
                 'app_key' => $c['app_key'],
                 'app_secret' => $c['app_secret'],
             ]);
 
-            $body = $resp->json() ?? [];
+            $rawBody = trim((string) $resp->body());
+            $body = $resp->json();
+            if (! is_array($body) && $rawBody !== '') {
+                // bKash Sandbox occasionally returns unescaped newlines inside JSON strings
+                $sanitized = preg_replace('/[\x00-\x1F\x7F]+/', ' ', $rawBody);
+                $decoded = json_decode((string) $sanitized, true);
+                $body = is_array($decoded) ? $decoded : [];
+            }
+            $body = is_array($body) ? $body : [];
+
             $token = (string) ($body['id_token'] ?? '');
             $statusCode = (string) ($body['statusCode'] ?? '');
-            $statusMessage = (string) ($body['statusMessage'] ?? $body['message'] ?? 'Unknown bKash response');
+            $statusMessage = (string) ($body['statusMessage'] ?? $body['errorMessage'] ?? $body['msg'] ?? $body['message'] ?? '');
 
             if ($resp->successful() && $token !== '' && ($statusCode === '' || $statusCode === '0000')) {
                 try {
@@ -164,16 +178,29 @@ class BkashPaymentService
                 ];
             }
 
+            if ($statusMessage === '') {
+                $snippet = mb_substr(strip_tags($rawBody), 0, 180);
+                $statusMessage = $snippet !== '' ? $snippet : 'Empty response from bKash';
+            }
+
+            $hint = '';
+            if ($this->isSandbox() && stripos($statusMessage, 'Invalid') !== false) {
+                $hint = ' (টিপস: আপনার ক্রেডেনশিয়ালটি Live অ্যাকাউন্টের — bKash Sandbox Mode আনচেক করে সেভ ও টেস্ট করুন।)';
+            }
+
             Log::warning('bKash token grant failed', [
+                'mode' => $this->modeLabel(),
                 'http' => $resp->status(),
                 'statusCode' => $statusCode,
                 'statusMessage' => $statusMessage,
             ]);
 
+            $codeLabel = $statusCode !== '' ? $statusCode : 'HTTP '.$resp->status();
+
             return [
                 'success' => false,
                 'id_token' => null,
-                'message' => "bKash অথেনটিকেশন ব্যর্থ ({$statusCode}): {$statusMessage}",
+                'message' => "bKash অথেনটিকেশন ব্যর্থ [{$this->modeLabel()} / {$codeLabel}]: {$statusMessage}{$hint}",
             ];
         } catch (\Throwable $e) {
             Log::error('bKash token grant exception: '.$e->getMessage());
