@@ -28,11 +28,34 @@ class DatabaseAutoHealService
             Schema::hasTable('user_notifications') &&
             Schema::hasTable('purchased_items') &&
             Schema::hasTable('portal_automations') &&
+            Schema::hasTable('admin_email_logs') &&
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district')
         ) {
-            self::syncLegacyBrandDefaults();
+            try {
+            if (! Schema::hasTable('admin_email_logs')) {
+                Schema::create('admin_email_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('sender_id')->nullable()->index();
+                    $table->string('audience_type', 40)->default('single');
+                    $table->string('audience_label', 255)->nullable();
+                    $table->string('subject', 255);
+                    $table->text('body');
+                    $table->string('action_text', 120)->nullable();
+                    $table->string('action_url', 500)->nullable();
+                    $table->unsignedInteger('recipients_count')->default(0);
+                    $table->unsignedInteger('sent_count')->default(0);
+                    $table->unsignedInteger('failed_count')->default(0);
+                    $table->string('status', 30)->default('sent');
+                    $table->text('error_summary')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        self::syncLegacyBrandDefaults();
 
             return;
         }
@@ -547,6 +570,28 @@ class DatabaseAutoHealService
                     $table->string('title', 255);
                     $table->decimal('amount', 10, 2)->default(0);
                     $table->unsignedBigInteger('payment_transaction_id')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('admin_email_logs')) {
+                Schema::create('admin_email_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('sender_id')->nullable()->index();
+                    $table->string('audience_type', 40)->default('single');
+                    $table->string('audience_label', 255)->nullable();
+                    $table->string('subject', 255);
+                    $table->text('body');
+                    $table->string('action_text', 120)->nullable();
+                    $table->string('action_url', 500)->nullable();
+                    $table->unsignedInteger('recipients_count')->default(0);
+                    $table->unsignedInteger('sent_count')->default(0);
+                    $table->unsignedInteger('failed_count')->default(0);
+                    $table->string('status', 30)->default('sent');
+                    $table->text('error_summary')->nullable();
                     $table->timestamps();
                 });
             }

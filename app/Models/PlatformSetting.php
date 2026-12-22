@@ -28,6 +28,7 @@ class PlatformSetting extends Model
         'bkash_password',
         'bkash_app_key',
         'bkash_app_secret',
+        'mail_password',
     ];
 
     protected $fillable = [
@@ -168,6 +169,16 @@ class PlatformSetting extends Model
             'enable_sms_verification' => true,
             'bulksms_api_key' => '',
             'bulksms_sender_id' => '',
+
+            // Super Admin Mailer & SMTP Notice Settings
+            'mail_mailer' => 'smtp',
+            'mail_host' => 'mail.atrbd.com',
+            'mail_port' => 465,
+            'mail_scheme' => 'smtps',
+            'mail_username' => 'info@atrbd.com',
+            'mail_password' => '',
+            'mail_from_address' => 'info@atrbd.com',
+            'mail_from_name' => 'ATRBD',
         ];
     }
 

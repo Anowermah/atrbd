@@ -4,7 +4,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import {
     ArrowLeft, UserCheck, Shield, Ban, CheckCircle2, Layers, LogIn,
     Save, ExternalLink, Key, Trash2, Smartphone, Wallet, Crown,
-    ShieldCheck, Bell, History, Gift, FileText
+    ShieldCheck, Bell, History, Gift, FileText, Mail
 } from 'lucide-react';
 
 export default function AdminUserProfile({
@@ -58,6 +58,11 @@ export default function AdminUserProfile({
     const [notifTitle, setNotifTitle] = useState('');
     const [notifMessage, setNotifMessage] = useState('');
     const [sendingNotif, setSendingNotif] = useState(false);
+
+    // Direct Email notice state (Super Admin)
+    const [emailSubject, setEmailSubject] = useState('');
+    const [emailBody, setEmailBody] = useState('');
+    const [sendingEmail, setSendingEmail] = useState(false);
 
     // Inline KYC note
     const [kycNote, setKycNote] = useState('');
@@ -128,6 +133,23 @@ export default function AdminUserProfile({
                 setNotifMessage('');
             },
             onFinish: () => setSendingNotif(false),
+        });
+    };
+
+    const handleSendEmail = (e: React.FormEvent) => {
+        e.preventDefault();
+        setSendingEmail(true);
+        router.post(`/admin/users/${targetUser.id}/send-email`, {
+            subject: emailSubject,
+            body: emailBody,
+            also_notify_in_app: true,
+        }, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setEmailSubject('');
+                setEmailBody('');
+            },
+            onFinish: () => setSendingEmail(false),
         });
     };
 
@@ -431,21 +453,37 @@ export default function AdminUserProfile({
                         )}
                     </div>
 
-                    {/* 3. DIRECT IN-APP NOTIFICATION */}
-                    <form onSubmit={handleSendNotification} className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
-                        <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
-                            <Bell className="w-4 h-4 text-brand-600" /> সরাসরি নটিফিকেশন পাঠান
-                        </h3>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <input type="text" required value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} placeholder="শিরোনাম (যেমন: পেমেন্ট আপডেট)" className="rounded-2xl border-slate-200 text-xs font-bold" />
-                            <input type="text" required value={notifMessage} onChange={(e) => setNotifMessage(e.target.value)} placeholder="বার্তা লিখুন..." className="rounded-2xl border-slate-200 text-xs" />
-                        </div>
-                        <div className="flex justify-end">
-                            <button type="submit" disabled={sendingNotif} className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold">
+                    {/* 3. DIRECT IN-APP NOTIFICATION & EMAIL NOTICE */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <form onSubmit={handleSendNotification} className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
+                            <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                <Bell className="w-4 h-4 text-brand-600" /> ইন-অ্যাপ নটিফিকেশন পাঠান
+                            </h3>
+                            <input type="text" required value={notifTitle} onChange={(e) => setNotifTitle(e.target.value)} placeholder="শিরোনাম (যেমন: পেমেন্ট আপডেট)" className="w-full rounded-2xl border-slate-200 text-xs font-bold" />
+                            <textarea rows={2} required value={notifMessage} onChange={(e) => setNotifMessage(e.target.value)} placeholder="বার্তা লিখুন..." className="w-full rounded-2xl border-slate-200 text-xs" />
+                            <button type="submit" disabled={sendingNotif} className="w-full py-2 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 hover:bg-brand-100 text-xs font-extrabold">
                                 {sendingNotif ? 'পাঠানো হচ্ছে...' : 'নটিফিকেশন পাঠান'}
                             </button>
-                        </div>
-                    </form>
+                        </form>
+
+                        {isSuperAdmin && (
+                            <form onSubmit={handleSendEmail} className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                        <Mail className="w-4 h-4 text-brand-600" /> সরাসরি ইমেইল নোটিশ
+                                    </h3>
+                                    <Link href="/admin/emails" className="text-[10px] font-extrabold text-brand-600 hover:underline">
+                                        বাল্ক মেইল →
+                                    </Link>
+                                </div>
+                                <input type="text" required value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} placeholder="ইমেইলের বিষয় (Subject)..." className="w-full rounded-2xl border-slate-200 text-xs font-bold" />
+                                <textarea rows={2} required value={emailBody} onChange={(e) => setEmailBody(e.target.value)} placeholder={`${targetUser.email} ঠিকানায় নোটিশ লিখুন...`} className="w-full rounded-2xl border-slate-200 text-xs" />
+                                <button type="submit" disabled={sendingEmail} className="w-full py-2 rounded-full emerald-gradient text-white text-xs font-extrabold">
+                                    {sendingEmail ? 'মেইল যাচ্ছে...' : 'ইমেইল পাঠান'}
+                                </button>
+                            </form>
+                        )}
+                    </div>
 
                     {/* 4. USER'S CAMPAIGNS */}
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminMailController;
 use App\Http\Controllers\AdminPhotocardHubController;
 use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
@@ -338,6 +339,13 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/users/{id}/wallet-adjust', [AdminController::class, 'adjustUserWallet'])->name('admin.users.wallet-adjust');
     Route::post('/users/{id}/subscription', [AdminController::class, 'assignUserSubscription'])->name('admin.users.subscription');
     Route::post('/users/{id}/notify', [AdminController::class, 'sendUserNotification'])->name('admin.users.notify');
+    Route::post('/users/{id}/send-email', [AdminMailController::class, 'sendToSingleUser'])->name('admin.users.send-email');
+
+    // Super Admin Email Notice Center & SMTP Settings
+    Route::get('/emails', [AdminMailController::class, 'index'])->name('admin.emails');
+    Route::post('/emails/send', [AdminMailController::class, 'send'])->name('admin.emails.send');
+    Route::post('/emails/smtp', [AdminMailController::class, 'saveSmtpSettings'])->name('admin.emails.smtp');
+    Route::post('/emails/test', [AdminMailController::class, 'sendTest'])->name('admin.emails.test');
     Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
     Route::post('/users/{id}/toggle-phone-verification', [AdminController::class, 'togglePhoneVerification'])->name('admin.users.toggle-phone');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');

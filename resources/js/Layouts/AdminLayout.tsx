@@ -30,6 +30,7 @@ import {
     PanelLeftClose,
     PanelLeftOpen,
     PlayCircle,
+    Mail,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -118,19 +119,20 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             heading: 'ইউজার ও ফাইন্যান্স',
             items: [
                 { href: '/admin/users', label: 'ইউজার ও রোল', icon: Users },
+                ...(isSuperAdmin ? [{ href: '/admin/emails', label: 'ইমেইল নোটিশ', icon: Mail }] : []),
                 {
                     href: '/admin/photocard-hub',
                     label: 'পেমেন্ট, KYC ও হাব',
                     icon: Newspaper,
                     badge: adminBadges?.pendingHubTasks || 0,
-                    badgeColor: 'amber',
+                    badgeColor: 'amber' as const,
                 },
                 {
                     href: '/admin/reports',
                     label: 'রিপোর্ট মডারেশন',
                     icon: ShieldAlert,
                     badge: adminBadges?.pendingReports || 0,
-                    badgeColor: 'rose',
+                    badgeColor: 'rose' as const,
                 },
             ],
         },
@@ -148,6 +150,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'ওভারভিউ / Admin Home', keywords: 'overview home dashboard summary', href: '/admin', icon: LayoutDashboard },
             { label: 'অ্যাডমিন প্রোফাইল ও সিকিউরিটি', keywords: 'admin profile password sessions team avatar', href: '/admin/profile', icon: UserCog },
             { label: 'ইউজার ও রোল ম্যানেজমেন্ট', keywords: 'users role verify suspend ban', href: '/admin/users', icon: Users },
+            ...(isSuperAdmin ? [{ label: 'ইমেইল নোটিশ সেন্টার ও SMTP', keywords: 'email mail notice smtp send bulk users', href: '/admin/emails', icon: Mail }] : []),
             { label: 'ফ্রেম ও ক্যাম্পেইন ম্যানেজার', keywords: 'campaigns frames approve feature trending', href: '/admin/campaigns', icon: Layers },
             { label: 'নতুন ফ্রেম তৈরি করুন', keywords: 'create new campaign add frame', href: '/campaigns/create', icon: Plus },
             { label: 'পেমেন্ট (bKash), KYC ও হাব', keywords: 'bkash payment photocard hub kyc withdraw wallet plans templates', href: '/admin/photocard-hub', icon: Newspaper },
