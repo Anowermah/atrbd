@@ -408,6 +408,8 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
 
     Route::post('/photocard-hub/campaigns/{id}/flags', [AdminPhotocardHubController::class, 'toggleCampaignFlags'])->whereNumber('id')->name('admin.photocard-hub.campaigns.flags');
     Route::post('/photocard-hub/gateway-settings', [AdminPhotocardHubController::class, 'updateGatewaySettings'])->name('admin.photocard-hub.gateway');
+    Route::post('/photocard-hub/bkash-settings', [AdminPhotocardHubController::class, 'updateBkashSettings'])->name('admin.photocard-hub.bkash.save');
+    Route::post('/photocard-hub/bkash-test', [AdminPhotocardHubController::class, 'testBkashConnection'])->name('admin.photocard-hub.bkash.test');
     Route::get('/photocard-hub/kyc/{id}/document/{field}', [AdminPhotocardHubController::class, 'viewKycDocument'])->whereNumber('id')->name('admin.photocard-hub.kyc.document');
     Route::post('/photocard-hub/kyc/{id}', [AdminPhotocardHubController::class, 'reviewKyc'])->whereNumber('id')->name('admin.photocard-hub.kyc');
     Route::post('/photocard-hub/withdrawals/{id}', [AdminPhotocardHubController::class, 'reviewWithdrawal'])->whereNumber('id')->name('admin.photocard-hub.withdrawals');

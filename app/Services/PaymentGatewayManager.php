@@ -77,6 +77,40 @@ class PaymentGatewayManager
 
         $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
 
+        if ($gateway === 'bkash') {
+            $bkash = app(BkashPaymentService::class);
+            if (! $bkash->isEnabled()) {
+                $tx->update(['status' => 'failed']);
+
+                return [
+                    'redirect_url' => '',
+                    'mode' => 'unavailable',
+                    'error' => 'bKash পেমেন্ট বর্তমানে বন্ধ রাখা হয়েছে।',
+                    'transaction' => $tx,
+                ];
+            }
+
+            if ($bkash->isConfigured()) {
+                $created = $bkash->createPayment($tx, $metadata);
+                if ($created['success'] && ! empty($created['bkash_url'])) {
+                    return [
+                        'redirect_url' => $created['bkash_url'],
+                        'mode' => $bkash->isSandbox() ? 'bkash_sandbox' : 'bkash_live',
+                        'transaction' => $tx,
+                    ];
+                }
+
+                $tx->update(['status' => 'failed']);
+
+                return [
+                    'redirect_url' => '',
+                    'mode' => 'unavailable',
+                    'error' => $created['message'],
+                    'transaction' => $tx,
+                ];
+            }
+        }
+
         if ($gateway === 'sslcommerz') {
             $storeId = trim((string) PlatformSetting::get('sslcommerz_store_id', ''));
             $storePass = trim((string) PlatformSetting::get('sslcommerz_store_password', ''));

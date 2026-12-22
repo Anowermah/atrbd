@@ -8,6 +8,7 @@ use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
 use App\Models\SubscriptionPlan;
 use App\Models\UserSubscription;
+use App\Services\BkashPaymentService;
 use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
 use Illuminate\Http\RedirectResponse;
@@ -131,7 +132,7 @@ class PaymentController extends Controller
         }
 
         if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
-            return back()->with('error', 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে SSLCommerz বা ওয়ালেট ব্যবহার করুন।');
+            return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash, SSLCommerz বা ওয়ালেট ব্যবহার করুন।'));
         }
 
         return redirect()->away($init['redirect_url']);
@@ -173,6 +174,41 @@ class PaymentController extends Controller
             return $tx->payable_type === 'wallet_deposit'
                 ? redirect()->route('dashboard')->with('success', 'পেমেন্ট ইতিমধ্যেই সম্পন্ন হয়েছে।')
                 : redirect()->route('pricing')->with('success', 'পেমেন্ট ইতিমধ্যেই সফল হয়েছে।');
+        }
+
+        // Handle real bKash Tokenized Checkout callback (query params: paymentID & status=success|failure|cancel)
+        if ($gateway === 'bkash' && $request->filled('paymentID')) {
+            $bkashStatus = strtolower((string) $request->input('status', 'failure'));
+            $paymentId = (string) $request->input('paymentID', '');
+
+            if ($bkashStatus !== 'success') {
+                if ($tx->status === 'pending') {
+                    $tx->update(['status' => $bkashStatus === 'cancel' ? 'cancelled' : 'failed']);
+                }
+
+                return redirect()
+                    ->route($tx->payable_type === 'wallet_deposit' ? 'dashboard' : 'pricing')
+                    ->with('error', $bkashStatus === 'cancel' ? 'bKash পেমেন্ট বাতিল করা হয়েছে।' : 'bKash পেমেন্ট ব্যর্থ হয়েছে। আবার চেষ্টা করুন।');
+            }
+
+            $exec = app(BkashPaymentService::class)->executePayment($tx, $paymentId);
+            if (! $exec['success']) {
+                if ($tx->status === 'pending') {
+                    $tx->update(['status' => 'failed']);
+                }
+
+                return redirect()
+                    ->route($tx->payable_type === 'wallet_deposit' ? 'dashboard' : 'pricing')
+                    ->with('error', $exec['message']);
+            }
+
+            $this->gatewayManager->markPaid($tx, $exec['trx_id']);
+
+            if ($tx->payable_type === 'wallet_deposit') {
+                return redirect()->route('dashboard')->with('success', 'bKash দিয়ে ওয়ালেটে ৳'.number_format((float) $tx->amount, 0).' সফলভাবে যোগ হয়েছে! (TrxID: '.$exec['trx_id'].')');
+            }
+
+            return redirect()->route('pricing')->with('success', 'bKash পেমেন্ট সফল হয়েছে! (TrxID: '.$exec['trx_id'].') আপনার প্যাকেজ সক্রিয় করা হয়েছে।');
         }
 
         $result = (string) $request->input('result', 'fail');

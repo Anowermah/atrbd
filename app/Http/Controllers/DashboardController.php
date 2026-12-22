@@ -163,7 +163,7 @@ class DashboardController extends Controller
         );
 
         if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
-            return back()->with('error', 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে SSLCommerz ব্যবহার করুন।');
+            return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash বা SSLCommerz ব্যবহার করুন।'));
         }
 
         return redirect()->away($init['redirect_url']);

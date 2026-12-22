@@ -199,6 +199,8 @@ class AdminController extends Controller implements HasMiddleware
             'polls_enabled',
             'tutorials_enabled',
             'payment_sandbox_mode',
+            'bkash_enabled',
+            'bkash_sandbox_mode',
         ];
 
         $validated = $request->validate([

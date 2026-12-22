@@ -17,6 +17,7 @@ use App\Models\TutorialVideo;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WalletTransaction;
+use App\Services\BkashPaymentService;
 use App\Services\NewsCardTemplateSeederService;
 use App\Services\PlatformStarterDataService;
 use Illuminate\Http\RedirectResponse;
@@ -55,9 +56,18 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         PlatformStarterDataService::ensureStarterData();
 
         $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
+        $bkashService = app(BkashPaymentService::class);
+        $bkashCreds = $bkashService->credentials();
 
         return Inertia::render('Admin/PhotocardHub', [
             'isSuperAdmin' => $isSuperAdmin,
+            'bkashStatus' => $bkashService->statusSummary(),
+            'bkashConfig' => [
+                'bkash_enabled' => $bkashService->isEnabled(),
+                'bkash_sandbox_mode' => $bkashService->isSandbox(),
+                'bkash_username' => $isSuperAdmin ? $bkashCreds['username'] : '',
+                'bkash_app_key' => $isSuperAdmin ? $bkashCreds['app_key'] : '',
+            ],
             'newsTemplates' => NewsCardTemplate::orderBy('sort_order')->orderByDesc('id')->get(),
             'resources' => DesignResource::with('creator:id,name,email')->latest()->take(50)->get(),
             'polls' => Poll::latest()->take(50)->get(),
@@ -426,6 +436,64 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         }
 
         return back()->with('success', 'API, পেমেন্ট ও রেফারেল সেটিংস সেভ হয়েছে!');
+    }
+
+    public function updateBkashSettings(Request $request): RedirectResponse
+    {
+        if (! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can configure bKash merchant credentials.');
+        }
+
+        $validated = $request->validate([
+            'bkash_enabled' => 'boolean',
+            'bkash_sandbox_mode' => 'boolean',
+            'bkash_username' => 'nullable|string|max:120',
+            'bkash_password' => 'nullable|string|max:255',
+            'bkash_app_key' => 'nullable|string|max:255',
+            'bkash_app_secret' => 'nullable|string|max:255',
+        ]);
+
+        PlatformSetting::set('bkash_enabled', $request->boolean('bkash_enabled'), 'boolean');
+        PlatformSetting::set('bkash_sandbox_mode', $request->boolean('bkash_sandbox_mode'), 'boolean');
+
+        if ($request->filled('bkash_username')) {
+            PlatformSetting::set('bkash_username', trim((string) $validated['bkash_username']));
+        }
+        if ($request->filled('bkash_password')) {
+            PlatformSetting::set('bkash_password', trim((string) $validated['bkash_password']));
+        }
+        if ($request->filled('bkash_app_key')) {
+            PlatformSetting::set('bkash_app_key', trim((string) $validated['bkash_app_key']));
+        }
+        if ($request->filled('bkash_app_secret')) {
+            PlatformSetting::set('bkash_app_secret', trim((string) $validated['bkash_app_secret']));
+        }
+
+        $bkashService = app(BkashPaymentService::class);
+        $bkashService->clearTokenCache();
+
+        if ($request->boolean('test_after_save') && $bkashService->isConfigured()) {
+            $test = $bkashService->testConnection();
+
+            return $test['success']
+                ? back()->with('success', 'bKash সেটিংস সেভ ও কানেকশন সফল হয়েছে: '.$test['message'])
+                : back()->with('error', 'bKash সেটিংস সেভ হয়েছে কিন্তু কানেকশন ব্যর্থ: '.$test['message']);
+        }
+
+        return back()->with('success', 'bKash পেমেন্ট সেটিংস সফলভাবে সেভ হয়েছে!');
+    }
+
+    public function testBkashConnection(): RedirectResponse
+    {
+        if (! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can test bKash gateway.');
+        }
+
+        $res = app(BkashPaymentService::class)->testConnection();
+
+        return $res['success']
+            ? back()->with('success', '✅ bKash সক্রিয় আছে! '.$res['message'])
+            : back()->with('error', '❌ '.$res['message']);
     }
 
     public function adjustUserWallet(Request $request): RedirectResponse

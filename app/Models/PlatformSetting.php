@@ -24,6 +24,10 @@ class PlatformSetting extends Model
         'openweather_api_key',
         'sslcommerz_store_id',
         'sslcommerz_store_password',
+        'bkash_username',
+        'bkash_password',
+        'bkash_app_key',
+        'bkash_app_secret',
     ];
 
     protected $fillable = [
@@ -134,6 +138,15 @@ class PlatformSetting extends Model
             'openweather_api_key' => '',
             'sslcommerz_store_id' => '',
             'sslcommerz_store_password' => '',
+            'bkash_enabled' => true,
+            'bkash_sandbox_mode' => false,
+            'bkash_username' => '',
+            'bkash_password' => '',
+            'bkash_app_key' => '',
+            'bkash_app_secret' => '',
+            'bkash_last_test_status' => 'untested',
+            'bkash_last_test_message' => '',
+            'bkash_last_test_at' => '',
 
             // AI Assistant & Chatbot Studio Controls
             'ai_assistant_enabled' => true,

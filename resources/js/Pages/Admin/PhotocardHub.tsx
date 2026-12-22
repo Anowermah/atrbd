@@ -19,6 +19,9 @@ import {
     Rss,
     Search,
     Save,
+    CheckCircle2,
+    XCircle,
+    RefreshCw,
 } from 'lucide-react';
 
 type HubTab = 'finance' | 'templates' | 'plans' | 'resources' | 'community';
@@ -141,6 +144,8 @@ function PlanRowEditor({ plan }: { plan: any }) {
 
 export default function PhotocardHub({
     isSuperAdmin = false,
+    bkashStatus = {},
+    bkashConfig = {},
     newsTemplates = [],
     resources = [],
     polls = [],
@@ -157,6 +162,17 @@ export default function PhotocardHub({
 }: any) {
     const [activeTab, setActiveTab] = useState<HubTab>('finance');
     const [campaignSearch, setCampaignSearch] = useState('');
+    const [testingBkash, setTestingBkash] = useState(false);
+
+    const bkashForm = useForm({
+        bkash_enabled: bkashConfig.bkash_enabled ?? true,
+        bkash_sandbox_mode: bkashConfig.bkash_sandbox_mode ?? false,
+        bkash_username: bkashConfig.bkash_username || '',
+        bkash_password: '',
+        bkash_app_key: bkashConfig.bkash_app_key || '',
+        bkash_app_secret: '',
+        test_after_save: false,
+    });
 
     const pollForm = useForm({ question_bn: '', options_raw: "হ্যাঁ\nনা" });
     const videoForm = useForm({ title_bn: '', video_url: '', category: 'news-card' });
@@ -229,9 +245,40 @@ export default function PhotocardHub({
                 {/* Summary Banner */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4">
                     <div>
-                        <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                        <h1 className="text-xl font-extrabold text-slate-900 flex flex-wrap items-center gap-2">
                             <Sparkles className="w-5 h-5 text-brand-600" />
                             <span>সুপার অ্যাডমিন হাব কন্ট্রোল সেন্টার</span>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('plans')}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-extrabold border ${
+                                    bkashStatus?.active && bkashStatus?.last_test_status === 'connected'
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                        : bkashStatus?.active
+                                            ? 'bg-pink-50 text-pink-700 border-pink-200'
+                                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                                }`}
+                            >
+                                <span
+                                    className={`w-2 h-2 rounded-full ${
+                                        bkashStatus?.active && bkashStatus?.last_test_status === 'connected'
+                                            ? 'bg-emerald-500'
+                                            : bkashStatus?.active
+                                                ? 'bg-pink-500'
+                                                : 'bg-rose-500'
+                                    }`}
+                                />
+                                <span>
+                                    bKash:{' '}
+                                    {!bkashStatus?.enabled
+                                        ? 'বন্ধ (Disabled)'
+                                        : !bkashStatus?.configured
+                                            ? 'কনফিগার প্রয়োজন'
+                                            : bkashStatus?.last_test_status === 'connected'
+                                                ? `সক্রিয় (${bkashStatus?.mode_label})`
+                                                : `সেটআপ করা (${bkashStatus?.mode_label})`}
+                                </span>
+                            </button>
                         </h1>
                         <p className="text-xs text-slate-500 mt-1">
                             টেমপ্লেট: {newsTemplates.length} · রিসোর্স: {resources.length} · পোল: {polls.length} · টিউটোরিয়াল: {tutorials.length} · রুটিন: {routines.length} · প্ল্যান: {plans.length} · পোর্টাল: {portals.length}
@@ -526,6 +573,199 @@ export default function PhotocardHub({
                 {/* TAB 3: SUBSCRIPTION PLANS & PAYMENT API */}
                 {activeTab === 'plans' && (
                     <div className="space-y-6">
+                        {/* bKash Tokenized Checkout Control Card */}
+                        <div className="bg-white rounded-2xl border-2 border-pink-200 p-5 space-y-4 shadow-2xs">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                                        <span className="px-2 py-0.5 rounded-lg bg-[#E2136E] text-white text-xs font-black">bKash</span>
+                                        <span>Tokenized Checkout গেটওয়ে কন্ট্রোল</span>
+                                    </h2>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        Endpoint: <code className="font-mono text-[11px] text-slate-700">{bkashStatus?.endpoint || 'https://tokenized.pay.bka.sh/v1.2.0-beta'}</code>
+                                    </p>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <span
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
+                                            bkashStatus?.active
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                                        }`}
+                                    >
+                                        {bkashStatus?.active ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />}
+                                        <span>{bkashStatus?.active ? `অ্যাক্টিভ (${bkashStatus?.mode_label})` : 'ইনঅ্যাক্টিভ'}</span>
+                                    </span>
+
+                                    {isSuperAdmin && (
+                                        <button
+                                            type="button"
+                                            disabled={testingBkash || !bkashStatus?.configured}
+                                            onClick={() => {
+                                                setTestingBkash(true);
+                                                router.post('/admin/photocard-hub/bkash-test', {}, {
+                                                    preserveScroll: true,
+                                                    onFinish: () => setTestingBkash(false),
+                                                });
+                                            }}
+                                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#E2136E] hover:bg-[#c51060] text-white text-xs font-bold disabled:opacity-50"
+                                        >
+                                            <RefreshCw className={`w-3.5 h-3.5 ${testingBkash ? 'animate-spin' : ''}`} />
+                                            <span>{testingBkash ? 'টেস্ট চলছে...' : 'bKash কানেকশন টেস্ট করুন'}</span>
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Credential Check Badges & Live Test Status */}
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-bold">
+                                {[
+                                    { label: 'Username', ok: bkashStatus?.has_username },
+                                    { label: 'Password', ok: bkashStatus?.has_password },
+                                    { label: 'App Key', ok: bkashStatus?.has_app_key },
+                                    { label: 'App Secret', ok: bkashStatus?.has_app_secret },
+                                ].map((item) => (
+                                    <div
+                                        key={item.label}
+                                        className={`px-3 py-2 rounded-xl border flex items-center justify-between ${
+                                            item.ok
+                                                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
+                                                : 'bg-amber-50/70 border-amber-200 text-amber-800'
+                                        }`}
+                                    >
+                                        <span>{item.label}</span>
+                                        <span>{item.ok ? '✓ সেট করা' : '✗ নেই'}</span>
+                                    </div>
+                                ))}
+                            </div>
+
+                            {bkashStatus?.last_test_status && bkashStatus.last_test_status !== 'untested' && (
+                                <div
+                                    className={`p-3 rounded-xl text-xs border flex flex-wrap items-center justify-between gap-2 ${
+                                        bkashStatus.last_test_status === 'connected'
+                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                                            : 'bg-rose-50 border-rose-200 text-rose-900'
+                                    }`}
+                                >
+                                    <span>
+                                        <strong>সর্বশেষ API টেস্ট:</strong> {bkashStatus.last_test_message}
+                                    </span>
+                                    {bkashStatus.last_test_at && (
+                                        <span className="text-[11px] opacity-75 font-mono">{bkashStatus.last_test_at}</span>
+                                    )}
+                                </div>
+                            )}
+
+                            {isSuperAdmin ? (
+                                <form
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        bkashForm.post('/admin/photocard-hub/bkash-settings', {
+                                            preserveScroll: true,
+                                            onSuccess: () => {
+                                                bkashForm.setData('bkash_password', '');
+                                                bkashForm.setData('bkash_app_secret', '');
+                                            },
+                                        });
+                                    }}
+                                    className="space-y-4 pt-2 border-t border-pink-100"
+                                >
+                                    <div className="flex flex-wrap items-center gap-5 text-xs font-bold">
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={bkashForm.data.bkash_enabled}
+                                                onChange={(e) => bkashForm.setData('bkash_enabled', e.target.checked)}
+                                                className="rounded text-[#E2136E]"
+                                            />
+                                            <span>bKash পেমেন্ট চালু রাখুন (Active)</span>
+                                        </label>
+
+                                        <label className="flex items-center gap-2 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={bkashForm.data.bkash_sandbox_mode}
+                                                onChange={(e) => bkashForm.setData('bkash_sandbox_mode', e.target.checked)}
+                                                className="rounded text-amber-600"
+                                            />
+                                            <span>bKash Sandbox Mode (লাইভ পেমেন্টের জন্য আনচেক রাখুন)</span>
+                                        </label>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-slate-600 mb-1">bKash Username</label>
+                                            <input
+                                                type="text"
+                                                placeholder="যেমন: 01980037591"
+                                                value={bkashForm.data.bkash_username}
+                                                onChange={(e) => bkashForm.setData('bkash_username', e.target.value)}
+                                                className="w-full rounded-xl border-slate-200 text-xs font-mono"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                                bKash Password {bkashStatus?.has_password ? '(সেভ করা আছে — বদলাতে নতুন দিন)' : ''}
+                                            </label>
+                                            <input
+                                                type="password"
+                                                placeholder={bkashStatus?.has_password ? '••••••••••••' : 'bKash API Password'}
+                                                value={bkashForm.data.bkash_password}
+                                                onChange={(e) => bkashForm.setData('bkash_password', e.target.value)}
+                                                className="w-full rounded-xl border-slate-200 text-xs font-mono"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-slate-600 mb-1">bKash App Key</label>
+                                            <input
+                                                type="text"
+                                                placeholder="bKash App Key"
+                                                value={bkashForm.data.bkash_app_key}
+                                                onChange={(e) => bkashForm.setData('bkash_app_key', e.target.value)}
+                                                className="w-full rounded-xl border-slate-200 text-xs font-mono"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                                bKash App Secret {bkashStatus?.has_app_secret ? '(সেভ করা আছে — বদলাতে নতুন দিন)' : ''}
+                                            </label>
+                                            <input
+                                                type="password"
+                                                placeholder={bkashStatus?.has_app_secret ? '••••••••••••••••' : 'bKash App Secret'}
+                                                value={bkashForm.data.bkash_app_secret}
+                                                onChange={(e) => bkashForm.setData('bkash_app_secret', e.target.value)}
+                                                className="w-full rounded-xl border-slate-200 text-xs font-mono"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <button
+                                            type="submit"
+                                            disabled={bkashForm.processing}
+                                            onClick={() => bkashForm.setData('test_after_save', false)}
+                                            className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+                                        >
+                                            bKash সেটিংস সেভ করুন
+                                        </button>
+                                        <button
+                                            type="submit"
+                                            disabled={bkashForm.processing}
+                                            onClick={() => bkashForm.setData('test_after_save', true)}
+                                            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                                        >
+                                            সেভ ও লাইভ টেস্ট করুন
+                                        </button>
+                                    </div>
+                                </form>
+                            ) : (
+                                <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
+                                    bKash মার্চেন্ট API ক্রেডেনশিয়াল শুধু Super Admin পরিবর্তন ও টেস্ট করতে পারবেন।
+                                </p>
+                            )}
+                        </div>
+
                         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
                             <h2 className="text-sm font-extrabold text-slate-900">সাবস্ক্রিপশন প্ল্যান ও প্রাইসিং কন্ট্রোল ({plans.length})</h2>
                             <div className="space-y-3">
