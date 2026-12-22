@@ -173,7 +173,7 @@
 
         <!-- Google Tag Manager / Google Analytics -->
         @php
-            $gaId = \App\Models\PlatformSetting::get('google_analytics_id', 'GTM-P4XBXWZG') ?: 'GTM-P4XBXWZG';
+            $gaId = trim((string) \App\Models\PlatformSetting::get('google_analytics_id', ''));
         @endphp
         @if(!empty($gaId))
             @if(str_starts_with($gaId, 'GTM-'))

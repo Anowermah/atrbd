@@ -7,6 +7,7 @@ use App\Models\GeneratedPhoto;
 use App\Models\KycVerification;
 use App\Models\LoginHistory;
 use App\Models\PaymentTransaction;
+use App\Models\PlatformSetting;
 use App\Models\PurchasedItem;
 use App\Models\SavedCampaign;
 use App\Models\SubscriptionPlan;
@@ -161,6 +162,10 @@ class DashboardController extends Controller
             ]
         );
 
+        if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
+            return back()->with('error', 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে SSLCommerz ব্যবহার করুন।');
+        }
+
         return redirect()->away($init['redirect_url']);
     }
 
@@ -266,7 +271,9 @@ class DashboardController extends Controller
 
         PlatformStarterDataService::ensurePlans();
         $plan = SubscriptionPlan::where('slug', 'business-monthly')->first() ?? SubscriptionPlan::first();
-        $days = $user->referred_by_id ? 7 : 5;
+        $days = $user->referred_by_id
+            ? max(1, (int) PlatformSetting::get('trial_days_referred', 7))
+            : max(1, (int) PlatformSetting::get('trial_days_default', 5));
 
         if ($plan) {
             UserSubscription::where('user_id', $user->id)
@@ -485,10 +492,21 @@ class DashboardController extends Controller
             ->where('creator_id', Auth::id())
             ->firstOrFail();
 
-        $campaign->status = $campaign->status === 'published' ? 'draft' : 'published';
+        if (! in_array($campaign->status, ['published', 'draft'], true)) {
+            return back()->with('error', 'এই ক্যাম্পেইনটি অ্যাডমিন মডারেশনের অধীনে রয়েছে, তাই স্ট্যাটাস পরিবর্তন করা যাবে না।');
+        }
+
+        if ($campaign->status === 'published') {
+            $campaign->status = 'draft';
+        } else {
+            $requireApproval = (bool) PlatformSetting::get('require_campaign_approval', false);
+            $campaign->status = ($requireApproval && ! Auth::user()?->isAdmin()) ? 'pending' : 'published';
+        }
         $campaign->save();
 
-        return back()->with('success', 'Campaign status updated.');
+        return back()->with('success', $campaign->status === 'pending'
+            ? 'ক্যাম্পেইনটি অ্যাডমিন অনুমোদনের জন্য পাঠানো হয়েছে।'
+            : 'Campaign status updated.');
     }
 
     /**
@@ -507,18 +525,11 @@ class DashboardController extends Controller
 
     private function storeKycFile(UploadedFile $file, string $prefix): string
     {
-        $filename = time().'_'.$prefix.'.'.$file->getClientOriginalExtension();
-        $file->storeAs('kyc', $filename, 'public');
-        $pubDir = public_path('storage/kyc');
-        if (! is_dir($pubDir)) {
-            @mkdir($pubDir, 0755, true);
-        }
-        $stored = storage_path('app/public/kyc/'.$filename);
-        if (file_exists($stored)) {
-            @copy($stored, $pubDir.'/'.$filename);
-        }
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $filename = time().'_'.$prefix.'_'.bin2hex(random_bytes(4)).'.'.$ext;
+        $file->storeAs('kyc', $filename, 'local');
 
-        return '/storage/kyc/'.$filename;
+        return 'kyc/'.$filename;
     }
 
     private function matchSupportAutoReply(string $message): string

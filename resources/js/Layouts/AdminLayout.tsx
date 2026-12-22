@@ -25,6 +25,7 @@ import {
     Layout,
     ChevronRight,
     ShieldCheck,
+    Newspaper,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -138,6 +139,14 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             heading: 'Growth & Moderation',
             items: [
                 {
+                    href: '/admin/photocard-hub',
+                    label: 'PhotoCard & Finance Hub',
+                    labelBn: 'হাব, KYC, পেমেন্ট ও প্ল্যান',
+                    icon: Newspaper,
+                    badge: adminBadges?.pendingHubTasks || 0,
+                    badgeColor: 'amber',
+                },
+                {
                     href: '/admin/advertisements',
                     label: 'Advertisements',
                     labelBn: 'বিজ্ঞাপন (Ads)',
@@ -193,6 +202,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'Create New Campaign / নতুন ক্যাম্পেইন তৈরি', keywords: 'create new campaign add frame', href: '/campaigns/create', icon: Plus },
             { label: 'Categories / ক্যাটাগরি', keywords: 'categories group sort', href: '/admin/categories', icon: Grid },
             { label: 'Campaign Types / ক্যাম্পেইন টাইপ', keywords: 'types layout builder', href: '/admin/campaign-types', icon: Wand2 },
+            { label: 'PhotoCard & Finance Hub / হাব, KYC ও পেমেন্ট', keywords: 'photocard hub kyc withdraw wallet plans templates polls tutorials routines sslcommerz', href: '/admin/photocard-hub', icon: Newspaper },
             { label: 'Advertisements / বিজ্ঞাপন ম্যানেজার', keywords: 'ads banners popup monetization', href: '/admin/advertisements', icon: Megaphone },
             { label: 'Hero Slider / হোমপেজ স্লাইডার', keywords: 'hero slider banner event', href: '/admin/settings?tab=hero', icon: Layout },
             { label: 'Reports & Moderation / রিপোর্ট', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert },

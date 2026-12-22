@@ -29,6 +29,12 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     const isAiEnabled = (platform_settings?.ai_assistant_enabled !== false) && 
                         (platform_settings?.ai_studio_page_enabled !== false);
     const isBgRemovalEnabled = (platform_settings?.enable_ai_bg_removal !== false);
+    const isNewsCardEnabled = platform_settings?.news_card_enabled !== false;
+    const isDailyCardEnabled = platform_settings?.daily_card_enabled !== false;
+    const isUtilityToolsEnabled = platform_settings?.utility_tools_enabled !== false;
+    const isResourcesEnabled = platform_settings?.design_resources_enabled !== false;
+    const isPollsEnabled = platform_settings?.polls_enabled !== false;
+    const isTutorialsEnabled = platform_settings?.tutorials_enabled !== false;
 
     const isSuperAdmin = user?.role === 'super_admin';
     const isAdmin = ['admin', 'super_admin'].includes(user?.role);
@@ -82,17 +88,19 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                 {t('trending')}
                             </Link>
 
-                            <Link 
-                                href="/news-card" 
-                                className={`px-2 xl:px-2.5 py-1.5 rounded-full text-xs font-extrabold tracking-tight transition-all shrink-0 whitespace-nowrap flex items-center gap-1 ${
-                                    isLinkActive('/news-card') 
-                                        ? 'bg-rose-600 text-white shadow-xs' 
-                                        : 'text-rose-700 hover:text-rose-900 hover:bg-rose-50'
-                                }`}
-                            >
-                                <Newspaper className="w-3 h-3" />
-                                <span>{language === 'bn' ? 'নিউজ কার্ড' : 'News Card'}</span>
-                            </Link>
+                            {isNewsCardEnabled && (
+                                <Link 
+                                    href="/news-card" 
+                                    className={`px-2 xl:px-2.5 py-1.5 rounded-full text-xs font-extrabold tracking-tight transition-all shrink-0 whitespace-nowrap flex items-center gap-1 ${
+                                        isLinkActive('/news-card') 
+                                            ? 'bg-rose-600 text-white shadow-xs' 
+                                            : 'text-rose-700 hover:text-rose-900 hover:bg-rose-50'
+                                    }`}
+                                >
+                                    <Newspaper className="w-3 h-3" />
+                                    <span>{language === 'bn' ? 'নিউজ কার্ড' : 'News Card'}</span>
+                                </Link>
+                            )}
 
                             <div className="relative">
                                 <button
@@ -108,14 +116,15 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                         onMouseLeave={() => setSuiteDropdownOpen(false)}
                                         className="absolute left-0 top-10 w-56 bg-white rounded-2xl border border-slate-200 shadow-xl p-2 z-50 space-y-1 text-xs font-bold text-slate-700"
                                     >
-                                        <Link href="/daily-card" className="block px-3 py-2 rounded-xl hover:bg-slate-50">ডেইলি রেডি কার্ড (৬৪ জেলা)</Link>
-                                        <Link href="/news-card/video" className="block px-3 py-2 rounded-xl hover:bg-slate-50">রিল ভিডিও ও AI ভয়েস</Link>
-                                        <Link href="/news-card/automation" className="block px-3 py-2 rounded-xl hover:bg-slate-50">নিউজ পাইলট (অটোমেশন)</Link>
-                                        <Link href="/news-card/auto-news" className="block px-3 py-2 rounded-xl hover:bg-slate-50">অটো নিউজ (AI রিরাইটার)</Link>
-                                        <Link href="/design-resources" className="block px-3 py-2 rounded-xl hover:bg-slate-50">ডিজাইন রিসোর্স হাব</Link>
+                                        {isDailyCardEnabled && <Link href="/daily-card" className="block px-3 py-2 rounded-xl hover:bg-slate-50">ডেইলি রেডি কার্ড (৬৪ জেলা)</Link>}
+                                        {isNewsCardEnabled && <Link href="/news-card/video" className="block px-3 py-2 rounded-xl hover:bg-slate-50">রিল ভিডিও ও AI ভয়েস</Link>}
+                                        {isNewsCardEnabled && <Link href="/news-card/automation" className="block px-3 py-2 rounded-xl hover:bg-slate-50">নিউজ পাইলট (অটোমেশন)</Link>}
+                                        {isNewsCardEnabled && <Link href="/news-card/auto-news" className="block px-3 py-2 rounded-xl hover:bg-slate-50">অটো নিউজ (AI রিরাইটার)</Link>}
+                                        {isResourcesEnabled && <Link href="/design-resources" className="block px-3 py-2 rounded-xl hover:bg-slate-50">ডিজাইন রিসোর্স হাব</Link>}
                                         <Link href="/creators" className="block px-3 py-2 rounded-xl hover:bg-slate-50">ক্রিয়েটর লিডারবোর্ড</Link>
-                                        <Link href="/polls" className="block px-3 py-2 rounded-xl hover:bg-slate-50">পাবলিক পোল</Link>
-                                        <Link href="/tools" className="block px-3 py-2 rounded-xl hover:bg-slate-50">১২+ ফ্রি টুলস</Link>
+                                        {isPollsEnabled && <Link href="/polls" className="block px-3 py-2 rounded-xl hover:bg-slate-50">পাবলিক পোল</Link>}
+                                        {isTutorialsEnabled && <Link href="/tutorials" className="block px-3 py-2 rounded-xl hover:bg-slate-50">টিউটোরিয়াল ভিডিও</Link>}
+                                        {isUtilityToolsEnabled && <Link href="/tools" className="block px-3 py-2 rounded-xl hover:bg-slate-50">১২+ ফ্রি টুলস</Link>}
                                         <Link href="/pricing" className="block px-3 py-2 rounded-xl hover:bg-brand-50 text-brand-700">প্রাইসিং ও প্যাকেজ</Link>
                                     </div>
                                 )}

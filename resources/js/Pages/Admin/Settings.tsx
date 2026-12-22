@@ -123,6 +123,14 @@ export default function AdminSettings({
         // Custom Fonts & Element Library
         custom_fonts_enabled: settings.custom_fonts_enabled !== false,
         element_library_enabled: settings.element_library_enabled !== false,
+
+        // Module Master Switches
+        news_card_enabled: settings.news_card_enabled !== false,
+        daily_card_enabled: settings.daily_card_enabled !== false,
+        utility_tools_enabled: settings.utility_tools_enabled !== false,
+        design_resources_enabled: settings.design_resources_enabled !== false,
+        polls_enabled: settings.polls_enabled !== false,
+        tutorials_enabled: settings.tutorials_enabled !== false,
     });
 
     type SettingsTab = 'branding' | 'hero' | 'contact' | 'features' | 'ai' | 'seo' | 'pages';
@@ -1340,11 +1348,46 @@ export default function AdminSettings({
                                                     </label>
                                                 </div>
                                             </div>
-                                        </div>
-                                    </div>
+
+                                            {/* Module Master Controls */}
+                                            <div className="pt-6 border-t border-gray-200/80 space-y-3">
+                                                <div>
+                                                    <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 rounded-md">
+                                                        Module Switches
+                                                    </span>
+                                                    <h4 className="text-sm font-extrabold text-gray-900 mt-1">প্ল্যাটফর্ম মডিউল মাস্টার কন্ট্রোল</h4>
+                                                    <p className="text-xs text-gray-500">যেকোনো মডিউল ১ ক্লিকে পাবলিক ইউজারদের জন্য চালু বা বন্ধ করুন</p>
+                                                </div>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                    {[
+                                                        { key: 'news_card_enabled', title: 'নিউজ ফটোকার্ড ও রিল স্টুডিও', desc: '/news-card ও ভিডিও মেকার' },
+                                                        { key: 'daily_card_enabled', title: '৬৪ জেলার ডেইলি রেডি কার্ড', desc: '/daily-card ও অটো-পোস্ট' },
+                                                        { key: 'utility_tools_enabled', title: '১২+ বাংলাদেশি ইউটিলিটি টুলস', desc: '/tools, নামাজ, রমজান, ক্যালেন্ডার' },
+                                                        { key: 'design_resources_enabled', title: 'ডিজাইন রিসোর্স হাব', desc: '/design-resources (PSD, Vector)' },
+                                                        { key: 'polls_enabled', title: 'পাবলিক পোল সিস্টেম', desc: '/polls ও ভোটিং' },
+                                                        { key: 'tutorials_enabled', title: 'টিউটোরিয়াল ভিডিও সেকশন', desc: '/tutorials ভিডিও আর্কাইভ' },
+                                                    ].map((mod) => (
+                                                        <div key={mod.key} className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 border border-gray-200/70">
+                                                            <div className="pr-2">
+                                                                <span className="text-xs font-bold text-gray-900 block">{mod.title}</span>
+                                                                <span className="text-[11px] text-gray-500">{mod.desc}</span>
+                                                            </div>
+                                                            <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={Boolean(formData[mod.key])}
+                                                                    onChange={e => handleChange(mod.key, e.target.checked)}
+                                                                    className="sr-only peer"
+                                                                />
+                                                                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+                                                            </label>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
                                 </div>
                             )}
-                                                                        {activeTab === 'seo' && (
+                            {activeTab === 'seo' && (
                                 <div className="space-y-5">
                                     <div className="border-b border-gray-100 pb-3">
                                         <h3 className="text-base font-bold text-gray-900">SEO & Tracking Analytics</h3>

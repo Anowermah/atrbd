@@ -10,6 +10,7 @@ use App\Models\NewsCardTemplate;
 use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
 use App\Models\Poll;
+use App\Models\PortalAutomation;
 use App\Models\SubscriptionPlan;
 use App\Models\SupportMessage;
 use App\Models\TutorialVideo;
@@ -24,9 +25,11 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AdminPhotocardHubController extends Controller implements HasMiddleware
 {
@@ -44,36 +47,102 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
     }
 
     /**
-     * Unified Admin Hub for News Templates, Resources, Polls, Videos, Routines & Payments.
+     * Unified Admin Hub for News Templates, Resources, Polls, Videos, Routines, Portals & Payments.
      */
     public function index(): Response
     {
         NewsCardTemplateSeederService::ensureDefaultTemplates();
         PlatformStarterDataService::ensureStarterData();
 
+        $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
+
         return Inertia::render('Admin/PhotocardHub', [
-            'newsTemplates' => NewsCardTemplate::orderBy('sort_order')->get(),
-            'resources' => DesignResource::latest()->take(20)->get(),
-            'polls' => Poll::latest()->take(20)->get(),
-            'tutorials' => TutorialVideo::orderBy('sort_order')->get(),
-            'routines' => ExamRoutine::latest()->take(10)->get(),
+            'isSuperAdmin' => $isSuperAdmin,
+            'newsTemplates' => NewsCardTemplate::orderBy('sort_order')->orderByDesc('id')->get(),
+            'resources' => DesignResource::with('creator:id,name,email')->latest()->take(50)->get(),
+            'polls' => Poll::latest()->take(50)->get(),
+            'tutorials' => TutorialVideo::orderBy('sort_order')->orderByDesc('id')->get(),
+            'routines' => ExamRoutine::latest()->take(50)->get(),
             'plans' => SubscriptionPlan::orderBy('sort_order')->get(),
-            'transactions' => PaymentTransaction::with('user:id,name,email')->latest()->take(20)->get(),
-            'campaigns' => Campaign::select('id', 'title', 'title_bn', 'slug', 'is_editors_choice', 'is_premium', 'price')->latest()->take(20)->get(),
+            'portals' => Schema::hasTable('portal_automations')
+                ? PortalAutomation::with('user:id,name,email')->latest()->take(50)->get()
+                : [],
+            'transactions' => PaymentTransaction::with('user:id,name,email')->latest()->take(50)->get(),
+            'campaigns' => Campaign::select('id', 'title', 'title_bn', 'slug', 'is_editors_choice', 'is_premium', 'price')
+                ->latest()
+                ->take(50)
+                ->get(),
             'pendingKyc' => Schema::hasTable('kyc_verifications')
-                ? KycVerification::with('user:id,name,email')->where('status', 'pending')->latest()->take(20)->get()
+                ? KycVerification::with('user:id,name,email')->where('status', 'pending')->latest()->take(50)->get()
                 : [],
             'pendingWithdrawals' => Schema::hasTable('wallet_transactions')
-                ? WalletTransaction::with('user:id,name,email')->where('type', 'withdraw')->where('status', 'pending')->latest()->take(20)->get()
+                ? WalletTransaction::with('user:id,name,email')->where('type', 'withdraw')->where('status', 'pending')->latest()->take(50)->get()
                 : [],
             'recentSupportMessages' => Schema::hasTable('support_messages')
-                ? SupportMessage::with('user:id,name,email')->where('sender_type', 'user')->latest()->take(15)->get()
+                ? SupportMessage::with('user:id,name,email')->where('sender_type', 'user')->latest()->take(30)->get()
                 : [],
             'gatewayConfig' => [
-                'openweather_api_key' => (string) PlatformSetting::get('openweather_api_key', ''),
-                'sslcommerz_store_id' => (string) PlatformSetting::get('sslcommerz_store_id', ''),
+                'openweather_api_key' => $isSuperAdmin ? (string) PlatformSetting::get('openweather_api_key', '') : '',
+                'sslcommerz_store_id' => $isSuperAdmin ? (string) PlatformSetting::get('sslcommerz_store_id', '') : '',
                 'payment_sandbox_mode' => (bool) PlatformSetting::get('payment_sandbox_mode', true),
+                'referral_commission_percent' => (int) PlatformSetting::get('referral_commission_percent', 20),
+                'trial_days_default' => (int) PlatformSetting::get('trial_days_default', 5),
+                'trial_days_referred' => (int) PlatformSetting::get('trial_days_referred', 7),
             ],
+        ]);
+    }
+
+    /**
+     * Stream a private KYC document securely to authenticated admins only.
+     */
+    public function viewKycDocument(int $id, string $field): BinaryFileResponse
+    {
+        if (! in_array($field, ['selfie', 'front', 'back'], true)) {
+            abort(404);
+        }
+
+        $kyc = KycVerification::findOrFail($id);
+        $rawPath = match ($field) {
+            'selfie' => $kyc->selfie_url,
+            'front' => $kyc->front_image_url,
+            'back' => $kyc->back_image_url,
+        };
+
+        if (empty($rawPath)) {
+            abort(404);
+        }
+
+        $fullPath = null;
+
+        // 1. Private local disk (new secure storage)
+        if (! str_starts_with($rawPath, '/storage/')) {
+            $candidate = Storage::disk('local')->path(ltrim($rawPath, '/'));
+            $realBase = realpath(Storage::disk('local')->path('kyc'));
+            $realCandidate = realpath($candidate);
+            if ($realBase !== false && $realCandidate !== false && str_starts_with($realCandidate, $realBase.DIRECTORY_SEPARATOR) && is_file($realCandidate)) {
+                $fullPath = $realCandidate;
+            }
+        }
+
+        // 2. Legacy fallback for older records stored before privatization
+        if ($fullPath === null && str_starts_with($rawPath, '/storage/kyc/')) {
+            $legacyName = basename($rawPath);
+            foreach ([storage_path('app/public/kyc/'.$legacyName), public_path('storage/kyc/'.$legacyName)] as $legacyCandidate) {
+                $realLegacy = realpath($legacyCandidate);
+                if ($realLegacy !== false && is_file($realLegacy)) {
+                    $fullPath = $realLegacy;
+                    break;
+                }
+            }
+        }
+
+        if ($fullPath === null) {
+            abort(404);
+        }
+
+        return response()->file($fullPath, [
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -99,6 +168,21 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         return back()->with('success', 'নতুন পোল তৈরি হয়েছে!');
     }
 
+    public function togglePoll(int $id): RedirectResponse
+    {
+        $poll = Poll::findOrFail($id);
+        $poll->update(['is_active' => ! $poll->is_active]);
+
+        return back()->with('success', 'পোলের স্ট্যাটাস আপডেট হয়েছে!');
+    }
+
+    public function destroyPoll(int $id): RedirectResponse
+    {
+        Poll::findOrFail($id)->delete();
+
+        return back()->with('success', 'পোল মুছে ফেলা হয়েছে।');
+    }
+
     public function storeTutorial(Request $request): RedirectResponse
     {
         $validated = $request->validate([
@@ -118,6 +202,188 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         return back()->with('success', 'টিউটোরিয়াল ভিডিও যুক্ত হয়েছে!');
     }
 
+    public function toggleTutorial(int $id): RedirectResponse
+    {
+        $video = TutorialVideo::findOrFail($id);
+        $video->update(['is_active' => ! $video->is_active]);
+
+        return back()->with('success', 'টিউটোরিয়াল ভিডিও স্ট্যাটাস আপডেট হয়েছে!');
+    }
+
+    public function destroyTutorial(int $id): RedirectResponse
+    {
+        TutorialVideo::findOrFail($id)->delete();
+
+        return back()->with('success', 'টিউটোরিয়াল ভিডিও মুছে ফেলা হয়েছে।');
+    }
+
+    public function storeTemplate(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:150',
+            'name_bn' => 'nullable|string|max:150',
+            'category' => 'required|string|max:60',
+            'style_key' => 'required|string|max:80',
+            'is_premium' => 'boolean',
+            'is_no_photo' => 'boolean',
+        ]);
+
+        $slug = Str::slug($validated['name']).'-'.Str::lower(Str::random(4));
+
+        NewsCardTemplate::create([
+            'name' => $validated['name'],
+            'name_bn' => $validated['name_bn'] ?: $validated['name'],
+            'slug' => $slug,
+            'category' => $validated['category'],
+            'style_key' => $validated['style_key'],
+            'is_premium' => $request->boolean('is_premium'),
+            'is_no_photo' => $request->boolean('is_no_photo'),
+            'is_active' => true,
+            'sort_order' => (int) (NewsCardTemplate::max('sort_order') ?? 0) + 1,
+        ]);
+
+        return back()->with('success', 'নতুন নিউজ কার্ড টেমপ্লেট যুক্ত হয়েছে!');
+    }
+
+    public function toggleTemplate(int $id): RedirectResponse
+    {
+        $tpl = NewsCardTemplate::findOrFail($id);
+        $tpl->update(['is_active' => ! $tpl->is_active]);
+
+        return back()->with('success', 'টেমপ্লেট স্ট্যাটাস আপডেট হয়েছে!');
+    }
+
+    public function toggleTemplatePremium(int $id): RedirectResponse
+    {
+        $tpl = NewsCardTemplate::findOrFail($id);
+        $tpl->update(['is_premium' => ! $tpl->is_premium]);
+
+        return back()->with('success', 'টেমপ্লেট প্রিমিয়াম স্ট্যাটাস আপডেট হয়েছে!');
+    }
+
+    public function destroyTemplate(int $id): RedirectResponse
+    {
+        NewsCardTemplate::findOrFail($id)->delete();
+
+        return back()->with('success', 'টেমপ্লেট মুছে ফেলা হয়েছে।');
+    }
+
+    public function updateResource(Request $request, int $id): RedirectResponse
+    {
+        $resource = DesignResource::findOrFail($id);
+
+        $validated = $request->validate([
+            'status' => 'nullable|in:published,draft,rejected',
+            'is_premium' => 'nullable|boolean',
+            'price' => 'nullable|numeric|min:0|max:50000',
+        ]);
+
+        $updates = [];
+        if (array_key_exists('status', $validated) && $validated['status'] !== null) {
+            $updates['status'] = $validated['status'];
+        }
+        if ($request->has('is_premium')) {
+            $updates['is_premium'] = $request->boolean('is_premium');
+        }
+        if ($request->filled('price')) {
+            $updates['price'] = (float) $validated['price'];
+        }
+
+        if (! empty($updates)) {
+            $resource->update($updates);
+        }
+
+        return back()->with('success', 'ডিজাইন রিসোর্স আপডেট হয়েছে!');
+    }
+
+    public function destroyResource(int $id): RedirectResponse
+    {
+        DesignResource::findOrFail($id)->delete();
+
+        return back()->with('success', 'ডিজাইন রিসোর্স মুছে ফেলা হয়েছে।');
+    }
+
+    public function updatePlan(Request $request, int $id): RedirectResponse
+    {
+        $plan = SubscriptionPlan::findOrFail($id);
+
+        $validated = $request->validate([
+            'name_bn' => 'required|string|max:150',
+            'price' => 'required|numeric|min:0|max:100000',
+            'duration_days' => 'required|integer|min:1|max:3650',
+            'reel_limit' => 'required|integer|min:0|max:100000',
+            'ai_voice_limit' => 'required|integer|min:0|max:100000',
+            'is_popular' => 'boolean',
+            'is_active' => 'boolean',
+        ]);
+
+        $plan->update([
+            'name_bn' => $validated['name_bn'],
+            'price' => (float) $validated['price'],
+            'duration_days' => (int) $validated['duration_days'],
+            'reel_limit' => (int) $validated['reel_limit'],
+            'ai_voice_limit' => (int) $validated['ai_voice_limit'],
+            'is_popular' => $request->boolean('is_popular'),
+            'is_active' => $request->boolean('is_active'),
+        ]);
+
+        return back()->with('success', 'সাবস্ক্রিপশন প্ল্যান আপডেট হয়েছে!');
+    }
+
+    public function storeRoutine(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'title_bn' => 'required|string|max:200',
+            'board_name' => 'required|string|max:100',
+            'exam_year' => 'required|integer|min:2020|max:2040',
+            'exam_date' => 'nullable|date',
+            'pdf_url' => 'nullable|url|max:500',
+        ]);
+
+        ExamRoutine::create([
+            'title' => $validated['title_bn'],
+            'title_bn' => $validated['title_bn'],
+            'board_name' => $validated['board_name'],
+            'exam_year' => (int) $validated['exam_year'],
+            'exam_date' => $validated['exam_date'] ?? null,
+            'pdf_url' => $validated['pdf_url'] ?? null,
+            'subjects' => [],
+            'is_active' => true,
+        ]);
+
+        return back()->with('success', 'পরীক্ষার রুটিন যুক্ত হয়েছে!');
+    }
+
+    public function toggleRoutine(int $id): RedirectResponse
+    {
+        $routine = ExamRoutine::findOrFail($id);
+        $routine->update(['is_active' => ! $routine->is_active]);
+
+        return back()->with('success', 'পরীক্ষার রুটিন স্ট্যাটাস আপডেট হয়েছে!');
+    }
+
+    public function destroyRoutine(int $id): RedirectResponse
+    {
+        ExamRoutine::findOrFail($id)->delete();
+
+        return back()->with('success', 'পরীক্ষার রুটিন মুছে ফেলা হয়েছে।');
+    }
+
+    public function togglePortal(int $id): RedirectResponse
+    {
+        $portal = PortalAutomation::findOrFail($id);
+        $portal->update(['is_active' => ! $portal->is_active]);
+
+        return back()->with('success', 'নিউজ পোর্টাল অটোমেশন স্ট্যাটাস আপডেট হয়েছে!');
+    }
+
+    public function destroyPortal(int $id): RedirectResponse
+    {
+        PortalAutomation::findOrFail($id)->delete();
+
+        return back()->with('success', 'নিউজ পোর্টাল অটোমেশন মুছে ফেলা হয়েছে।');
+    }
+
     public function toggleCampaignFlags(Request $request, int $id): RedirectResponse
     {
         $campaign = Campaign::findOrFail($id);
@@ -132,14 +398,84 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
 
     public function updateGatewaySettings(Request $request): RedirectResponse
     {
-        PlatformSetting::set('openweather_api_key', (string) $request->input('openweather_api_key', ''));
-        PlatformSetting::set('sslcommerz_store_id', (string) $request->input('sslcommerz_store_id', ''));
-        if ($request->filled('sslcommerz_store_password')) {
-            PlatformSetting::set('sslcommerz_store_password', (string) $request->input('sslcommerz_store_password'));
+        $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
+
+        if ($isSuperAdmin) {
+            if ($request->has('openweather_api_key')) {
+                PlatformSetting::set('openweather_api_key', (string) $request->input('openweather_api_key', ''));
+            }
+            if ($request->has('sslcommerz_store_id')) {
+                PlatformSetting::set('sslcommerz_store_id', (string) $request->input('sslcommerz_store_id', ''));
+            }
+            if ($request->filled('sslcommerz_store_password')) {
+                PlatformSetting::set('sslcommerz_store_password', (string) $request->input('sslcommerz_store_password'));
+            }
         }
+
         PlatformSetting::set('payment_sandbox_mode', $request->boolean('payment_sandbox_mode'), 'boolean');
 
-        return back()->with('success', 'API ও পেমেন্ট সেটিংস সেভ হয়েছে!');
+        if ($request->filled('referral_commission_percent')) {
+            $pct = max(0, min(50, (int) $request->input('referral_commission_percent')));
+            PlatformSetting::set('referral_commission_percent', $pct, 'integer');
+        }
+        if ($request->filled('trial_days_default')) {
+            PlatformSetting::set('trial_days_default', max(1, min(60, (int) $request->input('trial_days_default'))), 'integer');
+        }
+        if ($request->filled('trial_days_referred')) {
+            PlatformSetting::set('trial_days_referred', max(1, min(60, (int) $request->input('trial_days_referred'))), 'integer');
+        }
+
+        return back()->with('success', 'API, পেমেন্ট ও রেফারেল সেটিংস সেভ হয়েছে!');
+    }
+
+    public function adjustUserWallet(Request $request): RedirectResponse
+    {
+        if (! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can manually adjust user wallet balances.');
+        }
+
+        $validated = $request->validate([
+            'user_email' => 'required|email|exists:users,email',
+            'action' => 'required|in:credit,debit',
+            'amount' => 'required|numeric|min:1|max:500000',
+            'note' => 'required|string|max:255',
+        ]);
+
+        $target = User::where('email', $validated['user_email'])->firstOrFail();
+        $amount = round((float) $validated['amount'], 2);
+
+        if ($validated['action'] === 'debit' && (float) $target->wallet_balance < $amount) {
+            return back()->with('error', 'ইউজারের ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই।');
+        }
+
+        $newBalance = $validated['action'] === 'credit'
+            ? round((float) $target->wallet_balance + $amount, 2)
+            : round((float) $target->wallet_balance - $amount, 2);
+
+        $target->update(['wallet_balance' => $newBalance]);
+
+        if (Schema::hasTable('wallet_transactions')) {
+            WalletTransaction::create([
+                'user_id' => $target->id,
+                'type' => $validated['action'] === 'credit' ? 'deposit' : 'purchase',
+                'amount' => $amount,
+                'balance_after' => $newBalance,
+                'gateway' => 'admin',
+                'status' => 'completed',
+                'reference_id' => 'ADM'.strtoupper(Str::random(8)),
+                'note' => 'Super Admin Adjustment: '.trim($validated['note']),
+            ]);
+        }
+
+        UserNotification::notifyUser(
+            $target->id,
+            $validated['action'] === 'credit' ? 'ওয়ালেটে ব্যালেন্স যোগ হয়েছে' : 'ওয়ালেট ব্যালেন্স অ্যাডজাস্টমেন্ট',
+            '৳'.number_format($amount, 0).' — '.trim($validated['note']),
+            'wallet',
+            '/dashboard/transactions'
+        );
+
+        return back()->with('success', "{$target->name}-এর ওয়ালেট আপডেট হয়েছে (নতুন ব্যালেন্স: ৳".number_format($newBalance, 2).')!');
     }
 
     public function reviewKyc(Request $request, int $id): RedirectResponse

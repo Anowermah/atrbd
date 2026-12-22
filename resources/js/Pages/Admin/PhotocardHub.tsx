@@ -1,264 +1,786 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { Sparkles, BarChart3, PlayCircle, CreditCard, Star } from 'lucide-react';
+import {
+    Sparkles,
+    BarChart3,
+    PlayCircle,
+    CreditCard,
+    Star,
+    ShieldCheck,
+    Wallet,
+    Newspaper,
+    Package,
+    BookOpen,
+    Trash2,
+    Eye,
+    EyeOff,
+    Crown,
+    Rss,
+    Search,
+    Save,
+} from 'lucide-react';
+
+type HubTab = 'finance' | 'templates' | 'plans' | 'resources' | 'community';
+
+function PlanRowEditor({ plan }: { plan: any }) {
+    const form = useForm({
+        name_bn: plan.name_bn || plan.name || '',
+        price: Number(plan.price || 0),
+        duration_days: Number(plan.duration_days || 30),
+        reel_limit: Number(plan.reel_limit || 0),
+        ai_voice_limit: Number(plan.ai_voice_limit || 0),
+        is_popular: Boolean(plan.is_popular),
+        is_active: plan.is_active !== false,
+    });
+
+    return (
+        <form
+            onSubmit={(e) => {
+                e.preventDefault();
+                form.put(`/admin/photocard-hub/plans/${plan.id}`, { preserveScroll: true });
+            }}
+            className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+        >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-black text-slate-900 uppercase">
+                    {plan.slug} ({plan.billing_cycle})
+                </span>
+                <div className="flex items-center gap-3 text-xs font-semibold">
+                    <label className="flex items-center gap-1.5">
+                        <input
+                            type="checkbox"
+                            checked={form.data.is_popular}
+                            onChange={(e) => form.setData('is_popular', e.target.checked)}
+                            className="rounded text-amber-500"
+                        />
+                        <span>Popular</span>
+                    </label>
+                    <label className="flex items-center gap-1.5">
+                        <input
+                            type="checkbox"
+                            checked={form.data.is_active}
+                            onChange={(e) => form.setData('is_active', e.target.checked)}
+                            className="rounded text-emerald-600"
+                        />
+                        <span>Active</span>
+                    </label>
+                </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-xs">
+                <div className="col-span-2 sm:col-span-1">
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">প্ল্যান নাম (বাংলা)</label>
+                    <input
+                        type="text"
+                        required
+                        value={form.data.name_bn}
+                        onChange={(e) => form.setData('name_bn', e.target.value)}
+                        className="w-full rounded-xl border-slate-200 text-xs"
+                    />
+                </div>
+                <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">মূল্য (৳)</label>
+                    <input
+                        type="number"
+                        min={0}
+                        required
+                        value={form.data.price}
+                        onChange={(e) => form.setData('price', Number(e.target.value))}
+                        className="w-full rounded-xl border-slate-200 text-xs"
+                    />
+                </div>
+                <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">মেয়াদ (দিন)</label>
+                    <input
+                        type="number"
+                        min={1}
+                        required
+                        value={form.data.duration_days}
+                        onChange={(e) => form.setData('duration_days', Number(e.target.value))}
+                        className="w-full rounded-xl border-slate-200 text-xs"
+                    />
+                </div>
+                <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রিল লিমিট</label>
+                    <input
+                        type="number"
+                        min={0}
+                        required
+                        value={form.data.reel_limit}
+                        onChange={(e) => form.setData('reel_limit', Number(e.target.value))}
+                        className="w-full rounded-xl border-slate-200 text-xs"
+                    />
+                </div>
+                <div>
+                    <label className="block text-[10px] font-bold text-slate-500 mb-1">AI ভয়েস লিমিট</label>
+                    <input
+                        type="number"
+                        min={0}
+                        required
+                        value={form.data.ai_voice_limit}
+                        onChange={(e) => form.setData('ai_voice_limit', Number(e.target.value))}
+                        className="w-full rounded-xl border-slate-200 text-xs"
+                    />
+                </div>
+            </div>
+
+            <div className="flex justify-end">
+                <button
+                    type="submit"
+                    disabled={form.processing}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+                >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{form.processing ? 'সেভ হচ্ছে...' : 'প্ল্যান আপডেট'}</span>
+                </button>
+            </div>
+        </form>
+    );
+}
 
 export default function PhotocardHub({
-    newsTemplates,
-    resources,
-    polls,
-    tutorials,
-    plans,
-    transactions,
-    campaigns,
+    isSuperAdmin = false,
+    newsTemplates = [],
+    resources = [],
+    polls = [],
+    tutorials = [],
+    routines = [],
+    plans = [],
+    portals = [],
+    transactions = [],
+    campaigns = [],
     pendingKyc = [],
     pendingWithdrawals = [],
     recentSupportMessages = [],
-    gatewayConfig,
+    gatewayConfig = {},
 }: any) {
+    const [activeTab, setActiveTab] = useState<HubTab>('finance');
+    const [campaignSearch, setCampaignSearch] = useState('');
+
     const pollForm = useForm({ question_bn: '', options_raw: "হ্যাঁ\nনা" });
     const videoForm = useForm({ title_bn: '', video_url: '', category: 'news-card' });
-    const supportReplyForm = useForm({ user_id: recentSupportMessages[0]?.user_id || '', message: '' });
+    const routineForm = useForm({
+        title_bn: '',
+        board_name: 'সকল শিক্ষা বোর্ড',
+        exam_year: new Date().getFullYear(),
+        exam_date: '',
+        pdf_url: '',
+    });
+    const templateForm = useForm({
+        name: '',
+        name_bn: '',
+        category: 'general',
+        style_key: 'classic_paper',
+        is_premium: false,
+        is_no_photo: false,
+    });
+    const walletAdjustForm = useForm({
+        user_email: '',
+        action: 'credit',
+        amount: 100,
+        note: '',
+    });
+    const supportReplyForm = useForm({
+        user_id: recentSupportMessages[0]?.user_id || '',
+        message: '',
+    });
     const settingsForm = useForm({
         openweather_api_key: gatewayConfig.openweather_api_key || '',
         sslcommerz_store_id: gatewayConfig.sslcommerz_store_id || '',
         sslcommerz_store_password: '',
         payment_sandbox_mode: gatewayConfig.payment_sandbox_mode ?? true,
+        referral_commission_percent: gatewayConfig.referral_commission_percent ?? 20,
+        trial_days_default: gatewayConfig.trial_days_default ?? 5,
+        trial_days_referred: gatewayConfig.trial_days_referred ?? 7,
     });
 
+    const filteredCampaigns = useMemo(() => {
+        const q = campaignSearch.trim().toLowerCase();
+        if (!q) return campaigns;
+        return campaigns.filter(
+            (c: any) =>
+                (c.title || '').toLowerCase().includes(q) ||
+                (c.title_bn || '').toLowerCase().includes(q) ||
+                (c.slug || '').toLowerCase().includes(q)
+        );
+    }, [campaigns, campaignSearch]);
+
+    const tabs: { id: HubTab; label: string; badge?: number; icon: React.ComponentType<{ className?: string }> }[] = [
+        {
+            id: 'finance',
+            label: 'KYC, ওয়ালেট ও সাপোর্ট',
+            badge: pendingKyc.length + pendingWithdrawals.length,
+            icon: ShieldCheck,
+        },
+        { id: 'templates', label: `নিউজ টেমপ্লেট (${newsTemplates.length}) ও পোর্টাল`, icon: Newspaper },
+        { id: 'plans', label: `প্ল্যান (${plans.length}) ও পেমেন্ট API`, icon: CreditCard },
+        { id: 'resources', label: `রিসোর্স (${resources.length}) ও ক্যাম্পেইন`, icon: Package },
+        { id: 'community', label: 'পোল, টিউটোরিয়াল ও রুটিন', icon: BookOpen },
+    ];
+
     return (
-        <AdminLayout title="PhotoCard BD Hub">
-            <Head title="PhotoCard BD Hub — Admin" />
+        <AdminLayout
+            title="PhotoCard & Finance Hub"
+            subtitle="নিউজ টেমপ্লেট, সাবস্ক্রিপশন প্ল্যান, KYC, ওয়ালেট, পোল, টিউটোরিয়াল ও রিসোর্স কন্ট্রোল"
+        >
+            <Head title="PhotoCard & Finance Hub — Admin" />
             <div className="space-y-6">
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
-                    <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                        <Sparkles className="w-5 h-5 text-brand-600" />
-                        <span>নিউজ কার্ড, পোল, রিসোর্স ও পেমেন্ট ম্যানেজার</span>
-                    </h1>
-                    <p className="text-xs text-slate-500 mt-1">
-                        মোট টেমপ্লেট: {newsTemplates.length} · রিসোর্স: {resources.length} · পোল: {polls.length} · টিউটোরিয়াল: {tutorials.length} · প্ল্যান: {plans.length}
-                    </p>
+                {/* Summary Banner */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
+                            <Sparkles className="w-5 h-5 text-brand-600" />
+                            <span>সুপার অ্যাডমিন হাব কন্ট্রোল সেন্টার</span>
+                        </h1>
+                        <p className="text-xs text-slate-500 mt-1">
+                            টেমপ্লেট: {newsTemplates.length} · রিসোর্স: {resources.length} · পোল: {polls.length} · টিউটোরিয়াল: {tutorials.length} · রুটিন: {routines.length} · প্ল্যান: {plans.length} · পোর্টাল: {portals.length}
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        {tabs.map((tab) => {
+                            const Icon = tab.icon;
+                            const active = activeTab === tab.id;
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => setActiveTab(tab.id)}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                                        active
+                                            ? 'bg-slate-900 text-white shadow-xs'
+                                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                >
+                                    <Icon className="w-3.5 h-3.5" />
+                                    <span>{tab.label}</span>
+                                    {tab.badge && tab.badge > 0 ? (
+                                        <span className="px-1.5 py-0.5 text-[10px] rounded-full bg-amber-400 text-slate-950 font-black">
+                                            {tab.badge}
+                                        </span>
+                                    ) : null}
+                                </button>
+                            );
+                        })}
+                    </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    {/* Create Poll */}
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            pollForm.post('/admin/photocard-hub/polls', { onSuccess: () => pollForm.reset() });
-                        }}
-                        className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3"
-                    >
-                        <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                            <BarChart3 className="w-4 h-4 text-brand-600" /> নতুন পোল যুক্ত করুন
-                        </h2>
-                        <input
-                            type="text"
-                            required
-                            placeholder="পোলের প্রশ্ন (বাংলায়)..."
-                            value={pollForm.data.question_bn}
-                            onChange={(e) => pollForm.setData('question_bn', e.target.value)}
-                            className="w-full rounded-xl border-slate-200 text-xs"
-                        />
-                        <textarea
-                            rows={3}
-                            required
-                            placeholder="প্রতি লাইনে ১টি করে অপশন দিন"
-                            value={pollForm.data.options_raw}
-                            onChange={(e) => pollForm.setData('options_raw', e.target.value)}
-                            className="w-full rounded-xl border-slate-200 text-xs"
-                        />
-                        <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">পোল প্রকাশ করুন</button>
-                    </form>
-
-                    {/* Add Tutorial Video */}
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            videoForm.post('/admin/photocard-hub/tutorials', { onSuccess: () => videoForm.reset() });
-                        }}
-                        className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3"
-                    >
-                        <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                            <PlayCircle className="w-4 h-4 text-rose-600" /> টিউটোরিয়াল ভিডিও যুক্ত করুন
-                        </h2>
-                        <input
-                            type="text"
-                            required
-                            placeholder="ভিডিওর শিরোনাম..."
-                            value={videoForm.data.title_bn}
-                            onChange={(e) => videoForm.setData('title_bn', e.target.value)}
-                            className="w-full rounded-xl border-slate-200 text-xs"
-                        />
-                        <input
-                            type="url"
-                            required
-                            placeholder="YouTube Embed URL (https://www.youtube.com/embed/...)"
-                            value={videoForm.data.video_url}
-                            onChange={(e) => videoForm.setData('video_url', e.target.value)}
-                            className="w-full rounded-xl border-slate-200 text-xs"
-                        />
-                        <button type="submit" className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">ভিডিও যুক্ত করুন</button>
-                    </form>
-                </div>
-
-                {/* Editor's Choice & Premium Frame Toggles */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                    <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                        <Star className="w-4 h-4 text-amber-500" /> ক্যাম্পেইন Editor&apos;s Choice ও Premium নিয়ন্ত্রণ
-                    </h2>
-                    <div className="divide-y divide-slate-100">
-                        {campaigns.slice(0, 8).map((c: any) => (
-                            <div key={c.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span className="font-bold text-slate-800">{c.title_bn || c.title}</span>
-                                <div className="flex items-center gap-2">
-                                    <button
-                                        type="button"
-                                        onClick={() => router.post(`/admin/photocard-hub/campaigns/${c.id}/flags`, { is_editors_choice: !c.is_editors_choice })}
-                                        className={`px-2.5 py-1 rounded-lg font-bold border ${c.is_editors_choice ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
-                                    >
-                                        Editor&apos;s Choice
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => router.post(`/admin/photocard-hub/campaigns/${c.id}/flags`, { is_premium: !c.is_premium, price: c.is_premium ? 0 : 30 })}
-                                        className={`px-2.5 py-1 rounded-lg font-bold border ${c.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
-                                    >
-                                        {c.is_premium ? `PRO (৳${Math.round(Number(c.price || 30))})` : 'Free'}
-                                    </button>
+                {/* TAB 1: FINANCE, KYC, WITHDRAWALS & SUPPORT */}
+                {activeTab === 'finance' && (
+                    <div className="space-y-6">
+                        {/* Pending KYC */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                            <h2 className="text-sm font-extrabold text-slate-900">
+                                পেন্ডিং KYC ভেরিফিকেশন ({pendingKyc.length}) — প্রাইভেট সিকিউর স্টোরেজ
+                            </h2>
+                            {pendingKyc.length === 0 ? (
+                                <p className="text-xs text-slate-400">কোনো পেন্ডিং KYC নেই।</p>
+                            ) : (
+                                <div className="space-y-2">
+                                    {pendingKyc.map((k: any) => (
+                                        <div key={k.id} className="p-3 rounded-xl bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <div>
+                                                <p className="font-bold text-slate-900">{k.user?.name} ({k.user?.email})</p>
+                                                <p className="text-[11px] text-slate-500">{k.document_type?.toUpperCase()} · {k.document_number}</p>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-2">
+                                                <a href={`/admin/photocard-hub/kyc/${k.id}/document/selfie`} target="_blank" rel="noreferrer" className="text-brand-600 font-bold underline">সেলফি</a>
+                                                <a href={`/admin/photocard-hub/kyc/${k.id}/document/front`} target="_blank" rel="noreferrer" className="text-brand-600 font-bold underline">সামনে</a>
+                                                {k.back_image_url && (
+                                                    <a href={`/admin/photocard-hub/kyc/${k.id}/document/back`} target="_blank" rel="noreferrer" className="text-brand-600 font-bold underline">পেছনে</a>
+                                                )}
+                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/kyc/${k.id}`, { status: 'approved' }, { preserveScroll: true })} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">অনুমোদন</button>
+                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/kyc/${k.id}`, { status: 'rejected' }, { preserveScroll: true })} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">বাতিল</button>
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
+                            )}
+                        </div>
+
+                        {/* Pending Withdrawals */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                            <h2 className="text-sm font-extrabold text-slate-900">পেন্ডিং টাকা উত্তোলন ({pendingWithdrawals.length})</h2>
+                            {pendingWithdrawals.length === 0 ? (
+                                <p className="text-xs text-slate-400">কোনো পেন্ডিং উত্তোলন নেই।</p>
+                            ) : (
+                                <div className="space-y-2">
+                                    {pendingWithdrawals.map((w: any) => (
+                                        <div key={w.id} className="p-3 rounded-xl bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <span>{w.user?.name} ({w.user?.email}) · {w.gateway?.toUpperCase()} ({w.account_number}) — <strong>৳{Math.round(Number(w.amount))}</strong></span>
+                                            <div className="flex gap-2">
+                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/withdrawals/${w.id}`, { status: 'completed' }, { preserveScroll: true })} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">পরিশোধিত</button>
+                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/withdrawals/${w.id}`, { status: 'rejected' }, { preserveScroll: true })} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">বাতিল ও রিফান্ড</button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Super Admin Manual Wallet Adjustment */}
+                        {isSuperAdmin && (
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    walletAdjustForm.post('/admin/photocard-hub/wallet-adjust', {
+                                        preserveScroll: true,
+                                        onSuccess: () => walletAdjustForm.reset('amount', 'note'),
+                                    });
+                                }}
+                                className="bg-white rounded-2xl border border-indigo-200 p-5 space-y-3"
+                            >
+                                <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                    <Wallet className="w-4 h-4 text-indigo-600" />
+                                    <span>ইউজার ওয়ালেট ব্যালেন্স অ্যাডজাস্ট (Super Admin Only)</span>
+                                </h2>
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                                    <input
+                                        type="email"
+                                        required
+                                        placeholder="ইউজারের ইমেইল..."
+                                        value={walletAdjustForm.data.user_email}
+                                        onChange={(e) => walletAdjustForm.setData('user_email', e.target.value)}
+                                        className="rounded-xl border-slate-200 text-xs"
+                                    />
+                                    <select
+                                        value={walletAdjustForm.data.action}
+                                        onChange={(e) => walletAdjustForm.setData('action', e.target.value)}
+                                        className="rounded-xl border-slate-200 text-xs font-bold"
+                                    >
+                                        <option value="credit">টাকা যোগ (Credit +)</option>
+                                        <option value="debit">টাকা কর্তন (Debit -)</option>
+                                    </select>
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        required
+                                        placeholder="পরিমাণ (৳)"
+                                        value={walletAdjustForm.data.amount}
+                                        onChange={(e) => walletAdjustForm.setData('amount', Number(e.target.value))}
+                                        className="rounded-xl border-slate-200 text-xs"
+                                    />
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="কারণ / নোট..."
+                                        value={walletAdjustForm.data.note}
+                                        onChange={(e) => walletAdjustForm.setData('note', e.target.value)}
+                                        className="rounded-xl border-slate-200 text-xs"
+                                    />
+                                </div>
+                                <button type="submit" disabled={walletAdjustForm.processing} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">
+                                    ওয়ালেট আপডেট করুন
+                                </button>
+                            </form>
+                        )}
+
+                        {/* Support Inbox */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                            <h2 className="text-sm font-extrabold text-slate-900">ইউজার সাপোর্ট ইনবক্স ({recentSupportMessages.length})</h2>
+                            <div className="space-y-1.5 max-h-64 overflow-y-auto">
+                                {recentSupportMessages.map((m: any) => (
+                                    <div key={m.id} className="p-2.5 rounded-xl bg-slate-50 text-xs flex items-center justify-between gap-2">
+                                        <span><strong>{m.user?.name} (#{m.user_id}):</strong> {m.message}</span>
+                                        <button type="button" onClick={() => supportReplyForm.setData('user_id', m.user_id)} className="text-[11px] font-bold text-brand-600 hover:underline shrink-0">উত্তর দিন</button>
+                                    </div>
+                                ))}
                             </div>
-                        ))}
-                    </div>
-                </div>
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    supportReplyForm.post('/admin/photocard-hub/support-reply', {
+                                        preserveScroll: true,
+                                        onSuccess: () => supportReplyForm.setData('message', ''),
+                                    });
+                                }}
+                                className="flex flex-wrap gap-2"
+                            >
+                                <input type="number" required placeholder="User ID" value={supportReplyForm.data.user_id} onChange={(e) => supportReplyForm.setData('user_id', e.target.value)} className="w-24 rounded-xl border-slate-200 text-xs" />
+                                <input type="text" required placeholder="সাপোর্ট উত্তর লিখুন..." value={supportReplyForm.data.message} onChange={(e) => supportReplyForm.setData('message', e.target.value)} className="flex-1 rounded-xl border-slate-200 text-xs" />
+                                <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">পাঠান</button>
+                            </form>
+                        </div>
 
-                {/* API & Payment Gateway Settings */}
-                <form
-                    onSubmit={(e) => {
-                        e.preventDefault();
-                        settingsForm.post('/admin/photocard-hub/gateway-settings');
-                    }}
-                    className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3"
-                >
-                    <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                        <CreditCard className="w-4 h-4 text-emerald-600" /> Weather & BD Payment Gateway API
-                    </h2>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <input
-                            type="text"
-                            placeholder="OpenWeatherMap API Key"
-                            value={settingsForm.data.openweather_api_key}
-                            onChange={(e) => settingsForm.setData('openweather_api_key', e.target.value)}
-                            className="rounded-xl border-slate-200 text-xs"
-                        />
-                        <input
-                            type="text"
-                            placeholder="SSLCommerz Store ID"
-                            value={settingsForm.data.sslcommerz_store_id}
-                            onChange={(e) => settingsForm.setData('sslcommerz_store_id', e.target.value)}
-                            className="rounded-xl border-slate-200 text-xs"
-                        />
-                        <input
-                            type="password"
-                            placeholder="SSLCommerz Store Password"
-                            value={settingsForm.data.sslcommerz_store_password}
-                            onChange={(e) => settingsForm.setData('sslcommerz_store_password', e.target.value)}
-                            className="rounded-xl border-slate-200 text-xs"
-                        />
-                    </div>
-                    <label className="flex items-center gap-2 text-xs font-semibold">
-                        <input
-                            type="checkbox"
-                            checked={settingsForm.data.payment_sandbox_mode}
-                            onChange={(e) => settingsForm.setData('payment_sandbox_mode', e.target.checked)}
-                            className="rounded text-brand-600"
-                        />
-                        <span>Payment Sandbox Mode চালু রাখুন</span>
-                    </label>
-                    <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">সেটিংস সেভ করুন</button>
-                </form>
-
-                {/* Recent Transactions */}
-                {transactions.length > 0 && (
-                    <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
-                        <h2 className="text-sm font-extrabold text-slate-900">সাম্প্রতিক পেমেন্ট লেনদেন</h2>
-                        <div className="space-y-1.5">
-                            {transactions.map((t: any) => (
-                                <div key={t.id} className="text-xs flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl">
-                                    <span>{t.transaction_id} · {t.gateway.toUpperCase()} · {t.user?.email}</span>
-                                    <span className="font-bold">৳{Math.round(Number(t.amount))} ({t.status})</span>
+                        {/* Recent Transactions */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+                            <h2 className="text-sm font-extrabold text-slate-900">সাম্প্রতিক পেমেন্ট লেনদেন ({transactions.length})</h2>
+                            {transactions.length === 0 ? (
+                                <p className="text-xs text-slate-400">কোনো লেনদেন নেই।</p>
+                            ) : (
+                                <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                                    {transactions.map((t: any) => (
+                                        <div key={t.id} className="text-xs flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl">
+                                            <span><strong>{t.transaction_id}</strong> · {t.gateway?.toUpperCase()} · {t.user?.email}</span>
+                                            <span className={`font-bold px-2 py-0.5 rounded-md ${t.status === 'paid' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                                                ৳{Math.round(Number(t.amount))} ({t.status})
+                                            </span>
+                                        </div>
+                                    ))}
                                 </div>
-                            ))}
+                            )}
                         </div>
                     </div>
                 )}
 
-                {/* Pending KYC Verifications */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                    <h2 className="text-sm font-extrabold text-slate-900">পেন্ডিং KYC ভেরিফিকেশন ({pendingKyc.length})</h2>
-                    {pendingKyc.length === 0 ? (
-                        <p className="text-xs text-slate-400">কোনো পেন্ডিং KYC নেই।</p>
-                    ) : (
-                        <div className="space-y-2">
-                            {pendingKyc.map((k: any) => (
-                                <div key={k.id} className="p-3 rounded-xl bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                {/* TAB 2: NEWS TEMPLATES & PORTAL AUTOMATION */}
+                {activeTab === 'templates' && (
+                    <div className="space-y-6">
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                templateForm.post('/admin/photocard-hub/templates', {
+                                    preserveScroll: true,
+                                    onSuccess: () => templateForm.reset(),
+                                });
+                            }}
+                            className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3"
+                        >
+                            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                <Newspaper className="w-4 h-4 text-rose-600" /> নতুন নিউজ কার্ড টেমপ্লেট যুক্ত করুন
+                            </h2>
+                            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
+                                <input type="text" required placeholder="Template Name (EN)" value={templateForm.data.name} onChange={(e) => templateForm.setData('name', e.target.value)} className="rounded-xl border-slate-200 text-xs" />
+                                <input type="text" placeholder="বাংলা নাম" value={templateForm.data.name_bn} onChange={(e) => templateForm.setData('name_bn', e.target.value)} className="rounded-xl border-slate-200 text-xs" />
+                                <select value={templateForm.data.category} onChange={(e) => templateForm.setData('category', e.target.value)} className="rounded-xl border-slate-200 text-xs">
+                                    <option value="general">General</option>
+                                    <option value="breaking">Breaking</option>
+                                    <option value="quote">Quote</option>
+                                    <option value="sports">Sports</option>
+                                    <option value="politics">Politics</option>
+                                    <option value="islamic">Islamic</option>
+                                </select>
+                                <input type="text" required placeholder="style_key (e.g. classic_paper)" value={templateForm.data.style_key} onChange={(e) => templateForm.setData('style_key', e.target.value)} className="rounded-xl border-slate-200 text-xs font-mono" />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
+                                <label className="flex items-center gap-1.5">
+                                    <input type="checkbox" checked={templateForm.data.is_premium} onChange={(e) => templateForm.setData('is_premium', e.target.checked)} className="rounded text-purple-600" />
+                                    <span>PRO টেমপ্লেট</span>
+                                </label>
+                                <label className="flex items-center gap-1.5">
+                                    <input type="checkbox" checked={templateForm.data.is_no_photo} onChange={(e) => templateForm.setData('is_no_photo', e.target.checked)} className="rounded text-brand-600" />
+                                    <span>ছবি ছাড়া (Text-Only)</span>
+                                </label>
+                                <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold">টেমপ্লেট যোগ করুন</button>
+                            </div>
+                        </form>
+
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+                            <h2 className="text-sm font-extrabold text-slate-900">সকল নিউজ কার্ড টেমপ্লেট ({newsTemplates.length})</h2>
+                            <div className="divide-y divide-slate-100">
+                                {newsTemplates.map((tpl: any) => (
+                                    <div key={tpl.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <div>
+                                            <span className="font-bold text-slate-900">{tpl.name_bn || tpl.name}</span>
+                                            <span className="ml-2 text-[11px] text-slate-400 font-mono">{tpl.category} · {tpl.style_key}</span>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <button type="button" onClick={() => router.post(`/admin/photocard-hub/templates/${tpl.id}/toggle`, {}, { preserveScroll: true })} className={`px-2.5 py-1 rounded-lg font-bold border inline-flex items-center gap-1 ${tpl.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                                                {tpl.is_active ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                                                <span>{tpl.is_active ? 'চালু' : 'বন্ধ'}</span>
+                                            </button>
+                                            <button type="button" onClick={() => router.post(`/admin/photocard-hub/templates/${tpl.id}/premium`, {}, { preserveScroll: true })} className={`px-2.5 py-1 rounded-lg font-bold border inline-flex items-center gap-1 ${tpl.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                                                <Crown className="w-3 h-3" />
+                                                <span>{tpl.is_premium ? 'PRO' : 'Free'}</span>
+                                            </button>
+                                            <button type="button" onClick={() => confirm('টেমপ্লেটটি মুছে ফেলবেন?') && router.delete(`/admin/photocard-hub/templates/${tpl.id}`, { preserveScroll: true })} className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100">
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* News Pilot Portals Monitor */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+                            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                <Rss className="w-4 h-4 text-orange-500" /> কানেক্টেড নিউজ পাইলট পোর্টাল ({portals.length})
+                            </h2>
+                            {portals.length === 0 ? (
+                                <p className="text-xs text-slate-400">কোনো পোর্টাল যুক্ত নেই।</p>
+                            ) : (
+                                <div className="divide-y divide-slate-100">
+                                    {portals.map((p: any) => (
+                                        <div key={p.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <div>
+                                                <span className="font-bold text-slate-900">{p.name}</span>
+                                                <span className="ml-2 text-[11px] text-slate-500">{p.user?.email} · {p.feed_type?.toUpperCase()} · {p.site_url}</span>
+                                            </div>
+                                            <div className="flex items-center gap-2">
+                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/portals/${p.id}/toggle`, {}, { preserveScroll: true })} className={`px-2.5 py-1 rounded-lg font-bold border ${p.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
+                                                    {p.is_active ? 'সক্রিয়' : 'বন্ধ'}
+                                                </button>
+                                                <button type="button" onClick={() => confirm('পোর্টাল অটোমেশন মুছবেন?') && router.delete(`/admin/photocard-hub/portals/${p.id}`, { preserveScroll: true })} className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB 3: SUBSCRIPTION PLANS & PAYMENT API */}
+                {activeTab === 'plans' && (
+                    <div className="space-y-6">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                            <h2 className="text-sm font-extrabold text-slate-900">সাবস্ক্রিপশন প্ল্যান ও প্রাইসিং কন্ট্রোল ({plans.length})</h2>
+                            <div className="space-y-3">
+                                {plans.map((plan: any) => (
+                                    <PlanRowEditor key={plan.id} plan={plan} />
+                                ))}
+                            </div>
+                        </div>
+
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                settingsForm.post('/admin/photocard-hub/gateway-settings', { preserveScroll: true });
+                            }}
+                            className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
+                        >
+                            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                <CreditCard className="w-4 h-4 text-emerald-600" /> Weather API, SSLCommerz, রেফারেল ও ট্রায়াল কন্ট্রোল
+                            </h2>
+                            {isSuperAdmin ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                                     <div>
-                                        <p className="font-bold text-slate-900">{k.user?.name} ({k.user?.email})</p>
-                                        <p className="text-[11px] text-slate-500">{k.document_type.toUpperCase()} · {k.document_number}</p>
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">OpenWeatherMap API Key</label>
+                                        <input type="text" placeholder="OpenWeatherMap API Key" value={settingsForm.data.openweather_api_key} onChange={(e) => settingsForm.setData('openweather_api_key', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        <a href={k.selfie_url} target="_blank" rel="noreferrer" className="text-brand-600 underline">সেলফি</a>
-                                        <a href={k.front_image_url} target="_blank" rel="noreferrer" className="text-brand-600 underline">সামনে</a>
-                                        <button type="button" onClick={() => router.post(`/admin/photocard-hub/kyc/${k.id}`, { status: 'approved' })} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">অনুমোদন</button>
-                                        <button type="button" onClick={() => router.post(`/admin/photocard-hub/kyc/${k.id}`, { status: 'rejected' })} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">বাতিল</button>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">SSLCommerz Store ID</label>
+                                        <input type="text" placeholder="SSLCommerz Store ID" value={settingsForm.data.sslcommerz_store_id} onChange={(e) => settingsForm.setData('sslcommerz_store_id', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
                                     </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                {/* Pending Withdrawals */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                    <h2 className="text-sm font-extrabold text-slate-900">পেন্ডিং টাকা উত্তোলন ({pendingWithdrawals.length})</h2>
-                    {pendingWithdrawals.length === 0 ? (
-                        <p className="text-xs text-slate-400">কোনো পেন্ডিং উত্তোলন নেই।</p>
-                    ) : (
-                        <div className="space-y-2">
-                            {pendingWithdrawals.map((w: any) => (
-                                <div key={w.id} className="p-3 rounded-xl bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                    <span>{w.user?.name} · {w.gateway?.toUpperCase()} ({w.account_number}) — ৳{Math.round(Number(w.amount))}</span>
-                                    <div className="flex gap-2">
-                                        <button type="button" onClick={() => router.post(`/admin/photocard-hub/withdrawals/${w.id}`, { status: 'completed' })} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">পরিশোধিত</button>
-                                        <button type="button" onClick={() => router.post(`/admin/photocard-hub/withdrawals/${w.id}`, { status: 'rejected' })} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">বাতিল ও রিফান্ড</button>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">SSLCommerz Store Password</label>
+                                        <input type="password" placeholder="নতুন পাসওয়ার্ড (অপরিবর্তিত রাখতে ফাঁকা রাখুন)" value={settingsForm.data.sslcommerz_store_password} onChange={(e) => settingsForm.setData('sslcommerz_store_password', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
                                     </div>
                                 </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
+                            ) : (
+                                <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
+                                    API Key এবং SSLCommerz সিক্রেট শুধু Super Admin পরিবর্তন করতে পারবেন।
+                                </p>
+                            )}
 
-                {/* Support Chat Inbox */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                    <h2 className="text-sm font-extrabold text-slate-900">ইউজার সাপোর্ট ইনবক্স ({recentSupportMessages.length})</h2>
-                    {recentSupportMessages.slice(0, 5).map((m: any) => (
-                        <div key={m.id} className="p-2.5 rounded-xl bg-slate-50 text-xs flex items-center justify-between gap-2">
-                            <span><strong>{m.user?.name}:</strong> {m.message}</span>
-                            <button type="button" onClick={() => supportReplyForm.setData('user_id', m.user_id)} className="text-[11px] font-bold text-brand-600 hover:underline shrink-0">উত্তর দিন</button>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রেফারেল কমিশন (%)</label>
+                                    <input type="number" min={0} max={50} value={settingsForm.data.referral_commission_percent} onChange={(e) => settingsForm.setData('referral_commission_percent', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">সাধারণ ফ্রি ট্রায়াল (দিন)</label>
+                                    <input type="number" min={1} max={60} value={settingsForm.data.trial_days_default} onChange={(e) => settingsForm.setData('trial_days_default', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রেফার্ড ফ্রি ট্রায়াল (দিন)</label>
+                                    <input type="number" min={1} max={60} value={settingsForm.data.trial_days_referred} onChange={(e) => settingsForm.setData('trial_days_referred', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
+                                </div>
+                            </div>
+
+                            <label className="flex items-center gap-2 text-xs font-semibold">
+                                <input type="checkbox" checked={settingsForm.data.payment_sandbox_mode} onChange={(e) => settingsForm.setData('payment_sandbox_mode', e.target.checked)} className="rounded text-brand-600" />
+                                <span>Payment Sandbox Mode চালু রাখুন (প্রোডাকশনে লাইভ পেমেন্টের জন্য এটি বন্ধ রাখুন)</span>
+                            </label>
+                            <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">সেটিংস সেভ করুন</button>
+                        </form>
+                    </div>
+                )}
+
+                {/* TAB 4: DESIGN RESOURCES & CAMPAIGN FLAGS */}
+                {activeTab === 'resources' && (
+                    <div className="space-y-6">
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                <Package className="w-4 h-4 text-brand-600" /> ডিজাইন রিসোর্স মডারেশন ({resources.length})
+                            </h2>
+                            <div className="divide-y divide-slate-100">
+                                {resources.map((res: any) => (
+                                    <div key={res.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <div>
+                                            <span className="font-bold text-slate-900">{res.title_bn || res.title}</span>
+                                            <span className="ml-2 text-[11px] text-slate-500">{res.category} · {res.creator?.name || 'Admin'} · {res.downloads_count || 0} ডাউনলোড</span>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <select
+                                                value={res.status || 'published'}
+                                                onChange={(e) => router.post(`/admin/photocard-hub/resources/${res.id}/update`, { status: e.target.value }, { preserveScroll: true })}
+                                                className="rounded-lg border-slate-200 text-[11px] font-bold py-1"
+                                            >
+                                                <option value="published">Published</option>
+                                                <option value="draft">Draft</option>
+                                                <option value="rejected">Rejected</option>
+                                            </select>
+                                            <button
+                                                type="button"
+                                                onClick={() => router.post(`/admin/photocard-hub/resources/${res.id}/update`, { is_premium: !res.is_premium, price: res.is_premium ? 0 : (Number(res.price) || 50) }, { preserveScroll: true })}
+                                                className={`px-2.5 py-1 rounded-lg font-bold border ${res.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
+                                            >
+                                                {res.is_premium ? `PRO (৳${Math.round(Number(res.price || 50))})` : 'Free'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => confirm('রিসোর্সটি মুছে ফেলবেন?') && router.delete(`/admin/photocard-hub/resources/${res.id}`, { preserveScroll: true })}
+                                                className="p-1.5 rounded-lg bg-rose-50 text-rose-600"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
                         </div>
-                    ))}
-                    <form
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            supportReplyForm.post('/admin/photocard-hub/support-reply', { onSuccess: () => supportReplyForm.setData('message', '') });
-                        }}
-                        className="flex flex-wrap gap-2"
-                    >
-                        <input type="number" required placeholder="User ID" value={supportReplyForm.data.user_id} onChange={(e) => supportReplyForm.setData('user_id', e.target.value)} className="w-24 rounded-xl border-slate-200 text-xs" />
-                        <input type="text" required placeholder="সাপোর্ট উত্তর লিখুন..." value={supportReplyForm.data.message} onChange={(e) => supportReplyForm.setData('message', e.target.value)} className="flex-1 rounded-xl border-slate-200 text-xs" />
-                        <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">পাঠান</button>
-                    </form>
-                </div>
+
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                    <Star className="w-4 h-4 text-amber-500" /> ক্যাম্পেইন Editor&apos;s Choice ও Premium নিয়ন্ত্রণ ({filteredCampaigns.length})
+                                </h2>
+                                <div className="relative">
+                                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        type="text"
+                                        placeholder="ক্যাম্পেইন খুঁজুন..."
+                                        value={campaignSearch}
+                                        onChange={(e) => setCampaignSearch(e.target.value)}
+                                        className="pl-8 pr-3 py-1.5 rounded-xl border-slate-200 text-xs"
+                                    />
+                                </div>
+                            </div>
+                            <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
+                                {filteredCampaigns.map((c: any) => (
+                                    <div key={c.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <span className="font-bold text-slate-800">{c.title_bn || c.title}</span>
+                                        <div className="flex items-center gap-2">
+                                            <button type="button" onClick={() => router.post(`/admin/photocard-hub/campaigns/${c.id}/flags`, { is_editors_choice: !c.is_editors_choice }, { preserveScroll: true })} className={`px-2.5 py-1 rounded-lg font-bold border ${c.is_editors_choice ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                                                Editor&apos;s Choice
+                                            </button>
+                                            <button type="button" onClick={() => router.post(`/admin/photocard-hub/campaigns/${c.id}/flags`, { is_premium: !c.is_premium, price: c.is_premium ? 0 : 30 }, { preserveScroll: true })} className={`px-2.5 py-1 rounded-lg font-bold border ${c.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                                                {c.is_premium ? `PRO (৳${Math.round(Number(c.price || 30))})` : 'Free'}
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB 5: POLLS, TUTORIALS & EXAM ROUTINES */}
+                {activeTab === 'community' && (
+                    <div className="space-y-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            {/* Polls */}
+                            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                                <form
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        pollForm.post('/admin/photocard-hub/polls', { preserveScroll: true, onSuccess: () => pollForm.reset() });
+                                    }}
+                                    className="space-y-3"
+                                >
+                                    <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                        <BarChart3 className="w-4 h-4 text-brand-600" /> নতুন পোল যুক্ত করুন
+                                    </h2>
+                                    <input type="text" required placeholder="পোলের প্রশ্ন (বাংলায়)..." value={pollForm.data.question_bn} onChange={(e) => pollForm.setData('question_bn', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
+                                    <textarea rows={3} required placeholder="প্রতি লাইনে ১টি করে অপশন দিন" value={pollForm.data.options_raw} onChange={(e) => pollForm.setData('options_raw', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
+                                    <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">পোল প্রকাশ করুন</button>
+                                </form>
+
+                                <div className="pt-3 border-t border-slate-100 space-y-2">
+                                    {polls.map((poll: any) => (
+                                        <div key={poll.id} className="p-2.5 rounded-xl bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                                            <span className="font-semibold text-slate-800 truncate">{poll.question_bn || poll.question} ({poll.total_votes || 0} ভোট)</span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/polls/${poll.id}/toggle`, {}, { preserveScroll: true })} className={`px-2 py-1 rounded-lg font-bold text-[11px] ${poll.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                                                    {poll.is_active ? 'চালু' : 'বন্ধ'}
+                                                </button>
+                                                <button type="button" onClick={() => confirm('পোল মুছবেন?') && router.delete(`/admin/photocard-hub/polls/${poll.id}`, { preserveScroll: true })} className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+
+                            {/* Tutorials */}
+                            <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                                <form
+                                    onSubmit={(e) => {
+                                        e.preventDefault();
+                                        videoForm.post('/admin/photocard-hub/tutorials', { preserveScroll: true, onSuccess: () => videoForm.reset() });
+                                    }}
+                                    className="space-y-3"
+                                >
+                                    <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                        <PlayCircle className="w-4 h-4 text-rose-600" /> টিউটোরিয়াল ভিডিও যুক্ত করুন
+                                    </h2>
+                                    <input type="text" required placeholder="ভিডিওর শিরোনাম..." value={videoForm.data.title_bn} onChange={(e) => videoForm.setData('title_bn', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
+                                    <input type="url" required placeholder="YouTube Embed URL (https://www.youtube.com/embed/...)" value={videoForm.data.video_url} onChange={(e) => videoForm.setData('video_url', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs" />
+                                    <button type="submit" className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-bold">ভিডিও যুক্ত করুন</button>
+                                </form>
+
+                                <div className="pt-3 border-t border-slate-100 space-y-2">
+                                    {tutorials.map((v: any) => (
+                                        <div key={v.id} className="p-2.5 rounded-xl bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                                            <span className="font-semibold text-slate-800 truncate">{v.title_bn || v.title}</span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/tutorials/${v.id}/toggle`, {}, { preserveScroll: true })} className={`px-2 py-1 rounded-lg font-bold text-[11px] ${v.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                                                    {v.is_active ? 'চালু' : 'বন্ধ'}
+                                                </button>
+                                                <button type="button" onClick={() => confirm('টিউটোরিয়াল মুছবেন?') && router.delete(`/admin/photocard-hub/tutorials/${v.id}`, { preserveScroll: true })} className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Exam Routines */}
+                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    routineForm.post('/admin/photocard-hub/routines', { preserveScroll: true, onSuccess: () => routineForm.reset('title_bn', 'exam_date', 'pdf_url') });
+                                }}
+                                className="space-y-3"
+                            >
+                                <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
+                                    <BookOpen className="w-4 h-4 text-indigo-600" /> বোর্ড পরীক্ষার রুটিন ম্যানেজার ({routines.length})
+                                </h2>
+                                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
+                                    <input type="text" required placeholder="রুটিনের শিরোনাম (যেমন: SSC ২০২৭ রুটিন)" value={routineForm.data.title_bn} onChange={(e) => routineForm.setData('title_bn', e.target.value)} className="sm:col-span-2 rounded-xl border-slate-200 text-xs" />
+                                    <input type="text" required placeholder="বোর্ডের নাম" value={routineForm.data.board_name} onChange={(e) => routineForm.setData('board_name', e.target.value)} className="rounded-xl border-slate-200 text-xs" />
+                                    <input type="number" required value={routineForm.data.exam_year} onChange={(e) => routineForm.setData('exam_year', Number(e.target.value))} className="rounded-xl border-slate-200 text-xs" />
+                                    <input type="url" placeholder="PDF URL (ঐচ্ছিক)" value={routineForm.data.pdf_url} onChange={(e) => routineForm.setData('pdf_url', e.target.value)} className="rounded-xl border-slate-200 text-xs" />
+                                </div>
+                                <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">রুটিন যুক্ত করুন</button>
+                            </form>
+
+                            <div className="pt-3 border-t border-slate-100 space-y-2">
+                                {routines.map((r: any) => (
+                                    <div key={r.id} className="p-2.5 rounded-xl bg-slate-50 flex items-center justify-between gap-2 text-xs">
+                                        <span><strong>{r.title_bn || r.title}</strong> · {r.board_name} ({r.exam_year})</span>
+                                        <div className="flex items-center gap-1.5">
+                                            <button type="button" onClick={() => router.post(`/admin/photocard-hub/routines/${r.id}/toggle`, {}, { preserveScroll: true })} className={`px-2 py-1 rounded-lg font-bold text-[11px] ${r.is_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
+                                                {r.is_active ? 'চালু' : 'বন্ধ'}
+                                            </button>
+                                            <button type="button" onClick={() => confirm('রুটিন মুছবেন?') && router.delete(`/admin/photocard-hub/routines/${r.id}`, { preserveScroll: true })} className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
         </AdminLayout>
     );

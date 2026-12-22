@@ -4,9 +4,11 @@ namespace App\Http\Middleware;
 
 use App\Models\Advertisement;
 use App\Models\Campaign;
+use App\Models\KycVerification;
 use App\Models\PlatformSetting;
 use App\Models\Report;
 use App\Models\UserNotification;
+use App\Models\WalletTransaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -71,9 +73,11 @@ class HandleInertiaRequests extends Middleware
                     return [
                         'pendingReports' => Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0,
                         'pendingCampaigns' => Schema::hasTable('campaigns') ? Campaign::where('status', 'pending')->count() : 0,
+                        'pendingHubTasks' => (Schema::hasTable('kyc_verifications') ? KycVerification::where('status', 'pending')->count() : 0)
+                            + (Schema::hasTable('wallet_transactions') ? WalletTransaction::where('type', 'withdraw')->where('status', 'pending')->count() : 0),
                     ];
                 } catch (\Throwable $e) {
-                    return ['pendingReports' => 0, 'pendingCampaigns' => 0];
+                    return ['pendingReports' => 0, 'pendingCampaigns' => 0, 'pendingHubTasks' => 0];
                 }
             },
             'active_ads' => function () use ($request) {

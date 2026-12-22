@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AutomationLog;
 use App\Models\AutoNewsDraft;
 use App\Models\AutoNewsSource;
+use App\Models\PlatformSetting;
 use App\Models\PortalAutomation;
 use App\Services\NewsAutomationService;
 use Illuminate\Http\JsonResponse;
@@ -25,8 +26,12 @@ class NewsAutomationController extends Controller
     /**
      * Card-to-Reel Video & AI Voice Maker page.
      */
-    public function videoMaker(Request $request): Response
+    public function videoMaker(Request $request): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('news_card_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'নিউজ রিল স্টুডিও বর্তমানে বন্ধ রয়েছে।');
+        }
+
         return Inertia::render('NewsCard/VideoMaker', [
             'initialHeadline' => (string) $request->query('headline', 'ব্রেকিং নিউজ: আজকের বিশেষ ফটো কার্ড রিল'),
         ]);

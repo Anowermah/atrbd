@@ -217,4 +217,34 @@ class AdminTest extends TestCase
             ->post('/admin/clear-cache')
             ->assertSessionHas('success');
     }
+
+    public function test_maintenance_mode_blocks_public_visitors_but_allows_admin(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        PlatformSetting::set('maintenance_mode', true, 'boolean');
+
+        $this->get('/')->assertStatus(503);
+        $this->actingAs($admin)->get('/')->assertStatus(200);
+        $this->actingAs($admin)->get('/admin')->assertStatus(200);
+    }
+
+    public function test_creator_cannot_republish_admin_suspended_campaign(): void
+    {
+        $creator = User::factory()->create(['role' => 'creator']);
+        $category = Category::create(['name' => 'General', 'slug' => 'general-test', 'icon' => 'Flag']);
+        $campaign = Campaign::create([
+            'creator_id' => $creator->id,
+            'category_id' => $category->id,
+            'title' => 'Suspended Campaign',
+            'slug' => 'suspended-campaign',
+            'frame_url' => '/storage/frames/test.png',
+            'status' => 'suspended',
+        ]);
+
+        $this->actingAs($creator)
+            ->post("/dashboard/campaigns/{$campaign->id}/toggle-status")
+            ->assertSessionHas('error');
+
+        $this->assertSame('suspended', $campaign->fresh()->status);
+    }
 }

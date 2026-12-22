@@ -10,6 +10,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Services\NewsArticleExtractorService;
 use App\Services\NewsAutomationService;
+use App\Services\PaymentGatewayManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -116,11 +117,13 @@ class PhotocardFeaturesTest extends TestCase
 
         $tx = PaymentTransaction::where('user_id', $user->id)->firstOrFail();
         $this->assertSame('pending', $tx->status);
+        $sandboxToken = app(PaymentGatewayManager::class)->makeSandboxToken($tx);
 
         $this->actingAs($user)
             ->post('/payments/callback/bkash', [
                 'tx' => $tx->transaction_id,
                 'result' => 'success',
+                'sandbox_token' => $sandboxToken,
             ])
             ->assertRedirect(route('pricing'));
 

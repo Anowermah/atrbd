@@ -21,6 +21,9 @@ class PlatformSetting extends Model
         'gemini_api_key',
         'bulksms_api_key',
         'bulksms_sender_id',
+        'openweather_api_key',
+        'sslcommerz_store_id',
+        'sslcommerz_store_password',
     ];
 
     protected $fillable = [
@@ -107,10 +110,30 @@ class PlatformSetting extends Model
 
             // Platform Feature Controls
             'premium_portfolio_enabled' => true,
+            'portfolio_bio_enabled' => false,
+            'portfolio_bio_placeholder' => 'আমার সম্পর্কে কিছু লিখুন...',
             'batch_processing_enabled' => true,
+            'batch_queue_size' => 10,
             'community_showcase_enabled' => true,
             'custom_fonts_enabled' => true,
             'element_library_enabled' => true,
+
+            // Module Master Controls
+            'news_card_enabled' => true,
+            'daily_card_enabled' => true,
+            'utility_tools_enabled' => true,
+            'design_resources_enabled' => true,
+            'polls_enabled' => true,
+            'tutorials_enabled' => true,
+
+            // Monetization, Referral & Payment Gateway Controls
+            'payment_sandbox_mode' => true,
+            'referral_commission_percent' => 20,
+            'trial_days_default' => 5,
+            'trial_days_referred' => 7,
+            'openweather_api_key' => '',
+            'sslcommerz_store_id' => '',
+            'sslcommerz_store_password' => '',
 
             // AI Assistant & Chatbot Studio Controls
             'ai_assistant_enabled' => true,
@@ -125,6 +148,8 @@ class PlatformSetting extends Model
             'ai_auto_center_enabled' => true,
             'enable_ai_bg_removal' => true,
             'enable_sms_verification' => true,
+            'bulksms_api_key' => '',
+            'bulksms_sender_id' => '',
         ];
     }
 

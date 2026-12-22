@@ -48,7 +48,8 @@ interface PhotoEditorProps {
 
 export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const { language, t } = useLanguage();
-    const { platform_settings } = (usePage?.()?.props || {}) as any;
+    const { auth, platform_settings } = (usePage?.()?.props || {}) as any;
+    const allowGuestDownloads = platform_settings?.allow_guest_downloads !== false;
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
     // Multi-Frame Variations Support
@@ -1473,6 +1474,13 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
     // Download & Export Handler
     const handleDownload = () => {
+        if (!auth?.user && !allowGuestDownloads) {
+            alert(language === 'bn' ? 'ছবি ডাউনলোড করতে অনুগ্রহ করে আগে লগইন করুন।' : 'Please log in to download your framed photo.');
+            if (typeof window !== 'undefined') {
+                window.location.href = '/login';
+            }
+            return;
+        }
         setIsDownloading(true);
 
         try {

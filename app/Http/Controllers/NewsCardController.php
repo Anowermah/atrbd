@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\NewsCardFavorite;
 use App\Models\NewsCardTemplate;
+use App\Models\PlatformSetting;
 use App\Models\SavedNewsCard;
 use App\Models\UserNewsBrand;
 use App\Services\NewsArticleExtractorService;
@@ -29,8 +30,12 @@ class NewsCardController extends Controller
     /**
      * News Card templates directory and showcase.
      */
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('news_card_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'নিউজ ফটোকার্ড ফিচারটি বর্তমানে বন্ধ রয়েছে।');
+        }
+
         NewsCardTemplateSeederService::ensureDefaultTemplates();
 
         $category = (string) $request->query('category', 'all');
@@ -57,8 +62,12 @@ class NewsCardController extends Controller
     /**
      * Two-step News Photo Card Maker Studio.
      */
-    public function maker(Request $request): Response
+    public function maker(Request $request): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('news_card_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'নিউজ ফটোকার্ড ফিচারটি বর্তমানে বন্ধ রয়েছে।');
+        }
+
         NewsCardTemplateSeederService::ensureDefaultTemplates();
 
         $templates = NewsCardTemplate::query()

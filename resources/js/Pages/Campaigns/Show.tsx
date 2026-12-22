@@ -69,7 +69,12 @@ export default function Show({
     canManageShowcase = false 
 }: CampaignShowProps) {
     const { language, t } = useLanguage();
-    const { auth } = usePage().props as any;
+    const { auth, platform_settings } = usePage().props as any;
+
+    const enableExternalActionLinks = platform_settings?.enable_external_action_links !== false;
+    const enableQrCodeSharing = platform_settings?.enable_qr_code_sharing !== false;
+    const enableCampaignCaptions = platform_settings?.enable_campaign_captions !== false;
+    const enableCommunityShowcase = platform_settings?.community_showcase_enabled !== false;
 
     const [saved, setSaved] = useState(campaign.is_saved ?? false);
     const [copied, setCopied] = useState(false);
@@ -554,7 +559,7 @@ export default function Show({
                                     <ArrowRight className="w-4 h-4 ml-1" />
                                 </Link>
 
-                                {campaign.action_link_url && (
+                                {enableExternalActionLinks && campaign.action_link_url && (
                                     <a
                                         href={campaign.action_link_url}
                                         target="_blank"
@@ -595,14 +600,16 @@ export default function Show({
                                     {t('shareCampaign')}:
                                 </span>
 
-                                <button
-                                    onClick={() => setQrModalOpen(true)}
-                                    className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200/80 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95"
-                                    title="Generate Event QR Code"
-                                >
-                                    <QrCode className="w-3.5 h-3.5 text-slate-700" />
-                                    <span>QR Code</span>
-                                </button>
+                                {enableQrCodeSharing && (
+                                    <button
+                                        onClick={() => setQrModalOpen(true)}
+                                        className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200/80 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-95"
+                                        title="Generate Event QR Code"
+                                    >
+                                        <QrCode className="w-3.5 h-3.5 text-slate-700" />
+                                        <span>QR Code</span>
+                                    </button>
+                                )}
 
                                 <button
                                     onClick={handleCopyLink}
@@ -655,6 +662,7 @@ export default function Show({
                 </div>
 
                 {/* Smart Caption & Auto-Hashtags Engine */}
+                {enableCampaignCaptions && (
                 <div className="bg-gradient-to-r from-violet-50/70 via-indigo-50/30 to-white rounded-3xl border border-violet-100/90 shadow-card p-5 sm:p-7 space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex items-center gap-3">
@@ -701,8 +709,10 @@ export default function Show({
                         {smartCaption}
                     </div>
                 </div>
+                )}
 
                 {/* Community Supporters Showcase Wall */}
+                {enableCommunityShowcase && (
                 <div id="community-wall" className="bg-white rounded-3xl border border-slate-200/90 shadow-card p-6 sm:p-10 space-y-6 scroll-mt-24">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div>
@@ -906,6 +916,7 @@ export default function Show({
                         </div>
                     )}
                 </div>
+                )}
 
                 {/* Lightbox Preview Modal for Zoomed View */}
                 {previewPhoto && (

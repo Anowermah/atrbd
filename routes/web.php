@@ -203,12 +203,13 @@ Route::get('/robots.txt', function () {
 
 // Direct Storage & Uploaded Frames Handler (CPanel, LiteSpeed & Shared Hosting compatibility)
 Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
-    // Reject path traversal, null bytes, hidden files, and executable extensions
+    // Reject path traversal, null bytes, hidden files, private KYC docs, and executable extensions
     if (
         str_contains($path, '..') ||
         str_contains($path, "\0") ||
         str_contains($path, '\\') ||
-        preg_match('/(^|\/)\./', $path)
+        preg_match('/(^|\/)\./', $path) ||
+        preg_match('/(^|\/)kyc(\/|$)/i', $path)
     ) {
         abort(403);
     }
@@ -381,11 +382,36 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     // PhotoCard Hub Admin Controls
     Route::get('/photocard-hub', [AdminPhotocardHubController::class, 'index'])->name('admin.photocard-hub');
     Route::post('/photocard-hub/polls', [AdminPhotocardHubController::class, 'storePoll'])->name('admin.photocard-hub.polls.store');
+    Route::post('/photocard-hub/polls/{id}/toggle', [AdminPhotocardHubController::class, 'togglePoll'])->whereNumber('id')->name('admin.photocard-hub.polls.toggle');
+    Route::delete('/photocard-hub/polls/{id}', [AdminPhotocardHubController::class, 'destroyPoll'])->whereNumber('id')->name('admin.photocard-hub.polls.destroy');
+
     Route::post('/photocard-hub/tutorials', [AdminPhotocardHubController::class, 'storeTutorial'])->name('admin.photocard-hub.tutorials.store');
+    Route::post('/photocard-hub/tutorials/{id}/toggle', [AdminPhotocardHubController::class, 'toggleTutorial'])->whereNumber('id')->name('admin.photocard-hub.tutorials.toggle');
+    Route::delete('/photocard-hub/tutorials/{id}', [AdminPhotocardHubController::class, 'destroyTutorial'])->whereNumber('id')->name('admin.photocard-hub.tutorials.destroy');
+
+    Route::post('/photocard-hub/templates', [AdminPhotocardHubController::class, 'storeTemplate'])->name('admin.photocard-hub.templates.store');
+    Route::post('/photocard-hub/templates/{id}/toggle', [AdminPhotocardHubController::class, 'toggleTemplate'])->whereNumber('id')->name('admin.photocard-hub.templates.toggle');
+    Route::post('/photocard-hub/templates/{id}/premium', [AdminPhotocardHubController::class, 'toggleTemplatePremium'])->whereNumber('id')->name('admin.photocard-hub.templates.premium');
+    Route::delete('/photocard-hub/templates/{id}', [AdminPhotocardHubController::class, 'destroyTemplate'])->whereNumber('id')->name('admin.photocard-hub.templates.destroy');
+
+    Route::post('/photocard-hub/resources/{id}/update', [AdminPhotocardHubController::class, 'updateResource'])->whereNumber('id')->name('admin.photocard-hub.resources.update');
+    Route::delete('/photocard-hub/resources/{id}', [AdminPhotocardHubController::class, 'destroyResource'])->whereNumber('id')->name('admin.photocard-hub.resources.destroy');
+
+    Route::put('/photocard-hub/plans/{id}', [AdminPhotocardHubController::class, 'updatePlan'])->whereNumber('id')->name('admin.photocard-hub.plans.update');
+
+    Route::post('/photocard-hub/routines', [AdminPhotocardHubController::class, 'storeRoutine'])->name('admin.photocard-hub.routines.store');
+    Route::post('/photocard-hub/routines/{id}/toggle', [AdminPhotocardHubController::class, 'toggleRoutine'])->whereNumber('id')->name('admin.photocard-hub.routines.toggle');
+    Route::delete('/photocard-hub/routines/{id}', [AdminPhotocardHubController::class, 'destroyRoutine'])->whereNumber('id')->name('admin.photocard-hub.routines.destroy');
+
+    Route::post('/photocard-hub/portals/{id}/toggle', [AdminPhotocardHubController::class, 'togglePortal'])->whereNumber('id')->name('admin.photocard-hub.portals.toggle');
+    Route::delete('/photocard-hub/portals/{id}', [AdminPhotocardHubController::class, 'destroyPortal'])->whereNumber('id')->name('admin.photocard-hub.portals.destroy');
+
     Route::post('/photocard-hub/campaigns/{id}/flags', [AdminPhotocardHubController::class, 'toggleCampaignFlags'])->whereNumber('id')->name('admin.photocard-hub.campaigns.flags');
     Route::post('/photocard-hub/gateway-settings', [AdminPhotocardHubController::class, 'updateGatewaySettings'])->name('admin.photocard-hub.gateway');
+    Route::get('/photocard-hub/kyc/{id}/document/{field}', [AdminPhotocardHubController::class, 'viewKycDocument'])->whereNumber('id')->name('admin.photocard-hub.kyc.document');
     Route::post('/photocard-hub/kyc/{id}', [AdminPhotocardHubController::class, 'reviewKyc'])->whereNumber('id')->name('admin.photocard-hub.kyc');
     Route::post('/photocard-hub/withdrawals/{id}', [AdminPhotocardHubController::class, 'reviewWithdrawal'])->whereNumber('id')->name('admin.photocard-hub.withdrawals');
+    Route::post('/photocard-hub/wallet-adjust', [AdminPhotocardHubController::class, 'adjustUserWallet'])->name('admin.photocard-hub.wallet-adjust');
     Route::post('/photocard-hub/support-reply', [AdminPhotocardHubController::class, 'replySupport'])->name('admin.photocard-hub.support-reply');
 });
 

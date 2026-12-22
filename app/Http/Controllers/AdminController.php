@@ -192,6 +192,13 @@ class AdminController extends Controller implements HasMiddleware
             'community_showcase_enabled',
             'custom_fonts_enabled',
             'element_library_enabled',
+            'news_card_enabled',
+            'daily_card_enabled',
+            'utility_tools_enabled',
+            'design_resources_enabled',
+            'polls_enabled',
+            'tutorials_enabled',
+            'payment_sandbox_mode',
         ];
 
         $validated = $request->validate([
@@ -572,8 +579,15 @@ class AdminController extends Controller implements HasMiddleware
             $heroSlides = collect([]);
         }
 
+        $allSettings = PlatformSetting::allKeyMap();
+        if (! Auth::user()?->isSuperAdmin()) {
+            foreach (PlatformSetting::SENSITIVE_KEYS as $sensitiveKey) {
+                $allSettings[$sensitiveKey] = '';
+            }
+        }
+
         return Inertia::render('Admin/Settings', [
-            'settings' => PlatformSetting::allKeyMap(),
+            'settings' => $allSettings,
             'heroSlides' => $heroSlides,
             'publishedCampaigns' => Campaign::where('status', 'published')
                 ->with(['frames:id,campaign_id,frame_url', 'category:id,name,name_bn'])
@@ -587,9 +601,22 @@ class AdminController extends Controller implements HasMiddleware
     public function updateSettings(Request $request)
     {
         $data = $request->except(['_token']);
+        $allowedKeys = array_keys(PlatformSetting::defaults());
+        $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
 
         foreach ($data as $key => $val) {
-            $type = is_bool($val) ? 'boolean' : (is_int($val) ? 'integer' : 'string');
+            if (! in_array($key, $allowedKeys, true)) {
+                continue;
+            }
+
+            if (! $isSuperAdmin && in_array($key, PlatformSetting::SENSITIVE_KEYS, true)) {
+                continue;
+            }
+
+            $type = is_bool($val)
+                ? 'boolean'
+                : (is_int($val) ? 'integer' : (is_array($val) ? 'json' : 'string'));
+
             PlatformSetting::set($key, $val, $type);
         }
 

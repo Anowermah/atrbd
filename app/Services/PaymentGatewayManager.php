@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\UserSubscription;
 use App\Models\WalletTransaction;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -74,12 +75,13 @@ class PaymentGatewayManager
             }
         }
 
+        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
+
         if ($gateway === 'sslcommerz') {
             $storeId = trim((string) PlatformSetting::get('sslcommerz_store_id', ''));
             $storePass = trim((string) PlatformSetting::get('sslcommerz_store_password', ''));
             if ($storeId !== '' && $storePass !== '') {
                 try {
-                    $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
                     $endpoint = $isSandbox
                         ? 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php'
                         : 'https://securepay.sslcommerz.com/gwprocess/v4/api.php';
@@ -113,6 +115,16 @@ class PaymentGatewayManager
             }
         }
 
+        if (! $isSandbox) {
+            $tx->update(['status' => 'failed']);
+
+            return [
+                'redirect_url' => '',
+                'mode' => 'unavailable',
+                'transaction' => $tx,
+            ];
+        }
+
         // Sandbox / local checkout confirmation page for bKash, Nagad, Rocket & Cards
         return [
             'redirect_url' => route('payments.sandbox', ['tx' => $txId]),
@@ -122,19 +134,83 @@ class PaymentGatewayManager
     }
 
     /**
-     * Mark a transaction as paid and fulfill subscription, wallet deposit, or item access + 20% referral bonus.
+     * Generate a tamper-proof HMAC token for sandbox checkout confirmation.
+     */
+    public function makeSandboxToken(PaymentTransaction $tx): string
+    {
+        $payload = implode('|', [
+            $tx->transaction_id,
+            (string) $tx->user_id,
+            number_format((float) $tx->amount, 2, '.', ''),
+            $tx->gateway,
+        ]);
+
+        return hash_hmac('sha256', $payload, (string) config('app.key'));
+    }
+
+    /**
+     * Validate a live or sandbox SSLCommerz transaction via SSLCommerz Validation API.
+     */
+    public function verifySslCommerz(PaymentTransaction $tx, string $valId): bool
+    {
+        $storeId = trim((string) PlatformSetting::get('sslcommerz_store_id', ''));
+        $storePass = trim((string) PlatformSetting::get('sslcommerz_store_password', ''));
+
+        if ($valId === '' || $storeId === '' || $storePass === '') {
+            return false;
+        }
+
+        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
+        $endpoint = $isSandbox
+            ? 'https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php'
+            : 'https://securepay.sslcommerz.com/validator/api/validationserverAPI.php';
+
+        try {
+            $resp = Http::timeout(10)->get($endpoint, [
+                'val_id' => $valId,
+                'store_id' => $storeId,
+                'store_passwd' => $storePass,
+                'format' => 'json',
+            ]);
+
+            if (! $resp->successful()) {
+                return false;
+            }
+
+            $status = strtoupper((string) $resp->json('status', ''));
+            $tranId = (string) $resp->json('tran_id', '');
+            $paidAmount = (float) $resp->json('amount', 0);
+
+            return in_array($status, ['VALID', 'VALIDATED'], true)
+                && $tranId === $tx->transaction_id
+                && abs($paidAmount - (float) $tx->amount) < 0.01;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Mark a transaction as paid and fulfill subscription, wallet deposit, or item access + referral bonus.
      */
     public function markPaid(PaymentTransaction $tx, ?string $gatewayRef = null): void
     {
-        if ($tx->status === 'paid') {
+        $claimed = DB::transaction(function () use ($tx, $gatewayRef): bool {
+            $updated = PaymentTransaction::whereKey($tx->id)
+                ->where('status', '!=', 'paid')
+                ->update([
+                    'status' => 'paid',
+                    'gateway_ref' => $gatewayRef ?: ('REF-'.strtoupper(Str::random(8))),
+                    'paid_at' => now(),
+                ]);
+
+            return $updated > 0;
+        });
+
+        if (! $claimed) {
             return;
         }
 
-        $tx->update([
-            'status' => 'paid',
-            'gateway_ref' => $gatewayRef ?: ('REF-'.strtoupper(Str::random(8))),
-            'paid_at' => now(),
-        ]);
+        $tx->refresh();
 
         if (! $tx->user_id) {
             return;
@@ -279,7 +355,8 @@ class PaymentGatewayManager
             return;
         }
 
-        $commission = round((float) $tx->amount * 0.20, 2);
+        $commissionPercent = max(0, min(50, (float) PlatformSetting::get('referral_commission_percent', 20)));
+        $commission = round((float) $tx->amount * ($commissionPercent / 100), 2);
         if ($commission <= 0) {
             return;
         }

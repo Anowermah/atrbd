@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\KycVerification;
 use App\Models\PaymentTransaction;
+use App\Models\PlatformSetting;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\PaymentGatewayManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
@@ -41,10 +43,20 @@ class UserDashboardEcosystemTest extends TestCase
         ])->assertRedirect();
 
         $tx = PaymentTransaction::where('user_id', $user->id)->where('payable_type', 'wallet_deposit')->firstOrFail();
+        $sandboxToken = app(PaymentGatewayManager::class)->makeSandboxToken($tx);
 
+        // Callback without valid sandbox token must NOT credit wallet
         $this->actingAs($user)->post('/payments/callback/bkash', [
             'tx' => $tx->transaction_id,
             'result' => 'success',
+        ])->assertRedirect(route('pricing'));
+        $this->assertEquals(0.0, (float) $user->fresh()->wallet_balance);
+
+        // Callback with valid sandbox token succeeds in sandbox mode
+        $this->actingAs($user)->post('/payments/callback/bkash', [
+            'tx' => $tx->transaction_id,
+            'result' => 'success',
+            'sandbox_token' => $sandboxToken,
         ])->assertRedirect(route('dashboard'));
 
         $user->refresh();
@@ -67,6 +79,12 @@ class UserDashboardEcosystemTest extends TestCase
 
         $kyc = KycVerification::where('user_id', $user->id)->firstOrFail();
         $this->assertSame('pending', $user->fresh()->kyc_status);
+        $this->assertStringStartsWith('kyc/', $kyc->selfie_url);
+
+        // Public /storage/kyc access is forbidden and non-admin cannot view KYC docs
+        $this->get('/storage/kyc/test.jpg')->assertStatus(403);
+        $this->actingAs($user)->get("/admin/photocard-hub/kyc/{$kyc->id}/document/selfie")->assertStatus(403);
+        $this->actingAs($admin)->get("/admin/photocard-hub/kyc/{$kyc->id}/document/selfie")->assertStatus(200);
 
         // 4. Admin approves KYC
         $this->actingAs($admin)->post("/admin/photocard-hub/kyc/{$kyc->id}", [
@@ -123,9 +141,11 @@ class UserDashboardEcosystemTest extends TestCase
         ])->assertRedirect();
 
         $tx = PaymentTransaction::where('user_id', $friend->id)->firstOrFail();
+        $sandboxToken = app(PaymentGatewayManager::class)->makeSandboxToken($tx);
         $this->actingAs($friend)->post('/payments/callback/bkash', [
             'tx' => $tx->transaction_id,
             'result' => 'success',
+            'sandbox_token' => $sandboxToken,
         ])->assertRedirect(route('pricing'));
 
         $expectedBonus = round((float) $plan->price * 0.20, 2);

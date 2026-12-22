@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\DesignResource;
 use App\Models\PaymentTransaction;
+use App\Models\PlatformSetting;
 use App\Models\SubscriptionPlan;
 use App\Models\UserSubscription;
 use App\Services\PaymentGatewayManager;
@@ -129,20 +130,30 @@ class PaymentController extends Controller
             return redirect()->route('dashboard')->with('success', "{$itemName} ওয়ালেট থেকে কেনা সফল হয়েছে!");
         }
 
+        if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
+            return back()->with('error', 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে SSLCommerz বা ওয়ালেট ব্যবহার করুন।');
+        }
+
         return redirect()->away($init['redirect_url']);
     }
 
     /**
      * Local/Sandbox checkout confirmation view (bKash / Nagad / Rocket / Card).
      */
-    public function sandboxCheckout(string $tx): Response
+    public function sandboxCheckout(string $tx): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('payment_sandbox_mode', true)) {
+            return redirect()->route('pricing')->with('error', 'স্যান্ডবক্স পেমেন্ট মোড বর্তমানে বন্ধ রয়েছে।');
+        }
+
         $transaction = PaymentTransaction::where('transaction_id', $tx)
             ->where('user_id', Auth::id())
+            ->where('status', 'pending')
             ->firstOrFail();
 
         return Inertia::render('Pricing/SandboxCheckout', [
             'transaction' => $transaction,
+            'sandboxToken' => $this->gatewayManager->makeSandboxToken($transaction),
         ]);
     }
 
@@ -154,9 +165,42 @@ class PaymentController extends Controller
         $txId = (string) ($request->input('tx') ?: $request->input('tran_id', ''));
         $tx = PaymentTransaction::where('transaction_id', $txId)->firstOrFail();
 
-        $result = (string) $request->input('result', 'success');
+        if ($tx->gateway !== $gateway && $gateway !== 'sandbox') {
+            abort(403, 'Gateway mismatch.');
+        }
+
+        if ($tx->status === 'paid') {
+            return $tx->payable_type === 'wallet_deposit'
+                ? redirect()->route('dashboard')->with('success', 'পেমেন্ট ইতিমধ্যেই সম্পন্ন হয়েছে।')
+                : redirect()->route('pricing')->with('success', 'পেমেন্ট ইতিমধ্যেই সফল হয়েছে।');
+        }
+
+        $result = (string) $request->input('result', 'fail');
+        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
+
         if ($result === 'success') {
-            $this->gatewayManager->markPaid($tx, (string) $request->input('gateway_ref', ''));
+            $verified = false;
+            $gatewayRef = (string) $request->input('gateway_ref', '');
+
+            if ($gateway === 'sslcommerz' && $request->filled('val_id')) {
+                $valId = (string) $request->input('val_id');
+                $verified = $this->gatewayManager->verifySslCommerz($tx, $valId);
+                $gatewayRef = $gatewayRef ?: $valId;
+            } elseif ($isSandbox) {
+                $providedToken = (string) $request->input('sandbox_token', '');
+                $expectedToken = $this->gatewayManager->makeSandboxToken($tx);
+                $isOwner = Auth::check() && (int) Auth::id() === (int) $tx->user_id;
+
+                if ($isOwner && $providedToken !== '' && hash_equals($expectedToken, $providedToken)) {
+                    $verified = true;
+                }
+            }
+
+            if (! $verified) {
+                return redirect()->route('pricing')->with('error', 'পেমেন্ট ভেরিফিকেশন ব্যর্থ হয়েছে।');
+            }
+
+            $this->gatewayManager->markPaid($tx, $gatewayRef);
 
             if ($tx->payable_type === 'wallet_deposit') {
                 return redirect()->route('dashboard')->with('success', 'ওয়ালেটে ৳'.number_format((float) $tx->amount, 0).' সফলভাবে যোগ হয়েছে!');
@@ -165,7 +209,9 @@ class PaymentController extends Controller
             return redirect()->route('pricing')->with('success', 'পেমেন্ট সফল হয়েছে! আপনার প্যাকেজ সক্রিয় করা হয়েছে।');
         }
 
-        $tx->update(['status' => $result === 'cancel' ? 'cancelled' : 'failed']);
+        if ($tx->status === 'pending') {
+            $tx->update(['status' => $result === 'cancel' ? 'cancelled' : 'failed']);
+        }
 
         return redirect()->route('pricing')->with('error', 'পেমেন্ট সম্পন্ন হয়নি। আবার চেষ্টা করুন।');
     }

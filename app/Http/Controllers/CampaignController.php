@@ -440,6 +440,14 @@ class CampaignController extends Controller
      */
     public function generate(Request $request, int $id)
     {
+        if (! Auth::check() && ! (bool) PlatformSetting::get('allow_guest_downloads', true)) {
+            return response()->json([
+                'success' => false,
+                'requires_auth' => true,
+                'message' => 'ছবি তৈরি ও ডাউনলোড করতে অনুগ্রহ করে লগইন করুন।',
+            ], 401);
+        }
+
         try {
             CampaignSupporter::ensureTableExists();
 
@@ -737,6 +745,12 @@ class CampaignController extends Controller
 
         $frameUrl = '/storage/frames/'.$fileName;
 
+        $requestedStatus = $request->status;
+        $requireApproval = (bool) PlatformSetting::get('require_campaign_approval', false);
+        $resolvedStatus = ($requestedStatus === 'published' && $requireApproval && ! Auth::user()?->isAdmin())
+            ? 'pending'
+            : $requestedStatus;
+
         $campaignData = [
             'creator_id' => Auth::id(),
             'category_id' => $request->category_id,
@@ -748,7 +762,7 @@ class CampaignController extends Controller
             'campaign_type' => $request->input('campaign_type', 'frame'),
             'frame_url' => $frameUrl,
             'thumbnail_url' => $frameUrl,
-            'status' => $request->status,
+            'status' => $resolvedStatus,
             'visibility' => $request->visibility,
             'tags' => $request->tags,
             'supporters_count' => 1,
@@ -802,8 +816,8 @@ class CampaignController extends Controller
             'slots_config' => $slotsConfig,
         ]);
 
-        // Upload extra frame variations if provided
-        if ($request->hasFile('extra_frames')) {
+        // Upload extra frame variations if provided and enabled
+        if ($request->hasFile('extra_frames') && (bool) PlatformSetting::get('allow_multi_frame_campaigns', true)) {
             $maxExtra = (int) PlatformSetting::get('max_frames_per_campaign', 5) - 1;
             $uploadedExtras = array_slice($request->file('extra_frames'), 0, max(0, $maxExtra));
             foreach ($uploadedExtras as $idx => $extraFile) {

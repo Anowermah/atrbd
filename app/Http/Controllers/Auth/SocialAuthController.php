@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\PlatformSetting;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -20,6 +21,12 @@ class SocialAuthController extends Controller
      */
     public function redirectToGoogle(Request $request): RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('google_login_enabled', true)) {
+            return redirect()->route('login')->withErrors([
+                'email' => 'Google লগইন বর্তমানে বন্ধ রাখা হয়েছে।',
+            ]);
+        }
+
         $clientId = trim((string) config('services.google.client_id'), " \t\n\r\0\x0B\"'");
         $clientSecret = trim((string) config('services.google.client_secret'), " \t\n\r\0\x0B\"'");
         $redirect = trim((string) config('services.google.redirect'), " \t\n\r\0\x0B\"'");
@@ -67,6 +74,12 @@ class SocialAuthController extends Controller
      */
     public function handleGoogleCallback(Request $request): RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('google_login_enabled', true)) {
+            return redirect()->route('login')->withErrors([
+                'email' => 'Google লগইন বর্তমানে বন্ধ রাখা হয়েছে।',
+            ]);
+        }
+
         try {
             $clientId = trim((string) config('services.google.client_id'), " \t\n\r\0\x0B\"'");
             $clientSecret = trim((string) config('services.google.client_secret'), " \t\n\r\0\x0B\"'");

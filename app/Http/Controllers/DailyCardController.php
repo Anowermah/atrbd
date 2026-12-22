@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\PlatformSetting;
 use App\Models\UserNewsBrand;
 use App\Services\BangladeshDailyDataService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
@@ -20,8 +22,12 @@ class DailyCardController extends Controller
     /**
      * Render 64-district Daily Ready Cards studio.
      */
-    public function index(Request $request): Response
+    public function index(Request $request): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('daily_card_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'ডেইলি কার্ড ফিচারটি বর্তমানে বন্ধ রয়েছে।');
+        }
+
         $districtSlug = (string) $request->query('district', 'dhaka');
         $day = $request->query('day', 'today') === 'tomorrow' ? 'tomorrow' : 'today';
 
@@ -48,8 +54,12 @@ class DailyCardController extends Controller
     /**
      * Daily Card Auto-Post Scheduler & Pro Showcase (/daily-card/auto-post).
      */
-    public function autoPost(): Response
+    public function autoPost(): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('daily_card_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'ডেইলি কার্ড অটো-পোস্ট ফিচারটি বর্তমানে বন্ধ রয়েছে।');
+        }
+
         $brand = Auth::check() && Schema::hasTable('user_news_brands')
             ? UserNewsBrand::where('user_id', Auth::id())->first()
             : null;

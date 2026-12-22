@@ -11,11 +11,18 @@ interface TxProps {
     metadata?: { item_name?: string };
 }
 
-export default function SandboxCheckout({ transaction }: { transaction: TxProps }) {
+export default function SandboxCheckout({
+    transaction,
+    sandboxToken,
+}: {
+    transaction: TxProps;
+    sandboxToken: string;
+}) {
     const complete = (result: 'success' | 'fail' | 'cancel') => {
         router.post(`/payments/callback/${transaction.gateway}`, {
             tx: transaction.transaction_id,
             result,
+            sandbox_token: sandboxToken,
         });
     };
 

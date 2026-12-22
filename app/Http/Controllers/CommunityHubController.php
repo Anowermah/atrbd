@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\CreatorFollow;
 use App\Models\DesignResource;
+use App\Models\PlatformSetting;
 use App\Models\Poll;
 use App\Models\PollVote;
 use App\Models\TutorialVideo;
@@ -25,8 +26,12 @@ class CommunityHubController extends Controller
     /**
      * Design Resources Hub (Calligraphy, Icon, Logo, PSD, Typography, Vector).
      */
-    public function resources(Request $request): Response
+    public function resources(Request $request): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('design_resources_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'ডিজাইন রিসোর্স হাব বর্তমানে বন্ধ রয়েছে।');
+        }
+
         PlatformStarterDataService::ensureResources();
 
         $search = trim((string) $request->query('search', ''));
@@ -216,8 +221,12 @@ class CommunityHubController extends Controller
     /**
      * Public Opinion Polls page.
      */
-    public function polls(): Response
+    public function polls(): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('polls_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'পাবলিক পোল ফিচারটি বর্তমানে বন্ধ রয়েছে।');
+        }
+
         PlatformStarterDataService::ensurePolls();
 
         $voterHash = $this->resolveVoterHash();
@@ -280,8 +289,12 @@ class CommunityHubController extends Controller
     /**
      * Tutorial Videos archive page.
      */
-    public function tutorials(): Response
+    public function tutorials(): Response|RedirectResponse
     {
+        if (! (bool) PlatformSetting::get('tutorials_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'টিউটোরিয়াল সেকশন বর্তমানে বন্ধ রয়েছে।');
+        }
+
         PlatformStarterDataService::ensureTutorials();
 
         return Inertia::render('Tutorials/Index', [

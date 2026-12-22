@@ -15,10 +15,12 @@ interface MainLayoutProps {
 }
 
 export default function MainLayout({ children }: MainLayoutProps) {
-    const { platform_settings } = usePage().props as any;
+    const { auth, platform_settings } = usePage().props as any;
     const { url } = usePage();
     const [bannerDismissed, setBannerDismissed] = useState(false);
 
+    const isMaintenance = Boolean(platform_settings?.maintenance_mode);
+    const isAdmin = auth?.user?.role === 'admin' || auth?.user?.role === 'super_admin';
     const hasAnnouncement = platform_settings?.announcement_enabled && platform_settings?.announcement_text && !bannerDismissed;
     const isAiStudioPage = url.startsWith('/ai-studio');
     const isEditorPage = url.includes('/editor');
@@ -28,6 +30,11 @@ export default function MainLayout({ children }: MainLayoutProps) {
         <div className="min-h-screen flex flex-col bg-[#F8F9FC] font-sans antialiased text-[#171923] w-full max-w-full min-w-0 overflow-x-clip">
             {/* Sticky Top Header (Pinned at top on mobile and desktop) */}
             <div className="sticky top-0 z-40 w-full shrink-0">
+                {isMaintenance && isAdmin && (
+                    <div className="bg-amber-500 text-slate-950 text-xs font-extrabold px-4 py-1.5 text-center">
+                        ⚠️ Maintenance Mode চালু আছে — সাধারণ ভিজিটররা সাইট দেখতে পাচ্ছেন না (শুধু অ্যাডমিন প্রিভিউ)।
+                    </div>
+                )}
                 {hasAnnouncement && (
                     <aside 
                         aria-label="Announcement"
