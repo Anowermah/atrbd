@@ -1263,20 +1263,40 @@ class AdminController extends Controller implements HasMiddleware
     public function updateAdminProfile(Request $request): RedirectResponse
     {
         $admin = Auth::user();
+        if ($request->has('phone')) {
+            $request->merge(['phone' => \App\Services\SmsService::normalizeLocalBdPhone($request->input('phone'))]);
+        }
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email,'.$admin->id],
-            'phone' => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'regex:/^01[3-9]\d{8}$/', 'unique:users,phone,'.$admin->id],
             'bio' => ['nullable', 'string', 'max:500'],
             'avatar' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'phone.regex' => 'সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।',
+            'phone.unique' => 'এই মোবাইল নম্বরটি ইতিমধ্যে অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে।',
         ]);
 
         unset($validated['avatar']);
 
-        if ($request->hasFile('avatar')) {
-            $path = $request->file('avatar')->store('avatars', 'public');
-            $admin->avatar_url = '/storage/'.$path;
+        if ($request->hasFile('avatar') && $request->file('avatar')->isValid()) {
+            $file = $request->file('avatar');
+            $ext = strtolower((string) ($file->getClientOriginalExtension() ?: 'jpg'));
+            $filename = time().'_adm'.$admin->id.'_'.bin2hex(random_bytes(3)).'.'.$ext;
+            $file->storeAs('avatars', $filename, 'public');
+
+            $storedPath = storage_path('app/public/avatars/'.$filename);
+            $pubDir = public_path('storage/avatars');
+            if (! is_dir($pubDir)) {
+                @mkdir($pubDir, 0755, true);
+            }
+            if (file_exists($storedPath)) {
+                @copy($storedPath, $pubDir.'/'.$filename);
+                @chmod($pubDir.'/'.$filename, 0644);
+            }
+
+            $admin->avatar_url = '/storage/avatars/'.$filename;
         }
 
         $admin->fill($validated);
@@ -1467,11 +1487,18 @@ class AdminController extends Controller implements HasMiddleware
             abort(403, 'Only Super Admin can edit a Super Admin profile.');
         }
 
+        if ($request->has('phone')) {
+            $request->merge(['phone' => \App\Services\SmsService::normalizeLocalBdPhone($request->input('phone'))]);
+        }
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255|unique:users,email,'.$targetUser->id,
             'phone' => ['nullable', 'string', 'regex:/^01[3-9]\d{8}$/', 'unique:users,phone,'.$targetUser->id],
             'bio' => 'nullable|string|max:500',
+        ], [
+            'phone.regex' => 'সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।',
+            'phone.unique' => 'এই মোবাইল নম্বরটি ইতিমধ্যে অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে।',
         ]);
 
         if (array_key_exists('phone', $validated) && $validated['phone'] !== $targetUser->phone) {

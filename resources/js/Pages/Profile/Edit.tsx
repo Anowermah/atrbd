@@ -45,18 +45,24 @@ export default function Edit({
         back_file: null as File | null,
     });
 
-    // Phone OTP state
+    // Phone OTP state (synced with personalForm phone)
     const [phoneInput, setPhoneInput] = useState(user?.phone || '');
     const [otpInput, setOtpInput] = useState('');
     const [otpSent, setOtpSent] = useState(false);
     const [sendingOtp, setSendingOtp] = useState(false);
     const [verifyingOtp, setVerifyingOtp] = useState(false);
+    const [otpError, setOtpError] = useState<string | null>(null);
 
-    const profileForm = useForm({
+    const personalForm = useForm({
         _method: 'patch',
         name: user?.name || '',
         email: user?.email || '',
         phone: user?.phone || '',
+        avatar: null as File | null,
+    });
+
+    const portfolioForm = useForm({
+        _method: 'patch',
         username: user?.username || '',
         bio: user?.bio || '',
         social_links: {
@@ -64,7 +70,6 @@ export default function Edit({
             whatsapp: user?.social_links?.whatsapp || '',
             website: user?.social_links?.website || '',
         },
-        avatar: null as File | null,
     });
 
     const requireKycForPortfolio = platform_settings?.require_kyc_for_portfolio !== false;
@@ -73,35 +78,57 @@ export default function Edit({
     const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0] || null;
         if (!file) return;
-        profileForm.setData('avatar', file);
+        personalForm.setData('avatar', file);
         setAvatarFailed(false);
         setAvatarPreview(URL.createObjectURL(file));
     };
 
-    const submitProfile = (e: React.FormEvent) => {
+    const submitPersonal = (e: React.FormEvent) => {
         e.preventDefault();
-        profileForm.post(route('profile.update'), {
+        personalForm.post(route('profile.update'), {
             forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                setPhoneInput(personalForm.data.phone);
+                personalForm.setData('avatar', null);
+            },
+        });
+    };
+
+    const submitPortfolio = (e: React.FormEvent) => {
+        e.preventDefault();
+        portfolioForm.post(route('profile.update'), {
             preserveScroll: true,
         });
     };
 
     const handleSendOtp = () => {
+        setOtpError(null);
         setSendingOtp(true);
         router.post('/phone/send-otp', { phone: phoneInput }, {
             preserveScroll: true,
-            onSuccess: () => setOtpSent(true),
+            onSuccess: () => {
+                setOtpSent(true);
+                personalForm.setData('phone', phoneInput);
+            },
+            onError: (errs: any) => {
+                setOtpError(errs?.phone || Object.values(errs || {})[0] || 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন।');
+            },
             onFinish: () => setSendingOtp(false),
         });
     };
 
     const handleVerifyOtp = () => {
+        setOtpError(null);
         setVerifyingOtp(true);
         router.post('/phone/verify-otp', { otp: otpInput }, {
             preserveScroll: true,
             onSuccess: () => {
                 setOtpSent(false);
                 setOtpInput('');
+            },
+            onError: (errs: any) => {
+                setOtpError(errs?.otp || Object.values(errs || {})[0] || 'ভুল OTP কোড দিয়েছেন।');
             },
             onFinish: () => setVerifyingOtp(false),
         });
@@ -186,7 +213,7 @@ export default function Edit({
                 {/* TAB 1: PERSONAL INFO */}
                 {activeTab === 'personal' && (
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 sm:p-8 space-y-6">
-                        <form onSubmit={submitProfile} className="space-y-6">
+                        <form onSubmit={submitPersonal} className="space-y-6">
                             {/* Avatar Upload */}
                             <div className="flex flex-col items-center text-center space-y-2">
                                 <div className="relative">
@@ -221,8 +248,8 @@ export default function Edit({
                                 <p className="text-[11px] text-slate-400 font-semibold">
                                     JPG, PNG বা WEBP · সর্বোচ্চ সাইজ ২MB
                                 </p>
-                                {profileForm.errors.avatar && (
-                                    <p className="text-xs font-bold text-rose-600">{profileForm.errors.avatar}</p>
+                                {personalForm.errors.avatar && (
+                                    <p className="text-xs font-bold text-rose-600">{personalForm.errors.avatar}</p>
                                 )}
                             </div>
 
@@ -233,23 +260,26 @@ export default function Edit({
                                     <input
                                         type="text"
                                         required
-                                        value={profileForm.data.name}
-                                        onChange={(e) => profileForm.setData('name', e.target.value)}
+                                        value={personalForm.data.name}
+                                        onChange={(e) => personalForm.setData('name', e.target.value)}
                                         className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
                                     />
-                                    {profileForm.errors.name && <p className="text-xs text-rose-600 mt-1">{profileForm.errors.name}</p>}
+                                    {personalForm.errors.name && <p className="text-xs font-bold text-rose-600 mt-1">{personalForm.errors.name}</p>}
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">মোবাইল নম্বর</label>
+                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">মোবাইল নম্বর (১১ ডিজিট)</label>
                                     <input
                                         type="tel"
-                                        value={profileForm.data.phone}
-                                        onChange={(e) => profileForm.setData('phone', e.target.value)}
-                                        placeholder="017XXXXXXXX"
+                                        value={personalForm.data.phone}
+                                        onChange={(e) => {
+                                            personalForm.setData('phone', e.target.value);
+                                            setPhoneInput(e.target.value);
+                                        }}
+                                        placeholder="017XXXXXXXX বা +88017XXXXXXXX"
                                         className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
                                     />
-                                    {profileForm.errors.phone && <p className="text-xs text-rose-600 mt-1">{profileForm.errors.phone}</p>}
+                                    {personalForm.errors.phone && <p className="text-xs font-bold text-rose-600 mt-1">{personalForm.errors.phone}</p>}
                                 </div>
                             </div>
 
@@ -259,11 +289,11 @@ export default function Edit({
                                 <input
                                     type="email"
                                     required
-                                    value={profileForm.data.email}
-                                    onChange={(e) => profileForm.setData('email', e.target.value)}
+                                    value={personalForm.data.email}
+                                    onChange={(e) => personalForm.setData('email', e.target.value)}
                                     className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
                                 />
-                                {profileForm.errors.email && <p className="text-xs text-rose-600 mt-1">{profileForm.errors.email}</p>}
+                                {personalForm.errors.email && <p className="text-xs font-bold text-rose-600 mt-1">{personalForm.errors.email}</p>}
 
                                 {mustVerifyEmail && user?.email_verified_at === null && (
                                     <div className="mt-2 text-xs text-amber-700">
@@ -279,17 +309,17 @@ export default function Edit({
                             </div>
 
                             <div className="flex items-center justify-end gap-3 pt-2">
-                                {profileForm.recentlySuccessful && (
+                                {personalForm.recentlySuccessful && (
                                     <span className="text-xs font-extrabold text-brand-700 flex items-center gap-1">
                                         <CheckCircle2 className="w-4 h-4" /> সেভ হয়েছে
                                     </span>
                                 )}
                                 <button
                                     type="submit"
-                                    disabled={profileForm.processing}
+                                    disabled={personalForm.processing}
                                     className="px-6 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md hover:opacity-95 disabled:opacity-50 transition-all"
                                 >
-                                    {profileForm.processing ? 'সেভ হচ্ছে...' : 'তথ্য সেভ করুন'}
+                                    {personalForm.processing ? 'সেভ হচ্ছে...' : 'তথ্য সেভ করুন'}
                                 </button>
                             </div>
                         </form>
@@ -301,7 +331,7 @@ export default function Edit({
                                     <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
                                         <Phone className="w-4 h-4 text-brand-600" /> মোবাইল নম্বর ভেরিফিকেশন (SMS OTP)
                                     </h3>
-                                    <p className="text-xs text-slate-500">আপনার ১১ ডিজিটের বাংলাদেশি নম্বর OTP দিয়ে ভেরিফাই করুন।</p>
+                                    <p className="text-xs text-slate-500">আপনার ১১ ডিজিটের বাংলাদেশি নম্বর OTP দিয়ে ভেরিফাই করুন (017... / +88017... / বাংলা সংখ্যা সাপোর্টেড)।</p>
                                 </div>
                                 {user?.phone_verified_at ? (
                                     <span className="px-3 py-1 rounded-full bg-emerald-50 text-brand-700 border border-emerald-200 text-[11px] font-extrabold">
@@ -318,19 +348,25 @@ export default function Edit({
                                 <input
                                     type="tel"
                                     value={phoneInput}
-                                    onChange={(e) => setPhoneInput(e.target.value)}
+                                    onChange={(e) => {
+                                        setPhoneInput(e.target.value);
+                                        setOtpError(null);
+                                    }}
                                     placeholder="017XXXXXXXX"
                                     className="flex-1 min-w-[200px] rounded-2xl border-slate-200 text-xs font-bold"
                                 />
                                 <button
                                     type="button"
                                     onClick={handleSendOtp}
-                                    disabled={sendingOtp || !phoneInput}
+                                    disabled={sendingOtp || !phoneInput.trim()}
                                     className="px-5 py-2 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 hover:bg-brand-600 hover:text-white text-xs font-extrabold disabled:opacity-50 transition-all"
                                 >
                                     {sendingOtp ? 'পাঠানো হচ্ছে...' : 'OTP কোড পাঠান'}
                                 </button>
                             </div>
+                            {otpError && (
+                                <p className="text-xs font-bold text-rose-600">{otpError}</p>
+                            )}
 
                             {otpSent && (
                                 <div className="p-3.5 bg-brand-50 rounded-2xl border border-emerald-200 flex flex-wrap items-center gap-2">
@@ -406,7 +442,7 @@ export default function Edit({
                             </div>
                         )}
 
-                        <form onSubmit={submitProfile} className={`space-y-4 ${!isPortfolioUnlocked ? 'select-none pointer-events-none opacity-60' : ''}`}>
+                        <form onSubmit={submitPortfolio} className={`space-y-4 ${!isPortfolioUnlocked ? 'select-none pointer-events-none opacity-60' : ''}`}>
                             <div>
                                 <h2 className="text-base font-black text-slate-900">ক্রিয়েটর পোর্টফোলিও ও সোশ্যাল লিংক</h2>
                                 <p className="text-xs text-slate-500">আপনার পাবলিক ক্রিয়েটর প্রোফাইলে এই তথ্যগুলো দেখাবে।</p>
@@ -419,13 +455,13 @@ export default function Edit({
                                         <span className="px-3 text-xs font-bold text-slate-400">@</span>
                                         <input
                                             type="text"
-                                            value={profileForm.data.username}
-                                            onChange={(e) => profileForm.setData('username', e.target.value)}
+                                            value={portfolioForm.data.username}
+                                            onChange={(e) => portfolioForm.setData('username', e.target.value)}
                                             placeholder="yourname"
                                             className="w-full border-0 bg-white text-sm font-semibold focus:ring-0"
                                         />
                                     </div>
-                                    {profileForm.errors.username && <p className="text-xs text-rose-600 mt-1">{profileForm.errors.username}</p>}
+                                    {portfolioForm.errors.username && <p className="text-xs font-bold text-rose-600 mt-1">{portfolioForm.errors.username}</p>}
                                 </div>
 
                                 <div>
@@ -434,8 +470,8 @@ export default function Edit({
                                         <Globe className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
                                         <input
                                             type="text"
-                                            value={profileForm.data.social_links.website}
-                                            onChange={(e) => profileForm.setData('social_links', { ...profileForm.data.social_links, website: e.target.value })}
+                                            value={portfolioForm.data.social_links.website}
+                                            onChange={(e) => portfolioForm.setData('social_links', { ...portfolioForm.data.social_links, website: e.target.value })}
                                             placeholder="https://yoursite.com"
                                             className="w-full pl-9 rounded-2xl border-slate-200 text-sm font-semibold"
                                         />
@@ -447,8 +483,8 @@ export default function Edit({
                                 <label className="block text-xs font-extrabold text-slate-700 mb-1.5">আপনার সম্পর্কে (Bio)</label>
                                 <textarea
                                     rows={3}
-                                    value={profileForm.data.bio}
-                                    onChange={(e) => profileForm.setData('bio', e.target.value)}
+                                    value={portfolioForm.data.bio}
+                                    onChange={(e) => portfolioForm.setData('bio', e.target.value)}
                                     placeholder="গ্রাফিক ডিজাইনার / কনটেন্ট ক্রিয়েটর..."
                                     className="w-full rounded-2xl border-slate-200 text-sm"
                                 />
@@ -459,8 +495,8 @@ export default function Edit({
                                     <label className="block text-xs font-extrabold text-slate-700 mb-1.5">ফেসবুক প্রোফাইল লিংক</label>
                                     <input
                                         type="text"
-                                        value={profileForm.data.social_links.facebook}
-                                        onChange={(e) => profileForm.setData('social_links', { ...profileForm.data.social_links, facebook: e.target.value })}
+                                        value={portfolioForm.data.social_links.facebook}
+                                        onChange={(e) => portfolioForm.setData('social_links', { ...portfolioForm.data.social_links, facebook: e.target.value })}
                                         placeholder="https://facebook.com/username"
                                         className="w-full rounded-2xl border-slate-200 text-sm"
                                     />
@@ -469,21 +505,26 @@ export default function Edit({
                                     <label className="block text-xs font-extrabold text-slate-700 mb-1.5">হোয়াটসঅ্যাপ নম্বর</label>
                                     <input
                                         type="text"
-                                        value={profileForm.data.social_links.whatsapp}
-                                        onChange={(e) => profileForm.setData('social_links', { ...profileForm.data.social_links, whatsapp: e.target.value })}
+                                        value={portfolioForm.data.social_links.whatsapp}
+                                        onChange={(e) => portfolioForm.setData('social_links', { ...portfolioForm.data.social_links, whatsapp: e.target.value })}
                                         placeholder="017XXXXXXXX"
                                         className="w-full rounded-2xl border-slate-200 text-sm"
                                     />
                                 </div>
                             </div>
 
-                            <div className="flex justify-end pt-2">
+                            <div className="flex items-center justify-end gap-3 pt-2">
+                                {portfolioForm.recentlySuccessful && (
+                                    <span className="text-xs font-extrabold text-brand-700 flex items-center gap-1">
+                                        <CheckCircle2 className="w-4 h-4" /> পোর্টফোলিও সেভ হয়েছে
+                                    </span>
+                                )}
                                 <button
                                     type="submit"
-                                    disabled={profileForm.processing}
-                                    className="px-6 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md"
+                                    disabled={portfolioForm.processing}
+                                    className="px-6 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md disabled:opacity-50"
                                 >
-                                    {profileForm.processing ? 'আপডেট হচ্ছে...' : 'পোর্টফোলিও আপডেট করুন'}
+                                    {portfolioForm.processing ? 'আপডেট হচ্ছে...' : 'পোর্টফোলিও আপডেট করুন'}
                                 </button>
                             </div>
                         </form>
@@ -579,6 +620,13 @@ export default function Edit({
                             <label className="block font-bold">ডকুমেন্টের পেছনের অংশ (Back Side)</label>
                             <input type="file" accept="image/*" onChange={(e) => kycForm.setData('back_file', e.target.files?.[0] || null)} className="w-full text-xs" />
                         </div>
+                        {Object.values(kycForm.errors).length > 0 && (
+                            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700 space-y-0.5">
+                                {Object.values(kycForm.errors).map((err, i) => (
+                                    <div key={i}>{String(err)}</div>
+                                ))}
+                            </div>
+                        )}
                         <button type="submit" disabled={kycForm.processing} className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50">
                             {kycForm.processing ? 'জমা হচ্ছে...' : 'KYC তথ্য জমা দিন'}
                         </button>

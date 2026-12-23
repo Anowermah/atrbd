@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\KycVerification;
-use App\Models\UserLoginHistory;
+use App\Models\LoginHistory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,12 +23,18 @@ class ProfileController extends Controller
     {
         $user = $request->user();
 
-        $loginHistories = Schema::hasTable('user_login_histories')
-            ? UserLoginHistory::query()
+        $loginHistories = Schema::hasTable('login_histories')
+            ? LoginHistory::query()
                 ->where('user_id', $user->id)
                 ->latest('logged_in_at')
-                ->limit(8)
+                ->limit(10)
                 ->get(['id', 'ip_address', 'device_label', 'logged_in_at'])
+                ->map(fn (LoginHistory $h) => [
+                    'id' => $h->id,
+                    'ip_address' => $h->ip_address,
+                    'device_label' => $h->device_label,
+                    'logged_in_at' => $h->logged_in_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
+                ])
             : [];
 
         $latestKyc = Schema::hasTable('kyc_verifications')
@@ -57,9 +63,28 @@ class ProfileController extends Controller
 
         unset($validated['avatar']);
 
-        if ($request->hasFile('avatar')) {
-            $path = $request->file('avatar')->store('avatars', 'public');
-            $user->avatar_url = '/storage/' . $path;
+        if ($request->hasFile('avatar') && $request->file('avatar')->isValid()) {
+            $file = $request->file('avatar');
+            $ext = strtolower((string) ($file->getClientOriginalExtension() ?: 'jpg'));
+            $filename = time().'_u'.$user->id.'_'.bin2hex(random_bytes(3)).'.'.$ext;
+            $file->storeAs('avatars', $filename, 'public');
+
+            // Dual storage copy for cPanel / LiteSpeed shared hosting
+            $storedPath = storage_path('app/public/avatars/'.$filename);
+            $pubDir = public_path('storage/avatars');
+            if (! is_dir($pubDir)) {
+                @mkdir($pubDir, 0755, true);
+            }
+            if (file_exists($storedPath)) {
+                @copy($storedPath, $pubDir.'/'.$filename);
+                @chmod($pubDir.'/'.$filename, 0644);
+            }
+
+            $user->avatar_url = '/storage/avatars/'.$filename;
+        }
+
+        if (array_key_exists('phone', $validated) && $validated['phone'] !== $user->phone) {
+            $user->phone_verified_at = null;
         }
 
         $user->fill($validated);

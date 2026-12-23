@@ -33,6 +33,9 @@ class PhoneVerificationController extends Controller
 
         $this->ensurePhoneColumnsExist();
 
+        $normalized = SmsService::normalizeLocalBdPhone($request->input('phone'));
+        $request->merge(['phone' => $normalized]);
+
         $user = Auth::user();
         $validated = $request->validate([
             'phone' => [
@@ -42,6 +45,7 @@ class PhoneVerificationController extends Controller
                 'unique:users,phone,'.$user->id,
             ],
         ], [
+            'phone.required' => 'মোবাইল নম্বর লিখুন।',
             'phone.regex' => 'সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।',
             'phone.unique' => 'এই মোবাইল নম্বরটি ইতিমধ্যে অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে।',
         ]);
@@ -55,13 +59,13 @@ class PhoneVerificationController extends Controller
             'phone_otp_expires_at' => now()->addMinutes(10),
         ]);
 
-        $sent = $smsService->send(
+        $res = $smsService->sendDetailed(
             $validated['phone'],
             "ATRBD ভেরিফিকেশন কোড (OTP): {$otp}। কোডটি ১০ মিনিট পর্যন্ত কার্যকর থাকবে।"
         );
 
-        if (! $sent) {
-            return back()->with('error', 'SMS পাঠাতে সমস্যা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।');
+        if (! $res['ok']) {
+            return back()->with('error', 'নম্বরটি সেভ হয়েছে, কিন্তু SMS OTP পাঠানো যায়নি: '.$res['message']);
         }
 
         return back()->with('success', 'আপনার মোবাইলে ৬ ডিজিটের ভেরিফিকেশন কোড (OTP) পাঠানো হয়েছে।');

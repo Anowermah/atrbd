@@ -33,6 +33,7 @@ class DatabaseAutoHealService
             Schema::hasTable('financial_ledgers') &&
             Schema::hasTable('site_visits') &&
             Schema::hasColumn('users', 'wallet_balance') &&
+            Schema::hasColumn('users', 'phone') &&
             Schema::hasColumn('users', 'permissions') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district') &&
@@ -664,9 +665,23 @@ class DatabaseAutoHealService
         }
 
         try {
-            if (Schema::hasTable('users') && ! Schema::hasColumn('users', 'permissions')) {
+            if (Schema::hasTable('users')) {
                 Schema::table('users', function (Blueprint $table) {
-                    $table->json('permissions')->nullable();
+                    if (! Schema::hasColumn('users', 'phone')) {
+                        $table->string('phone', 20)->nullable()->unique();
+                    }
+                    if (! Schema::hasColumn('users', 'phone_verified_at')) {
+                        $table->timestamp('phone_verified_at')->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'phone_otp')) {
+                        $table->string('phone_otp', 6)->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'phone_otp_expires_at')) {
+                        $table->timestamp('phone_otp_expires_at')->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'permissions')) {
+                        $table->json('permissions')->nullable();
+                    }
                 });
             }
         } catch (\Throwable) {

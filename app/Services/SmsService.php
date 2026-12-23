@@ -13,11 +13,46 @@ use Illuminate\Support\Facades\Schema;
 class SmsService
 {
     /**
+     * Convert Bangla digits (০-৯) to ASCII digits (0-9).
+     */
+    public static function toAsciiDigits(string $input): string
+    {
+        return strtr($input, [
+            '০' => '0', '১' => '1', '২' => '2', '৩' => '3', '৪' => '4',
+            '৫' => '5', '৬' => '6', '৭' => '7', '৮' => '8', '৯' => '9',
+        ]);
+    }
+
+    /**
+     * Normalize Bangladeshi mobile number to local 11-digit 01XXXXXXXXX format (or null if blank).
+     */
+    public static function normalizeLocalBdPhone(?string $phone): ?string
+    {
+        $raw = trim((string) ($phone ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+
+        $digits = preg_replace('/\D+/', '', self::toAsciiDigits($raw)) ?? '';
+        if (str_starts_with($digits, '8801') && strlen($digits) === 13) {
+            return substr($digits, 2);
+        }
+        if (str_starts_with($digits, '01') && strlen($digits) === 11) {
+            return $digits;
+        }
+        if (str_starts_with($digits, '1') && strlen($digits) === 10) {
+            return '0'.$digits;
+        }
+
+        return $digits !== '' ? $digits : null;
+    }
+
+    /**
      * Normalize Bangladeshi mobile number to 8801XXXXXXXXX format.
      */
     public static function normalizeBdNumber(string $phone): string
     {
-        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        $digits = preg_replace('/\D+/', '', self::toAsciiDigits($phone)) ?? '';
         if (str_starts_with($digits, '8801') && strlen($digits) === 13) {
             return $digits;
         }
