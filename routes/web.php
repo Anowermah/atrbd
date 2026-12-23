@@ -323,6 +323,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/support/send', [DashboardController::class, 'sendSupportMessage'])->name('dashboard.support.send');
     Route::get('/refer', [DashboardController::class, 'refer'])->name('refer');
     Route::get('/notifications', [DashboardController::class, 'notifications'])->name('notifications');
+    Route::get('/api/notifications/summary', [DashboardController::class, 'notificationsSummary'])->name('notifications.summary');
+    Route::post('/notifications/{id}/read', [DashboardController::class, 'markNotificationRead'])->whereNumber('id')->name('notifications.read');
+    Route::delete('/notifications/{id}', [DashboardController::class, 'destroyNotification'])->whereNumber('id')->name('notifications.destroy');
+    Route::post('/notifications/clear-read', [DashboardController::class, 'clearReadNotifications'])->name('notifications.clear-read');
     Route::post('/notifications/read-all', [DashboardController::class, 'markAllNotificationsRead'])->name('notifications.read-all');
     Route::post('/dashboard/campaigns/{id}/toggle-status', [DashboardController::class, 'toggleCampaignStatus'])->name('dashboard.campaigns.toggle');
     Route::delete('/dashboard/campaigns/{id}', [DashboardController::class, 'deleteCampaign'])->name('dashboard.campaigns.delete');

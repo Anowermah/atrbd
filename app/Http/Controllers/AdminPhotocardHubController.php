@@ -482,7 +482,21 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         }
 
         if (! empty($updates)) {
+            $oldStatus = $resource->status;
             $resource->update($updates);
+
+            if ($resource->user_id && isset($updates['status']) && $updates['status'] !== $oldStatus && in_array($updates['status'], ['published', 'rejected'], true)) {
+                $title = $resource->title_bn ?: $resource->title;
+                UserNotification::notifyUser(
+                    (int) $resource->user_id,
+                    $updates['status'] === 'published' ? 'ডিজাইন রিসোর্স অনুমোদিত!' : 'ডিজাইন রিসোর্স বাতিল হয়েছে',
+                    $updates['status'] === 'published'
+                        ? "আপনার \"{$title}\" ডিজাইন রিসোর্সটি অনুমোদিত হয়ে /design-resources-এ প্রকাশিত হয়েছে।"
+                        : "আপনার \"{$title}\" ডিজাইন রিসোর্সটি বাতিল করা হয়েছে।",
+                    $updates['status'] === 'published' ? 'success' : 'warning',
+                    $updates['status'] === 'published' ? '/design-resources' : '/creator/studio'
+                );
+            }
         }
 
         return back()->with('success', 'ডিজাইন রিসোর্স আপডেট হয়েছে!');

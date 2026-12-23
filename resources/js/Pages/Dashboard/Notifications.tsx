@@ -1,51 +1,266 @@
 import React from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import DashboardNav from '@/Components/DashboardNav';
-import { Bell, CheckCheck } from 'lucide-react';
+import {
+    Bell,
+    CheckCheck,
+    Wallet,
+    ShieldCheck,
+    CheckCircle2,
+    AlertTriangle,
+    Megaphone,
+    Info,
+    Trash2,
+    Check,
+    ExternalLink,
+} from 'lucide-react';
 
-export default function Notifications({ notifications }: { notifications: { data?: any[] } | any[] }) {
-    const list = Array.isArray(notifications) ? notifications : (notifications?.data || []);
+interface NotifItem {
+    id: number;
+    title: string;
+    message: string;
+    type?: string;
+    link?: string | null;
+    read_at?: string | null;
+    created_at?: string;
+    created_at_bd?: string;
+}
+
+interface PaginationLink {
+    url: string | null;
+    label: string;
+    active: boolean;
+}
+
+interface Props {
+    notifications: { data?: NotifItem[]; links?: PaginationLink[]; total?: number } | NotifItem[];
+    filter?: string;
+    unreadCount?: number;
+    totalCount?: number;
+}
+
+function getNotifVisual(type?: string) {
+    switch (type) {
+        case 'wallet':
+            return { icon: Wallet, cls: 'bg-emerald-50 text-brand-700 border-emerald-200' };
+        case 'kyc':
+            return { icon: ShieldCheck, cls: 'bg-sky-50 text-sky-700 border-sky-200' };
+        case 'success':
+            return { icon: CheckCircle2, cls: 'bg-teal-50 text-teal-700 border-teal-200' };
+        case 'warning':
+            return { icon: AlertTriangle, cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+        case 'notice':
+            return { icon: Megaphone, cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+        default:
+            return { icon: Info, cls: 'bg-slate-100 text-slate-600 border-slate-200' };
+    }
+}
+
+export default function Notifications({ notifications, filter = 'all', unreadCount = 0, totalCount = 0 }: Props) {
+    const { flash } = usePage().props as any;
+    const list: NotifItem[] = Array.isArray(notifications) ? notifications : notifications?.data || [];
+    const links: PaginationLink[] = Array.isArray(notifications) ? [] : notifications?.links || [];
+
+    const filters = [
+        { id: 'all', label: `সব (${totalCount})` },
+        { id: 'unread', label: `অপঠিত (${unreadCount})` },
+        { id: 'wallet', label: 'ওয়ালেট ও আয়' },
+        { id: 'kyc', label: 'KYC ভেরিফিকেশন' },
+        { id: 'system', label: 'সিস্টেম ও নোটিশ' },
+    ];
+
+    const switchFilter = (next: string) => {
+        router.get('/notifications', { filter: next }, { preserveState: true, preserveScroll: true });
+    };
+
+    const handleOpenNotification = (n: NotifItem) => {
+        if (!n.read_at) {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            fetch(`/notifications/${n.id}/read`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                keepalive: true,
+            }).catch(() => {});
+        }
+        if (n.link) {
+            router.visit(n.link);
+        } else if (!n.read_at) {
+            router.post(`/notifications/${n.id}/read`, {}, { preserveScroll: true });
+        }
+    };
 
     return (
         <MainLayout>
-            <Head title="নটিফিকেশন সেন্টার" />
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
-                            <Bell className="w-6 h-6 text-brand-600" /> নটিফিকেশন ({list.length})
-                        </h1>
-                        <p className="text-xs text-slate-500">ওয়ালেট, রেফারেল, KYC ও অ্যাকাউন্ট আপডেটসমূহ</p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => router.post('/notifications/read-all')}
-                        className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold flex items-center gap-1.5"
-                    >
-                        <CheckCheck className="w-4 h-4" /> সব পড়া হয়েছে
-                    </button>
-                </div>
+            <Head title="নটিফিকেশন সেন্টার | ATRBD" />
 
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
                 <DashboardNav />
 
-                <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-2xs">
+                {flash?.success && (
+                    <div className="px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+                        {flash.success}
+                    </div>
+                )}
+
+                {/* Header Card */}
+                <div className="bg-white rounded-[24px] border border-emerald-100 p-5 sm:p-6 shadow-card flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center gap-2">
+                            <Bell className="w-6 h-6 text-brand-600" />
+                            <span>নটিফিকেশন সেন্টার</span>
+                            {unreadCount > 0 && (
+                                <span className="px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-xs font-black">
+                                    {unreadCount} অপঠিত
+                                </span>
+                            )}
+                        </h1>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            ওয়ালেট, ডিজাইন বিক্রি, রেফারেল, KYC ও অ্যাডমিন নোটিশের সব আপডেট (বাংলাদেশ সময়)
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        {unreadCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => router.post('/notifications/read-all', {}, { preserveScroll: true })}
+                                className="px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold flex items-center gap-1.5 shadow-xs"
+                            >
+                                <CheckCheck className="w-4 h-4" /> সব পড়া হয়েছে
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (confirm('পড়া হয়ে যাওয়া সব নটিফিকেশন মুছে ফেলবেন?')) {
+                                    router.post('/notifications/clear-read', {}, { preserveScroll: true });
+                                }
+                            }}
+                            className="px-3.5 py-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold flex items-center gap-1.5"
+                        >
+                            <Trash2 className="w-3.5 h-3.5" /> পঠিতগুলো মুছুন
+                        </button>
+                    </div>
+                </div>
+
+                {/* Filter Tabs */}
+                <div className="bg-white rounded-[20px] p-2 border border-emerald-100 shadow-card flex items-center gap-1.5 overflow-x-auto">
+                    {filters.map((f) => {
+                        const active = filter === f.id;
+                        return (
+                            <button
+                                key={f.id}
+                                type="button"
+                                onClick={() => switchFilter(f.id)}
+                                className={`px-4 py-2 rounded-full text-xs font-extrabold whitespace-nowrap transition-all ${
+                                    active
+                                        ? 'emerald-gradient text-white shadow-xs'
+                                        : 'text-slate-600 hover:text-brand-700 hover:bg-brand-50'
+                                }`}
+                            >
+                                {f.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {/* Notifications List */}
+                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden">
                     {list.length === 0 ? (
-                        <p className="text-center py-10 text-xs text-slate-400">কোনো নোটিফিকেশন নেই।</p>
+                        <div className="py-14 text-center space-y-2">
+                            <Bell className="w-10 h-10 text-emerald-200 mx-auto" />
+                            <p className="text-sm font-bold text-slate-500">এই ফিল্টারে কোনো নটিফিকেশন নেই।</p>
+                        </div>
                     ) : (
-                        <div className="divide-y divide-slate-100">
-                            {list.map((n: any) => (
-                                <div key={n.id} className={`py-3.5 px-3 rounded-xl flex items-start justify-between gap-3 ${!n.read_at ? 'bg-brand-50/50' : ''}`}>
-                                    <div>
-                                        <p className="text-xs font-extrabold text-slate-900">{n.title}</p>
-                                        <p className="text-xs text-slate-600 mt-0.5">{n.message}</p>
-                                        <p className="text-[10px] text-slate-400 mt-1">{n.created_at?.slice(0, 16).replace('T', ' ')}</p>
+                        <div className="divide-y divide-emerald-50">
+                            {list.map((n) => {
+                                const visual = getNotifVisual(n.type);
+                                const Icon = visual.icon;
+                                const isUnread = !n.read_at;
+                                return (
+                                    <div
+                                        key={n.id}
+                                        className={`p-4 sm:p-5 flex items-start justify-between gap-3 transition-colors ${
+                                            isUnread ? 'bg-emerald-50/50' : 'hover:bg-slate-50/70'
+                                        }`}
+                                    >
+                                        <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                                            <div className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${visual.cls}`}>
+                                                <Icon className="w-5 h-5" />
+                                            </div>
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {isUnread && <span className="w-2 h-2 rounded-full bg-brand-600 shrink-0" />}
+                                                    <p className="text-xs sm:text-sm font-black text-slate-900">{n.title}</p>
+                                                </div>
+                                                <p className="text-xs text-slate-600 mt-1 leading-relaxed">{n.message}</p>
+                                                <p className="text-[11px] text-slate-400 font-semibold mt-1.5">
+                                                    {n.created_at_bd || n.created_at?.slice(0, 16).replace('T', ' ')}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            {n.link && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleOpenNotification(n)}
+                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold"
+                                                >
+                                                    <span>দেখুন</span>
+                                                    <ExternalLink className="w-3 h-3" />
+                                                </button>
+                                            )}
+                                            {isUnread && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => router.post(`/notifications/${n.id}/read`, {}, { preserveScroll: true })}
+                                                    className="p-2 rounded-full bg-white hover:bg-emerald-50 text-brand-700 border border-emerald-200"
+                                                    title="পড়া হয়েছে মার্ক করুন"
+                                                >
+                                                    <Check className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={() => router.delete(`/notifications/${n.id}`, { preserveScroll: true })}
+                                                className="p-2 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-600"
+                                                title="মুছে ফেলুন"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
                                     </div>
-                                    {n.link && (
-                                        <Link href={n.link} className="text-xs font-bold text-brand-600 hover:underline shrink-0">দেখুন →</Link>
-                                    )}
-                                </div>
-                            ))}
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    {/* Pagination */}
+                    {links.length > 3 && (
+                        <div className="px-5 py-4 border-t border-emerald-50 flex flex-wrap items-center justify-center gap-1.5 bg-brand-50/20">
+                            {links.map((link, idx) =>
+                                link.url ? (
+                                    <Link
+                                        key={idx}
+                                        href={link.url}
+                                        preserveScroll
+                                        className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
+                                            link.active
+                                                ? 'emerald-gradient text-white shadow-xs'
+                                                : 'bg-white text-slate-600 border border-emerald-100 hover:bg-brand-50'
+                                        }`}
+                                        dangerouslySetInnerHTML={{ __html: link.label }}
+                                    />
+                                ) : (
+                                    <span
+                                        key={idx}
+                                        className="px-3 py-1.5 rounded-full text-xs font-bold text-slate-300"
+                                        dangerouslySetInnerHTML={{ __html: link.label }}
+                                    />
+                                )
+                            )}
                         </div>
                     )}
                 </div>

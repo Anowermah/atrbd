@@ -25,6 +25,8 @@ interface OverviewProps {
         balance: number;
         kycStatus: 'unverified' | 'pending' | 'verified' | 'rejected';
         latestKyc?: { status: string; admin_note?: string } | null;
+        minWithdrawal?: number;
+        withdrawalFeePercent?: number;
     };
     quotas: {
         freeCards: number;
@@ -113,9 +115,12 @@ export default function Overview({
     const [chatInput, setChatInput] = useState('');
     const [sendingChat, setSendingChat] = useState(false);
 
+    const minWithdrawal = Math.max(50, Number(wallet.minWithdrawal ?? 500));
+    const withdrawalFeePct = Number(wallet.withdrawalFeePercent ?? 0);
+
     // Forms
     const depositForm = useForm({ amount: 100, gateway: depositGateways[0]?.id || 'bkash' });
-    const withdrawForm = useForm({ amount: 500, gateway: 'bkash', account_number: user?.phone || '' });
+    const withdrawForm = useForm({ amount: minWithdrawal, gateway: 'bkash', account_number: user?.phone || '' });
     const kycForm = useForm({
         document_type: 'nid',
         document_number: '',
@@ -206,7 +211,7 @@ export default function Overview({
         ? (platform_settings.social_whatsapp.startsWith('http')
             ? platform_settings.social_whatsapp
             : `https://wa.me/${platform_settings.social_whatsapp.replace(/[^0-9]/g, '')}`)
-        : 'https://wa.me/8801580578930';
+        : '/contact';
 
     return (
         <MainLayout>
@@ -664,6 +669,7 @@ export default function Overview({
                             onChange={(e) => depositForm.setData('amount', Number(e.target.value))}
                             className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-bold"
                         />
+                        {depositForm.errors.amount && <p className="text-xs font-bold text-rose-600">{depositForm.errors.amount}</p>}
                         {depositGateways.length === 0 ? (
                             <p className="text-xs font-bold text-rose-600">বর্তমানে কোনো ডিপোজিট গেটওয়ে চালু নেই।</p>
                         ) : (
@@ -742,6 +748,13 @@ export default function Overview({
                             <label className="block font-bold">ডকুমেন্টের পেছনের অংশ (Back Side)</label>
                             <input type="file" accept="image/*" onChange={(e) => kycForm.setData('back_file', e.target.files?.[0] || null)} className="w-full text-xs" />
                         </div>
+                        {Object.values(kycForm.errors).length > 0 && (
+                            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-700 space-y-0.5">
+                                {Object.values(kycForm.errors).map((err, i) => (
+                                    <div key={i}>{String(err)}</div>
+                                ))}
+                            </div>
+                        )}
                         <button type="submit" disabled={kycForm.processing} className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold">
                             {kycForm.processing ? 'জমা হচ্ছে...' : 'তথ্য জমা দিন'}
                         </button>
@@ -760,17 +773,58 @@ export default function Overview({
                         className="bg-white rounded-[24px] max-w-md w-full p-6 space-y-4 shadow-2xl border border-emerald-100"
                     >
                         <div className="flex items-center justify-between">
-                            <h3 className="text-base font-black text-slate-900">টাকা উত্তোলন (bKash / Nagad)</h3>
+                            <h3 className="text-base font-black text-slate-900">টাকা উত্তোলন (bKash / Nagad / Rocket)</h3>
                             <button type="button" onClick={() => setWithdrawOpen(false)} className="p-1.5 rounded-full hover:bg-slate-100"><X className="w-4 h-4" /></button>
                         </div>
-                        <input type="number" min={100} max={wallet.balance} required value={withdrawForm.data.amount} onChange={(e) => withdrawForm.setData('amount', Number(e.target.value))} className="w-full rounded-2xl border-slate-200 text-sm font-bold" />
-                        <select value={withdrawForm.data.gateway} onChange={(e) => withdrawForm.setData('gateway', e.target.value)} className="w-full rounded-2xl border-slate-200 text-xs font-bold">
-                            <option value="bkash">bKash Personal</option>
-                            <option value="nagad">Nagad Personal</option>
-                            <option value="rocket">Rocket</option>
-                        </select>
-                        <input type="text" required placeholder="017XXXXXXXX" value={withdrawForm.data.account_number} onChange={(e) => withdrawForm.setData('account_number', e.target.value)} className="w-full rounded-2xl border-slate-200 text-xs" />
-                        <button type="submit" disabled={withdrawForm.processing} className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold">আবেদন জমা দিন</button>
+                        <div className="p-3 rounded-2xl bg-brand-50/70 border border-emerald-100 text-xs text-slate-700 flex items-center justify-between">
+                            <span>উপলব্ধ ব্যালেন্স: <strong className="text-brand-700">৳{wallet.balance.toFixed(2)}</strong></span>
+                            <span>ন্যূনতম: <strong>৳{minWithdrawal}</strong></span>
+                        </div>
+                        {wallet.balance < minWithdrawal ? (
+                            <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-900">
+                                টাকা উত্তোলনের জন্য আপনার ওয়ালেটে কমপক্ষে ৳{minWithdrawal} ব্যালেন্স থাকতে হবে।
+                            </div>
+                        ) : (
+                            <>
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">উত্তোলনের পরিমাণ (৳)</label>
+                                    <input
+                                        type="number"
+                                        min={minWithdrawal}
+                                        max={Math.floor(wallet.balance)}
+                                        required
+                                        value={withdrawForm.data.amount}
+                                        onChange={(e) => withdrawForm.setData('amount', Number(e.target.value))}
+                                        className="w-full rounded-2xl border-emerald-200 text-sm font-bold"
+                                    />
+                                    {withdrawalFeePct > 0 && (
+                                        <p className="text-[11px] text-slate-500 mt-1">
+                                            প্রসেসিং ফি ({withdrawalFeePct}%): ৳{((withdrawForm.data.amount || 0) * (withdrawalFeePct / 100)).toFixed(2)} · আপনি পাবেন: ৳{((withdrawForm.data.amount || 0) * (1 - withdrawalFeePct / 100)).toFixed(2)}
+                                        </p>
+                                    )}
+                                    {withdrawForm.errors.amount && <p className="text-xs font-bold text-rose-600 mt-1">{withdrawForm.errors.amount}</p>}
+                                </div>
+                                <select value={withdrawForm.data.gateway} onChange={(e) => withdrawForm.setData('gateway', e.target.value)} className="w-full rounded-2xl border-emerald-200 text-xs font-bold">
+                                    <option value="bkash">bKash Personal</option>
+                                    <option value="nagad">Nagad Personal</option>
+                                    <option value="rocket">Rocket</option>
+                                </select>
+                                <div>
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="১১ ডিজিটের মোবাইল নম্বর (যেমন: 017XXXXXXXX)"
+                                        value={withdrawForm.data.account_number}
+                                        onChange={(e) => withdrawForm.setData('account_number', e.target.value)}
+                                        className="w-full rounded-2xl border-emerald-200 text-xs"
+                                    />
+                                    {withdrawForm.errors.account_number && <p className="text-xs font-bold text-rose-600 mt-1">{withdrawForm.errors.account_number}</p>}
+                                </div>
+                                <button type="submit" disabled={withdrawForm.processing} className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50">
+                                    {withdrawForm.processing ? 'জমা হচ্ছে...' : 'উত্তোলন আবেদন জমা দিন'}
+                                </button>
+                            </>
+                        )}
                     </form>
                 </div>
             )}

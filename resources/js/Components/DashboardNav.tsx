@@ -4,8 +4,9 @@ import { useLanguage } from '@/Context/LanguageContext';
 import { LayoutDashboard, PlusCircle, Image, Bookmark, Settings, Wallet, ShoppingBag, Users, Bell, Sparkles } from 'lucide-react';
 
 export default function DashboardNav() {
-    const { url } = usePage();
+    const { url, props } = usePage();
     const { language, t } = useLanguage();
+    const unreadNotifs = Number((props as any)?.notifications_summary?.unreadCount || 0);
 
     const links = [
         { href: '/dashboard', label: t('dashboard'), icon: LayoutDashboard, exact: true },
@@ -16,7 +17,7 @@ export default function DashboardNav() {
         { href: '/dashboard/purchased', label: language === 'bn' ? 'কেনা আইটেম' : 'Purchased', icon: ShoppingBag },
         { href: '/dashboard/transactions', label: language === 'bn' ? 'লেনদেন' : 'Transactions', icon: Wallet },
         { href: '/refer', label: language === 'bn' ? 'রেফার ও আয়' : 'Refer & Earn', icon: Users },
-        { href: '/notifications', label: language === 'bn' ? 'নটিফিকেশন' : 'Notifications', icon: Bell },
+        { href: '/notifications', label: language === 'bn' ? 'নটিফিকেশন' : 'Notifications', icon: Bell, badge: unreadNotifs },
         { href: '/profile', label: t('profileSettings'), icon: Settings },
     ];
 
@@ -38,6 +39,15 @@ export default function DashboardNav() {
                         >
                             <Icon className={`w-3.5 h-3.5 shrink-0 ${isActive ? 'text-white' : 'text-brand-600/70'}`} />
                             <span className="whitespace-nowrap">{item.label}</span>
+                            {(item as any).badge > 0 && (
+                                <span
+                                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black leading-none ${
+                                        isActive ? 'bg-amber-300 text-slate-950' : 'bg-rose-600 text-white'
+                                    }`}
+                                >
+                                    {(item as any).badge > 99 ? '99+' : (item as any).badge}
+                                </span>
+                            )}
                         </Link>
                     );
                 })}

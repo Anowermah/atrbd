@@ -499,8 +499,22 @@ class AdminController extends Controller implements HasMiddleware
         ]);
 
         $campaign = Campaign::findOrFail($id);
+        $oldStatus = $campaign->status;
         $campaign->status = $request->status;
         $campaign->save();
+
+        if ($campaign->creator_id && $oldStatus !== $campaign->status && in_array($campaign->status, ['published', 'rejected'], true)) {
+            $title = $campaign->title_bn ?: $campaign->title;
+            UserNotification::notifyUser(
+                (int) $campaign->creator_id,
+                $campaign->status === 'published' ? 'আপনার ফ্রেমটি প্রকাশিত হয়েছে!' : 'আপনার ফ্রেমটি বাতিল করা হয়েছে',
+                $campaign->status === 'published'
+                    ? "অভিনন্দন! আপনার \"{$title}\" ফ্রেমটি অ্যাডমিন অনুমোদন করেছেন এবং এখন সাইটে লাইভ আছে।"
+                    : "আপনার \"{$title}\" ফ্রেমটি মডারেশনে বাতিল করা হয়েছে। প্রয়োজনে সংশোধন করে আবার আপলোড করুন।",
+                $campaign->status === 'published' ? 'success' : 'warning',
+                $campaign->status === 'published' ? '/campaigns/'.$campaign->slug : '/creator/studio'
+            );
+        }
 
         return back()->with('success', 'Campaign status updated to '.$request->status.'.');
     }

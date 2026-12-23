@@ -112,6 +112,8 @@ class DashboardController extends Controller
                 'balance' => (float) ($user->wallet_balance ?? 0),
                 'kycStatus' => (string) ($user->kyc_status ?? 'unverified'),
                 'latestKyc' => $latestKyc,
+                'minWithdrawal' => max(50, (int) PlatformSetting::get('min_withdrawal_amount', 500)),
+                'withdrawalFeePercent' => (float) PlatformSetting::get('withdrawal_fee_percent', 0),
             ],
             'quotas' => [
                 'freeCards' => (int) ($user->free_news_cards_remaining ?? 5),
@@ -122,7 +124,9 @@ class DashboardController extends Controller
             ],
             'trial' => [
                 'eligible' => $user->trial_started_at === null,
-                'days' => $user->referred_by_id ? 7 : 5,
+                'days' => $user->referred_by_id
+                    ? max(1, (int) PlatformSetting::get('trial_days_referred', 7))
+                    : max(1, (int) PlatformSetting::get('trial_days_default', 5)),
                 'startedAt' => $user->trial_started_at?->toIso8601String(),
             ],
             'referral' => [
@@ -234,6 +238,13 @@ class DashboardController extends Controller
             '/dashboard/transactions'
         );
 
+        UserNotification::notifyAdmins(
+            'নতুন টাকা উত্তোলন আবেদন',
+            "{$user->name} ৳".number_format($amount, 0).' ('.strtoupper($validated['gateway']).') উত্তোলনের আবেদন করেছেন।',
+            'wallet',
+            '/admin/finance?tab=payouts'
+        );
+
         return back()->with('success', 'টাকা উত্তোলনের আবেদন জমা হয়েছে! অ্যাডমিন অনুমোদনের পর পাঠানো হবে।');
     }
 
@@ -275,6 +286,13 @@ class DashboardController extends Controller
             'আপনার KYC তথ্য পর্যালোচনার জন্য জমা হয়েছে। অনুমোদনের পর ওয়ালেট উত্তোলন আনলক হবে।',
             'kyc',
             '/dashboard'
+        );
+
+        UserNotification::notifyAdmins(
+            'নতুন KYC ভেরিফিকেশন আবেদন',
+            "{$user->name} ({$user->email}) KYC ডকুমেন্ট জমা দিয়েছেন।",
+            'kyc',
+            '/admin/photocard-hub?tab=finance'
         );
 
         return back()->with('success', 'ভেরিফিকেশন তথ্য সফলভাবে জমা হয়েছে!');
@@ -352,7 +370,48 @@ class DashboardController extends Controller
     {
         $items = Schema::hasTable('purchased_items')
             ? PurchasedItem::where('user_id', Auth::id())->latest()->paginate(15)
-            : [];
+            : new LengthAwarePaginator([], 0, 15);
+
+        if ($items instanceof LengthAwarePaginator) {
+            $campaignIds = $items->getCollection()
+                ->where('purchasable_type', Campaign::class)
+                ->pluck('purchasable_id')
+                ->filter()
+                ->all();
+            $campaignSlugs = ! empty($campaignIds)
+                ? Campaign::whereIn('id', $campaignIds)->pluck('slug', 'id')->all()
+                : [];
+
+            $items->getCollection()->transform(function ($item) use ($campaignSlugs) {
+                $actionUrl = null;
+                $actionLabel = null;
+                $kindLabel = 'আইটেম';
+
+                if ($item->purchasable_type === \App\Models\DesignResource::class && $item->purchasable_id) {
+                    $actionUrl = '/design-resources/'.$item->purchasable_id.'/download';
+                    $actionLabel = 'ফাইল ডাউনলোড';
+                    $kindLabel = 'ডিজাইন রিসোর্স';
+                } elseif ($item->purchasable_type === Campaign::class && isset($campaignSlugs[$item->purchasable_id])) {
+                    $actionUrl = '/campaigns/'.$campaignSlugs[$item->purchasable_id];
+                    $actionLabel = 'ফ্রেম ওপেন করুন';
+                    $kindLabel = 'প্রিমিয়াম ফ্রেম';
+                } elseif ($item->purchasable_type === SubscriptionPlan::class) {
+                    $actionUrl = '/news-card/maker';
+                    $actionLabel = 'স্টুডিও ব্যবহার করুন';
+                    $kindLabel = 'সাবস্ক্রিপশন প্ল্যান';
+                } elseif (in_array($item->purchasable_type, ['voice_pack', 'reel_pack'], true)) {
+                    $actionUrl = '/news-card/video';
+                    $actionLabel = 'ভিডিও/ভয়েস মেকার';
+                    $kindLabel = $item->purchasable_type === 'voice_pack' ? 'AI কণ্ঠ প্যাক' : 'রিল ভিডিও প্যাক';
+                }
+
+                $item->action_url = $actionUrl;
+                $item->action_label = $actionLabel;
+                $item->kind_label = $kindLabel;
+
+                return $item;
+            });
+        }
 
         return Inertia::render('Dashboard/Purchased', [
             'items' => $items,
@@ -374,12 +433,18 @@ class DashboardController extends Controller
             ? (float) WalletTransaction::where('user_id', $user->id)->where('type', 'referral_bonus')->sum('amount')
             : 0.0;
         $bonusLogs = Schema::hasTable('wallet_transactions')
-            ? WalletTransaction::where('user_id', $user->id)->where('type', 'referral_bonus')->latest()->take(15)->get()
+            ? WalletTransaction::where('user_id', $user->id)->where('type', 'referral_bonus')->latest()->take(20)->get()
             : [];
 
         return Inertia::render('Dashboard/Refer', [
             'referralCode' => $code,
             'referralUrl' => url('/register?ref='.$code),
+            'referralConfig' => [
+                'commissionPercent' => max(0, (int) PlatformSetting::get('referral_commission_percent', 20)),
+                'minWithdrawal' => max(50, (int) PlatformSetting::get('min_withdrawal_amount', 500)),
+                'trialDaysDefault' => max(1, (int) PlatformSetting::get('trial_days_default', 5)),
+                'trialDaysReferred' => max(1, (int) PlatformSetting::get('trial_days_referred', 7)),
+            ],
             'stats' => [
                 'joinedCount' => $joined,
                 'paidCount' => $paidCount,
@@ -390,17 +455,127 @@ class DashboardController extends Controller
     }
 
     /**
-     * Notifications center (/notifications).
+     * Notifications center (/notifications) with category/unread filters and pagination.
      */
-    public function notifications(): Response
+    public function notifications(Request $request): Response
     {
-        $items = Schema::hasTable('user_notifications')
-            ? UserNotification::where('user_id', Auth::id())->latest()->paginate(20)
-            : [];
+        $filter = (string) $request->query('filter', 'all');
+        $userId = (int) Auth::id();
+
+        $unreadCount = 0;
+        $totalCount = 0;
+        $items = new LengthAwarePaginator([], 0, 20);
+
+        if (Schema::hasTable('user_notifications')) {
+            $unreadCount = UserNotification::where('user_id', $userId)->whereNull('read_at')->count();
+            $totalCount = UserNotification::where('user_id', $userId)->count();
+
+            $q = UserNotification::where('user_id', $userId)->latest();
+            if ($filter === 'unread') {
+                $q->whereNull('read_at');
+            } elseif ($filter === 'wallet') {
+                $q->where('type', 'wallet');
+            } elseif ($filter === 'kyc') {
+                $q->where('type', 'kyc');
+            } elseif ($filter === 'system') {
+                $q->whereNotIn('type', ['wallet', 'kyc']);
+            }
+
+            $items = $q->paginate(20)->withQueryString();
+            $items->getCollection()->transform(function (UserNotification $n) {
+                $n->setAttribute('created_at_bd', $n->created_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'));
+
+                return $n;
+            });
+        }
 
         return Inertia::render('Dashboard/Notifications', [
             'notifications' => $items,
+            'filter' => $filter,
+            'unreadCount' => $unreadCount,
+            'totalCount' => $totalCount,
         ]);
+    }
+
+    /**
+     * Lightweight JSON polling endpoint for live Navbar bell updates.
+     */
+    public function notificationsSummary(): JsonResponse
+    {
+        $userId = (int) Auth::id();
+        if (! Schema::hasTable('user_notifications')) {
+            return response()->json(['unreadCount' => 0, 'items' => []]);
+        }
+
+        $items = UserNotification::where('user_id', $userId)
+            ->latest()
+            ->take(8)
+            ->get()
+            ->map(fn (UserNotification $n) => [
+                'id' => $n->id,
+                'title' => $n->title,
+                'message' => $n->message,
+                'type' => $n->type,
+                'link' => $n->link,
+                'read_at' => $n->read_at?->toIso8601String(),
+                'created_at_bd' => $n->created_at?->setTimezone('Asia/Dhaka')->format('d M, h:i A'),
+            ]);
+
+        return response()->json([
+            'unreadCount' => UserNotification::where('user_id', $userId)->whereNull('read_at')->count(),
+            'items' => $items,
+        ]);
+    }
+
+    /**
+     * Mark a single notification as read.
+     */
+    public function markNotificationRead(int $id): RedirectResponse|JsonResponse
+    {
+        if (Schema::hasTable('user_notifications')) {
+            UserNotification::where('id', $id)
+                ->where('user_id', Auth::id())
+                ->whereNull('read_at')
+                ->update(['read_at' => now()]);
+        }
+
+        if (request()->expectsJson()) {
+            return response()->json(['success' => true]);
+        }
+
+        return back();
+    }
+
+    /**
+     * Delete a single notification owned by the current user.
+     */
+    public function destroyNotification(int $id): RedirectResponse|JsonResponse
+    {
+        if (Schema::hasTable('user_notifications')) {
+            UserNotification::where('id', $id)
+                ->where('user_id', Auth::id())
+                ->delete();
+        }
+
+        if (request()->expectsJson()) {
+            return response()->json(['success' => true]);
+        }
+
+        return back()->with('success', 'নটিফিকেশন মুছে ফেলা হয়েছে।');
+    }
+
+    /**
+     * Clear all already-read notifications for the current user.
+     */
+    public function clearReadNotifications(): RedirectResponse
+    {
+        if (Schema::hasTable('user_notifications')) {
+            UserNotification::where('user_id', Auth::id())
+                ->whereNotNull('read_at')
+                ->delete();
+        }
+
+        return back()->with('success', 'পড়া হয়ে যাওয়া সব নটিফিকেশন মুছে ফেলা হয়েছে।');
     }
 
     /**

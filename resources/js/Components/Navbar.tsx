@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
-import { Link, usePage } from '@inertiajs/react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, router, usePage } from '@inertiajs/react';
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import { ThemeToggleButton } from '@/Components/ThemeToggleButton';
 import { useLanguage } from '@/Context/LanguageContext';
 import {
     Search, Sparkles, LayoutDashboard, Image, Bookmark, Settings,
-    ShieldCheck, LogOut, ChevronDown, Plus, Scissors, Newspaper, Bell, UserCog
+    ShieldCheck, LogOut, ChevronDown, Plus, Scissors, Newspaper, Bell, UserCog, CheckCheck
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -20,8 +20,80 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
     const [suiteDropdownOpen, setSuiteDropdownOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
-    const unreadCount = notifications_summary?.unreadCount || 0;
-    const recentNotifs = notifications_summary?.items || [];
+    const notifRef = useRef<HTMLDivElement | null>(null);
+    const [liveUnread, setLiveUnread] = useState<number>(notifications_summary?.unreadCount || 0);
+    const [liveNotifs, setLiveNotifs] = useState<any[]>(notifications_summary?.items || []);
+
+    useEffect(() => {
+        setLiveUnread(notifications_summary?.unreadCount || 0);
+        setLiveNotifs(notifications_summary?.items || []);
+    }, [notifications_summary?.unreadCount, notifications_summary?.items]);
+
+    // Close notification dropdown on outside click or Escape
+    useEffect(() => {
+        if (!notifOpen) return;
+        const onPointerDown = (e: MouseEvent) => {
+            if (notifRef.current && !notifRef.current.contains(e.target as Node)) {
+                setNotifOpen(false);
+            }
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setNotifOpen(false);
+        };
+        document.addEventListener('mousedown', onPointerDown);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', onPointerDown);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [notifOpen]);
+
+    // Lightweight 45s background polling for real-time notifications when tab is visible
+    useEffect(() => {
+        if (!user) return;
+        const fetchLatest = async () => {
+            if (document.visibilityState !== 'visible') return;
+            try {
+                const res = await fetch('/api/notifications/summary', { headers: { Accept: 'application/json' } });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (typeof data.unreadCount === 'number') setLiveUnread(data.unreadCount);
+                if (Array.isArray(data.items)) setLiveNotifs(data.items);
+            } catch {
+                // Silent poll fallback
+            }
+        };
+        const timer = window.setInterval(fetchLatest, 45000);
+        return () => window.clearInterval(timer);
+    }, [user?.id]);
+
+    const unreadCount = liveUnread;
+    const recentNotifs = liveNotifs;
+
+    const handleNotificationClick = (n: any) => {
+        setNotifOpen(false);
+        if (!n.read_at) {
+            setLiveUnread((prev) => Math.max(0, prev - 1));
+            setLiveNotifs((prev) => prev.map((it) => (it.id === n.id ? { ...it, read_at: new Date().toISOString() } : it)));
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            fetch(`/notifications/${n.id}/read`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                keepalive: true,
+            }).catch(() => {});
+        }
+        router.visit(n.link || '/notifications');
+    };
+
+    const handleMarkAllRead = () => {
+        setLiveUnread(0);
+        setLiveNotifs((prev) => prev.map((it) => ({ ...it, read_at: it.read_at || new Date().toISOString() })));
+        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        fetch('/notifications/read-all', {
+            method: 'POST',
+            headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+        }).catch(() => {});
+    };
 
     const isAiEnabled = (platform_settings?.ai_assistant_enabled !== false) &&
         (platform_settings?.ai_studio_page_enabled !== false);
@@ -190,7 +262,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                         <ThemeToggleButton />
 
                         {user && (
-                            <div className="relative shrink-0">
+                            <div ref={notifRef} className="relative shrink-0">
                                 <button
                                     type="button"
                                     onClick={() => setNotifOpen((prev) => !prev)}
@@ -199,33 +271,50 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                 >
                                     <Bell className="w-3.5 h-3.5" />
                                     {unreadCount > 0 && (
-                                        <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center">
-                                            {unreadCount}
+                                        <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center animate-pulse">
+                                            {unreadCount > 99 ? '99+' : unreadCount}
                                         </span>
                                     )}
                                 </button>
                                 {notifOpen && (
-                                    <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-2xl border border-emerald-100 p-3 z-50 space-y-2">
-                                        <div className="flex items-center justify-between pb-2 border-b border-slate-100 text-xs font-extrabold">
-                                            <span>নটিফিকেশন</span>
-                                            <Link href="/notifications" onClick={() => setNotifOpen(false)} className="text-brand-600 hover:underline text-[11px]">
-                                                সকল দেখুন
-                                            </Link>
+                                    <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-2xl border border-emerald-100 p-3 z-50 space-y-2">
+                                        <div className="flex items-center justify-between pb-2 border-b border-emerald-50 text-xs font-extrabold">
+                                            <span className="text-slate-900">
+                                                নটিফিকেশন {unreadCount > 0 ? `(${unreadCount})` : ''}
+                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                {unreadCount > 0 && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleMarkAllRead}
+                                                        className="text-slate-500 hover:text-brand-700 text-[11px] inline-flex items-center gap-0.5 font-bold"
+                                                        title="সব পড়া হয়েছে"
+                                                    >
+                                                        <CheckCheck className="w-3.5 h-3.5" />
+                                                    </button>
+                                                )}
+                                                <Link href="/notifications" onClick={() => setNotifOpen(false)} className="text-brand-700 hover:underline text-[11px]">
+                                                    সকল দেখুন
+                                                </Link>
+                                            </div>
                                         </div>
                                         {recentNotifs.length === 0 ? (
-                                            <p className="text-xs text-slate-400 text-center py-4">কোনো নটিফিকেশন নেই</p>
+                                            <p className="text-xs text-slate-400 text-center py-5">কোনো নটিফিকেশন নেই</p>
                                         ) : (
-                                            <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                                            <div className="space-y-1.5 max-h-64 overflow-y-auto">
                                                 {recentNotifs.map((n: any) => (
-                                                    <Link
+                                                    <button
                                                         key={n.id}
-                                                        href={n.link || '/notifications'}
-                                                        onClick={() => setNotifOpen(false)}
-                                                        className={`block p-2 rounded-xl text-xs hover:bg-emerald-50/60 ${!n.read_at ? 'bg-brand-50' : ''}`}
+                                                        type="button"
+                                                        onClick={() => handleNotificationClick(n)}
+                                                        className={`w-full text-left block p-2.5 rounded-xl text-xs hover:bg-emerald-50/70 transition-colors ${!n.read_at ? 'bg-brand-50/80 border border-emerald-100' : ''}`}
                                                     >
-                                                        <p className="font-bold text-slate-900">{n.title}</p>
-                                                        <p className="text-[11px] text-slate-500 line-clamp-2">{n.message}</p>
-                                                    </Link>
+                                                        <div className="flex items-center gap-1.5">
+                                                            {!n.read_at && <span className="w-1.5 h-1.5 rounded-full bg-brand-600 shrink-0" />}
+                                                            <p className="font-extrabold text-slate-900 truncate">{n.title}</p>
+                                                        </div>
+                                                        <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5">{n.message}</p>
+                                                    </button>
                                                 ))}
                                             </div>
                                         )}

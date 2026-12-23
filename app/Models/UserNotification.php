@@ -45,4 +45,23 @@ class UserNotification extends Model
             return null;
         }
     }
+
+    /**
+     * Notify all active Admin & Super Admin users safely (e.g. new KYC, withdrawal, or pending design).
+     */
+    public static function notifyAdmins(string $title, string $message, string $type = 'info', ?string $link = null): void
+    {
+        try {
+            $adminIds = User::whereIn('role', ['super_admin', 'admin'])
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', 'active');
+                })
+                ->pluck('id');
+
+            foreach ($adminIds as $adminId) {
+                self::notifyUser((int) $adminId, $title, $message, $type, $link);
+            }
+        } catch (\Throwable) {
+        }
+    }
 }
