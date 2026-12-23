@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import {
     LayoutDashboard,
@@ -24,6 +24,7 @@ import {
     Sliders,
     Layout,
     ChevronRight,
+    ChevronDown,
     ShieldCheck,
     Newspaper,
     UserCog,
@@ -34,6 +35,11 @@ import {
     MessageSquareText,
     Wallet,
     KeyRound,
+    Package,
+    CreditCard,
+    Bell,
+    UserCheck,
+    Crown,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -73,8 +79,10 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const [collapsed, setCollapsed] = useState(false);
     const [commandOpen, setCommandOpen] = useState(false);
     const [commandQuery, setCommandQuery] = useState('');
+    const [pendingOpen, setPendingOpen] = useState(false);
     const [clearingCache, setClearingCache] = useState(false);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
+    const pendingRef = useRef<HTMLDivElement>(null);
 
     const flashKey = `${flash?.success || ''}|${flash?.error || ''}`;
     const showSuccess = Boolean(flash?.success) && dismissedFlash !== flashKey;
@@ -92,15 +100,26 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             } else if (e.key === 'Escape') {
                 setCommandOpen(false);
                 setMobileOpen(false);
+                setPendingOpen(false);
+            }
+        };
+        const handleClickOutside = (e: MouseEvent) => {
+            if (pendingRef.current && !pendingRef.current.contains(e.target as Node)) {
+                setPendingOpen(false);
             }
         };
         window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
     }, []);
 
-    // Simplified 4-group sidebar navigation (dynamically filtered by Super Admin permission controls)
-    const navGroups: { heading: string; items: NavItem[] }[] = [
+    // Clean 5-group Accordion sidebar navigation (filtered by Super Admin permission controls)
+    const navGroups: { id: string; heading: string; items: NavItem[] }[] = [
         {
+            id: 'dashboard',
             heading: 'ড্যাশবোর্ড',
             items: [
                 { href: '/admin', label: 'ওভারভিউ', icon: LayoutDashboard, exact: true },
@@ -108,7 +127,8 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             ],
         },
         {
-            heading: 'কনটেন্ট ও ফ্রেম',
+            id: 'store',
+            heading: 'ডিজাইন ও স্টোর',
             items: [
                 ...(canAdmin('manage_campaigns')
                     ? [
@@ -121,45 +141,68 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                         },
                     ]
                     : []),
+                ...(canAdmin('manage_hub_content')
+                    ? [
+                        {
+                            href: '/admin/photocard-hub?tab=resources',
+                            label: 'ডিজাইন রিসোর্স',
+                            icon: Package,
+                            badge: adminBadges?.pendingResources || 0,
+                            badgeColor: 'amber' as const,
+                        },
+                    ]
+                    : []),
                 ...(canAdmin('manage_categories')
                     ? [
                         { href: '/admin/categories', label: 'ক্যাটাগরি', icon: Grid },
                         { href: '/admin/campaign-types', label: 'ক্যাম্পেইন টাইপ', icon: Wand2 },
                     ]
                     : []),
-                ...(canAdmin('manage_hub_content')
-                    ? [{ href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও গাইড', icon: PlayCircle }]
-                    : []),
                 ...(canAdmin('manage_ads') ? [{ href: '/admin/advertisements', label: 'বিজ্ঞাপন (Ads)', icon: Megaphone }] : []),
             ],
         },
         {
-            heading: 'ইউজার ও ফাইন্যান্স',
+            id: 'hub',
+            heading: 'প্যাকেজ ও হাব',
+            items: [
+                ...(canAdmin('manage_hub_content')
+                    ? [
+                        { href: '/admin/photocard-hub?tab=plans', label: 'প্ল্যান ও প্রাইসিং', icon: Crown },
+                        { href: '/admin/photocard-hub?tab=templates', label: 'নিউজ ও অটো-পোস্ট', icon: Newspaper },
+                        { href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও কমিউনিটি', icon: PlayCircle },
+                    ]
+                    : []),
+            ],
+        },
+        {
+            id: 'money',
+            heading: 'ইউজার ও টাকা',
             items: [
                 ...(canAdmin('manage_users') ? [{ href: '/admin/users', label: 'ইউজার ও রোল', icon: Users }] : []),
                 ...(isSuperAdmin
                     ? [
                         {
                             href: '/admin/finance',
-                            label: 'ফিন্যান্স ও হিসাব',
+                            label: 'ফিন্যান্স ও উইথড্র',
                             icon: Wallet,
                             badge: adminBadges?.pendingWithdrawals || 0,
                             badgeColor: 'amber' as const,
                         },
-                        { href: '/admin/emails', label: 'ইমেইল নোটিশ', icon: Mail },
-                        { href: '/admin/sms', label: 'SMS নোটিশ', icon: MessageSquareText },
                     ]
                     : []),
-                ...(canAdmin('manage_kyc_support') || canAdmin('manage_hub_content')
+                ...(canAdmin('manage_kyc_support')
                     ? [
                         {
-                            href: '/admin/photocard-hub',
-                            label: 'পেমেন্ট, KYC ও হাব',
-                            icon: Newspaper,
-                            badge: adminBadges?.pendingHubTasks || 0,
+                            href: '/admin/photocard-hub?tab=finance',
+                            label: 'KYC ও সাপোর্ট',
+                            icon: UserCheck,
+                            badge: adminBadges?.pendingKyc || 0,
                             badgeColor: 'amber' as const,
                         },
                     ]
+                    : []),
+                ...(isSuperAdmin
+                    ? [{ href: '/admin/photocard-hub?tab=gateway', label: 'bKash ও গেটওয়ে', icon: CreditCard }]
                     : []),
                 ...(canAdmin('manage_reports')
                     ? [
@@ -175,14 +218,74 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             ],
         },
         {
-            heading: 'সিস্টেম ও প্রোফাইল',
+            id: 'system',
+            heading: 'মেসেজ ও সিস্টেম',
             items: [
-                ...(isSuperAdmin ? [{ href: '/admin/access-control', label: 'এক্সেস ও পারমিশন', icon: KeyRound }] : []),
-                { href: '/admin/profile', label: 'অ্যাডমিন প্রোফাইল', icon: UserCog },
+                ...(isSuperAdmin
+                    ? [
+                        { href: '/admin/emails', label: 'ইমেইল ও অটো-মেইল', icon: Mail },
+                        { href: '/admin/sms', label: 'SMS সেন্টার', icon: MessageSquareText },
+                        { href: '/admin/access-control', label: 'এক্সেস পারমিশন', icon: KeyRound },
+                    ]
+                    : []),
                 ...(canAdmin('manage_settings') ? [{ href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings }] : []),
+                { href: '/admin/profile', label: 'অ্যাডমিন প্রোফাইল', icon: UserCog },
             ],
         },
     ].filter((g) => g.items.length > 0);
+
+    const isItemActive = (item: NavItem): boolean => {
+        const cleanHref = item.href.split('#')[0];
+        if (cleanHref.includes('?tab=')) {
+            if (cleanHref === '/admin/photocard-hub?tab=finance') {
+                return url === '/admin/photocard-hub' || url === '/admin/photocard-hub?tab=finance';
+            }
+            return url === cleanHref;
+        }
+        if (item.exact) {
+            return url === cleanHref || url === `${cleanHref}/`;
+        }
+        return url === cleanHref || url.startsWith(`${cleanHref}/`) || url.startsWith(`${cleanHref}?`);
+    };
+
+    const activeGroupId = useMemo(() => {
+        for (const g of navGroups) {
+            if (g.items.some((item) => isItemActive(item))) {
+                return g.id;
+            }
+        }
+        return 'dashboard';
+    }, [url]);
+
+    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
+        dashboard: true,
+        [activeGroupId]: true,
+    }));
+
+    useEffect(() => {
+        setOpenGroups((prev) => ({
+            ...prev,
+            dashboard: true,
+            [activeGroupId]: true,
+        }));
+    }, [activeGroupId]);
+
+    const toggleGroup = (id: string) => {
+        setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+    };
+
+    const pendingQueues = useMemo(
+        () =>
+            [
+                { label: 'পেন্ডিং KYC ভেরিফিকেশন', count: Number(adminBadges?.pendingKyc || 0), href: '/admin/photocard-hub?tab=finance', color: 'text-amber-700 bg-amber-50 border-amber-200' },
+                { label: 'পেন্ডিং টাকা উত্তোলন', count: Number(adminBadges?.pendingWithdrawals || 0), href: '/admin/finance?tab=payouts', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+                { label: 'পেন্ডিং ডিজাইন রিসোর্স', count: Number(adminBadges?.pendingResources || 0), href: '/admin/photocard-hub?tab=resources', color: 'text-purple-700 bg-purple-50 border-purple-200' },
+                { label: 'পেন্ডিং ফ্রেম / ক্যাম্পেইন', count: Number(adminBadges?.pendingCampaigns || 0), href: '/admin/campaigns?status=pending', color: 'text-sky-700 bg-sky-50 border-sky-200' },
+                { label: 'পেন্ডিং রিপোর্ট', count: Number(adminBadges?.pendingReports || 0), href: '/admin/reports', color: 'text-rose-700 bg-rose-50 border-rose-200' },
+            ],
+        [adminBadges]
+    );
+    const totalPendingCount = Number(adminBadges?.totalPending || 0);
 
     const quickCommands = useMemo(
         () => [
@@ -222,19 +325,6 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             (item) => item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q)
         );
     }, [commandQuery, quickCommands]);
-
-    const isItemActive = (item: NavItem): boolean => {
-        if (item.href.includes('?tab=')) {
-            return url === item.href;
-        }
-        if (item.exact) {
-            return url === item.href || url === `${item.href}/`;
-        }
-        if (item.href === '/admin/photocard-hub') {
-            return url === '/admin/photocard-hub' || (url.startsWith('/admin/photocard-hub?') && !url.includes('tab=community'));
-        }
-        return url === item.href || url.startsWith(`${item.href}/`) || url.startsWith(`${item.href}?`);
-    };
 
     const handleClearCache = () => {
         setClearingCache(true);
@@ -294,55 +384,72 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 )}
             </div>
 
-            {/* Simplified 4-Group Navigation (compact spacing so all groups fit cleanly without clipping) */}
-            <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3 scrollbar-none">
-                {navGroups.map((group, groupIdx) => (
-                    <div
-                        key={group.heading}
-                        className={`space-y-0.5 ${isCompact && groupIdx > 0 ? 'pt-2 border-t border-emerald-100/80' : ''}`}
-                    >
-                        {!isCompact && (
-                            <div className="px-2.5 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                                {group.heading}
-                            </div>
-                        )}
-                        {group.items.map((item) => {
-                            const Icon = item.icon;
-                            const active = isItemActive(item);
-                            return (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    onClick={() => setMobileOpen(false)}
-                                    title={isCompact ? item.label : undefined}
-                                    className={`group flex items-center ${isCompact ? 'justify-center w-10 h-9 mx-auto' : 'justify-between px-2.5 py-1.5'} rounded-xl transition-all ${
-                                        active
-                                            ? 'emerald-gradient text-white shadow-sm shadow-brand-600/20 font-extrabold'
-                                            : 'text-slate-600 hover:text-brand-700 hover:bg-brand-50 font-semibold'
-                                    }`}
+            {/* Clean 5-Group Accordion Navigation (never overflows or clips) */}
+            <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2 scrollbar-none">
+                {navGroups.map((group, groupIdx) => {
+                    const isOpen = isCompact || Boolean(openGroups[group.id]);
+                    const groupPending = group.items.reduce((acc, it) => acc + (it.badge || 0), 0);
+                    return (
+                        <div
+                            key={group.id}
+                            className={`space-y-0.5 ${isCompact && groupIdx > 0 ? 'pt-2 border-t border-emerald-100/80' : ''}`}
+                        >
+                            {!isCompact && (
+                                <button
+                                    type="button"
+                                    onClick={() => toggleGroup(group.id)}
+                                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-brand-700 hover:bg-brand-50/60 transition-colors"
                                 >
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                        <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400 group-hover:text-brand-600'}`} />
-                                        {!isCompact && <span className="text-xs truncate">{item.label}</span>}
-                                    </div>
-                                    {!isCompact && item.badge && item.badge > 0 ? (
-                                        <span
-                                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                                                item.badgeColor === 'rose'
-                                                    ? 'bg-rose-500 text-white'
-                                                    : active
-                                                    ? 'bg-amber-300 text-slate-950'
-                                                    : 'bg-amber-100 text-amber-800'
+                                    <span>{group.heading}</span>
+                                    <span className="flex items-center gap-1.5">
+                                        {!isOpen && groupPending > 0 && (
+                                            <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">
+                                                {groupPending}
+                                            </span>
+                                        )}
+                                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${isOpen ? 'rotate-0' : '-rotate-90'}`} />
+                                    </span>
+                                </button>
+                            )}
+                            {isOpen &&
+                                group.items.map((item) => {
+                                    const Icon = item.icon;
+                                    const active = isItemActive(item);
+                                    return (
+                                        <Link
+                                            key={item.href}
+                                            href={item.href}
+                                            onClick={() => setMobileOpen(false)}
+                                            title={isCompact ? item.label : undefined}
+                                            className={`group flex items-center ${isCompact ? 'justify-center w-10 h-9 mx-auto' : 'justify-between px-2.5 py-1.5'} rounded-xl transition-all ${
+                                                active
+                                                    ? 'emerald-gradient text-white shadow-sm shadow-brand-600/20 font-extrabold'
+                                                    : 'text-slate-600 hover:text-brand-700 hover:bg-brand-50 font-semibold'
                                             }`}
                                         >
-                                            {item.badge}
-                                        </span>
-                                    ) : null}
-                                </Link>
-                            );
-                        })}
-                    </div>
-                ))}
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400 group-hover:text-brand-600'}`} />
+                                                {!isCompact && <span className="text-xs truncate">{item.label}</span>}
+                                            </div>
+                                            {!isCompact && item.badge && item.badge > 0 ? (
+                                                <span
+                                                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                                                        item.badgeColor === 'rose'
+                                                            ? 'bg-rose-500 text-white'
+                                                            : active
+                                                            ? 'bg-amber-300 text-slate-950'
+                                                            : 'bg-amber-100 text-amber-800'
+                                                    }`}
+                                                >
+                                                    {item.badge}
+                                                </span>
+                                            ) : null}
+                                        </Link>
+                                    );
+                                })}
+                        </div>
+                    );
+                })}
             </nav>
 
             {/* Sidebar Footer: Clickable Admin Profile Card + Actions */}
@@ -477,6 +584,49 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                 </span>
                                 <kbd className="px-1.5 py-0.5 text-[10px] font-bold bg-white text-slate-400 rounded border border-emerald-100">⌘K</kbd>
                             </button>
+
+                            {/* Top Bar Pending Alert Bell */}
+                            <div ref={pendingRef} className="relative">
+                                <button
+                                    type="button"
+                                    onClick={() => setPendingOpen((v) => !v)}
+                                    className="relative p-2 rounded-full bg-white hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-emerald-200/80 transition-all"
+                                    title="পেন্ডিং কাজের তালিকা"
+                                >
+                                    <Bell className="w-4 h-4" />
+                                    {totalPendingCount > 0 && (
+                                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow-xs">
+                                            {totalPendingCount > 99 ? '99+' : totalPendingCount}
+                                        </span>
+                                    )}
+                                </button>
+
+                                {pendingOpen && (
+                                    <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-2xl border border-emerald-100 overflow-hidden z-50">
+                                        <div className="px-4 py-3 bg-emerald-50/70 border-b border-emerald-100 flex items-center justify-between">
+                                            <span className="text-xs font-black text-slate-900">পেন্ডিং অ্যাকশন ({totalPendingCount})</span>
+                                            <Link href="/admin" onClick={() => setPendingOpen(false)} className="text-[11px] font-bold text-brand-700 hover:underline">
+                                                ওভারভিউ
+                                            </Link>
+                                        </div>
+                                        <div className="p-2 space-y-1">
+                                            {pendingQueues.map((q) => (
+                                                <Link
+                                                    key={q.label}
+                                                    href={q.href}
+                                                    onClick={() => setPendingOpen(false)}
+                                                    className="flex items-center justify-between px-3 py-2 rounded-xl hover:bg-brand-50/70 transition-colors text-xs"
+                                                >
+                                                    <span className="font-bold text-slate-700">{q.label}</span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${q.count > 0 ? q.color : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                                                        {q.count}
+                                                    </span>
+                                                </Link>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
 
                             <button
                                 type="button"

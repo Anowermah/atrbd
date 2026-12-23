@@ -5,7 +5,8 @@ import {
     Users, Layers, ShieldAlert, Sparkles, ArrowRight, BarChart3,
     Settings, Wand2, Megaphone, Grid, Layout, RefreshCw, Check,
     Sliders, Globe, ShieldCheck, Plus, Download, Smartphone, Lock,
-    Activity, Newspaper, UserCog, CreditCard, Megaphone as SpeakerIcon, Wallet
+    Activity, Newspaper, UserCog, CreditCard, Megaphone as SpeakerIcon, Wallet,
+    Package, Mail, MessageSquareText, KeyRound, Crown, UserCheck, CheckCircle2
 } from 'lucide-react';
 
 interface DailyVisitorPoint {
@@ -127,8 +128,39 @@ export default function Overview({
     };
 
     const fmt = (n?: number) => Number(n || 0).toLocaleString();
-    const pendingTotal = (stats.pendingCampaigns || 0) + (stats.pendingReports || 0) + (admin_badges?.pendingHubTasks || 0);
+    const pendingTotal =
+        admin_badges?.totalPending !== undefined
+            ? Number(admin_badges.totalPending)
+            : (stats.pendingCampaigns || 0) + (stats.pendingReports || 0) + (admin_badges?.pendingHubTasks || 0);
     const bkashActive = platform_settings?.bkash_enabled !== false;
+    const isSuperAdmin = auth?.user?.role === 'super_admin';
+
+    const pendingItems = [
+        { label: 'KYC আবেদন', count: Number(admin_badges?.pendingKyc || 0), href: '/admin/photocard-hub?tab=finance', tone: 'bg-amber-50 text-amber-800 border-amber-200' },
+        { label: 'টাকা উত্তোলন', count: Number(admin_badges?.pendingWithdrawals || 0), href: '/admin/finance?tab=payouts', tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+        { label: 'ডিজাইন রিসোর্স', count: Number(admin_badges?.pendingResources || 0), href: '/admin/photocard-hub?tab=resources', tone: 'bg-purple-50 text-purple-800 border-purple-200' },
+        { label: 'ফ্রেম অ্যাপ্রুভাল', count: Number(stats.pendingCampaigns || admin_badges?.pendingCampaigns || 0), href: '/admin/campaigns?status=pending', tone: 'bg-sky-50 text-sky-800 border-sky-200' },
+        { label: 'ইউজার রিপোর্ট', count: Number(stats.pendingReports || admin_badges?.pendingReports || 0), href: '/admin/reports', tone: 'bg-rose-50 text-rose-800 border-rose-200' },
+    ];
+
+    const quickModules = [
+        ...(isSuperAdmin
+            ? [{ title: 'ফিন্যান্স ও উইথড্র', desc: 'আয়-ব্যয়, কমিশন ও পেআউট', href: '/admin/finance', icon: Wallet, tone: 'bg-emerald-50 text-brand-700' }]
+            : []),
+        ...(isSuperAdmin
+            ? [{ title: 'bKash ও গেটওয়ে', desc: 'পেমেন্ট গেটওয়ে কন্ট্রোল', href: '/admin/photocard-hub?tab=gateway', icon: CreditCard, tone: 'bg-pink-50 text-pink-600' }]
+            : []),
+        { title: 'প্ল্যান ও প্রাইসিং', desc: 'সাবস্ক্রিপশন ও ভয়েস প্যাক', href: '/admin/photocard-hub?tab=plans', icon: Crown, tone: 'bg-amber-50 text-amber-600' },
+        { title: 'ডিজাইন রিসোর্স', desc: 'প্রিভিউ, অ্যাপ্রুভাল ও দাম', href: '/admin/photocard-hub?tab=resources', icon: Package, tone: 'bg-purple-50 text-purple-600' },
+        { title: 'KYC ও সাপোর্ট', desc: 'ভেরিফিকেশন ও মেসেজ', href: '/admin/photocard-hub?tab=finance', icon: UserCheck, tone: 'bg-teal-50 text-teal-600' },
+        ...(isSuperAdmin
+            ? [
+                { title: 'ইমেইল ও অটো-মেইল', desc: 'নোটিশ, SMTP ও ভেরিফিকেশন', href: '/admin/emails', icon: Mail, tone: 'bg-sky-50 text-sky-600' },
+                { title: 'SMS সেন্টার', desc: 'বাল্ক SMS ও OTP কন্ট্রোল', href: '/admin/sms', icon: MessageSquareText, tone: 'bg-indigo-50 text-indigo-600' },
+                { title: 'এক্সেস পারমিশন', desc: 'অ্যাডমিন ও ক্রিয়েটর রোল', href: '/admin/access-control', icon: KeyRound, tone: 'bg-slate-100 text-slate-700' },
+            ]
+            : [{ title: 'সাইট সেটিংস', desc: 'লোগো, স্লাইডার ও SEO', href: '/admin/settings', icon: Settings, tone: 'bg-slate-100 text-slate-700' }]),
+    ];
 
     const kpiCards = [
         {
@@ -257,6 +289,64 @@ export default function Overview({
                             </Link>
                         );
                     })}
+                </div>
+
+                {/* 2.5 UNIFIED PENDING ACTION CENTER + QUICK MODULES */}
+                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                            {pendingTotal > 0 ? (
+                                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" />
+                            ) : (
+                                <CheckCircle2 className="w-4 h-4 text-brand-600" />
+                            )}
+                            <h3 className="text-sm font-black text-slate-900">
+                                {pendingTotal > 0 ? `পেন্ডিং কাজের তালিকা (${fmt(pendingTotal)}টি)` : 'সব পেন্ডিং কাজ সম্পন্ন আছে'}
+                            </h3>
+                        </div>
+                        <span className="text-[11px] font-semibold text-slate-400">যেকোনোটিতে ক্লিক করে সরাসরি রিভিউ করুন</span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                        {pendingItems.map((item) => (
+                            <Link
+                                key={item.label}
+                                href={item.href}
+                                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full border text-xs font-extrabold transition-all hover:-translate-y-0.5 ${
+                                    item.count > 0 ? item.tone : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-brand-50 hover:text-brand-700'
+                                }`}
+                            >
+                                <span>{item.label}</span>
+                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${item.count > 0 ? 'bg-white/90 text-slate-900 shadow-2xs' : 'bg-white text-slate-400'}`}>
+                                    {item.count}
+                                </span>
+                            </Link>
+                        ))}
+                    </div>
+
+                    <div className="pt-3 border-t border-emerald-50">
+                        <div className="text-[11px] font-black uppercase tracking-wider text-slate-400 mb-2.5">দ্রুত কন্ট্রোল মডিউল</div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                            {quickModules.map((mod) => {
+                                const Icon = mod.icon;
+                                return (
+                                    <Link
+                                        key={mod.title}
+                                        href={mod.href}
+                                        className="group p-3 rounded-2xl border border-emerald-100/80 hover:border-brand-300 bg-[#f9fdfb] hover:bg-white transition-all flex items-center gap-2.5 shadow-2xs"
+                                    >
+                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${mod.tone}`}>
+                                            <Icon className="w-4 h-4" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <div className="text-xs font-extrabold text-slate-900 truncate group-hover:text-brand-700">{mod.title}</div>
+                                            <div className="text-[10px] text-slate-500 truncate">{mod.desc}</div>
+                                        </div>
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    </div>
                 </div>
 
                 {/* 3. MAIN 2-COLUMN WORKSPACE: QUICK SWITCHES + RECENT ACTIVITY TABS */}

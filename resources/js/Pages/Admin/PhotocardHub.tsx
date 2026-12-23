@@ -32,7 +32,7 @@ import {
     Download,
 } from 'lucide-react';
 
-type HubTab = 'finance' | 'templates' | 'plans' | 'resources' | 'community';
+type HubTab = 'finance' | 'gateway' | 'templates' | 'plans' | 'resources' | 'community';
 
 function PlanRowEditor({ plan }: { plan: any }) {
     const form = useForm({
@@ -200,11 +200,12 @@ export default function PhotocardHub({
 }: any) {
     const { url: currentUrl, props: pageProps } = usePage() as any;
     const requireKycForPortfolio = pageProps?.platform_settings?.require_kyc_for_portfolio !== false;
-    const validTabs: HubTab[] = ['finance', 'templates', 'plans', 'resources', 'community'];
+    const validTabs: HubTab[] = ['finance', 'gateway', 'templates', 'plans', 'resources', 'community'];
     const resolveTabFromUrl = (): HubTab => {
         if (typeof window === 'undefined') return 'finance';
         const raw = new URLSearchParams(window.location.search).get('tab');
         if (raw === 'tutorials') return 'community';
+        if (raw === 'bkash') return 'gateway';
         return raw && validTabs.includes(raw as HubTab) ? (raw as HubTab) : 'finance';
     };
 
@@ -344,14 +345,15 @@ export default function PhotocardHub({
     const tabs: { id: HubTab; label: string; badge?: number; icon: React.ComponentType<{ className?: string }> }[] = [
         {
             id: 'finance',
-            label: 'KYC, ওয়ালেট ও সাপোর্ট',
+            label: 'KYC ও সাপোর্ট',
             badge: pendingKyc.length + pendingWithdrawals.length,
             icon: ShieldCheck,
         },
-        { id: 'templates', label: `নিউজ টেমপ্লেট (${newsTemplates.length}) ও পোর্টাল`, icon: Newspaper },
-        { id: 'plans', label: `প্ল্যান (${plans.length}) ও পেমেন্ট API`, icon: CreditCard },
-        { id: 'resources', label: `রিসোর্স (${resources.length}) ও ক্যাম্পেইন`, icon: Package },
-        { id: 'community', label: 'পোল, টিউটোরিয়াল ও রুটিন', icon: BookOpen },
+        ...(isSuperAdmin ? [{ id: 'gateway' as HubTab, label: 'bKash ও গেটওয়ে', icon: CreditCard }] : []),
+        { id: 'plans', label: `প্ল্যান ও প্যাক (${plans.length})`, icon: Crown },
+        { id: 'resources', label: `ডিজাইন রিসোর্স (${resources.length})`, badge: pendingResourcesCount, icon: Package },
+        { id: 'templates', label: `নিউজ ও অটো-পোস্ট (${newsTemplates.length})`, icon: Newspaper },
+        { id: 'community', label: 'টিউটোরিয়াল ও কমিউনিটি', icon: BookOpen },
     ];
 
     return (
@@ -367,7 +369,7 @@ export default function PhotocardHub({
                         <div className="flex flex-wrap items-center gap-2">
                             <button
                                 type="button"
-                                onClick={() => setActiveTab('plans')}
+                                onClick={() => setActiveTab('gateway')}
                                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${
                                     bkashStatus?.active && bkashStatus?.last_test_status === 'connected'
                                         ? 'bg-emerald-50 text-brand-700 border-emerald-200'
@@ -832,11 +834,11 @@ export default function PhotocardHub({
                     </div>
                 )}
 
-                {/* TAB 3: SUBSCRIPTION PLANS & PAYMENT API */}
-                {activeTab === 'plans' && (
+                {/* TAB 2: BKASH & PAYMENT GATEWAYS */}
+                {activeTab === 'gateway' && (
                     <div className="space-y-6">
                         {/* bKash Tokenized Checkout Control Card */}
-                        <div className="bg-white rounded-2xl border-2 border-pink-200 p-5 space-y-4 shadow-2xs">
+                        <div className="bg-white rounded-[24px] border-2 border-pink-200 p-5 space-y-4 shadow-card">
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div>
                                     <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
@@ -1085,6 +1087,64 @@ export default function PhotocardHub({
                             </div>
                         </div>
 
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                settingsForm.post('/admin/photocard-hub/gateway-settings', { preserveScroll: true });
+                            }}
+                            className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4"
+                        >
+                            <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                <CreditCard className="w-4 h-4 text-emerald-600" /> Weather API, SSLCommerz, রেফারেল ও ট্রায়াল কন্ট্রোল
+                            </h2>
+                            {isSuperAdmin ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">OpenWeatherMap API Key</label>
+                                        <input type="text" placeholder="OpenWeatherMap API Key" value={settingsForm.data.openweather_api_key} onChange={(e) => settingsForm.setData('openweather_api_key', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">SSLCommerz Store ID</label>
+                                        <input type="text" placeholder="SSLCommerz Store ID" value={settingsForm.data.sslcommerz_store_id} onChange={(e) => settingsForm.setData('sslcommerz_store_id', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">SSLCommerz Store Password</label>
+                                        <input type="password" placeholder="নতুন পাসওয়ার্ড (অপরিবর্তিত রাখতে ফাঁকা রাখুন)" value={settingsForm.data.sslcommerz_store_password} onChange={(e) => settingsForm.setData('sslcommerz_store_password', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
+                                    API Key এবং SSLCommerz সিক্রেট শুধু Super Admin পরিবর্তন করতে পারবেন।
+                                </p>
+                            )}
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রেফারেল কমিশন (%)</label>
+                                    <input type="number" min={0} max={50} value={settingsForm.data.referral_commission_percent} onChange={(e) => settingsForm.setData('referral_commission_percent', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">সাধারণ ফ্রি ট্রায়াল (দিন)</label>
+                                    <input type="number" min={1} max={60} value={settingsForm.data.trial_days_default} onChange={(e) => settingsForm.setData('trial_days_default', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
+                                </div>
+                                <div>
+                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রেফার্ড ফ্রি ট্রায়াল (দিন)</label>
+                                    <input type="number" min={1} max={60} value={settingsForm.data.trial_days_referred} onChange={(e) => settingsForm.setData('trial_days_referred', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
+                                </div>
+                            </div>
+
+                            <label className="flex items-center gap-2 text-xs font-semibold">
+                                <input type="checkbox" checked={settingsForm.data.payment_sandbox_mode} onChange={(e) => settingsForm.setData('payment_sandbox_mode', e.target.checked)} className="rounded text-brand-600" />
+                                <span>Payment Sandbox Mode চালু রাখুন (প্রোডাকশনে লাইভ পেমেন্টের জন্য এটি বন্ধ রাখুন)</span>
+                            </label>
+                            <button type="submit" className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs">সেটিংস সেভ করুন</button>
+                        </form>
+                    </div>
+                )}
+
+                {/* TAB 3: SUBSCRIPTION PLANS & VOICE/REEL PACK PRICING */}
+                {activeTab === 'plans' && (
+                    <div className="space-y-6">
                         <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <h2 className="text-sm font-black text-slate-900">সাবস্ক্রিপশন প্ল্যান ও প্রাইসিং কন্ট্রোল ({plans.length})</h2>
@@ -1247,59 +1307,6 @@ export default function PhotocardHub({
                             >
                                 {packPricingForm.processing ? 'সেভ হচ্ছে...' : 'প্যাক প্রাইসিং সংরক্ষণ করুন'}
                             </button>
-                        </form>
-
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                settingsForm.post('/admin/photocard-hub/gateway-settings', { preserveScroll: true });
-                            }}
-                            className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4"
-                        >
-                            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                                <CreditCard className="w-4 h-4 text-emerald-600" /> Weather API, SSLCommerz, রেফারেল ও ট্রায়াল কন্ট্রোল
-                            </h2>
-                            {isSuperAdmin ? (
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">OpenWeatherMap API Key</label>
-                                        <input type="text" placeholder="OpenWeatherMap API Key" value={settingsForm.data.openweather_api_key} onChange={(e) => settingsForm.setData('openweather_api_key', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">SSLCommerz Store ID</label>
-                                        <input type="text" placeholder="SSLCommerz Store ID" value={settingsForm.data.sslcommerz_store_id} onChange={(e) => settingsForm.setData('sslcommerz_store_id', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">SSLCommerz Store Password</label>
-                                        <input type="password" placeholder="নতুন পাসওয়ার্ড (অপরিবর্তিত রাখতে ফাঁকা রাখুন)" value={settingsForm.data.sslcommerz_store_password} onChange={(e) => settingsForm.setData('sslcommerz_store_password', e.target.value)} className="w-full rounded-xl border-slate-200 text-xs font-mono" />
-                                    </div>
-                                </div>
-                            ) : (
-                                <p className="text-xs text-amber-700 bg-amber-50 px-3 py-2 rounded-xl border border-amber-200">
-                                    API Key এবং SSLCommerz সিক্রেট শুধু Super Admin পরিবর্তন করতে পারবেন।
-                                </p>
-                            )}
-
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রেফারেল কমিশন (%)</label>
-                                    <input type="number" min={0} max={50} value={settingsForm.data.referral_commission_percent} onChange={(e) => settingsForm.setData('referral_commission_percent', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
-                                </div>
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">সাধারণ ফ্রি ট্রায়াল (দিন)</label>
-                                    <input type="number" min={1} max={60} value={settingsForm.data.trial_days_default} onChange={(e) => settingsForm.setData('trial_days_default', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
-                                </div>
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রেফার্ড ফ্রি ট্রায়াল (দিন)</label>
-                                    <input type="number" min={1} max={60} value={settingsForm.data.trial_days_referred} onChange={(e) => settingsForm.setData('trial_days_referred', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
-                                </div>
-                            </div>
-
-                            <label className="flex items-center gap-2 text-xs font-semibold">
-                                <input type="checkbox" checked={settingsForm.data.payment_sandbox_mode} onChange={(e) => settingsForm.setData('payment_sandbox_mode', e.target.checked)} className="rounded text-brand-600" />
-                                <span>Payment Sandbox Mode চালু রাখুন (প্রোডাকশনে লাইভ পেমেন্টের জন্য এটি বন্ধ রাখুন)</span>
-                            </label>
-                            <button type="submit" className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">সেটিংস সেভ করুন</button>
                         </form>
                     </div>
                 )}

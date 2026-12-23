@@ -147,8 +147,38 @@ export default function AdminSettings({
     };
 
     const [activeTab, setActiveTab] = useState<SettingsTab>(getTabFromUrl);
+    const [settingsQuery, setSettingsQuery] = useState('');
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+
+    const settingsIndex: { label: string; keywords: string; tab?: SettingsTab; href?: string; hint: string }[] = [
+        { label: 'সাইটের নাম, লোগো ও ফ্যাভিকন', keywords: 'site name logo favicon color brand লোগো নাম ব্র্যান্ডিং', tab: 'branding', hint: 'ব্র্যান্ডিং ও লোগো' },
+        { label: 'ফুটার টেক্সট ও প্রাইমারি কালার', keywords: 'footer color primary theme কালার ফুটার', tab: 'branding', hint: 'ব্র্যান্ডিং ও লোগো' },
+        { label: 'হিরো স্লাইডার ও হোমপেজ ব্যানার', keywords: 'hero slider banner carousel স্লাইডার ব্যানার হোমপেজ', tab: 'hero', hint: 'হিরো ও স্লাইডার' },
+        { label: 'টপ অ্যানাউন্সমেন্ট বার', keywords: 'announcement notice bar top নোটিশ বার অ্যানাউন্সমেন্ট', tab: 'hero', hint: 'হিরো ও স্লাইডার' },
+        { label: 'যোগাযোগ ইমেইল, ফোন ও ঠিকানা', keywords: 'contact email phone address whatsapp যোগাযোগ ফোন ইমেইল', tab: 'contact', hint: 'যোগাযোগ ও সোশ্যাল' },
+        { label: 'ফেসবুক, ইউটিউব ও সোশ্যাল লিংক', keywords: 'facebook youtube twitter instagram social সোশ্যাল', tab: 'contact', hint: 'যোগাযোগ ও সোশ্যাল' },
+        { label: 'মেইনটেন্যান্স মোড (সাইট সাময়িক বন্ধ)', keywords: 'maintenance mode offline down মেইনটেন্যান্স বন্ধ', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
+        { label: 'ফ্রেম অ্যাপ্রুভাল ও গেস্ট ডাউনলোড', keywords: 'approval guest download campaign ফ্রেম অ্যাপ্রুভাল ডাউনলোড', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
+        { label: 'ওয়াটারমার্ক, QR ও শেয়ার সেটিংস', keywords: 'watermark qr share quality export ওয়াটারমার্ক', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
+        { label: 'Google লগইন ও সাইন-ইন', keywords: 'google login oauth sign in গুগল লগইন', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
+        { label: 'AI স্টুডিও, চ্যাটবট ও Gemini API', keywords: 'ai gemini chatbot studio assistant এআই জেমিনি চ্যাটবট', tab: 'ai', hint: 'AI ও SMS OTP' },
+        { label: 'অটো ব্যাকগ্রাউন্ড রিমুভার', keywords: 'bg remove background remover ব্যাকগ্রাউন্ড', tab: 'ai', hint: 'AI ও SMS OTP' },
+        { label: 'SMS OTP ভেরিফিকেশন চালু/বন্ধ', keywords: 'sms otp phone verification ওটিপি মোবাইল', tab: 'ai', hint: 'AI ও SMS OTP' },
+        { label: 'SEO মেটা টাইটেল, বিবরণ ও OG ইমেজ', keywords: 'seo meta title description og keywords এসইও', tab: 'seo', hint: 'SEO ও ট্র্যাকিং' },
+        { label: 'Google Analytics, Pixel ও সার্চ কনসোল', keywords: 'analytics ga4 pixel facebook google verification ট্র্যাকিং', tab: 'seo', hint: 'SEO ও ট্র্যাকিং' },
+        { label: 'About, Privacy Policy ও Terms পেজ', keywords: 'about privacy terms policy page স্ট্যাটিক পেজ শর্তাবলী', tab: 'pages', hint: 'স্ট্যাটিক পেজ' },
+        { label: 'bKash, Nagad ও পেমেন্ট গেটওয়ে কন্ট্রোল', keywords: 'bkash nagad rocket sslcommerz payment gateway বিকাশ পেমেন্ট', href: '/admin/photocard-hub?tab=gateway', hint: 'পেমেন্ট গেটওয়ে' },
+        { label: 'ইমেইল SMTP ও অটো-ইমেইল সেটিংস', keywords: 'smtp mail email verification auto ইমেইল মেইল', href: '/admin/emails', hint: 'ইমেইল সেন্টার' },
+        { label: 'BulkSMSBD API ও SMS সেন্টার', keywords: 'bulksmsbd sms balance sender api এসএমএস', href: '/admin/sms', hint: 'SMS সেন্টার' },
+    ];
+
+    const matchedSettings = settingsQuery.trim()
+        ? settingsIndex.filter((item) => {
+            const q = settingsQuery.trim().toLowerCase();
+            return item.label.toLowerCase().includes(q) || item.keywords.toLowerCase().includes(q) || item.hint.toLowerCase().includes(q);
+        })
+        : [];
 
     useEffect(() => {
         const nextTab = getTabFromUrl();
@@ -382,18 +412,81 @@ export default function AdminSettings({
             <Head title="সাইট সেটিংস - অ্যাডমিন" />
 
             <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-[20px] border border-emerald-100 px-5 py-3.5 shadow-card">
-                    <div className="text-xs text-slate-600 font-semibold">
-                        💡 bKash ও অন্যান্য পেমেন্ট গেটওয়ে চালু/বন্ধ করতে{' '}
-                        <a href="/admin/photocard-hub" className="text-brand-700 font-extrabold underline">
-                            পেমেন্ট, KYC ও হাব
-                        </a>{' '}
-                        পেজে যান।
+                {/* Instant Settings Search + Direct Center Shortcuts */}
+                <div className="bg-white rounded-[24px] border border-emerald-100 p-4 sm:p-5 shadow-card space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="relative flex-1 min-w-[240px]">
+                            <Search className="w-4 h-4 text-brand-600 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={settingsQuery}
+                                onChange={(e) => setSettingsQuery(e.target.value)}
+                                placeholder="যেকোনো সেটিংস দ্রুত খুঁজুন (যেমন: লোগো, স্লাইডার, বিকাশ, OTP, SEO, মেইনটেন্যান্স)..."
+                                className="w-full pl-10 pr-9 py-2 rounded-full border border-emerald-200 bg-[#f9fdfb] focus:bg-white focus:border-brand-600 focus:ring-brand-600 text-xs font-semibold"
+                            />
+                            {settingsQuery && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSettingsQuery('')}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-extrabold">
+                            <a href="/admin/photocard-hub?tab=gateway" className="px-3 py-1.5 rounded-full bg-pink-50 text-pink-700 border border-pink-200 hover:bg-pink-100 transition-colors">
+                                bKash ও গেটওয়ে →
+                            </a>
+                            <a href="/admin/emails" className="px-3 py-1.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 transition-colors">
+                                SMTP ও অটো-মেইল →
+                            </a>
+                            <a href="/admin/sms" className="px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition-colors">
+                                SMS সেন্টার →
+                            </a>
+                            {saved && (
+                                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-50 text-brand-700 border border-emerald-200">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-brand-600" />
+                                    <span>সেভ হয়েছে!</span>
+                                </span>
+                            )}
+                        </div>
                     </div>
-                    {saved && (
-                        <div className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-50 text-brand-700 text-xs font-extrabold border border-emerald-200">
-                            <CheckCircle2 className="w-4 h-4 text-brand-600" />
-                            <span>সফলভাবে সেভ হয়েছে!</span>
+
+                    {settingsQuery.trim() !== '' && (
+                        <div className="pt-2 border-t border-emerald-50">
+                            {matchedSettings.length > 0 ? (
+                                <div className="flex flex-wrap gap-2">
+                                    {matchedSettings.map((item) =>
+                                        item.href ? (
+                                            <a
+                                                key={item.label}
+                                                href={item.href}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-600 text-brand-800 hover:text-white border border-emerald-200 text-xs font-bold transition-colors"
+                                            >
+                                                <span>{item.label}</span>
+                                                <span className="text-[10px] opacity-75">({item.hint})</span>
+                                            </a>
+                                        ) : (
+                                            <button
+                                                key={item.label}
+                                                type="button"
+                                                onClick={() => {
+                                                    if (item.tab) setActiveTab(item.tab);
+                                                    setSettingsQuery('');
+                                                }}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-600 text-brand-800 hover:text-white border border-emerald-200 text-xs font-bold transition-colors"
+                                            >
+                                                <span>{item.label}</span>
+                                                <span className="text-[10px] opacity-75">({item.hint})</span>
+                                            </button>
+                                        )
+                                    )}
+                                </div>
+                            ) : (
+                                <p className="text-xs text-slate-400">কোনো মিল পাওয়া যায়নি। অন্য শব্দ দিয়ে চেষ্টা করুন।</p>
+                            )}
                         </div>
                     )}
                 </div>

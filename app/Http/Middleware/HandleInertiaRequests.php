@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Advertisement;
 use App\Models\Campaign;
+use App\Models\DesignResource;
 use App\Models\KycVerification;
 use App\Models\PlatformSetting;
 use App\Models\Report;
@@ -71,19 +72,33 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 try {
+                    $pendingReports = Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0;
+                    $pendingCampaigns = Schema::hasTable('campaigns') ? Campaign::where('status', 'pending')->count() : 0;
+                    $pendingResources = Schema::hasTable('design_resources') ? DesignResource::where('status', 'pending')->count() : 0;
+                    $pendingKyc = Schema::hasTable('kyc_verifications') ? KycVerification::where('status', 'pending')->count() : 0;
                     $pendingWithdrawals = Schema::hasTable('wallet_transactions')
                         ? WalletTransaction::where('type', 'withdraw')->where('status', 'pending')->count()
                         : 0;
 
                     return [
-                        'pendingReports' => Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0,
-                        'pendingCampaigns' => Schema::hasTable('campaigns') ? Campaign::where('status', 'pending')->count() : 0,
+                        'pendingReports' => $pendingReports,
+                        'pendingCampaigns' => $pendingCampaigns,
+                        'pendingResources' => $pendingResources,
+                        'pendingKyc' => $pendingKyc,
                         'pendingWithdrawals' => $pendingWithdrawals,
-                        'pendingHubTasks' => (Schema::hasTable('kyc_verifications') ? KycVerification::where('status', 'pending')->count() : 0)
-                            + $pendingWithdrawals,
+                        'pendingHubTasks' => $pendingKyc + $pendingWithdrawals,
+                        'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals,
                     ];
                 } catch (\Throwable $e) {
-                    return ['pendingReports' => 0, 'pendingCampaigns' => 0, 'pendingWithdrawals' => 0, 'pendingHubTasks' => 0];
+                    return [
+                        'pendingReports' => 0,
+                        'pendingCampaigns' => 0,
+                        'pendingResources' => 0,
+                        'pendingKyc' => 0,
+                        'pendingWithdrawals' => 0,
+                        'pendingHubTasks' => 0,
+                        'totalPending' => 0,
+                    ];
                 }
             },
             'active_ads' => function () use ($request) {
