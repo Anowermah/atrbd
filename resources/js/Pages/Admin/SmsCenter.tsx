@@ -3,7 +3,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
     MessageSquareText, Send, Settings, History, Search, CheckCircle2,
-    AlertTriangle, Sparkles, Smartphone, Wallet, FlaskConical, Key
+    AlertTriangle, Sparkles, Smartphone, Wallet, FlaskConical, Key, ExternalLink
 } from 'lucide-react';
 
 interface SmsUserItem {
@@ -214,15 +214,26 @@ export default function SmsCenter({
                         </span>
 
                         {smsConfig.configured ? (
-                            <button
-                                type="button"
-                                disabled={checkingBalance}
-                                onClick={handleCheckBalance}
-                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold disabled:opacity-50"
-                            >
-                                <Wallet className="w-3.5 h-3.5" />
-                                <span>{checkingBalance ? 'চেক হচ্ছে...' : 'ব্যালেন্স চেক'}</span>
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <button
+                                    type="button"
+                                    disabled={checkingBalance}
+                                    onClick={handleCheckBalance}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold disabled:opacity-50"
+                                >
+                                    <Wallet className="w-3.5 h-3.5" />
+                                    <span>{checkingBalance ? 'চেক হচ্ছে...' : 'ব্যালেন্স চেক'}</span>
+                                </button>
+                                <a
+                                    href="https://bulksmsbd.net/login"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 text-xs font-extrabold transition-colors"
+                                >
+                                    <span>BulkSMSBD রিচার্জ</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                </a>
+                            </div>
                         ) : (
                             <button
                                 type="button"
@@ -593,6 +604,15 @@ export default function SmsCenter({
                                 >
                                     {checkingBalance ? 'চেক হচ্ছে...' : 'লাইভ ব্যালেন্স চেক'}
                                 </button>
+                                <a
+                                    href="https://bulksmsbd.net/login"
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100 text-xs font-extrabold"
+                                >
+                                    <span>BulkSMSBD রিচার্জ করুন</span>
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
                             </div>
                         </form>
 
