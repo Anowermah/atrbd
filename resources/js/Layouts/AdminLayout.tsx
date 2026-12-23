@@ -48,6 +48,7 @@ import {
 } from 'lucide-react';
 
 const FONT_OPTIONS = [
+    { id: 'Bornomala', label: 'বর্ণমালা (প্রিমিয়াম ★)' },
     { id: 'Hind Siliguri', label: 'হিন্দ শিলিগুড়ি (মডার্ন)' },
     { id: 'Anek Bangla', label: 'অনেক বাংলা (স্মার্ট প্রো)' },
     { id: 'Noto Sans Bengali', label: 'নোটো স্যান্স (অফিসিয়াল)' },
@@ -136,7 +137,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             const local = localStorage.getItem('atrbd_ui_font');
             if (local) return local;
         }
-        return platformSettings?.ui_font_family || 'Hind Siliguri';
+        return platformSettings?.ui_font_family || 'Bornomala';
     });
     const [fontScale, setFontScale] = useState<number>(() => {
         if (typeof window !== 'undefined') {
@@ -194,7 +195,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     }, [fontFamily, fontScale, primaryColor, secondaryColor, textColor]);
 
     const handleResetTheme = () => {
-        setFontFamily('Hind Siliguri');
+        setFontFamily('Bornomala');
         setFontScale(100);
         setPrimaryColor('#0a6b0a');
         setSecondaryColor('#047857');

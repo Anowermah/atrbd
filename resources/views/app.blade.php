@@ -162,6 +162,9 @@
             {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
             </script>
         @endif
+        <!-- Self-hosted Bornomala (বর্ণমালা) Premium Bangla Font -->
+        <link rel="preload" as="font" type="font/woff2" href="/fonts/bornomala/bornomala-regular.woff2" crossorigin="anonymous">
+        <link rel="preload" as="font" type="font/woff2" href="/fonts/bornomala/bornomala-bold.woff2" crossorigin="anonymous">
         <!-- Google Fonts: Inter, Hind Siliguri, Noto Serif Bengali, Noto Sans Bengali, Anek Bangla, Tiro Bangla, Baloo Da 2, Galada, Mina, Atma -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -199,7 +202,7 @@
         @endif
 
         @php
-            $uiFontFamily = (string) \App\Models\PlatformSetting::get('ui_font_family', 'Hind Siliguri');
+            $uiFontFamily = (string) \App\Models\PlatformSetting::get('ui_font_family', 'Bornomala');
             $uiFontScale = max(85, min(125, (int) \App\Models\PlatformSetting::get('ui_font_scale', 100)));
             $uiPrimaryColor = (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a');
             $uiSecondaryColor = (string) \App\Models\PlatformSetting::get('secondary_color', '#047857');

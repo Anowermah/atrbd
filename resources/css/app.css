@@ -2,8 +2,24 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+    font-family: 'Bornomala';
+    src: url('/fonts/bornomala/bornomala-regular.woff2') format('woff2');
+    font-weight: 400 500;
+    font-style: normal;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Bornomala';
+    src: url('/fonts/bornomala/bornomala-bold.woff2') format('woff2');
+    font-weight: 600 900;
+    font-style: normal;
+    font-display: swap;
+}
+
 :root {
-    --ui-font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif;
+    --ui-font-family: 'Bornomala', 'Hind Siliguri', 'Inter', system-ui, sans-serif;
     --ui-font-scale: 100;
     --brand-primary: #0a6b0a;
     --brand-secondary: #047857;

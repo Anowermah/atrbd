@@ -285,7 +285,7 @@ class AdminController extends Controller implements HasMiddleware
     public function saveAppearanceSettings(Request $request)
     {
         $validated = $request->validate([
-            'ui_font_family' => ['required', 'string', 'in:Hind Siliguri,Anek Bangla,Noto Sans Bengali,Baloo Da 2,Mina,Noto Serif Bengali,Tiro Bangla,Inter'],
+            'ui_font_family' => ['required', 'string', 'in:Bornomala,Hind Siliguri,Anek Bangla,Noto Sans Bengali,Baloo Da 2,Mina,Noto Serif Bengali,Tiro Bangla,Inter'],
             'ui_font_scale' => ['required', 'integer', 'min:85', 'max:125'],
             'primary_color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'secondary_color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
