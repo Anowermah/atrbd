@@ -70,7 +70,9 @@ class AdminController extends Controller implements HasMiddleware
         $featuredCampaigns = Campaign::where('is_featured', true)->count();
         $trendingCampaigns = Campaign::where('is_trending', true)->count();
 
-        $totalPhotos = Schema::hasTable('generated_photos') ? GeneratedPhoto::count() : 0;
+        $generatedCount = Schema::hasTable('generated_photos') ? GeneratedPhoto::count() : 0;
+        $supporterRowsCount = Schema::hasTable('campaign_supporters') ? \App\Models\CampaignSupporter::count() : 0;
+        $totalPhotos = max($generatedCount, $supporterRowsCount);
         $pendingReports = Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0;
         $totalSupporters = (int) (Campaign::sum('supporters_count') ?? 0);
         $totalViews = (int) (Campaign::sum('views_count') ?? 0);
@@ -87,8 +89,9 @@ class AdminController extends Controller implements HasMiddleware
         $dailyVisitors = [];
 
         if (Schema::hasTable('site_visits')) {
-            $todayDate = now()->toDateString();
-            $last7Date = now()->subDays(6)->toDateString();
+            $nowDhaka = now('Asia/Dhaka');
+            $todayDate = $nowDhaka->toDateString();
+            $last7Date = $nowDhaka->copy()->subDays(6)->toDateString();
 
             $todayVisitors = SiteVisit::where('visit_date', $todayDate)->distinct('visitor_hash')->count('visitor_hash');
             $last7DaysVisitors = SiteVisit::where('visit_date', '>=', $last7Date)->distinct('visitor_hash')->count('visitor_hash');
@@ -99,10 +102,10 @@ class AdminController extends Controller implements HasMiddleware
                 ->groupBy('visit_date')
                 ->orderBy('visit_date')
                 ->get()
-                ->keyBy('visit_date');
+                ->keyBy(fn ($row) => Carbon::parse($row->visit_date)->toDateString());
 
             for ($i = 6; $i >= 0; $i--) {
-                $d = now()->subDays($i);
+                $d = $nowDhaka->copy()->subDays($i);
                 $key = $d->toDateString();
                 $row = $rawTrend->get($key);
                 $dailyVisitors[] = [
@@ -891,17 +894,32 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function analytics()
     {
+        $nowDhaka = now('Asia/Dhaka');
+        $generatedCount = Schema::hasTable('generated_photos') ? GeneratedPhoto::count() : 0;
+        $supporterRowsCount = Schema::hasTable('campaign_supporters') ? \App\Models\CampaignSupporter::count() : 0;
+
         $stats = [
             'totalUsers' => User::count(),
+            'newUsers7d' => User::where('created_at', '>=', $nowDhaka->copy()->subDays(7))->count(),
+            'verifiedUsers' => User::where('is_verified', true)->count(),
             'totalCampaigns' => Campaign::count(),
-            'totalPhotos' => Schema::hasTable('generated_photos') ? GeneratedPhoto::count() : 0,
+            'publishedCampaigns' => Campaign::where('status', 'published')->count(),
+            'totalPhotos' => max($generatedCount, $supporterRowsCount),
             'totalSupporters' => (int) (Campaign::sum('supporters_count') ?? 0),
-            'topCampaigns' => Campaign::orderByDesc('supporters_count')->take(10)->get(),
+            'totalCampaignViews' => (int) (Campaign::sum('views_count') ?? 0),
+            'topCampaigns' => Campaign::orderByDesc('supporters_count')
+                ->orderByDesc('views_count')
+                ->take(10)
+                ->get(['id', 'title', 'title_bn', 'slug', 'supporters_count', 'views_count', 'status']),
         ];
 
+        $hasVisitsTable = Schema::hasTable('site_visits');
         $visitorStats = [
+            'trackingActive' => $hasVisitsTable,
             'todayVisitors' => 0,
+            'todayViews' => 0,
             'yesterdayVisitors' => 0,
+            'yesterdayViews' => 0,
             'last7DaysVisitors' => 0,
             'last30DaysVisitors' => 0,
             'totalUniqueVisitors' => 0,
@@ -912,15 +930,17 @@ class AdminController extends Controller implements HasMiddleware
             'dailyTrend' => [],
         ];
 
-        if (Schema::hasTable('site_visits')) {
-            $today = now()->toDateString();
-            $yesterday = now()->subDay()->toDateString();
-            $last7Days = now()->subDays(6)->toDateString();
-            $last30Days = now()->subDays(29)->toDateString();
-            $last14Days = now()->subDays(13)->toDateString();
+        if ($hasVisitsTable) {
+            $today = $nowDhaka->toDateString();
+            $yesterday = $nowDhaka->copy()->subDay()->toDateString();
+            $last7Days = $nowDhaka->copy()->subDays(6)->toDateString();
+            $last30Days = $nowDhaka->copy()->subDays(29)->toDateString();
+            $last14Days = $nowDhaka->copy()->subDays(13)->toDateString();
 
             $visitorStats['todayVisitors'] = SiteVisit::where('visit_date', $today)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['todayViews'] = (int) SiteVisit::where('visit_date', $today)->sum('hits');
             $visitorStats['yesterdayVisitors'] = SiteVisit::where('visit_date', $yesterday)->distinct('visitor_hash')->count('visitor_hash');
+            $visitorStats['yesterdayViews'] = (int) SiteVisit::where('visit_date', $yesterday)->sum('hits');
             $visitorStats['last7DaysVisitors'] = SiteVisit::where('visit_date', '>=', $last7Days)->distinct('visitor_hash')->count('visitor_hash');
             $visitorStats['last30DaysVisitors'] = SiteVisit::where('visit_date', '>=', $last30Days)->distinct('visitor_hash')->count('visitor_hash');
             $visitorStats['totalUniqueVisitors'] = SiteVisit::distinct('visitor_hash')->count('visitor_hash');
@@ -932,19 +952,29 @@ class AdminController extends Controller implements HasMiddleware
                 ->selectRaw('path, SUM(hits) as views, COUNT(DISTINCT visitor_hash) as unique_visitors')
                 ->groupBy('path')
                 ->orderByDesc('views')
-                ->take(8)
+                ->take(10)
                 ->get();
 
-            $visitorStats['dailyTrend'] = SiteVisit::where('visit_date', '>=', $last14Days)
+            $rawDaily = SiteVisit::where('visit_date', '>=', $last14Days)
                 ->selectRaw('visit_date, COUNT(DISTINCT visitor_hash) as visitors, SUM(hits) as views')
                 ->groupBy('visit_date')
                 ->orderBy('visit_date')
                 ->get()
-                ->map(fn ($row) => [
-                    'date' => Carbon::parse($row->visit_date)->format('M d'),
-                    'visitors' => (int) $row->visitors,
-                    'views' => (int) $row->views,
-                ]);
+                ->keyBy(fn ($row) => Carbon::parse($row->visit_date)->toDateString());
+
+            $trend = [];
+            for ($i = 13; $i >= 0; $i--) {
+                $d = $nowDhaka->copy()->subDays($i);
+                $key = $d->toDateString();
+                $row = $rawDaily->get($key);
+                $trend[] = [
+                    'date' => $d->format('d M'),
+                    'iso' => $key,
+                    'visitors' => $row ? (int) $row->visitors : 0,
+                    'views' => $row ? (int) $row->views : 0,
+                ];
+            }
+            $visitorStats['dailyTrend'] = $trend;
         }
 
         return Inertia::render('Admin/Analytics', [

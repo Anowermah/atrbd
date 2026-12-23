@@ -221,15 +221,15 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const SidebarContent = ({ isCompact = false }: { isCompact?: boolean }) => (
         <div className="flex flex-col h-full bg-white border-r border-emerald-100/90 text-slate-700 select-none">
             {/* Brand Header */}
-            <div className={`px-4 pt-5 pb-4 border-b border-emerald-100/80 ${isCompact ? 'px-2.5' : ''}`}>
-                <div className="flex items-center justify-between gap-2">
+            <div className={`px-3.5 pt-3.5 pb-3 border-b border-emerald-100/80 shrink-0 ${isCompact ? 'px-2.5' : ''}`}>
+                <div className={`flex items-center ${isCompact ? 'justify-center' : 'justify-between'} gap-2`}>
                     <Link href="/admin" className="flex items-center gap-2.5 min-w-0 group">
-                        <div className="w-9 h-9 rounded-2xl emerald-gradient text-white flex items-center justify-center shadow-md shadow-brand-600/20 shrink-0 group-hover:scale-105 transition-transform">
-                            <ShieldCheck className="w-5 h-5" />
+                        <div className="w-8 h-8 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-md shadow-brand-600/20 shrink-0 group-hover:scale-105 transition-transform">
+                            <ShieldCheck className="w-4 h-4" />
                         </div>
                         {!isCompact && (
                             <div className="min-w-0">
-                                <div className="text-sm font-black text-slate-900 tracking-tight truncate">{siteName}</div>
+                                <div className="text-sm font-black text-slate-900 tracking-tight truncate leading-tight">{siteName}</div>
                                 <div className="text-[10px] font-extrabold text-brand-700 uppercase tracking-wide">
                                     {isSuperAdmin ? 'Super Admin' : 'Admin Panel'}
                                 </div>
@@ -248,8 +248,8 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 </div>
 
                 {!isCompact && (
-                    <div className="mt-3 flex items-center justify-between px-3 py-2 rounded-xl bg-brand-50/80 border border-emerald-100">
-                        <div className="flex items-center gap-2 text-[11px] font-bold">
+                    <div className="mt-2.5 flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-brand-50/80 border border-emerald-100">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold">
                             <span className={`w-2 h-2 rounded-full ${isMaintenance ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
                             <span className={isMaintenance ? 'text-amber-800' : 'text-brand-700'}>
                                 {isMaintenance ? 'মেইনটেন্যান্স চালু' : 'সাইট লাইভ আছে'}
@@ -268,12 +268,15 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 )}
             </div>
 
-            {/* Simplified 4-Group Navigation */}
-            <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-                {navGroups.map((group) => (
-                    <div key={group.heading} className="space-y-1">
+            {/* Simplified 4-Group Navigation (compact spacing so all groups fit cleanly without clipping) */}
+            <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-3 scrollbar-none">
+                {navGroups.map((group, groupIdx) => (
+                    <div
+                        key={group.heading}
+                        className={`space-y-0.5 ${isCompact && groupIdx > 0 ? 'pt-2 border-t border-emerald-100/80' : ''}`}
+                    >
                         {!isCompact && (
-                            <div className="px-3 pb-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                            <div className="px-2.5 pb-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                                 {group.heading}
                             </div>
                         )}
@@ -286,7 +289,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                     href={item.href}
                                     onClick={() => setMobileOpen(false)}
                                     title={isCompact ? item.label : undefined}
-                                    className={`group flex items-center ${isCompact ? 'justify-center px-2' : 'justify-between px-3'} py-2.5 rounded-xl transition-all ${
+                                    className={`group flex items-center ${isCompact ? 'justify-center w-10 h-9 mx-auto' : 'justify-between px-2.5 py-1.5'} rounded-xl transition-all ${
                                         active
                                             ? 'emerald-gradient text-white shadow-sm shadow-brand-600/20 font-extrabold'
                                             : 'text-slate-600 hover:text-brand-700 hover:bg-brand-50 font-semibold'
@@ -298,7 +301,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                     </div>
                                     {!isCompact && item.badge && item.badge > 0 ? (
                                         <span
-                                            className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                                                 item.badgeColor === 'rose'
                                                     ? 'bg-rose-500 text-white'
                                                     : active
@@ -317,14 +320,14 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             </nav>
 
             {/* Sidebar Footer: Clickable Admin Profile Card + Actions */}
-            <div className="p-3 border-t border-emerald-100/80 space-y-2 bg-brand-50/40">
+            <div className="p-2.5 border-t border-emerald-100/80 space-y-1.5 bg-brand-50/40 shrink-0">
                 <Link
                     href="/admin/profile"
                     onClick={() => setMobileOpen(false)}
-                    className={`flex items-center ${isCompact ? 'justify-center p-1.5' : 'gap-2.5 px-2.5 py-2'} rounded-xl bg-white border border-emerald-100 hover:border-brand-400 transition-all shadow-2xs`}
+                    className={`flex items-center ${isCompact ? 'justify-center p-1' : 'gap-2.5 px-2.5 py-1.5'} rounded-xl bg-white border border-emerald-100 hover:border-brand-400 transition-all shadow-2xs`}
                     title="অ্যাডমিন প্রোফাইল"
                 >
-                    <div className="w-8 h-8 rounded-full emerald-gradient text-white font-black text-xs flex items-center justify-center shrink-0 overflow-hidden">
+                    <div className="w-7 h-7 rounded-full emerald-gradient text-white font-black text-xs flex items-center justify-center shrink-0 overflow-hidden">
                         {auth?.user?.avatar_url ? (
                             <img src={auth.user.avatar_url} alt="" className="w-full h-full object-cover" />
                         ) : (
@@ -333,7 +336,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     </div>
                     {!isCompact && (
                         <div className="min-w-0 flex-1">
-                            <div className="text-xs font-extrabold text-slate-900 truncate">{auth?.user?.name || 'Admin'}</div>
+                            <div className="text-xs font-extrabold text-slate-900 truncate leading-tight">{auth?.user?.name || 'Admin'}</div>
                             <div className="text-[10px] text-brand-700 font-semibold truncate">প্রোফাইল ও সিকিউরিটি →</div>
                         </div>
                     )}
@@ -402,7 +405,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
 
                 {/* Clean Top Header Bar */}
                 <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-emerald-100/90">
-                    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+                    <div className="max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5 min-w-0">
                             <button
                                 type="button"
@@ -475,7 +478,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
 
                 {/* Flash Messages */}
                 {(showSuccess || showError) && (
-                    <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+                    <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
                         {showSuccess && (
                             <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold shadow-2xs">
                                 <div className="flex items-center gap-2.5">
@@ -501,7 +504,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     </div>
                 )}
 
-                <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
+                <main className="flex-1 w-full max-w-[1680px] mx-auto px-4 sm:px-6 lg:px-8 py-6">
                     {children}
                 </main>
             </div>

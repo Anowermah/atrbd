@@ -31,6 +31,7 @@ class DatabaseAutoHealService
             Schema::hasTable('admin_email_logs') &&
             Schema::hasTable('admin_sms_logs') &&
             Schema::hasTable('financial_ledgers') &&
+            Schema::hasTable('site_visits') &&
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district')
@@ -617,6 +618,23 @@ class DatabaseAutoHealService
                     $table->string('status', 30)->default('completed')->index();
                     $table->text('note')->nullable();
                     $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('site_visits')) {
+                Schema::create('site_visits', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('visitor_hash', 64)->index();
+                    $table->date('visit_date')->index();
+                    $table->string('path', 255)->default('/');
+                    $table->string('device_type', 20)->default('desktop');
+                    $table->unsignedInteger('hits')->default(1);
+                    $table->timestamps();
+
+                    $table->unique(['visitor_hash', 'visit_date', 'path'], 'site_visits_unique_daily_path');
                 });
             }
         } catch (\Throwable) {
