@@ -18,9 +18,13 @@ class AdvertisementController extends Controller implements HasMiddleware
     {
         return [
             new Middleware(function ($request, $next) {
-                if (!Auth::check() || !Auth::user()->isAdmin()) {
+                if (! Auth::check() || ! Auth::user()->isAdmin()) {
                     abort(403, 'Unauthorized. Admin or Super Admin access required.');
                 }
+                if (! Auth::user()->hasAdminPermission('manage_ads')) {
+                    abort(403, 'সুপার অ্যাডমিন আপনাকে বিজ্ঞাপন ম্যানেজার এক্সেস দেননি।');
+                }
+
                 return $next($request);
             }, only: ['index', 'store', 'update', 'toggle', 'destroy']),
         ];

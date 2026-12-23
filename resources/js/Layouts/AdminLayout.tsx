@@ -33,6 +33,7 @@ import {
     Mail,
     MessageSquareText,
     Wallet,
+    KeyRound,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -60,6 +61,11 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const adminBadges = pageProps?.admin_badges || {};
 
     const isSuperAdmin = auth?.user?.role === 'super_admin';
+    const adminPerms: Record<string, boolean> = auth?.permissions?.admin || {};
+    const canAdmin = (perm?: string): boolean => {
+        if (isSuperAdmin || !perm) return true;
+        return adminPerms[perm] !== false;
+    };
     const isMaintenance = Boolean(platformSettings?.maintenance_mode);
     const siteName = platformSettings?.site_name || 'ATRBD';
 
@@ -92,35 +98,45 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, []);
 
-    // Simplified 4-group sidebar navigation
+    // Simplified 4-group sidebar navigation (dynamically filtered by Super Admin permission controls)
     const navGroups: { heading: string; items: NavItem[] }[] = [
         {
             heading: 'ড্যাশবোর্ড',
             items: [
                 { href: '/admin', label: 'ওভারভিউ', icon: LayoutDashboard, exact: true },
-                { href: '/admin/analytics', label: 'ভিজিটর রিপোর্ট', icon: BarChart3 },
+                ...(canAdmin('view_analytics') ? [{ href: '/admin/analytics', label: 'ভিজিটর রিপোর্ট', icon: BarChart3 }] : []),
             ],
         },
         {
             heading: 'কনটেন্ট ও ফ্রেম',
             items: [
-                {
-                    href: '/admin/campaigns',
-                    label: 'ফ্রেম ও ক্যাম্পেইন',
-                    icon: Layers,
-                    badge: adminBadges?.pendingCampaigns || 0,
-                    badgeColor: 'amber',
-                },
-                { href: '/admin/categories', label: 'ক্যাটাগরি', icon: Grid },
-                { href: '/admin/campaign-types', label: 'ক্যাম্পেইন টাইপ', icon: Wand2 },
-                { href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও গাইড', icon: PlayCircle },
-                { href: '/admin/advertisements', label: 'বিজ্ঞাপন (Ads)', icon: Megaphone },
+                ...(canAdmin('manage_campaigns')
+                    ? [
+                        {
+                            href: '/admin/campaigns',
+                            label: 'ফ্রেম ও ক্যাম্পেইন',
+                            icon: Layers,
+                            badge: adminBadges?.pendingCampaigns || 0,
+                            badgeColor: 'amber' as const,
+                        },
+                    ]
+                    : []),
+                ...(canAdmin('manage_categories')
+                    ? [
+                        { href: '/admin/categories', label: 'ক্যাটাগরি', icon: Grid },
+                        { href: '/admin/campaign-types', label: 'ক্যাম্পেইন টাইপ', icon: Wand2 },
+                    ]
+                    : []),
+                ...(canAdmin('manage_hub_content')
+                    ? [{ href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও গাইড', icon: PlayCircle }]
+                    : []),
+                ...(canAdmin('manage_ads') ? [{ href: '/admin/advertisements', label: 'বিজ্ঞাপন (Ads)', icon: Megaphone }] : []),
             ],
         },
         {
             heading: 'ইউজার ও ফাইন্যান্স',
             items: [
-                { href: '/admin/users', label: 'ইউজার ও রোল', icon: Users },
+                ...(canAdmin('manage_users') ? [{ href: '/admin/users', label: 'ইউজার ও রোল', icon: Users }] : []),
                 ...(isSuperAdmin
                     ? [
                         {
@@ -134,30 +150,39 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                         { href: '/admin/sms', label: 'SMS নোটিশ', icon: MessageSquareText },
                     ]
                     : []),
-                {
-                    href: '/admin/photocard-hub',
-                    label: 'পেমেন্ট, KYC ও হাব',
-                    icon: Newspaper,
-                    badge: adminBadges?.pendingHubTasks || 0,
-                    badgeColor: 'amber' as const,
-                },
-                {
-                    href: '/admin/reports',
-                    label: 'রিপোর্ট মডারেশন',
-                    icon: ShieldAlert,
-                    badge: adminBadges?.pendingReports || 0,
-                    badgeColor: 'rose' as const,
-                },
+                ...(canAdmin('manage_kyc_support') || canAdmin('manage_hub_content')
+                    ? [
+                        {
+                            href: '/admin/photocard-hub',
+                            label: 'পেমেন্ট, KYC ও হাব',
+                            icon: Newspaper,
+                            badge: adminBadges?.pendingHubTasks || 0,
+                            badgeColor: 'amber' as const,
+                        },
+                    ]
+                    : []),
+                ...(canAdmin('manage_reports')
+                    ? [
+                        {
+                            href: '/admin/reports',
+                            label: 'রিপোর্ট মডারেশন',
+                            icon: ShieldAlert,
+                            badge: adminBadges?.pendingReports || 0,
+                            badgeColor: 'rose' as const,
+                        },
+                    ]
+                    : []),
             ],
         },
         {
             heading: 'সিস্টেম ও প্রোফাইল',
             items: [
+                ...(isSuperAdmin ? [{ href: '/admin/access-control', label: 'এক্সেস ও পারমিশন', icon: KeyRound }] : []),
                 { href: '/admin/profile', label: 'অ্যাডমিন প্রোফাইল', icon: UserCog },
-                { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },
+                ...(canAdmin('manage_settings') ? [{ href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings }] : []),
             ],
         },
-    ];
+    ].filter((g) => g.items.length > 0);
 
     const quickCommands = useMemo(
         () => [
@@ -166,6 +191,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'ইউজার ও রোল ম্যানেজমেন্ট', keywords: 'users role verify suspend ban', href: '/admin/users', icon: Users },
             ...(isSuperAdmin
                 ? [
+                    { label: 'রোল ও এক্সেস পারমিশন কন্ট্রোল', keywords: 'access control permissions role admin creator matrix', href: '/admin/access-control', icon: KeyRound },
                     { label: 'ফিন্যান্স, আয়-ব্যয় ও ক্রিয়েটর লেভেল হিসাব', keywords: 'finance accounting ledger commission level payout withdraw revenue bkash balance sheet', href: '/admin/finance', icon: Wallet },
                     { label: 'ইমেইল নোটিশ সেন্টার ও SMTP', keywords: 'email mail notice smtp send bulk users', href: '/admin/emails', icon: Mail },
                     { label: 'SMS নোটিশ সেন্টার ও BulkSMSBD', keywords: 'sms bulksmsbd phone notice text otp balance', href: '/admin/sms', icon: MessageSquareText },

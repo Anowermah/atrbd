@@ -19,9 +19,10 @@ interface CategoryItem {
 interface CampaignWizardProps {
     categories: CategoryItem[];
     campaignTypes?: any[];
+    canSellPaid?: boolean;
 }
 
-export default function CampaignWizard({ categories, campaignTypes = [] }: CampaignWizardProps) {
+export default function CampaignWizard({ categories, campaignTypes = [], canSellPaid = false }: CampaignWizardProps) {
     const { language, t } = useLanguage();
     const [step, setStep] = useState(1);
 
@@ -44,6 +45,8 @@ export default function CampaignWizard({ categories, campaignTypes = [] }: Campa
     const [visibility, setVisibility] = useState<'public' | 'unlisted' | 'private'>('public');
     const [enableShowcase, setEnableShowcase] = useState(true);
     const [showcaseMode, setShowcaseMode] = useState<'instant' | 'approval'>('instant');
+    const [isPremium, setIsPremium] = useState(false);
+    const [price, setPrice] = useState<number>(30);
 
     // Photo Area & Slots Config
     const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>('1:1');
@@ -131,6 +134,10 @@ export default function CampaignWizard({ categories, campaignTypes = [] }: Campa
             formData.append('campaign_type_id', String(campaignTypeId));
         }
         formData.append('layout_config', JSON.stringify(layoutConfig));
+        if (canSellPaid && isPremium) {
+            formData.append('is_premium', '1');
+            formData.append('price', String(Math.max(10, price || 30)));
+        }
 
         router.post('/campaigns', formData, {
             onSuccess: () => {
@@ -909,6 +916,35 @@ export default function CampaignWizard({ categories, campaignTypes = [] }: Campa
                             Your campaign is prepared. You can publish it immediately to make it live for the world or save as draft.
                         </p>
                     </div>
+
+                    {canSellPaid && (
+                        <div className="max-w-md mx-auto p-4 rounded-2xl bg-brand-50/60 border border-emerald-200 text-left space-y-2.5">
+                            <label className="flex items-center justify-between cursor-pointer text-xs font-extrabold text-slate-900">
+                                <span>পেইড (PRO) ফ্রেম হিসেবে বিক্রি করুন</span>
+                                <input
+                                    type="checkbox"
+                                    checked={isPremium}
+                                    onChange={(e) => setIsPremium(e.target.checked)}
+                                    className="rounded text-brand-600 focus:ring-brand-500"
+                                />
+                            </label>
+                            {isPremium && (
+                                <div>
+                                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                                        ফ্রেমের দাম (৳) — বিক্রি হলে আপনার লেভেল অনুযায়ী কমিশন ওয়ালেটে জমা হবে
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min={10}
+                                        max={50000}
+                                        value={price}
+                                        onChange={(e) => setPrice(Number(e.target.value) || 10)}
+                                        className="w-full px-3 py-2 rounded-xl border border-emerald-200 text-xs font-black bg-white"
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     <div className="flex flex-col sm:flex-row gap-3 justify-center max-w-sm mx-auto pt-4">
                         <button

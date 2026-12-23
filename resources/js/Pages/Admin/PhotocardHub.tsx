@@ -991,9 +991,10 @@ export default function PhotocardHub({
                                                 onChange={(e) => router.post(`/admin/photocard-hub/resources/${res.id}/update`, { status: e.target.value }, { preserveScroll: true })}
                                                 className="rounded-lg border-slate-200 text-[11px] font-bold py-1"
                                             >
-                                                <option value="published">Published</option>
+                                                <option value="pending">Pending (পেন্ডিং)</option>
+                                                <option value="published">Published (লাইভ)</option>
                                                 <option value="draft">Draft</option>
-                                                <option value="rejected">Rejected</option>
+                                                <option value="rejected">Rejected (বাতিল)</option>
                                             </select>
                                             <button
                                                 type="button"

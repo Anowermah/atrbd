@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminAccessController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminMailController;
@@ -10,6 +11,7 @@ use App\Http\Controllers\AiStudioController;
 use App\Http\Controllers\BackgroundRemoverController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\CommunityHubController;
+use App\Http\Controllers\CreatorStudioController;
 use App\Http\Controllers\DailyCardController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
@@ -305,6 +307,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/phone/send-otp', [PhoneVerificationController::class, 'sendOtp'])->name('phone.send-otp')->middleware('throttle:5,1');
     Route::post('/phone/verify-otp', [PhoneVerificationController::class, 'verifyOtp'])->name('phone.verify-otp')->middleware('throttle:10,1');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/creator/studio', [CreatorStudioController::class, 'index'])->name('creator.studio');
+    Route::delete('/creator/studio/resources/{id}', [CreatorStudioController::class, 'destroyResource'])->whereNumber('id')->name('creator.studio.resources.destroy');
     Route::get('/dashboard/campaigns', [DashboardController::class, 'myCampaigns'])->name('dashboard.campaigns');
     Route::get('/dashboard/photos', [DashboardController::class, 'myPhotos'])->name('dashboard.photos');
     Route::get('/dashboard/saved', [DashboardController::class, 'savedCampaigns'])->name('dashboard.saved');
@@ -362,6 +366,11 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/finance/settings', [AdminFinanceController::class, 'saveSettings'])->name('admin.finance.settings');
     Route::post('/finance/withdrawals/{id}', [AdminFinanceController::class, 'reviewWithdrawal'])->whereNumber('id')->name('admin.finance.withdrawals.review');
     Route::get('/finance/export-csv', [AdminFinanceController::class, 'exportCsv'])->name('admin.finance.export');
+
+    // Super Admin Role & Module Access Control Center
+    Route::get('/access-control', [AdminAccessController::class, 'index'])->name('admin.access-control');
+    Route::post('/access-control/defaults', [AdminAccessController::class, 'saveDefaults'])->name('admin.access-control.defaults');
+    Route::post('/access-control/users/{id}', [AdminAccessController::class, 'updateUserAccess'])->whereNumber('id')->name('admin.access-control.users.update');
     Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
     Route::post('/users/{id}/toggle-phone-verification', [AdminController::class, 'togglePhoneVerification'])->name('admin.users.toggle-phone');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');

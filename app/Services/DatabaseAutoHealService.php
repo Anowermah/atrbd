@@ -33,6 +33,7 @@ class DatabaseAutoHealService
             Schema::hasTable('financial_ledgers') &&
             Schema::hasTable('site_visits') &&
             Schema::hasColumn('users', 'wallet_balance') &&
+            Schema::hasColumn('users', 'permissions') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district')
         ) {
@@ -635,6 +636,15 @@ class DatabaseAutoHealService
                     $table->timestamps();
 
                     $table->unique(['visitor_hash', 'visit_date', 'path'], 'site_visits_unique_daily_path');
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (Schema::hasTable('users') && ! Schema::hasColumn('users', 'permissions')) {
+                Schema::table('users', function (Blueprint $table) {
+                    $table->json('permissions')->nullable();
                 });
             }
         } catch (\Throwable) {

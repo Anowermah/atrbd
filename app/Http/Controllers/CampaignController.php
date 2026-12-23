@@ -686,6 +686,11 @@ class CampaignController extends Controller
      */
     public function create()
     {
+        $user = Auth::user();
+        if (! $user || ! $user->hasCreatorPermission('upload_frames')) {
+            return redirect()->route('dashboard')->with('error', 'সুপার অ্যাডমিন আপনার জন্য ফ্রেম আপলোডের অনুমতি বন্ধ রেখেছেন।');
+        }
+
         $categories = Category::orderBy('order')->get();
         $campaignTypes = Schema::hasTable('campaign_types')
             ? CampaignType::where('is_active', true)->orderBy('id')->get()
@@ -694,6 +699,7 @@ class CampaignController extends Controller
         return Inertia::render('Campaigns/Create', [
             'categories' => $categories,
             'campaignTypes' => $campaignTypes,
+            'canSellPaid' => $user->hasCreatorPermission('sell_paid_designs'),
         ]);
     }
 
@@ -702,6 +708,11 @@ class CampaignController extends Controller
      */
     public function store(Request $request)
     {
+        $user = Auth::user();
+        if (! $user || ! $user->hasCreatorPermission('upload_frames')) {
+            return back()->with('error', 'সুপার অ্যাডমিন আপনার জন্য ফ্রেম আপলোডের অনুমতি বন্ধ রেখেছেন।');
+        }
+
         $this->ensureTwibbonizeColumnsExist();
 
         $request->validate([
@@ -720,6 +731,8 @@ class CampaignController extends Controller
             'status' => 'required|in:published,draft',
             'aspect_ratio' => 'required|string',
             'default_zoom' => 'nullable|numeric',
+            'is_premium' => 'nullable|boolean',
+            'price' => 'nullable|numeric|min:0|max:50000',
             'extra_frames.*' => 'nullable|image|mimes:png,webp|max:10240',
         ]);
 
@@ -747,12 +760,15 @@ class CampaignController extends Controller
 
         $requestedStatus = $request->status;
         $requireApproval = (bool) PlatformSetting::get('require_campaign_approval', false);
-        $resolvedStatus = ($requestedStatus === 'published' && $requireApproval && ! Auth::user()?->isAdmin())
+        $resolvedStatus = ($requestedStatus === 'published' && $requireApproval && ! $user->isAdmin() && ! $user->hasCreatorPermission('auto_publish'))
             ? 'pending'
             : $requestedStatus;
 
+        $wantsPremium = $request->boolean('is_premium') && $user->hasCreatorPermission('sell_paid_designs');
+        $resolvedPrice = $wantsPremium ? max(10.0, round((float) $request->input('price', 30), 2)) : 0.0;
+
         $campaignData = [
-            'creator_id' => Auth::id(),
+            'creator_id' => $user->id,
             'category_id' => $request->category_id,
             'title' => $request->title,
             'title_bn' => $request->title_bn,
@@ -769,6 +785,13 @@ class CampaignController extends Controller
             'views_count' => 1,
             'start_date' => now(),
         ];
+
+        if (Schema::hasColumn('campaigns', 'is_premium')) {
+            $campaignData['is_premium'] = $wantsPremium;
+        }
+        if (Schema::hasColumn('campaigns', 'price')) {
+            $campaignData['price'] = $resolvedPrice;
+        }
 
         if (Schema::hasColumn('campaigns', 'caption_template')) {
             $campaignData['caption_template'] = $request->caption_template;

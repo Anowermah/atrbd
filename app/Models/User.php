@@ -30,6 +30,7 @@ class User extends Authenticatable
         'status',
         'is_verified',
         'social_links',
+        'permissions',
         'wallet_balance',
         'referral_code',
         'referred_by_id',
@@ -53,11 +54,31 @@ class User extends Authenticatable
             'password' => 'hashed',
             'is_verified' => 'boolean',
             'social_links' => 'array',
+            'permissions' => 'array',
             'wallet_balance' => 'decimal:2',
             'trial_started_at' => 'datetime',
             'free_news_cards_remaining' => 'integer',
         ];
     }
+
+    public const ADMIN_PERMISSIONS = [
+        'manage_campaigns' => 'ফ্রেম ও ক্যাম্পেইন মডারেশন',
+        'manage_categories' => 'ক্যাটাগরি ও ক্যাম্পেইন টাইপ',
+        'manage_users' => 'ইউজার ও রোল ম্যানেজমেন্ট',
+        'manage_kyc_support' => 'KYC ভেরিফিকেশন ও সাপোর্ট',
+        'manage_ads' => 'বিজ্ঞাপন ম্যানেজার (Ads)',
+        'manage_hub_content' => 'টিউটোরিয়াল, টেমপ্লেট, প্ল্যান ও রিসোর্স অ্যাপ্রুভাল',
+        'view_analytics' => 'ভিজিটর ও অ্যানালিটিক্স রিপোর্ট',
+        'manage_reports' => 'রিপোর্ট মডারেশন',
+        'manage_settings' => 'সাধারণ সাইট সেটিংস ও স্লাইডার',
+    ];
+
+    public const CREATOR_PERMISSIONS = [
+        'upload_frames' => 'ফটো ফ্রেম / ক্যাম্পেইন আপলোড',
+        'upload_resources' => 'ডিজাইন রিসোর্স আপলোড (PSD/AI/SVG/ZIP)',
+        'sell_paid_designs' => 'পেইড (PRO) দাম নির্ধারণ ও বিক্রি',
+        'auto_publish' => 'অ্যাডমিন অ্যাপ্রুভাল ছাড়াই সরাসরি পাবলিশ',
+    ];
 
     public function isSuperAdmin(): bool
     {
@@ -72,6 +93,69 @@ class User extends Authenticatable
     public function isCreator(): bool
     {
         return in_array($this->role, ['creator', 'admin', 'super_admin']);
+    }
+
+    public function hasAdminPermission(string $permission): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+        if ($this->role !== 'admin') {
+            return false;
+        }
+
+        $userPerms = is_array($this->permissions) ? $this->permissions : [];
+        if (array_key_exists($permission, $userPerms)) {
+            return (bool) $userPerms[$permission];
+        }
+
+        $defaults = PlatformSetting::get('default_admin_permissions');
+        if (is_array($defaults) && array_key_exists($permission, $defaults)) {
+            return (bool) $defaults[$permission];
+        }
+
+        return true;
+    }
+
+    public function hasCreatorPermission(string $permission): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        $userPerms = is_array($this->permissions) ? $this->permissions : [];
+        if (array_key_exists($permission, $userPerms)) {
+            return (bool) $userPerms[$permission];
+        }
+
+        return match ($permission) {
+            'upload_frames' => (bool) PlatformSetting::get('allow_creator_frame_uploads', true),
+            'upload_resources' => (bool) PlatformSetting::get('allow_creator_resource_uploads', true),
+            'sell_paid_designs' => (bool) PlatformSetting::get('allow_creator_paid_uploads', true),
+            'auto_publish' => false,
+            default => false,
+        };
+    }
+
+    /**
+     * @return array{admin: array<string, bool>, creator: array<string, bool>}
+     */
+    public function effectivePermissions(): array
+    {
+        $admin = [];
+        foreach (array_keys(self::ADMIN_PERMISSIONS) as $key) {
+            $admin[$key] = $this->hasAdminPermission($key);
+        }
+
+        $creator = [];
+        foreach (array_keys(self::CREATOR_PERMISSIONS) as $key) {
+            $creator[$key] = $this->hasCreatorPermission($key);
+        }
+
+        return [
+            'admin' => $admin,
+            'creator' => $creator,
+        ];
     }
 
     public function campaigns(): HasMany

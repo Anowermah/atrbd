@@ -8,8 +8,10 @@ use App\Models\DesignResource;
 use App\Models\PlatformSetting;
 use App\Models\Poll;
 use App\Models\PollVote;
+use App\Models\PurchasedItem;
 use App\Models\TutorialVideo;
 use App\Models\User;
+use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -68,8 +70,32 @@ class CommunityHubController extends Controller
             $query->latest();
         }
 
+        $purchasedIds = [];
+        if (Auth::check() && Schema::hasTable('purchased_items')) {
+            $purchasedIds = PurchasedItem::where('user_id', Auth::id())
+                ->where('purchasable_type', DesignResource::class)
+                ->pluck('purchasable_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
+
+        $gw = app(PaymentGatewayManager::class);
+        $enabledGateways = [
+            'bkash' => $gw->isGatewayEnabled('bkash'),
+            'nagad' => $gw->isGatewayEnabled('nagad'),
+            'rocket' => $gw->isGatewayEnabled('rocket'),
+            'sslcommerz' => $gw->isGatewayEnabled('sslcommerz'),
+            'wallet' => $gw->isGatewayEnabled('wallet'),
+        ];
+
+        $user = Auth::user();
+
         return Inertia::render('Resources/Index', [
             'resources' => $query->paginate(12)->withQueryString(),
+            'purchasedResourceIds' => $purchasedIds,
+            'enabledGateways' => $enabledGateways,
+            'canUploadResources' => $user ? $user->hasCreatorPermission('upload_resources') : false,
+            'canSellPaid' => $user ? $user->hasCreatorPermission('sell_paid_designs') : false,
             'filters' => [
                 'search' => $search,
                 'category' => $category,
@@ -80,21 +106,34 @@ class CommunityHubController extends Controller
     }
 
     /**
-     * Upload a new design resource (authenticated creators/admins).
+     * Upload a new design resource (permission-checked, safe MIME whitelist, optional preview & approval flow).
      */
     public function storeResource(Request $request): RedirectResponse
     {
+        $user = Auth::user();
+        if (! $user || ! $user->hasCreatorPermission('upload_resources')) {
+            return back()->with('error', 'সুপার অ্যাডমিন আপনার জন্য ডিজাইন রিসোর্স আপলোডের অনুমতি বন্ধ রেখেছেন।');
+        }
+
         $validated = $request->validate([
             'title' => 'required|string|max:200',
             'title_bn' => 'nullable|string|max:200',
             'category' => 'required|in:calligraphy,icon,logo,psd,typography,vector',
-            'resource_file' => 'required|file|max:20480',
+            'resource_file' => 'required|file|max:25600',
+            'preview_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:5120',
             'is_premium' => 'boolean',
-            'price' => 'nullable|numeric|min:0',
+            'price' => 'nullable|numeric|min:0|max:50000',
         ]);
 
         $file = $request->file('resource_file');
-        $filename = time().'_res_'.Str::slug($validated['title']).'.'.$file->getClientOriginalExtension();
+        $ext = strtolower((string) $file->getClientOriginalExtension());
+        $allowedExt = ['png', 'jpg', 'jpeg', 'webp', 'svg', 'psd', 'ai', 'eps', 'pdf', 'zip'];
+        if (! in_array($ext, $allowedExt, true)) {
+            return back()->with('error', 'অনুমোদিত ফাইল ফরম্যাট: PNG, JPG, WEBP, SVG, PSD, AI, EPS, PDF, ZIP (সর্বোচ্চ 25MB)।');
+        }
+
+        $safeSlug = Str::slug($validated['title']) ?: 'design';
+        $filename = time().'_res_'.$safeSlug.'.'.$ext;
         $file->storeAs('resources', $filename, 'public');
         $pubDir = public_path('storage/resources');
         if (! is_dir($pubDir)) {
@@ -103,34 +142,89 @@ class CommunityHubController extends Controller
         $stored = storage_path('app/public/resources/'.$filename);
         if (file_exists($stored)) {
             @copy($stored, $pubDir.'/'.$filename);
+            @chmod($pubDir.'/'.$filename, 0644);
         }
 
+        // Optional cover/preview image for PSD, AI, EPS, PDF, ZIP files
+        $previewUrl = in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'svg'], true)
+            ? '/storage/resources/'.$filename
+            : '/storage/frames/bangladesh-independence.png';
+
+        if ($request->hasFile('preview_file') && $request->file('preview_file')->isValid()) {
+            $previewFile = $request->file('preview_file');
+            $prevExt = strtolower((string) ($previewFile->getClientOriginalExtension() ?: 'png'));
+            $prevName = time().'_prev_'.$safeSlug.'.'.$prevExt;
+            $previewFile->storeAs('resources', $prevName, 'public');
+            $storedPrev = storage_path('app/public/resources/'.$prevName);
+            if (file_exists($storedPrev)) {
+                @copy($storedPrev, $pubDir.'/'.$prevName);
+                @chmod($pubDir.'/'.$prevName, 0644);
+            }
+            $previewUrl = '/storage/resources/'.$prevName;
+        }
+
+        $wantsPremium = $request->boolean('is_premium') && $user->hasCreatorPermission('sell_paid_designs');
+        $price = $wantsPremium ? max(10.0, round((float) ($validated['price'] ?? 30), 2)) : 0.0;
+
+        $requireApproval = (bool) PlatformSetting::get('require_resource_approval', true);
+        $status = ($requireApproval && ! $user->isAdmin() && ! $user->hasCreatorPermission('auto_publish'))
+            ? 'pending'
+            : 'published';
+
         DesignResource::create([
-            'user_id' => Auth::id(),
+            'user_id' => $user->id,
             'title' => $validated['title'],
             'title_bn' => $validated['title_bn'] ?? null,
-            'slug' => Str::slug($validated['title']).'-'.time(),
+            'slug' => $safeSlug.'-'.time(),
             'category' => $validated['category'],
             'file_url' => '/storage/resources/'.$filename,
-            'preview_url' => in_array(strtolower($file->getClientOriginalExtension()), ['png', 'jpg', 'jpeg', 'webp', 'svg'], true)
-                ? '/storage/resources/'.$filename
-                : '/storage/frames/bangladesh-independence.png',
-            'file_format' => strtoupper($file->getClientOriginalExtension()),
+            'preview_url' => $previewUrl,
+            'file_format' => strtoupper($ext),
             'file_size_kb' => (int) ceil($file->getSize() / 1024),
-            'is_premium' => $request->boolean('is_premium'),
-            'price' => $request->boolean('is_premium') ? (float) ($validated['price'] ?? 30) : 0,
-            'status' => 'published',
+            'is_premium' => $wantsPremium,
+            'price' => $price,
+            'status' => $status,
         ]);
 
-        return back()->with('success', 'রিসোর্স সফলভাবে আপলোড হয়েছে!');
+        return back()->with(
+            'success',
+            $status === 'pending'
+                ? 'ডিজাইন রিসোর্সটি জমা হয়েছে! অ্যাডমিন অনুমোদনের পর /design-resources-এ প্রকাশিত হবে।'
+                : 'ডিজাইন রিসোর্স সফলভাবে প্রকাশিত হয়েছে!'
+        );
     }
 
     /**
-     * Download a design resource and increment download count.
+     * Download a design resource (enforces paid checkout lock for PRO resources).
      */
     public function downloadResource(int $id): BinaryFileResponse|RedirectResponse
     {
         $resource = DesignResource::findOrFail($id);
+        $user = Auth::user();
+
+        if ($resource->status !== 'published' && (! $user || (! $user->isAdmin() && (int) $user->id !== (int) $resource->user_id))) {
+            abort(403, 'এই রিসোর্সটি এখনো অনুমোদিত হয়নি।');
+        }
+
+        if ($resource->is_premium && (float) $resource->price > 0) {
+            if (! $user) {
+                return redirect()->route('login')->with('error', 'এই প্রিমিয়াম ডিজাইনটি কিনতে বা ডাউনলোড করতে আগে লগইন করুন।');
+            }
+
+            $isOwnerOrAdmin = $user->isAdmin() || (int) $user->id === (int) $resource->user_id;
+            $hasPurchased = ! $isOwnerOrAdmin && Schema::hasTable('purchased_items')
+                ? PurchasedItem::where('user_id', $user->id)
+                    ->where('purchasable_type', DesignResource::class)
+                    ->where('purchasable_id', $resource->id)
+                    ->exists()
+                : false;
+
+            if (! $isOwnerOrAdmin && ! $hasPurchased) {
+                return redirect()->route('resources.index')
+                    ->with('error', "এটি একটি প্রিমিয়াম ডিজাইন (৳".number_format((float) $resource->price, 0).")। ডাউনলোড করতে আগে কিনুন বাটনে ক্লিক করে পেমেন্ট সম্পন্ন করুন।");
+            }
+        }
+
         $resource->increment('downloads_count');
 
         $rel = ltrim(str_replace('/storage/', '', $resource->file_url), '/');

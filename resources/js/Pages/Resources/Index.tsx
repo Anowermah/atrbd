@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { Search, Download, Lock, Layers } from 'lucide-react';
+import { Search, Download, Lock, Layers, Upload, ShoppingCart, CheckCircle2, X, Wallet, CreditCard } from 'lucide-react';
 
 interface ResourceItem {
     id: number;
+    user_id?: number;
     title: string;
     title_bn?: string;
     category: string;
@@ -15,18 +16,35 @@ interface ResourceItem {
     is_premium: boolean;
     price: string | number;
     downloads_count: number;
+    creator?: { id: number; name: string; is_verified?: boolean } | null;
 }
 
 export default function ResourcesIndex({
     resources,
+    purchasedResourceIds = [],
+    enabledGateways = { bkash: true, wallet: true },
+    canUploadResources = false,
     filters,
 }: {
     resources: { data?: ResourceItem[] };
+    purchasedResourceIds?: number[];
+    enabledGateways?: Record<string, boolean>;
+    canUploadResources?: boolean;
+    canSellPaid?: boolean;
     filters: { search: string; category: string; tier: string; sort: string };
 }) {
+    const { auth, flash } = usePage().props as any;
     const { language } = useLanguage();
     const [search, setSearch] = useState(filters.search || '');
+    const [buyingItem, setBuyingItem] = useState<ResourceItem | null>(null);
+    const [selectedGateway, setSelectedGateway] = useState<string>(
+        enabledGateways?.bkash ? 'bkash' : enabledGateways?.wallet ? 'wallet' : 'bkash'
+    );
+    const [checkingOut, setCheckingOut] = useState(false);
+
     const items = resources?.data || [];
+    const currentUser = auth?.user;
+    const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
 
     const applyFilter = (patch: Record<string, string>) => {
         router.get('/design-resources', { ...filters, search, ...patch }, { preserveScroll: true });
@@ -42,14 +60,60 @@ export default function ResourcesIndex({
         { id: 'psd', label: 'PSD Template' },
     ];
 
+    const canDownload = (item: ResourceItem): boolean => {
+        if (!item.is_premium || Number(item.price || 0) <= 0) return true;
+        if (!currentUser) return false;
+        if (isAdmin || Number(currentUser.id) === Number(item.user_id)) return true;
+        return purchasedResourceIds.includes(item.id);
+    };
+
+    const availableGateways = [
+        { id: 'bkash', label: 'bKash পেমেন্ট', enabled: Boolean(enabledGateways?.bkash) },
+        { id: 'wallet', label: `ওয়ালেট ব্যালেন্স (৳${Math.round(Number(currentUser?.wallet_balance || 0))})`, enabled: Boolean(enabledGateways?.wallet) },
+        { id: 'nagad', label: 'Nagad', enabled: Boolean(enabledGateways?.nagad) },
+        { id: 'rocket', label: 'Rocket', enabled: Boolean(enabledGateways?.rocket) },
+        { id: 'sslcommerz', label: 'SSLCommerz (কার্ড/ব্যাংক)', enabled: Boolean(enabledGateways?.sslcommerz) },
+    ].filter((g) => g.enabled);
+
+    const handlePurchase = () => {
+        if (!buyingItem) return;
+        if (!currentUser) {
+            router.visit('/login');
+            return;
+        }
+        setCheckingOut(true);
+        router.post(
+            '/checkout',
+            {
+                item_type: 'resource',
+                item_id: buyingItem.id,
+                gateway: selectedGateway,
+            },
+            {
+                onFinish: () => setCheckingOut(false),
+            }
+        );
+    };
+
     return (
         <MainLayout>
             <Head title={language === 'bn' ? 'ডিজাইন রিসোর্স হাব' : 'Design Resources Hub'} />
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-4">
+                {flash?.error && (
+                    <div className="px-4 py-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                        {flash.error}
+                    </div>
+                )}
+                {flash?.success && (
+                    <div className="px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+                        {flash.success}
+                    </div>
+                )}
+
+                <div className="bg-white rounded-[24px] border border-emerald-100 p-6 sm:p-8 shadow-card space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
-                            <h1 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2">
+                            <h1 className="text-2xl font-black text-slate-900 flex items-center gap-2">
                                 <Layers className="w-6 h-6 text-brand-600" />
                                 <span>{language === 'bn' ? 'ডিজাইন রিসোর্স হাব' : 'Design Resources Hub'}</span>
                             </h1>
@@ -57,36 +121,63 @@ export default function ResourcesIndex({
                                 Calligraphy, Typography, Vector, Logo, Icon ও PSD Template — Free ও PRO কালেকশন।
                             </p>
                         </div>
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                applyFilter({ search });
-                            }}
-                            className="flex gap-2 w-full sm:w-auto"
-                        >
-                            <div className="relative flex-1 sm:w-64">
-                                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-                                <input
-                                    type="text"
-                                    value={search}
-                                    onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Trending: Typography, Calligraphy, Logo..."
-                                    className="w-full pl-9 pr-3 py-2 rounded-xl border-slate-200 text-xs"
-                                />
-                            </div>
-                            <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">খুঁজুন</button>
-                        </form>
+
+                        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    applyFilter({ search });
+                                }}
+                                className="flex gap-2 flex-1 sm:flex-initial"
+                            >
+                                <div className="relative flex-1 sm:w-60">
+                                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                                    <input
+                                        type="text"
+                                        value={search}
+                                        onChange={(e) => setSearch(e.target.value)}
+                                        placeholder="Typography, Calligraphy, PSD..."
+                                        className="w-full pl-9 pr-3 py-2 rounded-full border-emerald-200 text-xs focus:border-brand-500 focus:ring-brand-500"
+                                    />
+                                </div>
+                                <button type="submit" className="px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold">
+                                    খুঁজুন
+                                </button>
+                            </form>
+
+                            {currentUser ? (
+                                canUploadResources && (
+                                    <Link
+                                        href="/creator/studio"
+                                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold"
+                                    >
+                                        <Upload className="w-3.5 h-3.5" />
+                                        <span>ডিজাইন আপলোড করুন</span>
+                                    </Link>
+                                )
+                            ) : (
+                                <Link
+                                    href="/login"
+                                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold"
+                                >
+                                    <Upload className="w-3.5 h-3.5" />
+                                    <span>ক্রিয়েটর হিসেবে আপলোড</span>
+                                </Link>
+                            )}
+                        </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-emerald-50">
                         <div className="flex flex-wrap gap-1.5">
                             {categories.map((c) => (
                                 <button
                                     key={c.id}
                                     type="button"
                                     onClick={() => applyFilter({ category: c.id })}
-                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                                        filters.category === c.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'
+                                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                                        filters.category === c.id
+                                            ? 'emerald-gradient text-white border-brand-600'
+                                            : 'bg-brand-50/50 text-slate-700 border-emerald-100 hover:bg-brand-50'
                                     }`}
                                 >
                                     {c.label}
@@ -99,8 +190,10 @@ export default function ResourcesIndex({
                                     key={tier}
                                     type="button"
                                     onClick={() => applyFilter({ tier })}
-                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase border ${
-                                        filters.tier === tier ? 'bg-brand-600 text-white border-brand-600' : 'bg-white text-slate-700 border-slate-200'
+                                    className={`px-3 py-1.5 rounded-full text-xs font-bold uppercase border ${
+                                        filters.tier === tier
+                                            ? 'emerald-gradient text-white border-brand-600'
+                                            : 'bg-white text-slate-700 border-emerald-200'
                                     }`}
                                 >
                                     {tier}
@@ -109,49 +202,146 @@ export default function ResourcesIndex({
                             <select
                                 value={filters.sort}
                                 onChange={(e) => applyFilter({ sort: e.target.value })}
-                                className="rounded-xl border-slate-200 text-xs font-bold"
+                                className="rounded-full border-emerald-200 text-xs font-bold"
                             >
-                                <option value="newest">Newest</option>
-                                <option value="popular">Popular</option>
-                                <option value="downloads">Downloads</option>
+                                <option value="newest">নতুন</option>
+                                <option value="popular">জনপ্রিয়</option>
+                                <option value="downloads">সর্বাধিক ডাউনলোড</option>
                             </select>
                         </div>
                     </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {items.map((item) => (
-                        <div key={item.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs flex flex-col">
-                            <div className="aspect-[16/10] bg-slate-100 relative overflow-hidden">
-                                <img src={item.preview_url || '/storage/frames/bangladesh-independence.png'} alt={item.title} className="w-full h-full object-contain p-4" />
-                                <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold uppercase">
-                                    {item.category} · {item.file_format}
-                                </span>
-                                {item.is_premium && (
-                                    <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center gap-1">
-                                        <Lock className="w-3 h-3" /> PRO ৳{Math.round(Number(item.price))}
+                    {items.map((item) => {
+                        const unlocked = canDownload(item);
+                        return (
+                            <div key={item.id} className="bg-white rounded-[22px] border border-emerald-100 overflow-hidden shadow-card hover:shadow-card-hover transition-all flex flex-col">
+                                <div className="aspect-[16/10] bg-brand-50/40 relative overflow-hidden">
+                                    <img
+                                        src={item.preview_url || '/storage/frames/bangladesh-independence.png'}
+                                        alt={item.title}
+                                        className="w-full h-full object-contain p-4"
+                                    />
+                                    <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold uppercase">
+                                        {item.category} · {item.file_format}
                                     </span>
-                                )}
-                            </div>
-                            <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                                <div>
-                                    <h3 className="text-sm font-extrabold text-slate-900">{item.title_bn || item.title}</h3>
-                                    <p className="text-[11px] text-slate-500 mt-0.5">
-                                        {item.file_size_kb} KB · {item.downloads_count} ডাউনলোড
-                                    </p>
+                                    {item.is_premium ? (
+                                        <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black flex items-center gap-1">
+                                            {unlocked ? <CheckCircle2 className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                                            {unlocked ? 'আনলকড' : `PRO ৳${Math.round(Number(item.price))}`}
+                                        </span>
+                                    ) : (
+                                        <span className="absolute top-3 right-3 px-2.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black">
+                                            FREE
+                                        </span>
+                                    )}
                                 </div>
-                                <a
-                                    href={`/design-resources/${item.id}/download`}
-                                    className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                                >
-                                    <Download className="w-3.5 h-3.5" />
-                                    <span>ডাউনলোড ({item.file_format})</span>
-                                </a>
+                                <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                                    <div>
+                                        <h3 className="text-sm font-black text-slate-900">{item.title_bn || item.title}</h3>
+                                        <p className="text-[11px] text-slate-500 mt-0.5">
+                                            {item.creator?.name ? `ক্রিয়েটর: ${item.creator.name} · ` : ''}
+                                            {item.file_size_kb} KB · {item.downloads_count} ডাউনলোড
+                                        </p>
+                                    </div>
+
+                                    {unlocked ? (
+                                        <a
+                                            href={`/design-resources/${item.id}/download`}
+                                            className="w-full py-2.5 rounded-full emerald-gradient hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-xs"
+                                        >
+                                            <Download className="w-3.5 h-3.5" />
+                                            <span>ডাউনলোড ({item.file_format})</span>
+                                        </a>
+                                    ) : (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                if (!currentUser) {
+                                                    router.visit('/login');
+                                                    return;
+                                                }
+                                                setBuyingItem(item);
+                                            }}
+                                            className="w-full py-2.5 rounded-full bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                                        >
+                                            <ShoppingCart className="w-3.5 h-3.5" />
+                                            <span>কিনুন (৳{Math.round(Number(item.price))})</span>
+                                        </button>
+                                    )}
+                                </div>
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             </div>
+
+            {/* Paid Resource Checkout Modal */}
+            {buyingItem && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs">
+                    <div className="bg-white rounded-[26px] max-w-md w-full p-6 border border-emerald-100 shadow-2xl space-y-4">
+                        <div className="flex items-start justify-between gap-3">
+                            <div>
+                                <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                                    প্রিমিয়াম ডিজাইন ক্রয়
+                                </span>
+                                <h3 className="text-base font-black text-slate-900 mt-1.5">{buyingItem.title_bn || buyingItem.title}</h3>
+                                <p className="text-xs text-slate-500">
+                                    ফরম্যাট: {buyingItem.file_format} · মূল্য: <strong className="text-brand-700">৳{Math.round(Number(buyingItem.price))}</strong>
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setBuyingItem(null)}
+                                className="p-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="block text-xs font-extrabold text-slate-700">পেমেন্ট মাধ্যম নির্বাচন করুন:</label>
+                            {availableGateways.map((g) => (
+                                <button
+                                    key={g.id}
+                                    type="button"
+                                    onClick={() => setSelectedGateway(g.id)}
+                                    className={`w-full px-4 py-3 rounded-2xl border text-left text-xs font-extrabold flex items-center justify-between transition-all ${
+                                        selectedGateway === g.id
+                                            ? 'bg-brand-50 border-brand-600 text-brand-900'
+                                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                >
+                                    <span className="flex items-center gap-2">
+                                        {g.id === 'wallet' ? <Wallet className="w-4 h-4 text-brand-600" /> : <CreditCard className="w-4 h-4 text-pink-600" />}
+                                        <span>{g.label}</span>
+                                    </span>
+                                    {selectedGateway === g.id && <CheckCircle2 className="w-4 h-4 text-brand-600" />}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-2">
+                            <button
+                                type="button"
+                                onClick={() => setBuyingItem(null)}
+                                className="px-4 py-2 rounded-full bg-slate-100 text-slate-700 text-xs font-bold"
+                            >
+                                বাতিল
+                            </button>
+                            <button
+                                type="button"
+                                disabled={checkingOut}
+                                onClick={handlePurchase}
+                                className="px-5 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-sm disabled:opacity-60"
+                            >
+                                {checkingOut ? 'প্রসেস হচ্ছে...' : `৳${Math.round(Number(buyingItem.price))} পরিশোধ করুন`}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </MainLayout>
     );
 }

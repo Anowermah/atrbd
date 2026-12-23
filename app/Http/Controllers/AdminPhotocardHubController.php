@@ -45,6 +45,21 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                     abort(403, 'Unauthorized.');
                 }
 
+                $user = Auth::user();
+                if (! $user->isSuperAdmin()) {
+                    $isKycOrSupport = $request->is(
+                        'admin/photocard-hub/kyc*',
+                        'admin/photocard-hub/withdrawals*',
+                        'admin/photocard-hub/support-reply'
+                    );
+                    if ($isKycOrSupport && ! $user->hasAdminPermission('manage_kyc_support')) {
+                        abort(403, 'সুপার অ্যাডমিন আপনাকে KYC ও সাপোর্ট এক্সেস দেননি।');
+                    }
+                    if (! $isKycOrSupport && ! $user->hasAdminPermission('manage_hub_content') && ! $user->hasAdminPermission('manage_kyc_support')) {
+                        abort(403, 'সুপার অ্যাডমিন আপনাকে এই হাব মডিউলের এক্সেস দেননি।');
+                    }
+                }
+
                 return $next($request);
             }),
         ];
@@ -420,7 +435,7 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         $resource = DesignResource::findOrFail($id);
 
         $validated = $request->validate([
-            'status' => 'nullable|in:published,draft,rejected',
+            'status' => 'nullable|in:published,pending,draft,rejected',
             'is_premium' => 'nullable|boolean',
             'price' => 'nullable|numeric|min:0|max:50000',
         ]);

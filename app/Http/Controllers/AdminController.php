@@ -44,6 +44,28 @@ class AdminController extends Controller implements HasMiddleware
                     abort(403, 'Unauthorized. Admin or Super Admin access required.');
                 }
 
+                $user = Auth::user();
+                if (! $user->isSuperAdmin()) {
+                    $permMap = [
+                        'admin/users*' => 'manage_users',
+                        'admin/campaigns*' => 'manage_campaigns',
+                        'admin/categories*' => 'manage_categories',
+                        'admin/campaign-types*' => 'manage_categories',
+                        'admin/reports*' => 'manage_reports',
+                        'admin/analytics*' => 'view_analytics',
+                        'admin/settings*' => 'manage_settings',
+                        'admin/quick-toggle' => 'manage_settings',
+                        'admin/announcement' => 'manage_settings',
+                        'admin/hero-slides*' => 'manage_settings',
+                    ];
+
+                    foreach ($permMap as $pattern => $perm) {
+                        if ($request->is($pattern) && ! $user->hasAdminPermission($perm)) {
+                            abort(403, 'সুপার অ্যাডমিন আপনাকে এই সেকশনের এক্সেস দেননি।');
+                        }
+                    }
+                }
+
                 return $next($request);
             }, except: ['stopImpersonating']),
         ];

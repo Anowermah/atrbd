@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { useLanguage } from '@/Context/LanguageContext';
-import { LayoutDashboard, PlusCircle, Image, Bookmark, Settings, Wallet, ShoppingBag, Users, Bell } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Image, Bookmark, Settings, Wallet, ShoppingBag, Users, Bell, Sparkles } from 'lucide-react';
 
 export default function DashboardNav() {
     const { url } = usePage();
@@ -9,6 +9,7 @@ export default function DashboardNav() {
 
     const links = [
         { href: '/dashboard', label: t('dashboard'), icon: LayoutDashboard, exact: true },
+        { href: '/creator/studio', label: language === 'bn' ? 'ক্রিয়েটর স্টুডিও' : 'Creator Studio', icon: Sparkles },
         { href: '/dashboard/campaigns', label: t('myCampaigns'), icon: PlusCircle },
         { href: '/dashboard/photos', label: t('myPhotos'), icon: Image },
         { href: '/dashboard/saved', label: t('savedCampaigns'), icon: Bookmark },
