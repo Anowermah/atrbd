@@ -706,6 +706,60 @@ class DatabaseAutoHealService
         } catch (\Throwable) {
         }
 
+        // Coupons & Promo Codes
+        try {
+            if (! Schema::hasTable('coupons')) {
+                Schema::create('coupons', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('code', 40)->unique();
+                    $table->string('description', 200)->nullable();
+                    $table->string('discount_type', 20)->default('percent');
+                    $table->decimal('discount_value', 10, 2)->default(10);
+                    $table->decimal('min_amount', 10, 2)->default(0);
+                    $table->decimal('max_discount', 10, 2)->nullable();
+                    $table->string('applies_to', 30)->default('all');
+                    $table->unsignedInteger('usage_limit')->nullable();
+                    $table->unsignedInteger('used_count')->default(0);
+                    $table->timestamp('expires_at')->nullable();
+                    $table->boolean('is_active')->default(true)->index();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        // Threaded Support Tickets & Replies
+        try {
+            if (! Schema::hasTable('support_tickets')) {
+                Schema::create('support_tickets', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('ticket_number', 32)->unique();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('category', 40)->default('general')->index();
+                    $table->string('priority', 20)->default('normal');
+                    $table->string('subject', 200);
+                    $table->string('status', 30)->default('open')->index();
+                    $table->timestamp('last_replied_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('support_ticket_replies')) {
+                Schema::create('support_ticket_replies', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('support_ticket_id')->index();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->boolean('is_admin')->default(false);
+                    $table->text('message');
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
         self::syncLegacyBrandDefaults();
     }
 

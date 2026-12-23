@@ -4,9 +4,11 @@ use App\Http\Controllers\AdminAccessController;
 use App\Http\Controllers\AdminAiController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminFinanceController;
+use App\Http\Controllers\AdminGrowthController;
 use App\Http\Controllers\AdminMailController;
 use App\Http\Controllers\AdminPhotocardHubController;
 use App\Http\Controllers\AdminSmsController;
+use App\Http\Controllers\AdminSupportController;
 use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
 use App\Http\Controllers\BackgroundRemoverController;
@@ -22,11 +24,14 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaticPageController;
+use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\UtilityToolsController;
 use App\Models\Campaign;
 use App\Models\Category;
+use App\Models\DesignResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 // Public Pages
@@ -40,6 +45,7 @@ Route::post('/api/ai/search', [AiStudioController::class, 'search'])->name('api.
 Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.chat')->middleware('throttle:60,1');
 Route::post('/api/ai/caption', [AiStudioController::class, 'generateCaption'])->name('api.ai.caption')->middleware('throttle:30,1');
 Route::post('/api/ai/headline', [AiStudioController::class, 'generateHeadline'])->name('api.ai.headline')->middleware('throttle:30,1');
+Route::post('/api/ai/poster', [AiStudioController::class, 'generatePoster'])->name('api.ai.poster')->middleware('throttle:30,1');
 
 // Standalone AI Background Remover Tool & Studio
 Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
@@ -82,6 +88,7 @@ Route::get('/api/daily-card/data', [DailyCardController::class, 'data'])->name('
 
 // Pricing, Add-on Packs & Bangladeshi Payment Gateways
 Route::get('/pricing', [PaymentController::class, 'pricing'])->name('pricing');
+Route::post('/api/coupons/validate', [PaymentController::class, 'validateCoupon'])->name('api.coupons.validate')->middleware('throttle:30,1');
 Route::get('/news-card/pricing', fn () => redirect()->route('pricing'));
 Route::get('/news-card/buy-pack', [PaymentController::class, 'buyPack'])->name('news-card.buy-pack');
 Route::middleware(['auth'])->group(function () {
@@ -150,6 +157,24 @@ Route::get('/sitemap.xml', function () {
         ['url' => route('campaigns.explore'), 'priority' => '0.9', 'changefreq' => 'daily'],
         ['url' => route('campaigns.trending'), 'priority' => '0.9', 'changefreq' => 'daily'],
         ['url' => route('campaigns.categories'), 'priority' => '0.8', 'changefreq' => 'weekly'],
+        ['url' => route('news-card.index'), 'priority' => '0.9', 'changefreq' => 'daily'],
+        ['url' => route('news-card.maker'), 'priority' => '0.9', 'changefreq' => 'daily'],
+        ['url' => route('daily-card.index'), 'priority' => '0.9', 'changefreq' => 'daily'],
+        ['url' => route('ai.studio'), 'priority' => '0.9', 'changefreq' => 'weekly'],
+        ['url' => route('tools.bg-remover'), 'priority' => '0.9', 'changefreq' => 'weekly'],
+        ['url' => route('resources.index'), 'priority' => '0.85', 'changefreq' => 'daily'],
+        ['url' => route('creators.index'), 'priority' => '0.8', 'changefreq' => 'daily'],
+        ['url' => route('polls.index'), 'priority' => '0.75', 'changefreq' => 'daily'],
+        ['url' => route('tutorials.index'), 'priority' => '0.75', 'changefreq' => 'weekly'],
+        ['url' => route('pricing'), 'priority' => '0.85', 'changefreq' => 'weekly'],
+        ['url' => route('tools.index'), 'priority' => '0.85', 'changefreq' => 'weekly'],
+        ['url' => route('tools.namaz-time'), 'priority' => '0.85', 'changefreq' => 'daily'],
+        ['url' => route('tools.ramadan'), 'priority' => '0.8', 'changefreq' => 'weekly'],
+        ['url' => route('tools.calendar'), 'priority' => '0.8', 'changefreq' => 'weekly'],
+        ['url' => route('tools.holidays'), 'priority' => '0.8', 'changefreq' => 'monthly'],
+        ['url' => route('tools.kobe'), 'priority' => '0.75', 'changefreq' => 'monthly'],
+        ['url' => route('tools.tour'), 'priority' => '0.75', 'changefreq' => 'monthly'],
+        ['url' => route('tools.exam-routine'), 'priority' => '0.8', 'changefreq' => 'weekly'],
         ['url' => route('how-it-works'), 'priority' => '0.7', 'changefreq' => 'monthly'],
         ['url' => route('about'), 'priority' => '0.6', 'changefreq' => 'monthly'],
         ['url' => route('contact'), 'priority' => '0.6', 'changefreq' => 'monthly'],
@@ -191,6 +216,18 @@ Route::get('/sitemap.xml', function () {
             $xml .= '</image:image>';
         }
         $xml .= '</url>';
+    }
+
+    if (Schema::hasTable('design_resources')) {
+        $resources = DesignResource::where('status', 'published')->latest('updated_at')->take(200)->get();
+        foreach ($resources as $res) {
+            $xml .= '<url>';
+            $xml .= '<loc>'.htmlspecialchars(route('resources.index', ['q' => $res->slug])).'</loc>';
+            $xml .= '<lastmod>'.($res->updated_at ? $res->updated_at->toAtomString() : now()->toAtomString()).'</lastmod>';
+            $xml .= '<changefreq>weekly</changefreq>';
+            $xml .= '<priority>0.7</priority>';
+            $xml .= '</url>';
+        }
     }
 
     $xml .= '</urlset>';
@@ -324,6 +361,10 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/kyc', [DashboardController::class, 'submitKyc'])->name('dashboard.kyc');
     Route::post('/dashboard/trial/start', [DashboardController::class, 'startTrial'])->name('dashboard.trial.start');
     Route::post('/dashboard/support/send', [DashboardController::class, 'sendSupportMessage'])->name('dashboard.support.send');
+    Route::get('/dashboard/support', [SupportTicketController::class, 'index'])->name('dashboard.support');
+    Route::post('/dashboard/support', [SupportTicketController::class, 'store'])->name('dashboard.support.store');
+    Route::post('/dashboard/support/{id}/reply', [SupportTicketController::class, 'reply'])->whereNumber('id')->name('dashboard.support.reply');
+    Route::post('/dashboard/support/{id}/close', [SupportTicketController::class, 'close'])->whereNumber('id')->name('dashboard.support.close');
     Route::get('/refer', [DashboardController::class, 'refer'])->name('refer');
     Route::get('/notifications', [DashboardController::class, 'notifications'])->name('notifications');
     Route::get('/api/notifications/summary', [DashboardController::class, 'notificationsSummary'])->name('notifications.summary');
@@ -362,6 +403,20 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/ai/settings', [AdminAiController::class, 'saveSettings'])->name('admin.ai.settings');
     Route::post('/ai/test', [AdminAiController::class, 'testConnection'])->name('admin.ai.test');
     Route::post('/ai/logs/clear', [AdminAiController::class, 'clearLogs'])->name('admin.ai.logs.clear');
+
+    // Super Admin Growth, Coupons, Referrals, Watermark & 1-Click DB Backup
+    Route::get('/growth', [AdminGrowthController::class, 'index'])->name('admin.growth');
+    Route::post('/growth/coupons', [AdminGrowthController::class, 'storeCoupon'])->name('admin.growth.coupons.store');
+    Route::post('/growth/coupons/{id}/toggle', [AdminGrowthController::class, 'toggleCoupon'])->whereNumber('id')->name('admin.growth.coupons.toggle');
+    Route::delete('/growth/coupons/{id}', [AdminGrowthController::class, 'destroyCoupon'])->whereNumber('id')->name('admin.growth.coupons.destroy');
+    Route::post('/growth/settings', [AdminGrowthController::class, 'saveSettings'])->name('admin.growth.settings');
+    Route::get('/backup/sql', [AdminGrowthController::class, 'downloadSqlBackup'])->name('admin.backup.sql');
+    Route::get('/backup/settings-json', [AdminGrowthController::class, 'downloadSettingsBackup'])->name('admin.backup.settings-json');
+
+    // Super Admin Support Tickets Help Desk
+    Route::get('/support', [AdminSupportController::class, 'index'])->name('admin.support');
+    Route::post('/support/{id}/reply', [AdminSupportController::class, 'reply'])->whereNumber('id')->name('admin.support.reply');
+    Route::post('/support/{id}/status', [AdminSupportController::class, 'updateStatus'])->whereNumber('id')->name('admin.support.status');
 
     // Super Admin Email Notice Center & SMTP Settings
     Route::get('/emails', [AdminMailController::class, 'index'])->name('admin.emails');

@@ -165,9 +165,14 @@ class PlatformSetting extends Model
             'polls_enabled' => true,
             'tutorials_enabled' => true,
 
-            // Monetization, Referral & Payment Gateway Controls
+            // Monetization, Referral, Coupons & Watermark Controls
             'payment_sandbox_mode' => true,
+            'enable_referral_program' => true,
             'referral_commission_percent' => 20,
+            'enable_coupons' => true,
+            'enable_free_watermark' => true,
+            'free_watermark_text' => 'atrbd.com',
+            'enable_pwa_install_prompt' => true,
             'min_withdrawal_amount' => 500,
             'withdrawal_fee_percent' => 0,
             'creator_commission_tiers' => [
@@ -205,6 +210,7 @@ class PlatformSetting extends Model
             'ai_welcome_message_en' => 'Welcome! What kind of campaign frame are you looking for or creating? Tell me (e.g. Victory Day, Birthday, Notice Poster)!',
             'ai_suggestions' => "বিজয় দিবসের ফ্রেম\nজন্মদিনের শুভেচ্ছা ফ্রেম\nমাহফিল নোটিশ পোস্টার\nসাধারণ ফ্রেম",
             'ai_provider' => 'gemini',
+            'ai_fallback_provider' => 'none',
             'gemini_api_key' => '',
             'gemini_model' => 'gemini-3.5-flash-lite',
             'openai_api_key' => '',

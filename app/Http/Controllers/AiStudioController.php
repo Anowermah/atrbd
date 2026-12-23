@@ -414,6 +414,115 @@ class AiStudioController extends Controller
     }
 
     /**
+     * AI Bangla Quote / Poster Card Copy & Theme Generator (/api/ai/poster)
+     */
+    public function generatePoster(Request $request): JsonResponse
+    {
+        if (! (bool) PlatformSetting::get('ai_assistant_enabled', true)) {
+            return response()->json(['success' => false, 'message' => 'AI অ্যাসিস্ট্যান্ট বর্তমানে বন্ধ রাখা হয়েছে।'], 403);
+        }
+
+        $validated = $request->validate([
+            'topic' => ['required', 'string', 'min:2', 'max:300'],
+            'style' => ['nullable', 'string', 'in:islamic,greeting,offer,motivation,notice'],
+            'brand_name' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $quota = $this->resolveDailyQuota($request);
+        if ($quota['remaining'] <= 0) {
+            return response()->json(['success' => false, 'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।"], 429);
+        }
+
+        $topic = trim($validated['topic']);
+        $style = (string) ($validated['style'] ?? 'greeting');
+        $brandName = trim((string) ($validated['brand_name'] ?? ''));
+
+        $styleLabel = match ($style) {
+            'islamic' => 'ইসলামিক ও জুম্মা/হাদিস কার্ড',
+            'offer' => 'ব্যবসা ও স্পেশাল ডিসকাউন্ট অফার পোস্টার',
+            'motivation' => 'অনুপ্রেরণামূলক বাংলা উক্তি কার্ড',
+            'notice' => 'অফিশিয়াল নোটিশ ও ইভেন্ট ব্যানার',
+            default => 'উৎসব ও শুভেচ্ছা পোস্টার কার্ড',
+        };
+
+        $aiService = app(AiProviderService::class);
+        if ($aiService->activeConfig()['configured']) {
+            $prompt = "তুমি একজন প্রফেশনাল বাংলা গ্রাফিক ও পোস্টার কপিরাইটার। নিচের বিষয়ের জন্য একটি সোশ্যাল মিডিয়া পোস্টার/কোট কার্ডের কনটেন্ট তৈরি করো।\n"
+                ."বিষয়: {$topic}\n"
+                ."ক্যাটাগরি: {$styleLabel}\n"
+                ."শুধু একটি বৈধ JSON অবজেক্ট রিটার্ন করো এই ফরম্যাটে:\n"
+                ."{\"badge\":\"২-৩ শব্দের ব্যাজ\",\"headline\":\"সর্বোচ্চ ৬ শব্দের আকর্ষণীয় শিরোনাম\",\"body\":\"২-৩ বাক্যের হৃদয়গ্রাহী ও সুন্দর বাংলা বার্তা (সর্বোচ্চ ১৮০ অক্ষর)\",\"footer\":\"সংক্ষিপ্ত শুভেচ্ছা বা কল-টু-অ্যাকশন (সর্বোচ্চ ৬ শব্দ)\"}";
+
+            $gen = $aiService->generateText($prompt, 450);
+            if ($gen['ok'] && ! empty($gen['text'])) {
+                $raw = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($gen['text'])) ?? trim($gen['text']);
+                $decoded = json_decode($raw, true);
+                if (! is_array($decoded) && preg_match('/\{[\s\S]*\}/', $raw, $m)) {
+                    $decoded = json_decode($m[0], true);
+                }
+                if (is_array($decoded) && ! empty($decoded['headline']) && ! empty($decoded['body'])) {
+                    $card = [
+                        'badge' => trim((string) ($decoded['badge'] ?? $styleLabel)),
+                        'headline' => trim((string) $decoded['headline']),
+                        'body' => trim((string) $decoded['body']),
+                        'footer' => $brandName !== '' ? $brandName : trim((string) ($decoded['footer'] ?? 'ATRBD ডিজাইন স্টুডিও')),
+                    ];
+                    $this->logAiUsage($request, 'poster', $topic, $card['headline'], $gen['provider'], $gen['model'], 1);
+
+                    return response()->json([
+                        'success' => true,
+                        'engine' => $gen['provider'],
+                        'card' => $card,
+                        'remaining_today' => max(0, $quota['remaining'] - 1),
+                    ]);
+                }
+            }
+        }
+
+        $fallbackCard = match ($style) {
+            'islamic' => [
+                'badge' => 'ইসলামিক বার্তা',
+                'headline' => $topic,
+                'body' => 'আল্লাহ তাআলা আমাদের সকলকে সঠিক পথে চলার তাওফিক দান করুন এবং জীবনকে বরকতময় ও শান্তিময় করে তুলুন। আমিন।',
+                'footer' => $brandName !== '' ? $brandName : 'শেয়ার করে সওয়াবের অংশীদার হোন',
+            ],
+            'offer' => [
+                'badge' => 'স্পেশাল অফার',
+                'headline' => $topic,
+                'body' => 'সীমিত সময়ের জন্য সেরা মানের পণ্য ও সেবায় থাকছে আকর্ষণীয় ছাড়! আজই অর্ডার করে আপনার পছন্দের অফারটি বুঝে নিন।',
+                'footer' => $brandName !== '' ? $brandName : 'বিস্তারিত জানতে ইনবক্স করুন',
+            ],
+            'motivation' => [
+                'badge' => 'আজকের ভাবনা',
+                'headline' => $topic,
+                'body' => 'প্রতিদিনের ছোট ছোট ইতিবাচক প্রচেষ্টাই একদিন আপনাকে বড় সাফল্যের শিখরে পৌঁছে দেবে। থেমে না গিয়ে সামনে এগিয়ে চলুন।',
+                'footer' => $brandName !== '' ? $brandName : 'এগিয়ে চলো প্রতিদিন',
+            ],
+            'notice' => [
+                'badge' => 'জরুরি নোটিশ',
+                'headline' => $topic,
+                'body' => 'সংশ্লিষ্ট সকলের অবগতির জন্য জানানো যাচ্ছে যে নির্ধারিত সময় অনুযায়ী আমাদের কার্যক্রম পরিচালিত হবে। সকলের উপস্থিতি কাম্য।',
+                'footer' => $brandName !== '' ? $brandName : 'কর্তৃপক্ষ',
+            ],
+            default => [
+                'badge' => 'আন্তরিক শুভেচ্ছা',
+                'headline' => $topic,
+                'body' => 'আনন্দ, ভালোবাসা ও সুখ-সমৃদ্ধিতে ভরে উঠুক আপনার প্রতিটি দিন। আপনার ও আপনার পরিবারের প্রতি রইল আন্তরিক শুভেচ্ছা।',
+                'footer' => $brandName !== '' ? $brandName : 'শুভেচ্ছান্তে',
+            ],
+        };
+
+        $this->logAiUsage($request, 'poster', $topic, $fallbackCard['headline'], 'local', 'smart-local', 1);
+
+        return response()->json([
+            'success' => true,
+            'engine' => 'local',
+            'card' => $fallbackCard,
+            'remaining_today' => max(0, $quota['remaining'] - 1),
+        ]);
+    }
+
+    /**
      * Call active AI provider with multi-turn history, custom system prompt & site knowledge base
      *
      * @param  array<int, array<string, mixed>>  $history

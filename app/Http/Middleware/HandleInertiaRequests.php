@@ -8,7 +8,9 @@ use App\Models\DesignResource;
 use App\Models\KycVerification;
 use App\Models\PlatformSetting;
 use App\Models\Report;
+use App\Models\SupportTicket;
 use App\Models\UserNotification;
+use App\Models\UserSubscription;
 use App\Models\WalletTransaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -42,7 +44,28 @@ class HandleInertiaRequests extends Middleware
         return [
             ...parent::share($request),
             'auth' => [
-                'user' => $request->user(),
+                'user' => function () use ($request) {
+                    $u = $request->user();
+                    if (! $u) {
+                        return null;
+                    }
+                    $arr = $u->toArray();
+                    $isPro = $u->isAdmin();
+                    if (! $isPro && Schema::hasTable('user_subscriptions')) {
+                        try {
+                            $isPro = UserSubscription::where('user_id', $u->id)
+                                ->where('status', 'active')
+                                ->where(function ($q) {
+                                    $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
+                                })
+                                ->exists();
+                        } catch (\Throwable) {
+                        }
+                    }
+                    $arr['is_pro'] = $isPro;
+
+                    return $arr;
+                },
                 'impersonating' => $request->session()->has('impersonator_id'),
                 'permissions' => fn () => $request->user() ? $request->user()->effectivePermissions() : null,
             ],
@@ -79,6 +102,9 @@ class HandleInertiaRequests extends Middleware
                     $pendingWithdrawals = Schema::hasTable('wallet_transactions')
                         ? WalletTransaction::where('type', 'withdraw')->where('status', 'pending')->count()
                         : 0;
+                    $openTickets = Schema::hasTable('support_tickets')
+                        ? SupportTicket::whereIn('status', ['open', 'in_progress'])->count()
+                        : 0;
 
                     return [
                         'pendingReports' => $pendingReports,
@@ -86,8 +112,9 @@ class HandleInertiaRequests extends Middleware
                         'pendingResources' => $pendingResources,
                         'pendingKyc' => $pendingKyc,
                         'pendingWithdrawals' => $pendingWithdrawals,
+                        'openTickets' => $openTickets,
                         'pendingHubTasks' => $pendingKyc + $pendingWithdrawals,
-                        'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals,
+                        'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals + $openTickets,
                     ];
                 } catch (\Throwable $e) {
                     return [
@@ -96,6 +123,7 @@ class HandleInertiaRequests extends Middleware
                         'pendingResources' => 0,
                         'pendingKyc' => 0,
                         'pendingWithdrawals' => 0,
+                        'openTickets' => 0,
                         'pendingHubTasks' => 0,
                         'totalPending' => 0,
                     ];

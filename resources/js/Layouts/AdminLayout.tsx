@@ -45,6 +45,8 @@ import {
     Type,
     RotateCcw,
     Save,
+    Tag,
+    LifeBuoy,
 } from 'lucide-react';
 
 const FONT_OPTIONS = [
@@ -310,8 +312,15 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 ...(canAdmin('manage_kyc_support')
                     ? [
                         {
+                            href: '/admin/support',
+                            label: 'সাপোর্ট টিকিট',
+                            icon: LifeBuoy,
+                            badge: adminBadges?.openTickets || 0,
+                            badgeColor: 'rose' as const,
+                        },
+                        {
                             href: '/admin/photocard-hub?tab=finance',
-                            label: 'KYC ও সাপোর্ট',
+                            label: 'KYC ও হাব',
                             icon: UserCheck,
                             badge: adminBadges?.pendingKyc || 0,
                             badgeColor: 'amber' as const,
@@ -348,6 +357,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 ...(canAdmin('manage_settings')
                     ? [
                         { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
+                        { href: '/admin/growth', label: 'গ্রোথ, কুপন ও ব্যাকআপ', icon: Tag },
                         { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },
                     ]
                     : []),
@@ -403,6 +413,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 { label: 'পেন্ডিং টাকা উত্তোলন', count: Number(adminBadges?.pendingWithdrawals || 0), href: '/admin/finance?tab=payouts', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
                 { label: 'পেন্ডিং ডিজাইন রিসোর্স', count: Number(adminBadges?.pendingResources || 0), href: '/admin/photocard-hub?tab=resources', color: 'text-purple-700 bg-purple-50 border-purple-200' },
                 { label: 'পেন্ডিং ফ্রেম / ক্যাম্পেইন', count: Number(adminBadges?.pendingCampaigns || 0), href: '/admin/campaigns?status=pending', color: 'text-sky-700 bg-sky-50 border-sky-200' },
+                { label: 'খোলা সাপোর্ট টিকিট', count: Number(adminBadges?.openTickets || 0), href: '/admin/support', color: 'text-rose-700 bg-rose-50 border-rose-200' },
                 { label: 'পেন্ডিং রিপোর্ট', count: Number(adminBadges?.pendingReports || 0), href: '/admin/reports', color: 'text-rose-700 bg-rose-50 border-rose-200' },
             ],
         [adminBadges]

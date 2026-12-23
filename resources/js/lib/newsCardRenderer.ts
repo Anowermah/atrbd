@@ -43,6 +43,7 @@ export interface NewsCardPayload {
     };
     showDate?: boolean;
     showWatermark?: boolean;
+    watermarkText?: string;
     qrCanvas?: HTMLCanvasElement | null;
 }
 
@@ -368,13 +369,24 @@ export function renderNewsCardToCanvas(
         drawCanvasQrBadge(ctx, payload.qrCanvas, width, height, 'bottom_right', 0.105);
     }
 
-    // 7. Optional Guest Watermark
+    // 7. Optional Free-tier Watermark (removable with PRO)
     if (payload.showWatermark) {
+        const wmText = (payload.watermarkText || 'atrbd.com').trim();
         ctx.save();
-        ctx.fillStyle = isDarkTheme ? 'rgba(255,255,255,0.28)' : 'rgba(15,23,42,0.22)';
-        ctx.font = `700 26px ${fontStack}`;
+        ctx.font = `700 22px ${fontStack}`;
+        const tw = ctx.measureText(wmText).width;
+        const bw = tw + 32;
+        const bh = 38;
+        const bx = width - bw - 26;
+        const by = 24;
+        ctx.fillStyle = 'rgba(15,23,42,0.58)';
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 19);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
         ctx.textAlign = 'center';
-        ctx.fillText('ATRBD Free Preview', width / 2, Math.round(height * 0.48));
+        ctx.textBaseline = 'middle';
+        ctx.fillText(wmText, bx + bw / 2, by + bh / 2 + 1);
         ctx.restore();
     }
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { usePage } from '@inertiajs/react';
 import { Download, Smartphone, WifiOff, X, Share } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -10,6 +11,8 @@ const DISMISS_KEY = 'ff_pwa_install_dismissed_at';
 const DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 export default function PwaInstallBanner() {
+    const { platform_settings } = (usePage?.()?.props || {}) as any;
+    const pwaEnabled = platform_settings?.enable_pwa_install_prompt !== false;
     const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
     const [showBanner, setShowBanner] = useState(false);
     const [isIosHint, setIsIosHint] = useState(false);
@@ -129,7 +132,7 @@ export default function PwaInstallBanner() {
             )}
 
             {/* Install App Banner */}
-            {showBanner && (
+            {pwaEnabled && showBanner && (
                 <div className="fixed bottom-20 sm:bottom-5 left-3 right-3 sm:left-5 sm:right-auto sm:max-w-sm z-40">
                     <div className="bg-slate-900/95 backdrop-blur-md text-white rounded-2xl border border-white/10 shadow-2xl p-3.5 flex items-center gap-3">
                         <img

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { CheckCircle2, Sparkles, CreditCard, ShieldCheck, Wallet, ArrowRight } from 'lucide-react';
+import { CheckCircle2, Sparkles, CreditCard, ShieldCheck, Wallet, ArrowRight, Tag, X } from 'lucide-react';
 
 interface PlanItem {
     id: number;
@@ -55,6 +55,72 @@ export default function PricingIndex({
         () => availableGateways[0]?.id || 'bkash'
     );
     const [processingPlanId, setProcessingPlanId] = useState<number | null>(null);
+    const [couponInput, setCouponInput] = useState('');
+    const [couponChecking, setCouponChecking] = useState(false);
+    const [couponError, setCouponError] = useState('');
+    const [appliedCoupon, setAppliedCoupon] = useState<{
+        code: string;
+        discount_type: 'percent' | 'fixed';
+        discount_value: number;
+        max_discount: number | null;
+        min_amount: number;
+        message: string;
+    } | null>(null);
+
+    const couponsEnabled = platform_settings?.enable_coupons !== false;
+
+    const getDiscountedPrice = (price: number): { finalPrice: number; saved: number } => {
+        if (!appliedCoupon || price < appliedCoupon.min_amount) {
+            return { finalPrice: price, saved: 0 };
+        }
+        let disc = appliedCoupon.discount_type === 'fixed'
+            ? appliedCoupon.discount_value
+            : Math.round(price * (appliedCoupon.discount_value / 100));
+        if (appliedCoupon.max_discount && appliedCoupon.max_discount > 0) {
+            disc = Math.min(disc, appliedCoupon.max_discount);
+        }
+        disc = Math.min(disc, Math.max(0, price - 1));
+        return { finalPrice: Math.max(1, price - disc), saved: disc };
+    };
+
+    const handleApplyCoupon = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const code = couponInput.trim().toUpperCase();
+        if (!code || couponChecking) return;
+        setCouponChecking(true);
+        setCouponError('');
+        try {
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const samplePrice = plans.length > 0 ? Math.max(...plans.map((p) => Number(p.price) || 0), 100) : 100;
+            const res = await fetch('/api/coupons/validate', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({ code, amount: samplePrice, item_type: 'plan' }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.ok) {
+                setAppliedCoupon(null);
+                setCouponError(data?.message || 'কুপন কোডটি সঠিক নয়।');
+                return;
+            }
+            setAppliedCoupon({
+                code: data.code,
+                discount_type: data.discount_type,
+                discount_value: Number(data.discount_value || 0),
+                max_discount: data.max_discount !== null ? Number(data.max_discount) : null,
+                min_amount: Number(data.min_amount || 0),
+                message: data.message,
+            });
+        } catch {
+            setCouponError('সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে।');
+        } finally {
+            setCouponChecking(false);
+        }
+    };
 
     useEffect(() => {
         if (availableGateways.length > 0 && !availableGateways.some((g) => g.id === gateway)) {
@@ -75,6 +141,7 @@ export default function PricingIndex({
                 item_type: 'plan',
                 item_id: planId,
                 gateway,
+                coupon_code: appliedCoupon?.code || undefined,
             },
             {
                 onFinish: () => setProcessingPlanId(null),
@@ -147,9 +214,61 @@ export default function PricingIndex({
                     )}
                 </div>
 
+                {/* Promo / Coupon Code Bar */}
+                {couponsEnabled && (
+                    <div className="max-w-xl mx-auto bg-white rounded-[22px] border border-emerald-100 p-4 shadow-card space-y-2">
+                        <form onSubmit={handleApplyCoupon} className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-extrabold text-slate-700 inline-flex items-center gap-1.5">
+                                <Tag className="w-4 h-4 text-brand-600" /> প্রোমো / কুপন কোড:
+                            </span>
+                            <input
+                                type="text"
+                                value={couponInput}
+                                onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+                                placeholder="যেমন: EID25 বা ATR50"
+                                className="flex-1 min-w-[150px] rounded-full border-slate-200 text-xs font-mono font-bold uppercase px-4 py-1.5"
+                            />
+                            <button
+                                type="submit"
+                                disabled={couponChecking || !couponInput.trim()}
+                                className="px-4 py-1.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs disabled:opacity-50"
+                            >
+                                {couponChecking ? 'যাচাই হচ্ছে...' : 'প্রয়োগ করুন'}
+                            </button>
+                            {appliedCoupon && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setAppliedCoupon(null);
+                                        setCouponInput('');
+                                        setCouponError('');
+                                    }}
+                                    className="p-1.5 rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100"
+                                    title="কুপন সরান"
+                                >
+                                    <X className="w-3.5 h-3.5" />
+                                </button>
+                            )}
+                        </form>
+                        {appliedCoupon && (
+                            <p className="text-xs font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1.5">
+                                🎉 {appliedCoupon.code} সক্রিয় (
+                                {appliedCoupon.discount_type === 'fixed'
+                                    ? `৳${appliedCoupon.discount_value} ছাড়`
+                                    : `${appliedCoupon.discount_value}% ছাড়`}
+                                ) — নিচের প্ল্যানগুলোতে ছাড়ের দাম দেখুন!
+                            </p>
+                        )}
+                        {couponError && <p className="text-xs font-bold text-rose-600">{couponError}</p>}
+                    </div>
+                )}
+
                 {/* Plans Grid */}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {plans.map((plan) => (
+                    {plans.map((plan) => {
+                        const basePrice = Math.round(Number(plan.price));
+                        const { finalPrice, saved } = getDiscountedPrice(basePrice);
+                        return (
                         <div
                             key={plan.id}
                             className={`bg-white rounded-[26px] p-6 border flex flex-col justify-between shadow-card transition-all hover:shadow-card-hover ${
@@ -165,9 +284,19 @@ export default function PricingIndex({
                                         </span>
                                     )}
                                 </div>
-                                <div className="text-3xl font-black text-brand-700">
-                                    ৳{Math.round(Number(plan.price))}
-                                    <span className="text-xs font-bold text-slate-500 ml-1">/ {plan.duration_days} দিন</span>
+                                <div className="flex items-baseline flex-wrap gap-2">
+                                    <div className="text-3xl font-black text-brand-700">
+                                        ৳{Math.round(finalPrice)}
+                                        <span className="text-xs font-bold text-slate-500 ml-1">/ {plan.duration_days} দিন</span>
+                                    </div>
+                                    {saved > 0 && (
+                                        <div className="flex items-center gap-1.5">
+                                            <span className="text-sm font-bold text-slate-400 line-through">৳{basePrice}</span>
+                                            <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-black">
+                                                ৳{Math.round(saved)} ছাড়
+                                            </span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 {(Number(plan.reel_limit || 0) > 0 || Number(plan.ai_voice_limit || 0) > 0) && (
@@ -214,7 +343,8 @@ export default function PricingIndex({
                                             : `${availableGateways.find((g) => g.id === gateway)?.label || gateway.toUpperCase()} দিয়ে সাবস্ক্রাইব করুন`}
                             </button>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
 
                 {/* Add-on Pack Shortcut + Trust Footer */}

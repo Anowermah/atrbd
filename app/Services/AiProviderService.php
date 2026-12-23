@@ -65,6 +65,19 @@ class AiProviderService
     public function activeConfig(?array $override = null): array
     {
         $provider = strtolower(trim((string) ($override['ai_provider'] ?? PlatformSetting::get('ai_provider', 'gemini'))));
+
+        return $this->configForProvider($provider, $override);
+    }
+
+    /**
+     * Resolve configuration for a specific provider ID.
+     *
+     * @param  array<string, mixed>|null  $override
+     * @return array{provider: string, name: string, api_key: string, model: string, base_url: string, configured: bool}
+     */
+    public function configForProvider(string $provider, ?array $override = null): array
+    {
+        $provider = strtolower(trim($provider));
         if (! array_key_exists($provider, self::PROVIDERS)) {
             $provider = 'gemini';
         }
@@ -149,6 +162,45 @@ class AiProviderService
         ?array $override = null,
     ): array {
         $cfg = $this->activeConfig($override);
+        $temp = $temperature ?? max(0.0, min(1.5, (float) PlatformSetting::get('ai_temperature', '0.7')));
+        $tokens = $maxTokens ?? max(120, min(2048, (int) PlatformSetting::get('ai_max_tokens', 512)));
+
+        $primaryResult = $this->executeForConfig($cfg, $systemPrompt, $messages, $temp, $tokens);
+        if ($primaryResult['ok'] || $override !== null) {
+            return $primaryResult;
+        }
+
+        // Auto-Failover to Backup AI Provider if configured & distinct
+        $fallbackProvider = strtolower(trim((string) PlatformSetting::get('ai_fallback_provider', 'none')));
+        if (
+            $fallbackProvider !== '' &&
+            $fallbackProvider !== 'none' &&
+            $fallbackProvider !== 'local' &&
+            $fallbackProvider !== $cfg['provider'] &&
+            array_key_exists($fallbackProvider, self::PROVIDERS)
+        ) {
+            $backupCfg = $this->configForProvider($fallbackProvider);
+            if ($backupCfg['configured']) {
+                Log::info("AI failover triggered: {$cfg['provider']} -> {$backupCfg['provider']} ({$primaryResult['error']})");
+                $backupResult = $this->executeForConfig($backupCfg, $systemPrompt, $messages, $temp, $tokens);
+                if ($backupResult['ok']) {
+                    return $backupResult;
+                }
+            }
+        }
+
+        return $primaryResult;
+    }
+
+    /**
+     * Execute chat request for a single resolved provider configuration.
+     *
+     * @param  array{provider: string, name: string, api_key: string, model: string, base_url: string, configured: bool}  $cfg
+     * @param  array<int, array{role: string, text: string}>  $messages
+     * @return array{ok: bool, text: ?string, provider: string, model: string, error: ?string}
+     */
+    private function executeForConfig(array $cfg, string $systemPrompt, array $messages, float $temp, int $tokens): array
+    {
         if (! $cfg['configured']) {
             return [
                 'ok' => false,
@@ -158,9 +210,6 @@ class AiProviderService
                 'error' => 'কোনো AI API Key কনফিগার করা নেই।',
             ];
         }
-
-        $temp = $temperature ?? max(0.0, min(1.5, (float) PlatformSetting::get('ai_temperature', '0.7')));
-        $tokens = $maxTokens ?? max(120, min(2048, (int) PlatformSetting::get('ai_max_tokens', 512)));
 
         try {
             return match ($cfg['provider']) {

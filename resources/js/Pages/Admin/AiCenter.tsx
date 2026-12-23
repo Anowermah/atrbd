@@ -54,6 +54,7 @@ interface AiCenterProps {
     };
     aiConfig: {
         ai_provider: AiProviderId;
+        ai_fallback_provider?: string;
         ai_assistant_enabled: boolean;
         ai_chat_widget_enabled: boolean;
         ai_studio_page_enabled: boolean;
@@ -215,6 +216,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
 
     const form = useForm({
         ai_provider: (aiConfig.ai_provider || 'gemini') as AiProviderId,
+        ai_fallback_provider: aiConfig.ai_fallback_provider || 'none',
         ai_assistant_enabled: aiConfig.ai_assistant_enabled,
         ai_chat_widget_enabled: aiConfig.ai_chat_widget_enabled,
         ai_studio_page_enabled: aiConfig.ai_studio_page_enabled,
@@ -663,6 +665,31 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                             </div>
                                         </div>
                                     )}
+
+                                    {/* Auto-Failover Backup Provider */}
+                                    <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div>
+                                            <div className="text-xs font-black text-amber-950">ব্যাকআপ AI প্রোভাইডার (অটো-ফেইলওভার)</div>
+                                            <p className="text-[11px] text-amber-800/90 mt-0.5">
+                                                মূল প্রোভাইডারের কোটা শেষ বা এরর হলে অটোমেটিক এই ব্যাকআপ প্রোভাইডার থেকে উত্তর দেবে (অবশ্যই ওই প্রোভাইডারের API Key সেভ করা থাকতে হবে)।
+                                            </p>
+                                        </div>
+                                        <select
+                                            value={form.data.ai_fallback_provider}
+                                            onChange={(e) => form.setData('ai_fallback_provider', e.target.value)}
+                                            className="rounded-2xl border-amber-300 bg-white text-xs font-extrabold text-slate-800 min-w-[210px]"
+                                        >
+                                            <option value="none">কোনোটি নয় (শুধু লোকাল ব্যাকআপ)</option>
+                                            {PROVIDER_CARDS.filter((p) => p.id !== 'local' && p.id !== form.data.ai_provider).map((p) => {
+                                                const st = providerStatus[p.id];
+                                                return (
+                                                    <option key={p.id} value={p.id}>
+                                                        {p.title} {st?.has_key ? '✓ Key প্রস্তুত' : '(Key দিন)'}
+                                                    </option>
+                                                );
+                                            })}
+                                        </select>
+                                    </div>
 
                                     {/* Temperature, Tokens & Daily Rate Limits */}
                                     <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs pt-2 border-t border-emerald-50">

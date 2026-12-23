@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
+import { BANGLA_FONT_OPTIONS, getFontStack } from '@/lib/canvasTextHelpers';
 import {
     Sparkles,
     Send,
@@ -16,6 +17,9 @@ import {
     Wand2,
     Cpu,
     ExternalLink,
+    Download,
+    Palette,
+    Image as ImageIcon,
 } from 'lucide-react';
 import AiFrameMiniStudio from '@/Components/AiFrameMiniStudio';
 
@@ -67,16 +71,52 @@ const CAPTION_OCCASIONS = [
     'রাজনৈতিক ও সামাজিক শুভেচ্ছা',
 ];
 
+const POSTER_THEMES: {
+    id: string;
+    label: string;
+    bg1: string;
+    bg2: string;
+    accent: string;
+    text: string;
+    subtext: string;
+    badgeBg: string;
+    badgeText: string;
+}[] = [
+    { id: 'emerald', label: 'এমারাল্ড গোল্ড', bg1: '#064e3b', bg2: '#022c22', accent: '#f59e0b', text: '#ffffff', subtext: '#d1fae5', badgeBg: '#f59e0b', badgeText: '#064e3b' },
+    { id: 'royal', label: 'রয়্যাল নীল', bg1: '#1e3a8a', bg2: '#0f172a', accent: '#38bdf8', text: '#ffffff', subtext: '#e0f2fe', badgeBg: '#38bdf8', badgeText: '#0f172a' },
+    { id: 'crimson', label: 'অফার রেড', bg1: '#991b1b', bg2: '#450a0a', accent: '#facc15', text: '#ffffff', subtext: '#fee2e2', badgeBg: '#facc15', badgeText: '#450a0a' },
+    { id: 'sunset', label: 'সোনালী সূর্যাস্ত', bg1: '#7c2d12', bg2: '#431407', accent: '#fbbf24', text: '#ffffff', subtext: '#ffedd5', badgeBg: '#fbbf24', badgeText: '#431407' },
+    { id: 'ivory', label: 'ক্লাসিক ক্রিম', bg1: '#fffbeb', bg2: '#fef3c7', accent: '#065f46', text: '#0f172a', subtext: '#334155', badgeBg: '#065f46', badgeText: '#ffffff' },
+];
+
 export default function AiStudioIndex({ categories, featuredCampaigns, aiSettings }: Props) {
     const { language } = useLanguage();
+    const { auth, platform_settings } = usePage().props as any;
+    const isProOrAdmin = Boolean(auth?.user?.is_pro || auth?.user?.role === 'admin' || auth?.user?.role === 'super_admin');
+    const freeWatermarkEnabled = platform_settings?.enable_free_watermark !== false;
+    const freeWatermarkText = (platform_settings?.free_watermark_text || 'atrbd.com') as string;
 
     const botName = language === 'bn' ? (aiSettings.bot_name_bn || 'এটিআর বিডি এআই') : (aiSettings.bot_name || 'ATRBD AI');
     const welcomeText = language === 'bn'
         ? (aiSettings.welcome_bn || 'স্বাগতম! আপনি কী ধরণের ফ্রেম, নিউজ কার্ড, ক্যাপশন বা ডিজাইন রিসোর্স খুঁজছেন? আমাকে জানান!')
         : (aiSettings.welcome_en || 'Welcome! What frame, news card, caption, or design resource are you looking for?');
 
-    const [studioTab, setStudioTab] = useState<'chat' | 'caption' | 'headline'>('chat');
+    const [studioTab, setStudioTab] = useState<'chat' | 'poster' | 'caption' | 'headline'>('chat');
     const [remainingToday, setRemainingToday] = useState<number>(aiSettings.remaining_today ?? 30);
+
+    // Tab 4: AI Bangla Poster & Quote Card Maker
+    const [posterTopic, setPosterTopic] = useState('');
+    const [posterStyle, setPosterStyle] = useState<'islamic' | 'greeting' | 'offer' | 'motivation' | 'notice'>('greeting');
+    const [posterBrand, setPosterBrand] = useState('');
+    const [posterThemeId, setPosterThemeId] = useState('emerald');
+    const [posterFont, setPosterFont] = useState('Bornomala');
+    const [posterBadge, setPosterBadge] = useState('আন্তরিক শুভেচ্ছা');
+    const [posterHeadline, setPosterHeadline] = useState('শুভ জুম্মা মোবারক');
+    const [posterBody, setPosterBody] = useState('আল্লাহ তাআলা আমাদের সকলকে সুস্থতা, শান্তি ও বরকতময় জীবন দান করুন। আপনার ও আপনার পরিবারের প্রতি রইল আন্তরিক দোয়া।');
+    const [posterFooter, setPosterFooter] = useState('ATRBD ডিজাইন স্টুডিও');
+    const [posterLoading, setPosterLoading] = useState(false);
+    const [posterError, setPosterError] = useState<string | null>(null);
+    const posterCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
     // Tab 1: Smart Chat + Frame Mini Studio
     const [messages, setMessages] = useState<ChatMessage[]>([
@@ -282,6 +322,204 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
         }
     };
 
+    useEffect(() => {
+        if (studioTab !== 'poster' || !posterCanvasRef.current) return;
+        const canvas = posterCanvasRef.current;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        const W = 1080;
+        const H = 1080;
+        canvas.width = W;
+        canvas.height = H;
+
+        const theme = POSTER_THEMES.find((t) => t.id === posterThemeId) || POSTER_THEMES[0];
+        const fontStack = getFontStack(posterFont);
+
+        // Background gradient
+        const grad = ctx.createLinearGradient(0, 0, W, H);
+        grad.addColorStop(0, theme.bg1);
+        grad.addColorStop(1, theme.bg2);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Subtle radial glow
+        const glow = ctx.createRadialGradient(W * 0.5, H * 0.35, 40, W * 0.5, H * 0.5, 620);
+        glow.addColorStop(0, `${theme.accent}2e`);
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Decorative inner frame
+        ctx.save();
+        ctx.strokeStyle = `${theme.accent}88`;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.roundRect(48, 48, W - 96, H - 96, 40);
+        ctx.stroke();
+        ctx.strokeStyle = `${theme.accent}33`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(66, 66, W - 132, H - 132, 30);
+        ctx.stroke();
+        ctx.restore();
+
+        // Top Badge pill
+        const badgeText = posterBadge.trim() || 'বিশেষ বার্তা';
+        ctx.save();
+        ctx.font = `700 30px ${fontStack}`;
+        const bw = Math.min(720, ctx.measureText(badgeText).width + 76);
+        const bh = 66;
+        const bx = (W - bw) / 2;
+        const by = 132;
+        ctx.fillStyle = theme.badgeBg;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, bh, 33);
+        ctx.fill();
+        ctx.fillStyle = theme.badgeText;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(badgeText, W / 2, by + bh / 2 + 2);
+        ctx.restore();
+
+        const wrapText = (text: string, maxW: number, font: string, maxLines: number): string[] => {
+            ctx.save();
+            ctx.font = font;
+            const words = text.trim().split(/\s+/).filter(Boolean);
+            const lines: string[] = [];
+            let cur = '';
+            for (const w of words) {
+                const test = cur ? `${cur} ${w}` : w;
+                if (ctx.measureText(test).width > maxW && cur) {
+                    lines.push(cur);
+                    cur = w;
+                    if (lines.length >= maxLines - 1) break;
+                } else {
+                    cur = test;
+                }
+            }
+            if (cur && lines.length < maxLines) lines.push(cur);
+            ctx.restore();
+            return lines;
+        };
+
+        // Headline
+        const headlineFont = `800 72px ${fontStack}`;
+        const headLines = wrapText(posterHeadline || 'আপনার শিরোনাম', 840, headlineFont, 3);
+        ctx.save();
+        ctx.font = headlineFont;
+        ctx.fillStyle = theme.text;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(0,0,0,0.22)';
+        ctx.shadowBlur = 14;
+        let curY = 300;
+        for (const line of headLines) {
+            ctx.fillText(line, W / 2, curY);
+            curY += 94;
+        }
+        ctx.restore();
+
+        // Divider line
+        ctx.save();
+        ctx.fillStyle = theme.accent;
+        ctx.beginPath();
+        ctx.roundRect(W / 2 - 90, curY - 12, 180, 6, 3);
+        ctx.fill();
+        ctx.restore();
+
+        // Body message
+        const bodyFont = `500 42px ${fontStack}`;
+        const bodyLines = wrapText(posterBody || '', 840, bodyFont, 6);
+        ctx.save();
+        ctx.font = bodyFont;
+        ctx.fillStyle = theme.subtext;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        let bodyY = curY + 62;
+        for (const line of bodyLines) {
+            ctx.fillText(line, W / 2, bodyY);
+            bodyY += 64;
+        }
+        ctx.restore();
+
+        // Footer brand
+        const footText = posterFooter.trim();
+        if (footText) {
+            ctx.save();
+            ctx.font = `700 32px ${fontStack}`;
+            ctx.fillStyle = theme.accent;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`— ${footText} —`, W / 2, H - 138);
+            ctx.restore();
+        }
+
+        // Optional Free-tier Watermark
+        if (freeWatermarkEnabled && !isProOrAdmin) {
+            const wm = freeWatermarkText || 'atrbd.com';
+            ctx.save();
+            ctx.font = `700 22px ${fontStack}`;
+            const tw = ctx.measureText(wm).width;
+            ctx.fillStyle = 'rgba(0,0,0,0.42)';
+            ctx.beginPath();
+            ctx.roundRect(W - tw - 110, H - 108, tw + 34, 38, 19);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.88)';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(wm, W - tw / 2 - 93, H - 88);
+            ctx.restore();
+        }
+    }, [studioTab, posterThemeId, posterFont, posterBadge, posterHeadline, posterBody, posterFooter, freeWatermarkEnabled, isProOrAdmin, freeWatermarkText]);
+
+    const handleGeneratePoster = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!posterTopic.trim() || posterLoading) return;
+        setPosterLoading(true);
+        setPosterError(null);
+        try {
+            const res = await fetch('/api/ai/poster', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                body: JSON.stringify({
+                    topic: posterTopic,
+                    style: posterStyle,
+                    brand_name: posterBrand,
+                }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success || !data?.card) {
+                setPosterError(data?.message || 'পোস্টার কনটেন্ট তৈরি করা যায়নি।');
+                return;
+            }
+            setPosterBadge(data.card.badge || '');
+            setPosterHeadline(data.card.headline || '');
+            setPosterBody(data.card.body || '');
+            setPosterFooter(data.card.footer || '');
+            if (typeof data.remaining_today === 'number') {
+                setRemainingToday(data.remaining_today);
+            }
+        } catch {
+            setPosterError('নেটওয়ার্ক সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+        } finally {
+            setPosterLoading(false);
+        }
+    };
+
+    const handleDownloadPoster = () => {
+        const canvas = posterCanvasRef.current;
+        if (!canvas) return;
+        const link = document.createElement('a');
+        link.href = canvas.toDataURL('image/png', 1.0);
+        link.download = `atrbd-ai-poster-${Date.now()}.png`;
+        link.click();
+    };
+
     return (
         <MainLayout>
             <Head title={`${botName} স্টুডিও | ATRBD`} />
@@ -322,6 +560,15 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                             }`}
                         >
                             <Layers className="w-4 h-4" /> ফ্রেম ও ডিজাইন চ্যাট
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setStudioTab('poster')}
+                            className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                                studioTab === 'poster' ? 'bg-white text-brand-700 shadow-sm' : 'text-white hover:bg-white/15'
+                            }`}
+                        >
+                            <ImageIcon className="w-4 h-4" /> AI পোস্টার মেকার
                         </button>
                         {aiSettings.caption_enabled !== false && (
                             <button
@@ -687,6 +934,171 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                                     ))}
                                 </div>
                             )}
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB 4: AI BANGLA POSTER & QUOTE CARD MAKER */}
+                {studioTab === 'poster' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <div className="lg:col-span-5 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4 text-xs">
+                            <form onSubmit={handleGeneratePoster} className="space-y-3.5">
+                                <div>
+                                    <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                                        <Wand2 className="w-4 h-4 text-brand-600" /> AI বাংলা পোস্টার ও কোট কার্ড মেকার
+                                    </h2>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        শুধু বিষয় লিখুন—AI সুন্দর বাংলা বার্তা লিখে দেবে এবং ডানদিকে তাৎক্ষণিক HD পোস্টার প্রস্তুত হবে!
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">পোস্টারের ধরন</label>
+                                    <div className="grid grid-cols-3 gap-1.5">
+                                        {([
+                                            { id: 'greeting', label: 'শুভেচ্ছা' },
+                                            { id: 'islamic', label: 'ইসলামিক' },
+                                            { id: 'offer', label: 'অফার/বিজ্ঞাপন' },
+                                            { id: 'motivation', label: 'উক্তি/অনুপ্রেরণা' },
+                                            { id: 'notice', label: 'নোটিশ/ইভেন্ট' },
+                                        ] as const).map((st) => (
+                                            <button
+                                                key={st.id}
+                                                type="button"
+                                                onClick={() => setPosterStyle(st.id)}
+                                                className={`py-2 px-2 rounded-xl text-[11px] font-extrabold border ${
+                                                    posterStyle === st.id
+                                                        ? 'emerald-gradient text-white border-transparent'
+                                                        : 'bg-slate-50 text-slate-700 border-slate-200'
+                                                }`}
+                                            >
+                                                {st.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">কী বিষয়ে পোস্টার বানাতে চান? *</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        value={posterTopic}
+                                        onChange={(e) => setPosterTopic(e.target.value)}
+                                        placeholder="যেমন: জুম্মা মোবারক, ঈদ সেল ৫০% ছাড়, পহেলা বৈশাখ..."
+                                        className="w-full rounded-2xl border-slate-200 text-xs"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">আপনার নাম বা প্রতিষ্ঠানের নাম (ঐচ্ছিক)</label>
+                                    <input
+                                        type="text"
+                                        value={posterBrand}
+                                        onChange={(e) => setPosterBrand(e.target.value)}
+                                        placeholder="যেমন: এটিআর ফ্যাশন হাউস / আপনার নাম"
+                                        className="w-full rounded-2xl border-slate-200 text-xs"
+                                    />
+                                </div>
+
+                                {posterError && (
+                                    <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">{posterError}</div>
+                                )}
+
+                                <button
+                                    type="submit"
+                                    disabled={posterLoading}
+                                    className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                                >
+                                    <Sparkles className={`w-4 h-4 ${posterLoading ? 'animate-spin' : ''}`} />
+                                    <span>{posterLoading ? 'AI পোস্টার তৈরি করছে...' : 'AI দিয়ে পোস্টার কনটেন্ট লিখুন'}</span>
+                                </button>
+                            </form>
+
+                            {/* Manual Live Tweaks */}
+                            <div className="pt-4 border-t border-emerald-50 space-y-3">
+                                <div className="text-[11px] font-black text-slate-500 uppercase tracking-wide flex items-center gap-1.5">
+                                    <Palette className="w-3.5 h-3.5 text-brand-600" /> ডিজাইন ও লেখা কাস্টমাইজ করুন
+                                </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {POSTER_THEMES.map((th) => (
+                                        <button
+                                            key={th.id}
+                                            type="button"
+                                            onClick={() => setPosterThemeId(th.id)}
+                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-extrabold border ${
+                                                posterThemeId === th.id ? 'border-brand-600 bg-brand-50 text-brand-800' : 'border-slate-200 text-slate-600'
+                                            }`}
+                                        >
+                                            <span className="w-3 h-3 rounded-full border border-black/15" style={{ background: th.bg1 }} />
+                                            <span>{th.label}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                                <select
+                                    value={posterFont}
+                                    onChange={(e) => setPosterFont(e.target.value)}
+                                    className="w-full rounded-xl border-slate-200 text-xs font-bold"
+                                >
+                                    {BANGLA_FONT_OPTIONS.map((f) => (
+                                        <option key={f.id} value={f.id}>{f.labelBn}</option>
+                                    ))}
+                                </select>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <input
+                                        type="text"
+                                        value={posterBadge}
+                                        onChange={(e) => setPosterBadge(e.target.value)}
+                                        placeholder="ব্যাজ"
+                                        className="rounded-xl border-slate-200 text-xs"
+                                    />
+                                    <input
+                                        type="text"
+                                        value={posterFooter}
+                                        onChange={(e) => setPosterFooter(e.target.value)}
+                                        placeholder="নিচের নাম/ব্র্যান্ড"
+                                        className="rounded-xl border-slate-200 text-xs"
+                                    />
+                                </div>
+                                <input
+                                    type="text"
+                                    value={posterHeadline}
+                                    onChange={(e) => setPosterHeadline(e.target.value)}
+                                    placeholder="মূল শিরোনাম"
+                                    className="w-full rounded-xl border-slate-200 text-xs font-bold"
+                                />
+                                <textarea
+                                    rows={3}
+                                    value={posterBody}
+                                    onChange={(e) => setPosterBody(e.target.value)}
+                                    placeholder="বিস্তারিত বার্তা..."
+                                    className="w-full rounded-xl border-slate-200 text-xs"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="lg:col-span-7 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 className="text-sm font-black text-slate-900">লাইভ HD পোস্টার প্রিভিউ (1080×1080)</h3>
+                                    {freeWatermarkEnabled && !isProOrAdmin && (
+                                        <p className="text-[11px] text-amber-700 font-semibold">
+                                            ফ্রি প্রিভিউতে ছোট ওয়াটারমার্ক থাকবে — <Link href="/pricing" className="underline font-extrabold">PRO নিলে ওয়াটারমার্ক ছাড়াই ডাউনলোড করুন</Link>
+                                        </p>
+                                    )}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleDownloadPoster}
+                                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md hover:opacity-95"
+                                >
+                                    <Download className="w-4 h-4" />
+                                    <span>HD PNG ডাউনলোড</span>
+                                </button>
+                            </div>
+                            <div className="max-w-lg mx-auto rounded-2xl overflow-hidden shadow-xl border border-slate-200 bg-slate-900">
+                                <canvas ref={posterCanvasRef} className="w-full h-auto block" />
+                            </div>
                         </div>
                     </div>
                 )}

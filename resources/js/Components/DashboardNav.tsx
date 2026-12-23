@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { useLanguage } from '@/Context/LanguageContext';
-import { LayoutDashboard, PlusCircle, Image, Bookmark, Settings, Wallet, ShoppingBag, Users, Bell, Sparkles } from 'lucide-react';
+import { LayoutDashboard, PlusCircle, Image, Bookmark, Settings, Wallet, ShoppingBag, Users, Bell, Sparkles, LifeBuoy } from 'lucide-react';
 
 export default function DashboardNav() {
     const { url, props } = usePage();
@@ -17,6 +17,7 @@ export default function DashboardNav() {
         { href: '/dashboard/purchased', label: language === 'bn' ? 'কেনা আইটেম' : 'Purchased', icon: ShoppingBag },
         { href: '/dashboard/transactions', label: language === 'bn' ? 'লেনদেন' : 'Transactions', icon: Wallet },
         { href: '/refer', label: language === 'bn' ? 'রেফার ও আয়' : 'Refer & Earn', icon: Users },
+        { href: '/dashboard/support', label: language === 'bn' ? 'সাপোর্ট টিকিট' : 'Support', icon: LifeBuoy },
         { href: '/notifications', label: language === 'bn' ? 'নটিফিকেশন' : 'Notifications', icon: Bell, badge: unreadNotifs },
         { href: '/profile', label: t('profileSettings'), icon: Settings },
     ];

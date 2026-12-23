@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Campaign;
+use App\Models\Coupon;
 use App\Models\DesignResource;
 use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
@@ -11,6 +12,7 @@ use App\Models\UserSubscription;
 use App\Services\BkashPaymentService;
 use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -64,6 +66,54 @@ class PaymentController extends Controller
     }
 
     /**
+     * Validate a promo / coupon code via AJAX (/api/coupons/validate).
+     */
+    public function validateCoupon(Request $request): JsonResponse
+    {
+        if (! (bool) PlatformSetting::get('enable_coupons', true)) {
+            return response()->json(['ok' => false, 'message' => 'কুপন সিস্টেম বর্তমানে বন্ধ রাখা হয়েছে।'], 403);
+        }
+
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:40'],
+            'amount' => ['nullable', 'numeric', 'min:1'],
+            'item_type' => ['nullable', 'in:plan,campaign,resource,voice_pack,reel_pack,pack'],
+        ]);
+
+        if (! Schema::hasTable('coupons')) {
+            return response()->json(['ok' => false, 'message' => 'এই কুপন কোডটি পাওয়া যায়নি।'], 404);
+        }
+
+        $code = strtoupper(trim((string) $validated['code']));
+        $coupon = Coupon::where('code', $code)->first();
+        if (! $coupon) {
+            return response()->json(['ok' => false, 'message' => 'সঠিক কুপন কোড লিখুন। এই কোডটি পাওয়া যায়নি।'], 404);
+        }
+
+        $amount = (float) ($validated['amount'] ?? 100);
+        $itemType = (string) ($validated['item_type'] ?? 'plan');
+        $eval = $coupon->evaluate($amount, $itemType);
+
+        if (! $eval['ok']) {
+            return response()->json($eval, 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'code' => $coupon->code,
+            'description' => $coupon->description,
+            'discount_type' => $coupon->discount_type,
+            'discount_value' => (float) $coupon->discount_value,
+            'max_discount' => $coupon->max_discount !== null ? (float) $coupon->max_discount : null,
+            'min_amount' => (float) $coupon->min_amount,
+            'applies_to' => $coupon->applies_to,
+            'discount' => $eval['discount'],
+            'final_amount' => $eval['final_amount'],
+            'message' => $eval['message'],
+        ]);
+    }
+
+    /**
      * Initiate checkout for a subscription plan, paid frame, paid resource, or add-on pack.
      */
     public function checkout(Request $request): RedirectResponse|SymfonyResponse
@@ -73,6 +123,7 @@ class PaymentController extends Controller
             'item_id' => 'nullable|integer',
             'quantity' => 'nullable|integer|min:1|max:5000',
             'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,sandbox,wallet',
+            'coupon_code' => 'nullable|string|max:40',
         ]);
 
         $qty = max(1, (int) ($validated['quantity'] ?? 10));
@@ -121,6 +172,25 @@ class PaymentController extends Controller
             })(),
         };
 
+        $originalAmount = $amount;
+        $appliedCouponCode = null;
+        $discountAmount = 0.0;
+
+        $rawCoupon = strtoupper(trim((string) ($validated['coupon_code'] ?? '')));
+        if ($rawCoupon !== '' && (bool) PlatformSetting::get('enable_coupons', true) && Schema::hasTable('coupons')) {
+            $coupon = Coupon::where('code', $rawCoupon)->first();
+            if (! $coupon) {
+                return back()->with('error', "কুপন কোড \"{$rawCoupon}\" সঠিক নয়।");
+            }
+            $eval = $coupon->evaluate($amount, $validated['item_type']);
+            if (! $eval['ok']) {
+                return back()->with('error', $eval['message']);
+            }
+            $appliedCouponCode = $coupon->code;
+            $discountAmount = $eval['discount'];
+            $amount = $eval['final_amount'];
+        }
+
         $init = $this->gatewayManager->initiate(
             (int) Auth::id(),
             $payableType,
@@ -130,6 +200,9 @@ class PaymentController extends Controller
             [
                 'item_name' => $itemName,
                 'quantity' => $qty,
+                'original_amount' => $originalAmount,
+                'discount_amount' => $discountAmount,
+                'coupon_code' => $appliedCouponCode,
                 'customer_name' => Auth::user()?->name,
                 'customer_email' => Auth::user()?->email,
                 'customer_phone' => Auth::user()?->phone,

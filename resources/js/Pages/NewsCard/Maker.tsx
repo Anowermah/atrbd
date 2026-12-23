@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { BANGLA_FONT_OPTIONS } from '@/lib/canvasTextHelpers';
@@ -85,13 +85,27 @@ function getCsrfToken(): string {
 
 export default function NewsCardMaker({ templates, brand, favoriteIds: initialFavs, guestQuota }: MakerProps) {
     const { language } = useLanguage();
+    const { auth, platform_settings } = usePage().props as any;
+    const isProOrAdmin = Boolean(auth?.user?.is_pro || auth?.user?.role === 'admin' || auth?.user?.role === 'super_admin');
+    const freeWatermarkEnabled = platform_settings?.enable_free_watermark !== false;
+    const freeWatermarkText = (platform_settings?.free_watermark_text || 'atrbd.com') as string;
+
     const [step, setStep] = useState<1 | 2>(1);
     const [articleUrl, setArticleUrl] = useState('');
     const [isFetchingUrl, setIsFetchingUrl] = useState(false);
     const [urlError, setUrlError] = useState('');
 
-    const [headline, setHeadline] = useState('বাংলাদেশে *ডিজিটাল* ফটো কার্ড তৈরিতে নতুন মাইলফলক');
+    const [headline, setHeadline] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const p = new URLSearchParams(window.location.search).get('headline');
+            if (p && p.trim()) return p.trim();
+        }
+        return 'বাংলাদেশে *ডিজিটাল* ফটো কার্ড তৈরিতে নতুন মাইলফলক';
+    });
     const [subtitle, setSubtitle] = useState('যেকোনো খবরের লিংক পেস্ট করেই ১ ক্লিকে তৈরি করুন আকর্ষণীয় নিউজ ফটো কার্ড');
+    const [aiHeadlineLoading, setAiHeadlineLoading] = useState(false);
+    const [aiHeadlineSuggestions, setAiHeadlineSuggestions] = useState<{ headline: string; subtitle: string }[]>([]);
+    const [aiHeadlineError, setAiHeadlineError] = useState('');
     const [categoryBadge, setCategoryBadge] = useState('জাতীয়');
     const [orgName, setOrgName] = useState(brand?.org_name || 'ATRBD News');
     const [qrLink, setQrLink] = useState('');
@@ -168,8 +182,43 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
         moduleType,
         moduleData,
         showDate: true,
-        showWatermark: !guestQuota.isAuthenticated,
+        showWatermark: freeWatermarkEnabled && !isProOrAdmin,
+        watermarkText: freeWatermarkText,
         qrCanvas: qrCanvasEl,
+    };
+
+    const handleAiHeadlineSuggest = async () => {
+        const sourceText = `${headline} ${subtitle}`.trim();
+        if (sourceText.length < 6) {
+            setAiHeadlineError('AI সাজেশনের জন্য আগে অন্তত একটি ছোট বিষয় বা শিরোনাম লিখুন।');
+            return;
+        }
+        setAiHeadlineLoading(true);
+        setAiHeadlineError('');
+        try {
+            const resp = await fetch('/api/ai/headline', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': getCsrfToken(),
+                    Accept: 'application/json',
+                },
+                body: JSON.stringify({
+                    news_text: sourceText,
+                    style: moduleType === 'breaking' ? 'breaking' : 'viral',
+                }),
+            });
+            const data = await resp.json();
+            if (!resp.ok || !data.success) {
+                setAiHeadlineError(data.message || 'AI হেডলাইন তৈরি করা যায়নি।');
+            } else {
+                setAiHeadlineSuggestions(Array.isArray(data.items) ? data.items : []);
+            }
+        } catch {
+            setAiHeadlineError('সার্ভারের সাথে সংযোগ ব্যর্থ হয়েছে।');
+        } finally {
+            setAiHeadlineLoading(false);
+        }
     };
 
     const loadImageSafe = (src: string): Promise<HTMLImageElement | null> => {
@@ -433,10 +482,19 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                             {/* Headline & Subtitle */}
                             <div className="space-y-3">
                                 <div>
-                                    <div className="flex justify-between mb-1">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
                                         <label className="text-xs font-bold text-slate-700">
                                             {language === 'bn' ? 'মূল শিরোনাম (*শব্দ* লিখলে হাইলাইট হবে)' : 'Headline (*word* highlights)'}
                                         </label>
+                                        <button
+                                            type="button"
+                                            onClick={handleAiHeadlineSuggest}
+                                            disabled={aiHeadlineLoading}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-extrabold transition-colors disabled:opacity-50"
+                                        >
+                                            {aiHeadlineLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3 text-emerald-600" />}
+                                            <span>{aiHeadlineLoading ? 'AI লিখছে...' : '✨ AI হেডলাইন সাজেশন'}</span>
+                                        </button>
                                     </div>
                                     <textarea
                                         rows={2}
@@ -444,6 +502,32 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                                         onChange={(e) => setHeadline(e.target.value)}
                                         className="w-full rounded-xl border-slate-200 text-sm font-bold"
                                     />
+                                    {aiHeadlineError && <p className="text-[11px] text-rose-600 font-bold mt-1">{aiHeadlineError}</p>}
+                                    {aiHeadlineSuggestions.length > 0 && (
+                                        <div className="mt-2 p-2.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-1.5">
+                                            <div className="flex items-center justify-between text-[11px] font-extrabold text-emerald-900">
+                                                <span>AI প্রস্তাবিত শিরোনাম (ক্লিক করে বসান):</span>
+                                                <button type="button" onClick={() => setAiHeadlineSuggestions([])} className="text-slate-400 hover:text-slate-700">
+                                                    <X className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                            {aiHeadlineSuggestions.map((s, idx) => (
+                                                <button
+                                                    key={idx}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setHeadline(s.headline);
+                                                        if (s.subtitle) setSubtitle(s.subtitle);
+                                                        setAiHeadlineSuggestions([]);
+                                                    }}
+                                                    className="w-full text-left p-2 rounded-xl bg-white hover:bg-emerald-100/60 border border-emerald-100 transition-colors"
+                                                >
+                                                    <div className="text-xs font-extrabold text-slate-900">{s.headline}</div>
+                                                    {s.subtitle && <div className="text-[11px] text-slate-500 mt-0.5">{s.subtitle}</div>}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <div>

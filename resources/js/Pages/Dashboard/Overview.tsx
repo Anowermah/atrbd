@@ -859,10 +859,12 @@ export default function Overview({
             {/* MODAL 6: Live Support Chat */}
             {liveChatOpen && (
                 <div className="fixed bottom-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] bg-white rounded-[24px] border border-emerald-200 shadow-2xl overflow-hidden flex flex-col">
-                    <div className="emerald-gradient text-white p-4 flex items-center justify-between">
+                    <div className="emerald-gradient text-white p-4 flex items-center justify-between gap-2">
                         <div>
                             <p className="text-xs font-extrabold">সাপোর্ট টিম · অনলাইন</p>
-                            <p className="text-[10px] text-emerald-100">দ্রুত সহায়তা ডেস্ক</p>
+                            <Link href="/dashboard/support" className="text-[10px] text-amber-200 underline font-bold">
+                                পূর্ণ সাপোর্ট টিকিট খুলুন →
+                            </Link>
                         </div>
                         <button type="button" onClick={() => setLiveChatOpen(false)} className="p-1 rounded-full hover:bg-white/20"><X className="w-4 h-4" /></button>
                     </div>

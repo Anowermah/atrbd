@@ -6,6 +6,7 @@ export interface FontOption {
 }
 
 export const BANGLA_FONT_OPTIONS: FontOption[] = [
+    { id: 'Bornomala', label: 'Bornomala (Premium)', labelBn: 'বর্ণমালা (প্রিমিয়াম বাংলা ★)', stack: '"Bornomala", "Hind Siliguri", "Noto Sans Bengali", sans-serif' },
     { id: 'Hind Siliguri', label: 'Hind Siliguri', labelBn: 'হিন্দ শিলিগুড়ি (আধুনিক)', stack: '"Hind Siliguri", "Noto Sans Bengali", sans-serif' },
     { id: 'Noto Sans Bengali', label: 'Noto Sans Bengali', labelBn: 'নোটো স্যান্স বাংলা', stack: '"Noto Sans Bengali", "Hind Siliguri", sans-serif' },
     { id: 'Noto Serif Bengali', label: 'Noto Serif Bengali', labelBn: 'নোটো সেরিফ (সংবাদপত্র)', stack: '"Noto Serif Bengali", "Tiro Bangla", serif' },

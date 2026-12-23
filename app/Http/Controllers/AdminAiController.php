@@ -115,6 +115,7 @@ class AdminAiController extends Controller implements HasMiddleware
             ],
             'aiConfig' => [
                 'ai_provider' => (string) PlatformSetting::get('ai_provider', 'gemini'),
+                'ai_fallback_provider' => (string) PlatformSetting::get('ai_fallback_provider', 'none'),
                 'ai_assistant_enabled' => (bool) PlatformSetting::get('ai_assistant_enabled', true),
                 'ai_chat_widget_enabled' => (bool) PlatformSetting::get('ai_chat_widget_enabled', true),
                 'ai_studio_page_enabled' => (bool) PlatformSetting::get('ai_studio_page_enabled', true),
@@ -155,6 +156,7 @@ class AdminAiController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'ai_provider' => ['required', 'in:gemini,openai,groq,openrouter,deepseek,claude,custom,local'],
+            'ai_fallback_provider' => ['nullable', 'in:none,gemini,openai,groq,openrouter,deepseek,claude,custom'],
             'ai_assistant_enabled' => ['required', 'boolean'],
             'ai_chat_widget_enabled' => ['required', 'boolean'],
             'ai_studio_page_enabled' => ['required', 'boolean'],
@@ -192,6 +194,7 @@ class AdminAiController extends Controller implements HasMiddleware
         ]);
 
         PlatformSetting::set('ai_provider', (string) $validated['ai_provider'], 'string');
+        PlatformSetting::set('ai_fallback_provider', (string) ($validated['ai_fallback_provider'] ?? 'none'), 'string');
 
         $booleans = [
             'ai_assistant_enabled',

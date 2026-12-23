@@ -93,7 +93,40 @@ export default function Show({
 
     const [qrModalOpen, setQrModalOpen] = useState(false);
     const [captionCopied, setCaptionCopied] = useState(false);
+    const [aiCaptions, setAiCaptions] = useState<string[]>([]);
+    const [aiCaptionLoading, setAiCaptionLoading] = useState(false);
+    const [aiCaptionCopiedIdx, setAiCaptionCopiedIdx] = useState<number | null>(null);
     const qrCanvasRef = useRef<HTMLDivElement>(null);
+
+    const handleGenerateAiCampaignCaptions = async () => {
+        if (aiCaptionLoading) return;
+        setAiCaptionLoading(true);
+        try {
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch('/api/ai/caption', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({
+                    occasion: campaign.title_bn || campaign.title,
+                    topic: campaign.description_bn || campaign.description || campaign.tags || '',
+                    tone: 'warm',
+                    language: language === 'bn' ? 'bn' : 'en',
+                }),
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data?.success && Array.isArray(data.captions)) {
+                setAiCaptions(data.captions);
+            }
+        } catch {
+            // silent fallback
+        } finally {
+            setAiCaptionLoading(false);
+        }
+    };
 
     // Community Showcase States & Handlers - Synchronous instant initialization from storage for zero blank state
     const [supportersList, setSupportersList] = useState<SupporterShowcaseItem[]>(() => {
@@ -679,7 +712,18 @@ export default function Show({
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2 self-start sm:self-auto">
+                        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                            {platform_settings?.ai_assistant_enabled !== false && platform_settings?.ai_caption_generator_enabled !== false && (
+                                <button
+                                    type="button"
+                                    onClick={handleGenerateAiCampaignCaptions}
+                                    disabled={aiCaptionLoading}
+                                    className="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs flex items-center gap-1.5 transition-all active:scale-95 disabled:opacity-60"
+                                >
+                                    <Sparkles className={`w-3.5 h-3.5 ${aiCaptionLoading ? 'animate-spin' : ''}`} />
+                                    <span>{aiCaptionLoading ? 'AI লিখছে...' : '✨ AI নতুন ক্যাপশন'}</span>
+                                </button>
+                            )}
                             <button
                                 onClick={handleCopyCaption}
                                 className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all active:scale-95 ${
@@ -708,6 +752,44 @@ export default function Show({
                     <div className="p-4 bg-white/90 rounded-2xl border border-violet-100 text-xs text-slate-700 font-mono leading-relaxed select-all shadow-2xs break-words break-all overflow-hidden">
                         {smartCaption}
                     </div>
+
+                    {aiCaptions.length > 0 && (
+                        <div className="space-y-2 pt-2 border-t border-violet-100">
+                            <div className="text-[11px] font-extrabold text-emerald-800 flex items-center gap-1.5">
+                                <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                                <span>AI তৈরি করা নতুন সোশ্যাল ক্যাপশন:</span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                                {aiCaptions.map((cap, idx) => (
+                                    <div key={idx} className="p-3.5 rounded-2xl bg-white border border-emerald-200 flex flex-col justify-between gap-2.5 shadow-2xs">
+                                        <p className="text-xs text-slate-700 leading-relaxed whitespace-pre-line">{cap}</p>
+                                        <div className="flex items-center justify-end gap-1.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    navigator.clipboard?.writeText(`${cap}\n${currentUrl}`);
+                                                    setAiCaptionCopiedIdx(idx);
+                                                    setTimeout(() => setAiCaptionCopiedIdx(null), 1800);
+                                                }}
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-extrabold"
+                                            >
+                                                {aiCaptionCopiedIdx === idx ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                                <span>{aiCaptionCopiedIdx === idx ? 'কপি হয়েছে' : 'কপি'}</span>
+                                            </button>
+                                            <a
+                                                href={`https://api.whatsapp.com/send?text=${encodeURIComponent(`${cap}\n${currentUrl}`)}`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#25D366] text-[11px] font-extrabold"
+                                            >
+                                                <span>WhatsApp</span>
+                                            </a>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
                 )}
 

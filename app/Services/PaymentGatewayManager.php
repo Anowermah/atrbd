@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Campaign;
+use App\Models\Coupon;
 use App\Models\DesignResource;
 use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
@@ -279,6 +280,15 @@ class PaymentGatewayManager
             return;
         }
 
+        // Track coupon redemption count when a discounted order is paid
+        $txMeta = is_array($tx->metadata) ? $tx->metadata : [];
+        if (! empty($txMeta['coupon_code']) && Schema::hasTable('coupons')) {
+            try {
+                Coupon::where('code', strtoupper((string) $txMeta['coupon_code']))->increment('used_count');
+            } catch (\Throwable) {
+            }
+        }
+
         // 1. Wallet Deposit
         if ($tx->payable_type === 'wallet_deposit') {
             $newBalance = round((float) $user->wallet_balance + (float) $tx->amount, 2);
@@ -434,6 +444,10 @@ class PaymentGatewayManager
 
     private function creditReferralCommission(User $buyer, PaymentTransaction $tx): void
     {
+        if (! (bool) PlatformSetting::get('enable_referral_program', true)) {
+            return;
+        }
+
         if (! $buyer->referred_by_id || (float) $tx->amount <= 0) {
             return;
         }
@@ -480,6 +494,15 @@ class PaymentGatewayManager
             "{$buyer->name} প্যাকেজ কেনায় আপনার ওয়ালেটে ৳".number_format($commission, 2).' যোগ হয়েছে।',
             'wallet',
             '/refer'
+        );
+
+        \App\Services\AdminMailService::notifyEvent(
+            settingKey: 'auto_email_payments',
+            user: $referrer,
+            subject: 'ATRBD — আপনি ৳'.number_format($commission, 0).' রেফারেল বোনাস পেয়েছেন!',
+            body: "অভিনন্দন! আপনার রেফার করা ইউজার {$buyer->name} প্যাকেজ ক্রয় করায় ({$commissionPercent}% কমিশন) আপনার ওয়ালেটে ৳".number_format($commission, 2)." যোগ হয়েছে।\n\nট্রানজেকশন আইডি: {$tx->transaction_id}",
+            actionText: 'রেফারেল ড্যাশবোর্ড দেখুন',
+            actionUrl: url('/refer'),
         );
     }
 }
