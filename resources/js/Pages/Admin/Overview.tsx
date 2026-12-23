@@ -150,6 +150,7 @@ export default function Overview({
         ...(isSuperAdmin
             ? [{ title: 'bKash ও গেটওয়ে', desc: 'পেমেন্ট গেটওয়ে কন্ট্রোল', href: '/admin/photocard-hub?tab=gateway', icon: CreditCard, tone: 'bg-pink-50 text-pink-600' }]
             : []),
+        { title: 'AI কন্ট্রোল সেন্টার', desc: 'চ্যাটবট, Gemini, ক্যাপশন ও লগ', href: '/admin/ai', icon: Sparkles, tone: 'bg-purple-50 text-purple-600' },
         { title: 'প্ল্যান ও প্রাইসিং', desc: 'সাবস্ক্রিপশন ও ভয়েস প্যাক', href: '/admin/photocard-hub?tab=plans', icon: Crown, tone: 'bg-amber-50 text-amber-600' },
         { title: 'ডিজাইন রিসোর্স', desc: 'প্রিভিউ, অ্যাপ্রুভাল ও দাম', href: '/admin/photocard-hub?tab=resources', icon: Package, tone: 'bg-purple-50 text-purple-600' },
         { title: 'KYC ও সাপোর্ট', desc: 'ভেরিফিকেশন ও মেসেজ', href: '/admin/photocard-hub?tab=finance', icon: UserCheck, tone: 'bg-teal-50 text-teal-600' },

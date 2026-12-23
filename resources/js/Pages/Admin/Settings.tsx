@@ -1597,6 +1597,18 @@ export default function AdminSettings({
                             {/* TAB: AI Studio & Chatbot Assistant */}
                             {activeTab === 'ai' && (
                                 <div className="space-y-6 animate-in fade-in duration-200">
+                                    <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3">
+                                        <div>
+                                            <div className="text-xs font-black text-emerald-950">✨ নতুন একীভূত ATRBD AI কন্ট্রোল সেন্টার চালু হয়েছে!</div>
+                                            <p className="text-[11px] text-emerald-800 mt-0.5">
+                                                Gemini মডেল, ১-ক্লিক API টেস্ট, ক্যাপশন ও হেডলাইন AI, সাইট নলেজ বেস এবং লাইভ চ্যাট লগ এক জায়গা থেকে কন্ট্রোল করুন।
+                                            </p>
+                                        </div>
+                                        <a href="/admin/ai" className="px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs shrink-0">
+                                            AI কন্ট্রোল সেন্টারে যান →
+                                        </a>
+                                    </div>
+
                                     <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                         <div>
                                             <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">

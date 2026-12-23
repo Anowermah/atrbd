@@ -345,7 +345,12 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                         { href: '/admin/access-control', label: 'এক্সেস পারমিশন', icon: KeyRound },
                     ]
                     : []),
-                ...(canAdmin('manage_settings') ? [{ href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings }] : []),
+                ...(canAdmin('manage_settings')
+                    ? [
+                        { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
+                        { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },
+                    ]
+                    : []),
                 { href: '/admin/profile', label: 'অ্যাডমিন প্রোফাইল', icon: UserCog },
             ],
         },
@@ -427,7 +432,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'হিরো স্লাইডার সেটিংস', keywords: 'hero slider banner event', href: '/admin/settings?tab=hero', icon: Layout },
             { label: 'রিপোর্ট ও মডারেশন', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert },
             { label: 'ভিজিটর অ্যানালিটিক্স', keywords: 'analytics traffic visitors stats', href: '/admin/analytics', icon: BarChart3 },
-            { label: 'AI স্টুডিও ও SMS OTP সেটিংস', keywords: 'ai gemini sms otp bulksms', href: '/admin/settings?tab=ai', icon: Sparkles },
+            { label: 'ATRBD AI কন্ট্রোল সেন্টার ও Gemini', keywords: 'ai gemini chatbot studio assistant caption headline এআই জেমিনি চ্যাটবট', href: '/admin/ai', icon: Sparkles },
             { label: 'ফিচার সুইচ ও মেইনটেন্যান্স', keywords: 'features maintenance watermark qr switches', href: '/admin/settings?tab=features', icon: Sliders },
             { label: 'SEO ও অ্যানালিটিক্স স্ক্রিপ্ট', keywords: 'seo meta google analytics verification', href: '/admin/settings?tab=seo', icon: Globe },
             { label: 'সব সাইট সেটিংস', keywords: 'settings branding logo color', href: '/admin/settings', icon: Settings },

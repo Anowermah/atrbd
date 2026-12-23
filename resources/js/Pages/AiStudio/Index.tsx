@@ -1,13 +1,22 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { 
-    Sparkles, Send, Upload, Download, RefreshCw, 
-    ArrowRight, Check, Image as ImageIcon, Flame, 
-    Layers, CheckCircle2, ChevronRight 
+import {
+    Sparkles,
+    Send,
+    RefreshCw,
+    ArrowRight,
+    Check,
+    Copy,
+    Layers,
+    Newspaper,
+    MessageSquareText,
+    Package,
+    Wand2,
+    Cpu,
+    ExternalLink,
 } from 'lucide-react';
-import { compositeFramePhoto } from '@/lib/aiCanvasCompositor';
 import AiFrameMiniStudio from '@/Components/AiFrameMiniStudio';
 
 interface Props {
@@ -20,7 +29,19 @@ interface Props {
         welcome_en?: string;
         suggestions: string[];
         auto_center?: boolean;
+        caption_enabled?: boolean;
+        headline_enabled?: boolean;
+        bg_removal_enabled?: boolean;
+        gemini_configured?: boolean;
+        daily_limit?: number;
+        remaining_today?: number;
     };
+}
+
+interface ActionCard {
+    label: string;
+    desc: string;
+    href: string;
 }
 
 interface ChatMessage {
@@ -29,162 +50,142 @@ interface ChatMessage {
     text: string;
     timestamp: string;
     campaigns?: any[];
+    resources?: any[];
+    actions?: ActionCard[];
     promptForUpload?: boolean;
     selectedCampaign?: any;
-    finalImage?: string;
 }
 
+const CAPTION_OCCASIONS = [
+    'জন্মদিনের শুভেচ্ছা',
+    'ঈদ মোবারক',
+    'মাহফিল ও ইসলামিক অনুষ্ঠান',
+    'বিজয় ও জাতীয় দিবস',
+    'ব্যবসা ও প্রোমোশনাল অফার',
+    'বিবাহ ও পারিবারিক অনুষ্ঠান',
+    'রাজনৈতিক ও সামাজিক শুভেচ্ছা',
+];
+
 export default function AiStudioIndex({ categories, featuredCampaigns, aiSettings }: Props) {
-    const { language, t } = useLanguage();
-    const { platform_settings } = (usePage?.()?.props || {}) as any;
+    const { language } = useLanguage();
 
     const botName = language === 'bn' ? (aiSettings.bot_name_bn || 'এটিআর বিডি এআই') : (aiSettings.bot_name || 'ATRBD AI');
     const welcomeText = language === 'bn'
-        ? (aiSettings.welcome_bn || 'স্বাগতম! আপনি কী ধরণের ফ্রেম তৈরি বা খুঁজতে চান? আমাকে জানান (যেমন: বিজয় দিবস, জন্মদিন, মাহফিল বা রাজনৈতিক পোস্টার)।')
-        : (aiSettings.welcome_en || 'Welcome! What kind of campaign frame are you looking for or creating? Tell me!');
+        ? (aiSettings.welcome_bn || 'স্বাগতম! আপনি কী ধরণের ফ্রেম, নিউজ কার্ড, ক্যাপশন বা ডিজাইন রিসোর্স খুঁজছেন? আমাকে জানান!')
+        : (aiSettings.welcome_en || 'Welcome! What frame, news card, caption, or design resource are you looking for?');
 
+    const [studioTab, setStudioTab] = useState<'chat' | 'caption' | 'headline'>('chat');
+    const [remainingToday, setRemainingToday] = useState<number>(aiSettings.remaining_today ?? 30);
+
+    // Tab 1: Smart Chat + Frame Mini Studio
     const [messages, setMessages] = useState<ChatMessage[]>([
         {
             id: 'init-1',
             sender: 'bot',
             text: welcomeText,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        }
+        },
     ]);
-
     const [inputValue, setInputValue] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-
-    // Compositing states
-    const [activeCampaign, setActiveCampaign] = useState<any>(null);
     const [userPhotoFile, setUserPhotoFile] = useState<File | null>(null);
     const [userPhotoPreview, setUserPhotoPreview] = useState<string>('');
-    const [customName, setCustomName] = useState('');
-    const [customTitle, setCustomTitle] = useState('');
-    const [isCompositing, setIsCompositing] = useState(false);
-
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
-    const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+    // Tab 2: Caption & Poster Copy Generator
+    const [captionOccasion, setCaptionOccasion] = useState(CAPTION_OCCASIONS[0]);
+    const [captionTopic, setCaptionTopic] = useState('');
+    const [captionTone, setCaptionTone] = useState<'warm' | 'formal' | 'promotional' | 'islamic' | 'patriotic'>('warm');
+    const [captionLang, setCaptionLang] = useState<'bn' | 'en'>('bn');
+    const [captionLoading, setCaptionLoading] = useState(false);
+    const [captions, setCaptions] = useState<string[]>([]);
+    const [captionError, setCaptionError] = useState<string | null>(null);
+    const [copiedIdx, setCopiedIdx] = useState<string | null>(null);
+
+    // Tab 3: News Card Headline AI
+    const [newsText, setNewsText] = useState('');
+    const [headlineStyle, setHeadlineStyle] = useState<'breaking' | 'formal' | 'viral'>('breaking');
+    const [headlineLoading, setHeadlineLoading] = useState(false);
+    const [headlines, setHeadlines] = useState<{ headline: string; subtitle: string }[]>([]);
+    const [headlineError, setHeadlineError] = useState<string | null>(null);
 
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages, isCompositing]);
+        if (studioTab === 'chat') {
+            messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        }
+    }, [messages, studioTab]);
+
+    const csrfToken = () => (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+
+    const copyText = (text: string, key: string) => {
+        navigator.clipboard?.writeText(text).catch(() => {});
+        setCopiedIdx(key);
+        setTimeout(() => setCopiedIdx(null), 1800);
+    };
 
     const handleSendMessage = async (userText: string) => {
         const query = userText.trim();
         if (!query || isLoading) return;
 
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-        setMessages(prev => [
-            ...prev,
-            { id: 'u-' + Date.now(), sender: 'user', text: query, timestamp: time }
-        ]);
+        setMessages((prev) => [...prev, { id: 'u-' + Date.now(), sender: 'user', text: query, timestamp: time }]);
         setInputValue('');
         setIsLoading(true);
-
-        const isQueryBn = /[\u0980-\u09FF]/.test(query) || language === 'bn';
 
         try {
             const res = await fetch('/api/ai/chat', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as any)?.content || '',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
                 },
                 body: JSON.stringify({
                     message: query,
-                    history: messages.slice(-4).map(m => ({ sender: m.sender, text: m.text })),
+                    history: messages.slice(-6).map((m) => ({ sender: m.sender, text: m.text })),
                 }),
             });
 
+            const data = await res.json().catch(() => null);
             if (!res.ok) {
-                const errorData = await res.json().catch(() => null);
-                throw new Error(errorData?.message || `Server error: ${res.status}`);
-            }
-
-            const data = await res.json();
-            if (data.success) {
-                const matched = (data.campaigns && data.campaigns.length > 0)
-                    ? data.campaigns
-                    : (featuredCampaigns || []).slice(0, 4);
-
-                setMessages(prev => [
+                setMessages((prev) => [
                     ...prev,
                     {
-                        id: 'b-' + Date.now(),
+                        id: 'err-' + Date.now(),
                         sender: 'bot',
-                        text: data.reply,
+                        text: data?.reply || data?.message || 'দুঃখিত, এই মুহূর্তে উত্তর দেওয়া যায়নি।',
                         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                        campaigns: matched,
-                    }
+                    },
                 ]);
-            }
-        } catch (e) {
-            console.warn('AiStudio chat API fallback:', e);
-            let fallbackList = (featuredCampaigns || []).slice(0, 4);
-            if (fallbackList.length === 0) {
-                fallbackList = [
-                    {
-                        id: 1,
-                        title: 'Bangladesh Independence Day',
-                        title_bn: 'মহান স্বাধীনতা ও জাতীয় দিবস',
-                        slug: 'bangladesh-independence-day',
-                        thumbnail_url: '/storage/frames/bangladesh-independence.png',
-                        frame_url: '/storage/frames/bangladesh-independence.png',
-                    },
-                    {
-                        id: 2,
-                        title: 'Class of 2026 Graduation Pride',
-                        title_bn: 'ক্লাস অফ ২০২৬ গ্র্যাজুয়েশন সেলিব্রেশন',
-                        slug: 'class-of-2026-graduation-pride',
-                        thumbnail_url: '/storage/frames/graduation-2026.png',
-                        frame_url: '/storage/frames/graduation-2026.png',
-                    },
-                    {
-                        id: 6,
-                        title: 'Eid Mubarak Festive Greetings',
-                        title_bn: 'ঈদ মোবারক শুভেচ্ছা ও আনন্দবার্তা',
-                        slug: 'eid-mubarak-festive-greetings',
-                        thumbnail_url: '/storage/frames/eid-mubarak.png',
-                        frame_url: '/storage/frames/eid-mubarak.png',
-                    },
-                ];
+                return;
             }
 
-            let fallbackReply = '';
-            if (/(জন্মদিন|birthday|bday|জন্মদিনের)/i.test(query)) {
-                fallbackReply = isQueryBn
-                    ? 'জন্মদিনের শুভেচ্ছা জানানোর নান্দনিক ফ্রেম নিচে প্রস্তুত! যেকোনো একটি ফ্রেমে ট্যাপ করে আপনার ছবি ও তথ্য দিয়ে ডাউনলোড করে নিন:'
-                    : 'Celebrate birthdays with personalized greeting frames! Tap any frame below to upload your photo and customize:';
-            } else if (/(বিজয়|বিজয়|victory|১৬ ডিসেম্বর|স্বাধীনতা)/i.test(query)) {
-                fallbackReply = isQueryBn
-                    ? 'মহান বিজয় দিবস ও জাতীয় উৎসবের জন্য লাল-সবুজের নান্দনিক ফ্রেম নিচে প্রস্তুত! যেকোনো একটি সিলেক্ট করে আপনার ছবি যুক্ত করুন:'
-                    : 'Honoring Victory Day! Pick a national commemorative frame below to add your photo and celebrate:';
-            } else if (/(মাহফিল|নোটিশ|পোস্টার|ওয়াজ|notice|poster|mahfil)/i.test(query)) {
-                fallbackReply = isQueryBn
-                    ? 'মাহফিল ও বিশেষ অনুষ্ঠানের অফিশিয়াল নোটিশ পোস্টার ফ্রেম নিচে রয়েছে! তারিখ, সময় ও আপনার ছবি দিয়ে পোস্টার তৈরি করে নিন:'
-                    : 'Official notice and event poster frames found! Customize with your details and photo below:';
-            } else if (/(ঈদ|eid)/i.test(query)) {
-                fallbackReply = isQueryBn
-                    ? 'পবিত্র ঈদের শুভেচ্ছা জানানোর ফ্রেম নিচে রয়েছে! আপনার পছন্দের ফ্রেমে ছবি বসিয়ে নিমেষে ডাউনলোড করে নিন:'
-                    : 'Celebrate Eid with personalized greeting frames! Tap below to add your photo:';
-            } else {
-                fallbackReply = isQueryBn
-                    ? 'আপনার বর্ণনার সাথে মিল রেখে আকর্ষণীয় কিছু ফ্রেম নিচে সাজিয়ে দেওয়া হলো! যেকোনো একটি ফ্রেমে ট্যাপ করে ছবি আপলোড করে নিন:'
-                    : 'Here are popular frames for you! Tap any frame below to upload your photo and customize:';
+            if (typeof data?.remaining_today === 'number') {
+                setRemainingToday(data.remaining_today);
             }
 
-            setMessages(prev => [
+            setMessages((prev) => [
                 ...prev,
                 {
-                    id: 'b-fallback-' + Date.now(),
+                    id: 'b-' + Date.now(),
                     sender: 'bot',
-                    text: fallbackReply,
+                    text: data.reply,
                     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    campaigns: fallbackList,
-                }
+                    campaigns: data.campaigns?.length ? data.campaigns : (featuredCampaigns || []).slice(0, 4),
+                    resources: data.resources || [],
+                    actions: data.actions || [],
+                },
+            ]);
+        } catch {
+            setMessages((prev) => [
+                ...prev,
+                {
+                    id: 'b-fb-' + Date.now(),
+                    sender: 'bot',
+                    text: 'জনপ্রিয় ফ্রেমগুলো নিচে দেওয়া হলো—যেকোনোটিতে ট্যাপ করে আপনার ছবি যুক্ত করুন:',
+                    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    campaigns: (featuredCampaigns || []).slice(0, 4),
+                },
             ]);
         } finally {
             setIsLoading(false);
@@ -192,371 +193,610 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
     };
 
     const handleSelectCampaign = (campaign: any) => {
-        setActiveCampaign(campaign);
         setUserPhotoFile(null);
         setUserPhotoPreview('');
-        setCustomName('');
-        setCustomTitle('');
-
-        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const title = language === 'bn' && campaign.title_bn ? campaign.title_bn : campaign.title;
-
-        setMessages(prev => [
+        setMessages((prev) => [
             ...prev,
             {
                 id: 'p-' + Date.now(),
                 sender: 'bot',
-                text: language === 'bn'
-                    ? `দারুণ পছন্দ! আপনি "${title}" ফ্রেমটি বেছে নিয়েছেন। নিচে আপনার ছবিটি যুক্ত করে সরাসরি টেনে সঠিক স্থানে বসানো, জুম করা ও নাম যুক্ত করার সকল কন্ট্রোল পেয়ে যাবেন:`
-                    : `Selected "${title}". Upload your photo below to position, zoom, and customize it freely:`,
-                timestamp: time,
+                text: `দারুণ পছন্দ! "${title}" ফ্রেমটি নিচে ওপেন হয়েছে—আপনার ছবি আপলোড করে পজিশন ঠিক করে HD ডাউনলোড করুন:`,
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 promptForUpload: true,
                 selectedCampaign: campaign,
-            }
+            },
         ]);
     };
 
-    const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const file = e.target.files?.[0];
-        if (file) {
-            setUserPhotoFile(file);
-            setUserPhotoPreview(URL.createObjectURL(file));
-        }
-    };
-
-    const handleGenerateFrame = async () => {
-        if (!activeCampaign || !userPhotoFile) return;
-
-        setIsCompositing(true);
-        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
+    const handleGenerateCaptions = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setCaptionError(null);
+        setCaptionLoading(true);
         try {
-            const frameUrl = activeCampaign.frame_url || activeCampaign.thumbnail_url;
-            const finalDataUrl = await compositeFramePhoto({
-                frameUrl,
-                userImage: userPhotoFile,
-                slotConfig: activeCampaign.slot_config || { x: 0.1, y: 0.1, width: 0.8, height: 0.8, shape: 'rectangle' },
-                textConfig: {
-                    name: customName,
-                    designation: customTitle,
+            const res = await fetch('/api/ai/caption', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
                 },
-                outputSize: 1080,
+                body: JSON.stringify({
+                    occasion: captionOccasion,
+                    topic: captionTopic,
+                    tone: captionTone,
+                    language: captionLang,
+                }),
             });
-
-            setMessages(prev => [
-                ...prev,
-                {
-                    id: 's-' + Date.now(),
-                    sender: 'bot',
-                    text: language === 'bn'
-                        ? '🎉 চমৎকার! আপনার ছবি ফ্রেমসহ প্রস্তুত হয়ে গেছে। নিচে ডাউনলোড বাটনে চাপ দিয়ে ফুল রেজোলিউশনে সেভ করে নিন:'
-                        : '🎉 High-definition photo frame generated successfully! Click download below:',
-                    timestamp: time,
-                    finalImage: finalDataUrl,
-                    selectedCampaign: activeCampaign,
-                }
-            ]);
-        } catch (err) {
-            setMessages(prev => [
-                ...prev,
-                {
-                    id: 'err-' + Date.now(),
-                    sender: 'bot',
-                    text: language === 'bn' ? 'ছবি প্রসেস করতে ব্যর্থ হয়েছে।' : 'Failed to composite photo.',
-                    timestamp: time,
-                }
-            ]);
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success) {
+                setCaptionError(data?.message || 'ক্যাপশন তৈরি করা যায়নি।');
+                return;
+            }
+            setCaptions(data.captions || []);
+            if (typeof data.remaining_today === 'number') {
+                setRemainingToday(data.remaining_today);
+            }
+        } catch {
+            setCaptionError('নেটওয়ার্ক সমস্যা হয়েছে। আবার চেষ্টা করুন।');
         } finally {
-            setIsCompositing(false);
+            setCaptionLoading(false);
         }
     };
 
-    const handleDownload = (dataUrl: string, title: string) => {
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        const cleanTitle = (title || 'atrbd').toLowerCase().replace(/[^a-z0-9]/gi, '-');
-        a.download = `${cleanTitle}-ai-frame.png`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
+    const handleGenerateHeadlines = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (newsText.trim().length < 6) {
+            setHeadlineError('অনুগ্রহ করে খবরের বিষয় বা মূল অংশ লিখুন।');
+            return;
+        }
+        setHeadlineError(null);
+        setHeadlineLoading(true);
+        try {
+            const res = await fetch('/api/ai/headline', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                body: JSON.stringify({
+                    news_text: newsText,
+                    style: headlineStyle,
+                }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success) {
+                setHeadlineError(data?.message || 'হেডলাইন তৈরি করা যায়নি।');
+                return;
+            }
+            setHeadlines(data.items || []);
+            if (typeof data.remaining_today === 'number') {
+                setRemainingToday(data.remaining_today);
+            }
+        } catch {
+            setHeadlineError('নেটওয়ার্ক সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+        } finally {
+            setHeadlineLoading(false);
+        }
     };
 
     return (
         <MainLayout>
-            <Head title={`AI Studio & Frame Assistant | ${botName}`} />
+            <Head title={`${botName} স্টুডিও | ATRBD`} />
 
-            <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 pb-28 md:pb-12">
-                {/* Header Title */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
-                    <div className="flex items-center gap-3">
-                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-violet-600 via-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-lg shadow-violet-500/25">
-                            <Sparkles className="w-6 h-6 fill-amber-300 text-amber-300 animate-pulse" />
-                        </div>
-                        <div>
-                            <span className="text-[10px] font-black uppercase tracking-wider text-violet-600 bg-violet-50 px-2 py-0.5 rounded-md inline-block">
-                                Interactive Conversational Studio
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+                {/* Unified Emerald Hero Banner */}
+                <div className="rounded-[26px] emerald-gradient p-6 sm:p-8 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25">
+                                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                                {botName} স্টুডিও
                             </span>
-                            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                                {botName}
-                            </h1>
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25">
+                                <Cpu className="w-3.5 h-3.5 text-emerald-200" />
+                                {aiSettings.gemini_configured ? 'Gemini AI সক্রিয়' : 'স্মার্ট বাংলা AI ইঞ্জিন'}
+                            </span>
+                            {remainingToday < 9000 && (
+                                <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30">
+                                    আজকে বাকি: {remainingToday} বার
+                                </span>
+                            )}
                         </div>
+                        <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
+                            ফ্রেম, বাংলা ক্যাপশন ও নিউজ হেডলাইন — একসাথে AI দিয়ে তৈরি করুন
+                        </h1>
+                        <p className="text-xs sm:text-sm text-emerald-100 max-w-2xl">
+                            চ্যাট করে মুহূর্তেই পছন্দের ফ্রেম খুঁজে নিন, ১ ক্লিকে আকর্ষণীয় বাংলা পোস্টার ক্যাপশন লিখুন অথবা খবরের জন্য ভাইরাল নিউজ কার্ড শিরোনাম তৈরি করুন।
+                        </p>
                     </div>
 
-                    <Link
-                        href="/explore"
-                        className="text-xs font-bold text-slate-600 hover:text-violet-600 flex items-center gap-1 self-start sm:self-auto"
-                    >
-                        <span>{language === 'bn' ? 'সকল ফ্রেম ব্রাউজ করুন' : 'Browse All Frames'}</span>
-                        <ChevronRight className="w-4 h-4" />
-                    </Link>
+                    <div className="inline-flex flex-wrap gap-1.5 bg-white/15 p-1.5 rounded-2xl border border-white/20 shrink-0 self-start">
+                        <button
+                            type="button"
+                            onClick={() => setStudioTab('chat')}
+                            className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                                studioTab === 'chat' ? 'bg-white text-brand-700 shadow-sm' : 'text-white hover:bg-white/15'
+                            }`}
+                        >
+                            <Layers className="w-4 h-4" /> ফ্রেম ও ডিজাইন চ্যাট
+                        </button>
+                        {aiSettings.caption_enabled !== false && (
+                            <button
+                                type="button"
+                                onClick={() => setStudioTab('caption')}
+                                className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                                    studioTab === 'caption' ? 'bg-white text-brand-700 shadow-sm' : 'text-white hover:bg-white/15'
+                                }`}
+                            >
+                                <MessageSquareText className="w-4 h-4" /> ক্যাপশন AI
+                            </button>
+                        )}
+                        {aiSettings.headline_enabled !== false && (
+                            <button
+                                type="button"
+                                onClick={() => setStudioTab('headline')}
+                                className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                                    studioTab === 'headline' ? 'bg-white text-brand-700 shadow-sm' : 'text-white hover:bg-white/15'
+                                }`}
+                            >
+                                <Newspaper className="w-4 h-4" /> নিউজ হেডলাইন AI
+                            </button>
+                        )}
+                    </div>
                 </div>
 
-                {/* Workspace Grid */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                    {/* LEFT SIDEBAR: Recommendations & Suggested Prompts */}
-                    <div className="hidden lg:block lg:col-span-4 space-y-5">
-                        {/* Suggestion Prompts */}
-                        <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-3">
-                            <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                                {language === 'bn' ? 'দ্রুত সার্চ করুন (Prompt Chips)' : 'Suggested Prompts'}
-                            </h3>
-                            <div className="flex flex-col gap-1.5">
-                                {aiSettings.suggestions.map((s, idx) => (
-                                    <button
-                                        key={idx}
-                                        type="button"
-                                        onClick={() => handleSendMessage(s)}
-                                        className="text-left py-2 px-3 rounded-xl bg-slate-50 hover:bg-violet-50 hover:text-violet-700 text-xs font-bold text-slate-700 transition-all active:scale-98 border border-slate-100 flex items-center justify-between group"
-                                    >
-                                        <span>🔍 {s}</span>
-                                        <ArrowRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-violet-600 transition-transform group-hover:translate-x-0.5" />
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Featured Trending Frames */}
-                        <div className="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-xs space-y-3">
-                            <h3 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                                <Flame className="w-4 h-4 text-amber-500 fill-amber-500" />
-                                <span>{language === 'bn' ? 'জনপ্রিয় ক্যাম্পেইন ফ্রেম' : 'Trending Frames'}</span>
-                            </h3>
-                            <div className="grid grid-cols-2 gap-2">
-                                {featuredCampaigns.map((fc) => (
-                                    <div
-                                        key={fc.id}
-                                        onClick={() => handleSelectCampaign(fc)}
-                                        className="p-2 rounded-2xl border border-slate-100 hover:border-violet-300 bg-slate-50 hover:bg-white transition-all cursor-pointer group shadow-2xs"
-                                    >
-                                        <div className="aspect-square rounded-xl bg-white overflow-hidden mb-1.5 flex items-center justify-center">
-                                            <img
-                                                src={fc.thumbnail_url || fc.frame_url}
-                                                alt=""
-                                                className="w-full h-full object-contain filter drop-shadow-2xs group-hover:scale-105 transition-transform"
-                                            />
-                                        </div>
-                                        <p className="text-[11px] font-bold text-slate-800 line-clamp-1">
-                                            {language === 'bn' && fc.title_bn ? fc.title_bn : fc.title}
-                                        </p>
+                {/* TAB 1: SMART FRAME & DESIGN CHAT */}
+                {studioTab === 'chat' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <div className="lg:col-span-8 bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden flex flex-col h-[640px]">
+                            <div className="px-5 py-3.5 border-b border-emerald-50 bg-brand-50/40 flex items-center justify-between">
+                                <div className="flex items-center gap-2.5">
+                                    <div className="w-9 h-9 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-sm">
+                                        <Sparkles className="w-4 h-4" />
                                     </div>
-                                ))}
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* MAIN CHAT CONVERSATION CONTAINER */}
-                    <div className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/80 shadow-card flex flex-col h-[75vh] sm:h-[80vh] overflow-hidden">
-                        {/* Messages Scroll Area */}
-                        <div className="flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-5 bg-slate-50/50">
-                            {messages.map((msg) => (
-                                <div
-                                    key={msg.id}
-                                    className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'} space-y-1.5`}
+                                    <div>
+                                        <div className="text-sm font-black text-slate-900">{botName}</div>
+                                        <div className="text-[11px] text-brand-700 font-semibold">ফ্রেম, রিসোর্স ও সাপোর্ট সহকারী</div>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setMessages([
+                                            {
+                                                id: 'reset-' + Date.now(),
+                                                sender: 'bot',
+                                                text: welcomeText,
+                                                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                                            },
+                                        ])
+                                    }
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-emerald-200 text-xs font-bold text-slate-600 hover:text-brand-700"
                                 >
-                                    <div className="flex items-end gap-2 max-w-[85%]">
-                                        {msg.sender === 'bot' && (
-                                            <div className="w-8 h-8 rounded-2xl bg-gradient-to-tr from-violet-600 to-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs mb-1">
-                                                <Sparkles className="w-4 h-4 fill-amber-300 text-amber-300" />
+                                    <RefreshCw className="w-3.5 h-3.5" /> নতুন চ্যাট
+                                </button>
+                            </div>
+
+                            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-[#f9fdfb]">
+                                {messages.map((msg) => (
+                                    <div key={msg.id} className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'} space-y-2`}>
+                                        <div
+                                            className={`max-w-[88%] px-4 py-3 rounded-2xl text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+                                                msg.sender === 'user'
+                                                    ? 'emerald-gradient text-white rounded-br-sm font-semibold shadow-sm'
+                                                    : 'bg-white border border-emerald-100 text-slate-800 rounded-bl-sm shadow-2xs'
+                                            }`}
+                                        >
+                                            {msg.text}
+                                        </div>
+
+                                        {/* Smart 1-Click Tool Action Cards */}
+                                        {msg.actions && msg.actions.length > 0 && (
+                                            <div className="flex flex-wrap gap-2 max-w-full">
+                                                {msg.actions.map((act) => (
+                                                    <Link
+                                                        key={act.href}
+                                                        href={act.href}
+                                                        className="px-3.5 py-2 rounded-2xl bg-emerald-50 hover:bg-brand-600 text-brand-800 hover:text-white border border-emerald-200 transition-all inline-flex items-center gap-2 text-xs font-extrabold shadow-2xs"
+                                                    >
+                                                        <Wand2 className="w-3.5 h-3.5" />
+                                                        <span>{act.label}</span>
+                                                        <ArrowRight className="w-3.5 h-3.5" />
+                                                    </Link>
+                                                ))}
                                             </div>
                                         )}
 
-                                        <div
-                                            className={`p-3.5 sm:p-4 rounded-3xl text-xs sm:text-sm leading-relaxed shadow-xs ${
-                                                msg.sender === 'user'
-                                                    ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white rounded-br-xs'
-                                                    : 'bg-white text-slate-800 border border-slate-200/80 rounded-bl-xs'
-                                            }`}
-                                        >
-                                            <p className="whitespace-pre-wrap">{msg.text}</p>
-                                        </div>
-                                    </div>
-
-                                    {/* Campaign Match Cards */}
-                                    {msg.campaigns && msg.campaigns.length > 0 && (
-                                        <div className="w-full max-w-xl space-y-2 pt-2">
-                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                                                {msg.campaigns.map((camp: any) => {
-                                                    const campTitle = language === 'bn' && camp.title_bn ? camp.title_bn : camp.title;
-                                                    return (
-                                                        <div
-                                                            key={camp.id}
-                                                            className="bg-white rounded-2xl border border-slate-200 p-2.5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between group"
-                                                        >
-                                                            <div className="aspect-square w-full rounded-xl bg-slate-100 overflow-hidden relative mb-2 flex items-center justify-center">
-                                                                <img
-                                                                    src={camp.thumbnail_url || camp.frame_url}
-                                                                    alt=""
-                                                                    className="w-full h-full object-contain filter drop-shadow-sm group-hover:scale-105 transition-transform"
-                                                                />
-                                                            </div>
-                                                            <div>
-                                                                <h4 className="text-xs font-bold text-slate-900 line-clamp-1">
-                                                                    {campTitle}
-                                                                </h4>
-                                                                <button
-                                                                    onClick={() => handleSelectCampaign(camp)}
-                                                                    className="mt-2 w-full py-1.5 px-2 bg-violet-50 hover:bg-violet-600 hover:text-white text-violet-700 font-bold text-xs rounded-xl transition-all flex items-center justify-center gap-1 active:scale-95"
-                                                                >
-                                                                    <span>{language === 'bn' ? '🎯 ফ্রেমটি নিন' : 'Select'}</span>
-                                                                    <ArrowRight className="w-3.5 h-3.5" />
-                                                                </button>
-                                                            </div>
+                                        {/* Matching Frames */}
+                                        {msg.campaigns && msg.campaigns.length > 0 && (
+                                            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 w-full max-w-xl">
+                                                {msg.campaigns.map((c: any) => (
+                                                    <button
+                                                        key={c.id}
+                                                        type="button"
+                                                        onClick={() => handleSelectCampaign(c)}
+                                                        className="group text-left bg-white rounded-2xl border border-emerald-100 hover:border-brand-500 p-2 shadow-2xs hover:shadow-md transition-all"
+                                                    >
+                                                        <div className="aspect-square rounded-xl overflow-hidden bg-emerald-50/40 mb-1.5">
+                                                            <img
+                                                                src={c.thumbnail_url || c.frame_url}
+                                                                alt={c.title}
+                                                                className="w-full h-full object-contain group-hover:scale-105 transition-transform"
+                                                            />
                                                         </div>
-                                                    );
-                                                })}
+                                                        <div className="text-[11px] font-extrabold text-slate-900 truncate">
+                                                            {language === 'bn' && c.title_bn ? c.title_bn : c.title}
+                                                        </div>
+                                                        <div className="text-[10px] font-bold text-brand-700 mt-0.5">ছবি বসান →</div>
+                                                    </button>
+                                                ))}
                                             </div>
-                                        </div>
-                                    )}
+                                        )}
 
-                                    {/* In-Chat Upload & Customization Form */}
-                                    {/* Interactive In-Chat Photo Positioning & Customization Studio */}
-                                    {msg.promptForUpload && (
-                                        <div className="w-full max-w-md">
-                                            {userPhotoFile ? (
+                                        {/* Matching Design Resources */}
+                                        {msg.resources && msg.resources.length > 0 && (
+                                            <div className="w-full max-w-xl space-y-1.5">
+                                                <div className="text-[11px] font-black text-slate-500 flex items-center gap-1">
+                                                    <Package className="w-3.5 h-3.5 text-brand-600" /> ম্যাচিং ডিজাইন রিসোর্স:
+                                                </div>
+                                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                                    {msg.resources.map((res: any) => (
+                                                        <Link
+                                                            key={res.id}
+                                                            href="/design-resources"
+                                                            className="p-2.5 rounded-xl bg-white border border-emerald-100 hover:border-brand-400 text-xs flex items-center justify-between gap-2"
+                                                        >
+                                                            <span className="font-bold text-slate-800 truncate">{res.title_bn || res.title}</span>
+                                                            <span className="px-1.5 py-0.5 rounded bg-brand-50 text-brand-700 text-[10px] font-black shrink-0">
+                                                                {res.is_premium ? `৳${Math.round(Number(res.price || 0))}` : 'Free'}
+                                                            </span>
+                                                        </Link>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {/* Built-in Live Mini Studio */}
+                                        {msg.promptForUpload && msg.selectedCampaign && (
+                                            <div className="w-full max-w-xl bg-white rounded-2xl border border-emerald-200 p-3 shadow-sm">
                                                 <AiFrameMiniStudio
-                                                    campaign={msg.selectedCampaign || activeCampaign}
+                                                    campaign={msg.selectedCampaign}
                                                     userPhotoFile={userPhotoFile}
                                                     userPhotoUrl={userPhotoPreview}
-                                                    onPhotoChange={(file) => {
+                                                    onPhotoChange={(file: File) => {
                                                         setUserPhotoFile(file);
                                                         setUserPhotoPreview(URL.createObjectURL(file));
                                                     }}
                                                     language={language}
-                                                    compact={false}
-                                                />
-                                            ) : (
-                                                <div className="w-full bg-white rounded-3xl border border-violet-200 p-4 shadow-lg space-y-3.5 animate-in fade-in zoom-in-95">
-                                                    <div className="flex items-center gap-2 border-b border-slate-100 pb-2.5">
-                                                        <div className="w-8 h-8 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
-                                                            <Upload className="w-4 h-4" />
-                                                        </div>
-                                                        <span className="text-xs sm:text-sm font-bold text-slate-800">
-                                                            {language === 'bn' ? 'ছবি নির্বাচন করুন' : 'Select Photo to Frame'}
-                                                        </span>
-                                                    </div>
-
-                                                    <input
-                                                        type="file"
-                                                        accept="image/*"
-                                                        ref={fileInputRef}
-                                                        onChange={handlePhotoChange}
-                                                        className="hidden"
-                                                    />
-
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => fileInputRef.current?.click()}
-                                                        className="w-full py-4 px-4 rounded-2xl border-2 border-dashed border-violet-300 hover:border-violet-500 bg-violet-50/50 hover:bg-violet-50 text-violet-700 font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all active:scale-98 shadow-xs"
-                                                    >
-                                                        <ImageIcon className="w-5 h-5 text-violet-600" />
-                                                        <span>{language === 'bn' ? '📷 আপনার ছবি নির্বাচন করুন' : '📷 Select Your Photo'}</span>
-                                                    </button>
-
-                                                    {(msg.selectedCampaign || activeCampaign) && (
-                                                        <Link
-                                                            href={`/campaigns/${(msg.selectedCampaign || activeCampaign).slug}/editor`}
-                                                            className="w-full py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all text-center block"
-                                                        >
-                                                            <ArrowRight className="w-4 h-4 text-violet-600" />
-                                                            <span>{language === 'bn' ? '🎨 ফুল স্টুডিও এডিটরে ওপেন করুন' : '🎨 Open in Studio Editor'}</span>
-                                                        </Link>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {/* Final Composite Preview & 1-Click Download */}
-                                    {msg.finalImage && (
-                                        <div className="w-full max-w-sm bg-white rounded-3xl border border-emerald-200 p-4 shadow-xl space-y-3.5 animate-in zoom-in-95">
-                                            <div className="aspect-square w-full rounded-2xl overflow-hidden bg-slate-900 relative shadow-inner">
-                                                <img
-                                                    src={msg.finalImage}
-                                                    alt="Final Frame"
-                                                    className="w-full h-full object-contain"
                                                 />
                                             </div>
+                                        )}
+                                    </div>
+                                ))}
 
-                                            <div className="flex flex-col gap-2">
-                                                <button
-                                                    onClick={() => handleDownload(msg.finalImage!, msg.selectedCampaign?.title)}
-                                                    className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs sm:text-sm rounded-xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 active:scale-95 transition-all"
-                                                >
-                                                    <Download className="w-5 h-5 stroke-[2.5]" />
-                                                    <span>{language === 'bn' ? '📥 ফ্রেম ডাউনলোড করুন' : '📥 Download Frame Photo'}</span>
-                                                </button>
+                                {isLoading && (
+                                    <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white border border-emerald-100 text-xs font-bold text-brand-700">
+                                        <Sparkles className="w-4 h-4 animate-spin" />
+                                        <span>{botName} উত্তর তৈরি করছে...</span>
+                                    </div>
+                                )}
+                                <div ref={messagesEndRef} />
+                            </div>
 
-                                                <button
-                                                    onClick={() => handleSelectCampaign(msg.selectedCampaign)}
-                                                    className="w-full py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all"
-                                                >
-                                                    <RefreshCw className="w-4 h-4 text-slate-500" />
-                                                    <span>{language === 'bn' ? '🔄 অন্য ছবি দিয়ে তৈরি করুন' : 'Try Another Photo'}</span>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    <span className="text-[10px] text-slate-400 px-2">{msg.timestamp}</span>
-                                </div>
-                            ))}
-
-                            {isLoading && (
-                                <div className="flex items-center gap-2 text-slate-400 text-xs p-3 bg-white rounded-2xl border border-slate-100 w-fit">
-                                    <Sparkles className="w-4 h-4 text-violet-600 animate-spin" />
-                                    <span className="animate-pulse">{botName} উত্তর প্রস্তুত করছে...</span>
+                            {aiSettings.suggestions.length > 0 && (
+                                <div className="px-4 py-2 border-t border-emerald-50 bg-white flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                                    {aiSettings.suggestions.map((chip, idx) => (
+                                        <button
+                                            key={idx}
+                                            type="button"
+                                            onClick={() => handleSendMessage(chip)}
+                                            className="px-3 py-1 rounded-full bg-brand-50 hover:bg-brand-600 text-brand-800 hover:text-white border border-emerald-200 text-[11px] font-bold whitespace-nowrap transition-colors"
+                                        >
+                                            ✨ {chip}
+                                        </button>
+                                    ))}
                                 </div>
                             )}
 
-                            <div ref={messagesEndRef} />
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    handleSendMessage(inputValue);
+                                }}
+                                className="p-3 bg-white border-t border-emerald-100 flex items-center gap-2"
+                            >
+                                <input
+                                    type="text"
+                                    value={inputValue}
+                                    onChange={(e) => setInputValue(e.target.value)}
+                                    placeholder="কী ফ্রেম, পোস্টার বা সাহায্য লাগবে লিখুন..."
+                                    className="flex-1 rounded-full border-emerald-200 focus:border-brand-600 focus:ring-brand-600 text-xs sm:text-sm px-4 py-2.5"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={isLoading || !inputValue.trim()}
+                                    className="px-5 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50"
+                                >
+                                    <Send className="w-3.5 h-3.5" />
+                                    <span className="hidden sm:inline">পাঠান</span>
+                                </button>
+                            </form>
                         </div>
 
-                        {/* Input Area */}
+                        {/* Right Sidebar: Quick Categories & Featured Frames */}
+                        <div className="lg:col-span-4 space-y-5">
+                            <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
+                                <h3 className="text-sm font-black text-slate-900">ক্যাটাগরি অনুযায়ী খুঁজুন</h3>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {categories.slice(0, 12).map((cat) => (
+                                        <button
+                                            key={cat.id}
+                                            type="button"
+                                            onClick={() => handleSendMessage(cat.name_bn || cat.name)}
+                                            className="px-3 py-1.5 rounded-full bg-brand-50/70 hover:bg-brand-600 text-slate-700 hover:text-white border border-emerald-100 text-xs font-bold transition-colors"
+                                        >
+                                            {cat.name_bn || cat.name}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-sm font-black text-slate-900">জনপ্রিয় ফ্রেমসমূহ</h3>
+                                    <Link href="/explore" className="text-xs font-extrabold text-brand-700 hover:underline">
+                                        সব দেখুন →
+                                    </Link>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2.5">
+                                    {featuredCampaigns.slice(0, 4).map((c) => (
+                                        <button
+                                            key={c.id}
+                                            type="button"
+                                            onClick={() => handleSelectCampaign(c)}
+                                            className="text-left p-2 rounded-2xl bg-[#f9fdfb] hover:bg-white border border-emerald-100 hover:border-brand-400 transition-all"
+                                        >
+                                            <img
+                                                src={c.thumbnail_url || c.frame_url}
+                                                alt={c.title}
+                                                className="w-full aspect-square object-contain rounded-xl mb-1.5"
+                                            />
+                                            <div className="text-[11px] font-bold text-slate-800 truncate">{c.title_bn || c.title}</div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB 2: BANGLA CAPTION & POSTER TEXT AI */}
+                {studioTab === 'caption' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                         <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                handleSendMessage(inputValue);
-                            }}
-                            className="p-3 sm:p-4 bg-white border-t border-slate-200/80 flex items-center gap-2 sm:gap-3 shrink-0"
+                            onSubmit={handleGenerateCaptions}
+                            className="lg:col-span-5 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4 text-xs"
                         >
-                            <input
-                                type="text"
-                                value={inputValue}
-                                onChange={(e) => setInputValue(e.target.value)}
-                                placeholder={language === 'bn' ? 'কী ধরণের ফ্রেম লাগবে লিখুন (যেমন: বিজয় দিবস, জন্মদিন, মাহফিল)...' : 'Describe the frame you need...'}
-                                className="flex-1 py-2.5 sm:py-3 px-4 rounded-full border border-slate-200 text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20 focus:border-violet-500"
-                            />
+                            <div>
+                                <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                                    <MessageSquareText className="w-4 h-4 text-brand-600" /> বাংলা ক্যাপশন ও পোস্টার টেক্সট AI
+                                </h2>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    ফ্রেম বা পোস্টারের সাথে শেয়ার করার জন্য ৩টি রেডি ক্যাপশন ও হ্যাশট্যাগ ১ ক্লিকে তৈরি করুন।
+                                </p>
+                            </div>
+
+                            <div>
+                                <label className="block font-extrabold text-slate-700 mb-1.5">উপলক্ষ বেছে নিন</label>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {CAPTION_OCCASIONS.map((occ) => (
+                                        <button
+                                            key={occ}
+                                            type="button"
+                                            onClick={() => setCaptionOccasion(occ)}
+                                            className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition-all ${
+                                                captionOccasion === occ
+                                                    ? 'emerald-gradient text-white border-transparent shadow-xs'
+                                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-brand-400'
+                                            }`}
+                                        >
+                                            {occ}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">ধরন (Tone)</label>
+                                    <select
+                                        value={captionTone}
+                                        onChange={(e) => setCaptionTone(e.target.value as any)}
+                                        className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                    >
+                                        <option value="warm">আন্তরিক ও শুভেচ্ছা</option>
+                                        <option value="formal">অফিশিয়াল / গম্ভীর</option>
+                                        <option value="promotional">ব্যবসায়িক ও অফার</option>
+                                        <option value="islamic">ইসলামিক ও দোয়া</option>
+                                        <option value="patriotic">দেশপ্রেমমূলক</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">ভাষা</label>
+                                    <select
+                                        value={captionLang}
+                                        onChange={(e) => setCaptionLang(e.target.value as any)}
+                                        className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                    >
+                                        <option value="bn">বাংলা</option>
+                                        <option value="en">English</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block font-extrabold text-slate-700 mb-1">অতিরিক্ত তথ্য (নাম, তারিখ বা বিস্তারিত — ঐচ্ছিক)</label>
+                                <textarea
+                                    rows={3}
+                                    value={captionTopic}
+                                    onChange={(e) => setCaptionTopic(e.target.value)}
+                                    placeholder="যেমন: বন্ধু রাকিবের জন্মদিন, অথবা ঈদ উপলক্ষে আমাদের দোকানে ৩০% ছাড়..."
+                                    className="w-full rounded-2xl border-slate-200 text-xs"
+                                />
+                            </div>
+
+                            {captionError && (
+                                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">{captionError}</div>
+                            )}
+
                             <button
                                 type="submit"
-                                disabled={!inputValue.trim() || isLoading}
-                                className="px-5 py-2.5 sm:py-3 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shrink-0 shadow-md shadow-violet-500/25 active:scale-95 transition-all disabled:opacity-40"
+                                disabled={captionLoading}
+                                className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md disabled:opacity-50 inline-flex items-center justify-center gap-2"
                             >
-                                <span>{language === 'bn' ? 'পাঠান' : 'Send'}</span>
-                                <Send className="w-4 h-4" />
+                                <Sparkles className={`w-4 h-4 ${captionLoading ? 'animate-spin' : ''}`} />
+                                <span>{captionLoading ? 'ক্যাপশন তৈরি হচ্ছে...' : '৩টি ক্যাপশন তৈরি করুন'}</span>
                             </button>
                         </form>
+
+                        <div className="lg:col-span-7 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4">
+                            <h3 className="text-sm font-black text-slate-900">তৈরি হওয়া ক্যাপশনসমূহ</h3>
+                            {captions.length === 0 ? (
+                                <div className="p-10 text-center text-xs text-slate-400 border border-dashed border-emerald-200 rounded-2xl">
+                                    বামদিক থেকে উপলক্ষ বেছে নিয়ে "৩টি ক্যাপশন তৈরি করুন" বাটনে ক্লিক করুন।
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {captions.map((cap, idx) => (
+                                        <div key={idx} className="p-4 rounded-2xl bg-[#f9fdfb] border border-emerald-100 space-y-2.5">
+                                            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed whitespace-pre-line">{cap}</p>
+                                            <div className="flex justify-end">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => copyText(cap, `cap-${idx}`)}
+                                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-brand-600 text-brand-700 hover:text-white border border-emerald-200 text-[11px] font-extrabold transition-colors"
+                                                >
+                                                    {copiedIdx === `cap-${idx}` ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                                    <span>{copiedIdx === `cap-${idx}` ? 'কপি হয়েছে!' : 'ক্যাপশন কপি করুন'}</span>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
                     </div>
-                </div>
+                )}
+
+                {/* TAB 3: NEWS CARD HEADLINE AI */}
+                {studioTab === 'headline' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                        <form
+                            onSubmit={handleGenerateHeadlines}
+                            className="lg:col-span-5 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4 text-xs"
+                        >
+                            <div>
+                                <h2 className="text-base font-black text-slate-900 flex items-center gap-2">
+                                    <Newspaper className="w-4 h-4 text-brand-600" /> নিউজ কার্ড হেডলাইন AI রাইটার
+                                </h2>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    খবরের মূল অংশ পেস্ট করুন—AI ফটো কার্ডের জন্য আকর্ষণীয় ২ লাইনের বাংলা শিরোনাম ও সাবটাইটেল বানিয়ে দেবে।
+                                </p>
+                            </div>
+
+                            <div>
+                                <label className="block font-extrabold text-slate-700 mb-1">হেডলাইন স্টাইল</label>
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    {([
+                                        { id: 'breaking', label: 'ব্রেকিং নিউজ' },
+                                        { id: 'formal', label: 'পত্রিকা স্টাইল' },
+                                        { id: 'viral', label: 'সোশ্যাল ভাইরাল' },
+                                    ] as const).map((st) => (
+                                        <button
+                                            key={st.id}
+                                            type="button"
+                                            onClick={() => setHeadlineStyle(st.id)}
+                                            className={`py-2 rounded-xl text-[11px] font-extrabold border ${
+                                                headlineStyle === st.id
+                                                    ? 'emerald-gradient text-white border-transparent'
+                                                    : 'bg-slate-50 text-slate-700 border-slate-200'
+                                            }`}
+                                        >
+                                            {st.label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block font-extrabold text-slate-700 mb-1">খবরের মূল অংশ বা বিষয় লিখুন *</label>
+                                <textarea
+                                    rows={6}
+                                    required
+                                    value={newsText}
+                                    onChange={(e) => setNewsText(e.target.value)}
+                                    placeholder="এখানে খবরের সংক্ষিপ্ত বিবরণ বা লিংকের টেক্সট পেস্ট করুন..."
+                                    className="w-full rounded-2xl border-slate-200 text-xs"
+                                />
+                            </div>
+
+                            {headlineError && (
+                                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 font-bold">{headlineError}</div>
+                            )}
+
+                            <button
+                                type="submit"
+                                disabled={headlineLoading}
+                                className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md disabled:opacity-50 inline-flex items-center justify-center gap-2"
+                            >
+                                <Sparkles className={`w-4 h-4 ${headlineLoading ? 'animate-spin' : ''}`} />
+                                <span>{headlineLoading ? 'হেডলাইন তৈরি হচ্ছে...' : 'নিউজ হেডলাইন তৈরি করুন'}</span>
+                            </button>
+                        </form>
+
+                        <div className="lg:col-span-7 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4">
+                            <div className="flex items-center justify-between">
+                                <h3 className="text-sm font-black text-slate-900">প্রস্তুতকৃত নিউজ কার্ড শিরোনাম</h3>
+                                <Link href="/news-card/maker" className="text-xs font-extrabold text-brand-700 hover:underline inline-flex items-center gap-1">
+                                    নিউজ কার্ড মেকার <ExternalLink className="w-3.5 h-3.5" />
+                                </Link>
+                            </div>
+                            {headlines.length === 0 ? (
+                                <div className="p-10 text-center text-xs text-slate-400 border border-dashed border-emerald-200 rounded-2xl">
+                                    বামদিকে খবরের টেক্সট লিখে বাটনে ক্লিক করলে ৩টি প্রফেশনাল শিরোনাম এখানে দেখাবে।
+                                </div>
+                            ) : (
+                                <div className="space-y-3">
+                                    {headlines.map((item, idx) => (
+                                        <div key={idx} className="p-4 rounded-2xl bg-[#f9fdfb] border border-emerald-100 space-y-2">
+                                            <div className="text-sm sm:text-base font-black text-slate-900">{item.headline}</div>
+                                            {item.subtitle && <p className="text-xs text-slate-600">{item.subtitle}</p>}
+                                            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => copyText(`${item.headline}\n${item.subtitle}`, `hl-${idx}`)}
+                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-emerald-200 text-brand-700 text-[11px] font-extrabold hover:bg-brand-50"
+                                                >
+                                                    {copiedIdx === `hl-${idx}` ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                                    <span>{copiedIdx === `hl-${idx}` ? 'কপি হয়েছে!' : 'কপি করুন'}</span>
+                                                </button>
+                                                <Link
+                                                    href={`/news-card/maker?headline=${encodeURIComponent(item.headline)}`}
+                                                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full emerald-gradient text-white text-[11px] font-extrabold shadow-xs"
+                                                >
+                                                    <span>নিউজ কার্ড বানান</span>
+                                                    <ArrowRight className="w-3.5 h-3.5" />
+                                                </Link>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
         </MainLayout>
     );

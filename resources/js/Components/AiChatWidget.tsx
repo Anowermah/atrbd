@@ -601,7 +601,7 @@ export default function AiChatWidget() {
                     {/* Quick Suggestion Chips */}
                     {suggestions.length > 0 && (
                         <div className="bg-slate-100/90 px-3 py-2 border-t border-slate-200/80 flex items-center gap-1.5 overflow-x-auto scrollbar-none shrink-0 [-webkit-overflow-scrolling:touch]">
-                            {suggestions.map((chip, idx) => (
+                            {suggestions.map((chip: string, idx: number) => (
                                 <button
                                     key={idx}
                                     type="button"

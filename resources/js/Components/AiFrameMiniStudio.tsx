@@ -326,7 +326,7 @@ export default function AiFrameMiniStudio({
                         thumbCanvas.toBlob((thumbBlob) => {
                             const formData = new FormData();
                             formData.append('share_to_showcase', '1');
-                            formData.append('supporter_name', customName || 'Anonymous Supporter');
+                            formData.append('supporter_name', nameText || 'Anonymous Supporter');
 
                             if (thumbBlob) {
                                 formData.append('framed_photo', thumbBlob, `supporter-${campaign.id}.jpg`);

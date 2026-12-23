@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminAccessController;
+use App\Http\Controllers\AdminAiController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminMailController;
@@ -37,6 +38,8 @@ Route::get('/how-it-works', [StaticPageController::class, 'howItWorks'])->name('
 Route::get('/ai-studio', [AiStudioController::class, 'index'])->name('ai.studio');
 Route::post('/api/ai/search', [AiStudioController::class, 'search'])->name('api.ai.search')->middleware('throttle:60,1');
 Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.chat')->middleware('throttle:60,1');
+Route::post('/api/ai/caption', [AiStudioController::class, 'generateCaption'])->name('api.ai.caption')->middleware('throttle:30,1');
+Route::post('/api/ai/headline', [AiStudioController::class, 'generateHeadline'])->name('api.ai.headline')->middleware('throttle:30,1');
 
 // Standalone AI Background Remover Tool & Studio
 Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
@@ -353,6 +356,12 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/users/{id}/notify', [AdminController::class, 'sendUserNotification'])->name('admin.users.notify');
     Route::post('/users/{id}/send-email', [AdminMailController::class, 'sendToSingleUser'])->name('admin.users.send-email');
     Route::post('/users/{id}/send-sms', [AdminSmsController::class, 'sendToSingleUser'])->name('admin.users.send-sms');
+
+    // Unified Super Admin AI Control Center (/admin/ai)
+    Route::get('/ai', [AdminAiController::class, 'index'])->name('admin.ai');
+    Route::post('/ai/settings', [AdminAiController::class, 'saveSettings'])->name('admin.ai.settings');
+    Route::post('/ai/test', [AdminAiController::class, 'testConnection'])->name('admin.ai.test');
+    Route::post('/ai/logs/clear', [AdminAiController::class, 'clearLogs'])->name('admin.ai.logs.clear');
 
     // Super Admin Email Notice Center & SMTP Settings
     Route::get('/emails', [AdminMailController::class, 'index'])->name('admin.emails');

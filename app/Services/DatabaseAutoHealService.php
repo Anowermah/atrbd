@@ -32,6 +32,7 @@ class DatabaseAutoHealService
             Schema::hasTable('admin_sms_logs') &&
             Schema::hasTable('financial_ledgers') &&
             Schema::hasTable('site_visits') &&
+            Schema::hasTable('ai_chat_logs') &&
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('users', 'phone') &&
             Schema::hasColumn('users', 'permissions') &&
@@ -682,6 +683,24 @@ class DatabaseAutoHealService
                     if (! Schema::hasColumn('users', 'permissions')) {
                         $table->json('permissions')->nullable();
                     }
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('ai_chat_logs')) {
+                Schema::create('ai_chat_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('ip_address', 64)->nullable()->index();
+                    $table->string('mode', 32)->default('chat')->index();
+                    $table->text('prompt');
+                    $table->text('reply_preview')->nullable();
+                    $table->string('engine', 32)->default('local')->index();
+                    $table->string('model', 64)->nullable();
+                    $table->integer('matched_count')->default(0);
+                    $table->timestamps();
                 });
             }
         } catch (\Throwable) {
