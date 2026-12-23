@@ -8,8 +8,10 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\UserNotification;
 use Illuminate\Support\Facades\Config;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 
 class AdminMailService
 {
@@ -242,6 +244,199 @@ class AdminMailService
                 'ok' => false,
                 'message' => 'মেইল পাঠানো যায়নি: '.$e->getMessage(),
             ];
+        }
+    }
+
+    /**
+     * Send a single transactional/system email safely (never throws so user actions never fail).
+     */
+    public function sendTransactional(
+        string $toEmail,
+        string $recipientName,
+        string $subject,
+        string $body,
+        ?string $actionText = null,
+        ?string $actionUrl = null,
+    ): bool {
+        $email = strtolower(trim($toEmail));
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+
+        try {
+            $cfg = $this->applyRuntimeConfig();
+            if (! $cfg['configured']) {
+                return false;
+            }
+
+            $siteName = (string) PlatformSetting::get('site_name', 'ATRBD');
+            $contactEmail = (string) PlatformSetting::get('contact_email', 'info@atrbd.com');
+
+            Mail::to($email)->send(new AdminNoticeMail(
+                noticeSubject: $subject,
+                noticeBody: $body,
+                recipientName: trim($recipientName) !== '' ? $recipientName : 'সম্মানিত ব্যবহারকারী',
+                actionText: $actionText,
+                actionUrl: $actionUrl,
+                siteName: $siteName,
+                contactEmail: $contactEmail,
+            ));
+
+            return true;
+        } catch (\Throwable $e) {
+            Log::warning('Transactional email failed', [
+                'to' => $email,
+                'subject' => $subject,
+                'error' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+    }
+
+    /**
+     * Send branded Bengali email verification link via dynamic SMTP settings.
+     */
+    public function sendEmailVerification(User $user): bool
+    {
+        if (! filter_var(PlatformSetting::get('enable_email_verification', true), FILTER_VALIDATE_BOOLEAN)) {
+            return false;
+        }
+
+        if ($user->hasVerifiedEmail() || empty($user->email)) {
+            return false;
+        }
+
+        $verificationUrl = URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addMinutes(60),
+            [
+                'id' => $user->getKey(),
+                'hash' => sha1($user->getEmailForVerification()),
+            ]
+        );
+
+        $siteName = (string) PlatformSetting::get('site_name', 'ATRBD');
+
+        return $this->sendTransactional(
+            toEmail: (string) $user->email,
+            recipientName: (string) $user->name,
+            subject: "{$siteName} — আপনার ইমেইল ভেরিফাই করুন",
+            body: "{$siteName}-এ অ্যাকাউন্ট তৈরি করার জন্য ধন্যবাদ!\n\nআপনার ইমেইল ঠিকানা ({$user->email}) নিশ্চিত করতে নিচের বাটনে ক্লিক করুন। এই ভেরিফিকেশন লিংকটি আগামী ৬০ মিনিট পর্যন্ত কার্যকর থাকবে।\n\nযদি আপনি এই অ্যাকাউন্ট তৈরি না করে থাকেন, তাহলে এই ইমেইলটি উপেক্ষা করুন।",
+            actionText: 'ইমেইল ভেরিফাই করুন',
+            actionUrl: $verificationUrl,
+        );
+    }
+
+    /**
+     * Send branded Bengali password reset link via dynamic SMTP settings.
+     */
+    public function sendPasswordReset(User $user, string $token): bool
+    {
+        if (empty($user->email)) {
+            return false;
+        }
+
+        $resetUrl = url(route('password.reset', [
+            'token' => $token,
+            'email' => $user->getEmailForPasswordReset(),
+        ], false));
+
+        $siteName = (string) PlatformSetting::get('site_name', 'ATRBD');
+
+        return $this->sendTransactional(
+            toEmail: (string) $user->email,
+            recipientName: (string) $user->name,
+            subject: "{$siteName} — পাসওয়ার্ড রিসেট লিংক",
+            body: "আপনার {$siteName} অ্যাকাউন্টের পাসওয়ার্ড রিসেট করার অনুরোধ পাওয়া গেছে।\n\nনতুন পাসওয়ার্ড সেট করতে নিচের বাটনে ক্লিক করুন। এই লিংকটি আগামী ৬০ মিনিট পর্যন্ত কার্যকর থাকবে।\n\nআপনি এই অনুরোধ না করে থাকলে কিছুই করার প্রয়োজন নেই।",
+            actionText: 'নতুন পাসওয়ার্ড সেট করুন',
+            actionUrl: $resetUrl,
+        );
+    }
+
+    /**
+     * Send an event-based automatic update email to a user if its Super Admin toggle is enabled.
+     */
+    public static function notifyEvent(
+        string $settingKey,
+        User|int $user,
+        string $subject,
+        string $body,
+        ?string $actionText = null,
+        ?string $actionUrl = null,
+    ): bool {
+        try {
+            if (! filter_var(PlatformSetting::get($settingKey, true), FILTER_VALIDATE_BOOLEAN)) {
+                return false;
+            }
+
+            $target = $user instanceof User ? $user : User::find($user);
+            if (! $target || empty($target->email)) {
+                return false;
+            }
+
+            return app(self::class)->sendTransactional(
+                toEmail: (string) $target->email,
+                recipientName: (string) $target->name,
+                subject: $subject,
+                body: $body,
+                actionText: $actionText,
+                actionUrl: $actionUrl,
+            );
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Send an automatic alert email to Super Admin / site contact email if enabled.
+     */
+    public static function notifyAdminAlert(
+        string $subject,
+        string $body,
+        ?string $actionText = null,
+        ?string $actionUrl = null,
+    ): bool {
+        try {
+            if (! filter_var(PlatformSetting::get('auto_email_admin_alerts', true), FILTER_VALIDATE_BOOLEAN)) {
+                return false;
+            }
+
+            $emails = [];
+            $contactEmail = trim((string) PlatformSetting::get('contact_email', ''));
+            if ($contactEmail !== '' && filter_var($contactEmail, FILTER_VALIDATE_EMAIL)) {
+                $emails[] = strtolower($contactEmail);
+            }
+
+            $superAdmins = User::where('role', 'super_admin')
+                ->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', 'active');
+                })
+                ->pluck('email');
+
+            foreach ($superAdmins as $em) {
+                $clean = strtolower(trim((string) $em));
+                if ($clean !== '' && filter_var($clean, FILTER_VALIDATE_EMAIL)) {
+                    $emails[] = $clean;
+                }
+            }
+
+            $emails = array_values(array_unique($emails));
+            if (empty($emails)) {
+                return false;
+            }
+
+            $service = app(self::class);
+            $sentAny = false;
+            foreach ($emails as $email) {
+                if ($service->sendTransactional($email, 'Super Admin', $subject, $body, $actionText, $actionUrl)) {
+                    $sentAny = true;
+                }
+            }
+
+            return $sentAny;
+        } catch (\Throwable) {
+            return false;
         }
     }
 }

@@ -177,6 +177,15 @@ class FinanceAccountingService
             'wallet',
             '/dashboard/transactions'
         );
+
+        AdminMailService::notifyEvent(
+            settingKey: 'auto_email_creator_updates',
+            user: $creator,
+            subject: "ATRBD ক্রিয়েটর ইনকাম — ৳".number_format($creatorShare, 2)." যোগ হয়েছে!",
+            body: "অভিনন্দন! আপনার ডিজাইন \"{$itemTitle}\" বিক্রি হয়েছে।\n\nমোট বিক্রয় মূল্য: ৳".number_format($gross, 2)."\nআপনার লেভেল ({$tier['name_bn']} - {$creatorPct}%): ৳".number_format($creatorShare, 2)."\nএই টাকা ইতিমধ্যেই আপনার ATRBD ওয়ালেটে যোগ করা হয়েছে।",
+            actionText: 'আয়ের হিসাব দেখুন',
+            actionUrl: url('/dashboard/transactions'),
+        );
     }
 
     /**

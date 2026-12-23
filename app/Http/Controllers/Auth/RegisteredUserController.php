@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\LoginHistory;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\AdminMailService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -84,6 +85,15 @@ class RegisteredUserController extends Controller
         }
 
         event(new Registered($user));
+
+        AdminMailService::notifyEvent(
+            settingKey: 'auto_email_welcome',
+            user: $user,
+            subject: 'ATRBD-তে আপনাকে স্বাগতম!',
+            body: "আপনার ATRBD (atrbd.com) অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!\n\nএখন আপনি ফটো ফ্রেম, ডেইলি নিউজ কার্ড, পোস্টার ও ক্রিয়েটর স্টুডিও ব্যবহার করতে পারবেন। সাথে পাচ্ছেন ৫ দিন ফ্রি বিজনেস ট্রায়াল ও ৫টি ফ্রি নিউজ কার্ড।",
+            actionText: 'ড্যাশবোর্ডে যান',
+            actionUrl: url('/dashboard'),
+        );
 
         Auth::login($user);
 

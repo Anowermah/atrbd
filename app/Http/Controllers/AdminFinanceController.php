@@ -154,6 +154,19 @@ class AdminFinanceController extends Controller implements HasMiddleware
             '/dashboard/transactions'
         );
 
+        \App\Services\AdminMailService::notifyEvent(
+            settingKey: 'auto_email_withdrawals',
+            user: (int) $tx->user_id,
+            subject: $validated['status'] === 'completed'
+                ? 'ATRBD — টাকা উত্তোলন পরিশোধ হয়েছে (৳'.number_format((float) $tx->amount, 0).')'
+                : 'ATRBD — টাকা উত্তোলন বাতিল ও ওয়ালেটে রিফান্ড',
+            body: $validated['status'] === 'completed'
+                ? 'আপনার ৳'.number_format((float) $tx->amount, 2).' টাকা উত্তোলন সফলভাবে পরিশোধ করা হয়েছে।'.(! empty($validated['payout_ref']) ? "\nTrxID: {$validated['payout_ref']}" : '').(! empty($validated['note']) ? "\nনোট: {$validated['note']}" : '')
+                : 'আপনার উত্তোলনের আবেদন বাতিল করে ৳'.number_format((float) $tx->amount, 2).' আপনার ATRBD ওয়ালেটে ফেরত দেওয়া হয়েছে।'.(! empty($validated['note']) ? "\nকারণ: {$validated['note']}" : ''),
+            actionText: 'লেনদেন ইতিহাস দেখুন',
+            actionUrl: url('/dashboard/transactions'),
+        );
+
         return back()->with('success', $validated['status'] === 'completed' ? 'উত্তোলন পরিশোধ ও লেজারে সংরক্ষণ সম্পন্ন হয়েছে!' : 'উত্তোলন বাতিল করে ইউজারের ওয়ালেটে টাকা ফেরত দেওয়া হয়েছে।');
     }
 

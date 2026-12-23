@@ -245,6 +245,22 @@ class DashboardController extends Controller
             '/admin/finance?tab=payouts'
         );
 
+        \App\Services\AdminMailService::notifyEvent(
+            settingKey: 'auto_email_withdrawals',
+            user: $user,
+            subject: 'ATRBD — টাকা উত্তোলনের আবেদন গৃহীত হয়েছে (৳'.number_format($amount, 0).')',
+            body: "আপনার ৳".number_format($amount, 2)." উত্তোলনের আবেদন গৃহীত হয়েছে।\n\nমাধ্যম: ".strtoupper($validated['gateway'])."\nঅ্যাকাউন্ট নম্বর: {$validated['account_number']}\nস্ট্যাটাস: পেন্ডিং (অ্যাডমিন অনুমোদনের পর পাঠানো হবে)",
+            actionText: 'লেনদেন ইতিহাস দেখুন',
+            actionUrl: url('/dashboard/transactions'),
+        );
+
+        \App\Services\AdminMailService::notifyAdminAlert(
+            subject: "নতুন উইথড্র আবেদন — {$user->name} (৳".number_format($amount, 0).')',
+            body: "{$user->name} ({$user->email}) ৳".number_format($amount, 2)." টাকা উত্তোলনের আবেদন করেছেন।\n\nমাধ্যম: ".strtoupper($validated['gateway'])."\nনম্বর: {$validated['account_number']}",
+            actionText: 'ফিন্যান্স প্যানেলে রিভিউ করুন',
+            actionUrl: url('/admin/finance?tab=payouts'),
+        );
+
         return back()->with('success', 'টাকা উত্তোলনের আবেদন জমা হয়েছে! অ্যাডমিন অনুমোদনের পর পাঠানো হবে।');
     }
 
@@ -293,6 +309,22 @@ class DashboardController extends Controller
             "{$user->name} ({$user->email}) KYC ডকুমেন্ট জমা দিয়েছেন।",
             'kyc',
             '/admin/photocard-hub?tab=finance'
+        );
+
+        \App\Services\AdminMailService::notifyEvent(
+            settingKey: 'auto_email_kyc',
+            user: $user,
+            subject: 'ATRBD — আপনার KYC ডকুমেন্ট জমা হয়েছে',
+            body: "আপনার KYC ভেরিফিকেশন ডকুমেন্ট সফলভাবে জমা হয়েছে।\n\nআমাদের টিম যাচাই করার পর ইমেইল ও ড্যাশবোর্ডে ফলাফল জানানো হবে।",
+            actionText: 'ড্যাশবোর্ড দেখুন',
+            actionUrl: url('/dashboard'),
+        );
+
+        \App\Services\AdminMailService::notifyAdminAlert(
+            subject: "নতুন KYC ভেরিফিকেশন আবেদন — {$user->name}",
+            body: "{$user->name} ({$user->email}) নতুন KYC ডকুমেন্ট ({$validated['document_type']}) জমা দিয়েছেন। অনুগ্রহ করে অ্যাডমিন প্যানেল থেকে রিভিউ করুন।",
+            actionText: 'KYC রিভিউ করুন',
+            actionUrl: url('/admin/photocard-hub?tab=finance'),
         );
 
         return back()->with('success', 'ভেরিফিকেশন তথ্য সফলভাবে জমা হয়েছে!');

@@ -82,6 +82,15 @@ class AdminMailController extends Controller implements HasMiddleware
                 'mail_from_name' => $cfg['from_name'],
                 'configured' => $cfg['configured'],
             ],
+            'automationConfig' => [
+                'enable_email_verification' => (bool) PlatformSetting::get('enable_email_verification', true),
+                'auto_email_welcome' => (bool) PlatformSetting::get('auto_email_welcome', true),
+                'auto_email_payments' => (bool) PlatformSetting::get('auto_email_payments', true),
+                'auto_email_kyc' => (bool) PlatformSetting::get('auto_email_kyc', true),
+                'auto_email_withdrawals' => (bool) PlatformSetting::get('auto_email_withdrawals', true),
+                'auto_email_creator_updates' => (bool) PlatformSetting::get('auto_email_creator_updates', true),
+                'auto_email_admin_alerts' => (bool) PlatformSetting::get('auto_email_admin_alerts', true),
+            ],
         ]);
     }
 
@@ -272,6 +281,29 @@ class AdminMailController extends Controller implements HasMiddleware
         PlatformSetting::clearCache();
 
         return back()->with('success', 'SMTP মেইল সার্ভার সেটিংস সফলভাবে সংরক্ষিত হয়েছে!');
+    }
+
+    /**
+     * Save Automated Email Verification & Event Notification toggles
+     */
+    public function saveAutomationSettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'enable_email_verification' => ['required', 'boolean'],
+            'auto_email_welcome' => ['required', 'boolean'],
+            'auto_email_payments' => ['required', 'boolean'],
+            'auto_email_kyc' => ['required', 'boolean'],
+            'auto_email_withdrawals' => ['required', 'boolean'],
+            'auto_email_creator_updates' => ['required', 'boolean'],
+            'auto_email_admin_alerts' => ['required', 'boolean'],
+        ]);
+
+        foreach ($validated as $key => $val) {
+            PlatformSetting::set($key, (bool) $val, 'boolean');
+        }
+        PlatformSetting::clearCache();
+
+        return back()->with('success', 'ইমেইল ভেরিফিকেশন ও অটো-ইমেইল সেটিংস সফলভাবে সংরক্ষিত হয়েছে!');
     }
 
     /**

@@ -358,6 +358,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/emails', [AdminMailController::class, 'index'])->name('admin.emails');
     Route::post('/emails/send', [AdminMailController::class, 'send'])->name('admin.emails.send');
     Route::post('/emails/smtp', [AdminMailController::class, 'saveSmtpSettings'])->name('admin.emails.smtp');
+    Route::post('/emails/automation', [AdminMailController::class, 'saveAutomationSettings'])->name('admin.emails.automation');
     Route::post('/emails/test', [AdminMailController::class, 'sendTest'])->name('admin.emails.test');
 
     // Super Admin SMS Notice Center & BulkSMSBD Settings

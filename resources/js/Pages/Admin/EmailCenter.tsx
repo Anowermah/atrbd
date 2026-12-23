@@ -53,6 +53,15 @@ interface EmailCenterProps {
         mail_from_name: string;
         configured: boolean;
     };
+    automationConfig?: {
+        enable_email_verification: boolean;
+        auto_email_welcome: boolean;
+        auto_email_payments: boolean;
+        auto_email_kyc: boolean;
+        auto_email_withdrawals: boolean;
+        auto_email_creator_updates: boolean;
+        auto_email_admin_alerts: boolean;
+    };
 }
 
 const NOTICE_TEMPLATES = [
@@ -91,9 +100,10 @@ export default function EmailCenter({
     counts,
     logs = [],
     smtpConfig,
+    automationConfig,
 }: EmailCenterProps) {
     const { auth } = usePage().props as any;
-    const [activeTab, setActiveTab] = useState<'compose' | 'logs' | 'smtp'>('compose');
+    const [activeTab, setActiveTab] = useState<'compose' | 'automation' | 'logs' | 'smtp'>('compose');
     const [userSearch, setUserSearch] = useState('');
 
     const sendForm = useForm({
@@ -125,6 +135,16 @@ export default function EmailCenter({
         mail_password: '',
         mail_from_address: smtpConfig.mail_from_address || 'info@atrbd.com',
         mail_from_name: smtpConfig.mail_from_name || 'ATRBD',
+    });
+
+    const autoForm = useForm({
+        enable_email_verification: automationConfig?.enable_email_verification ?? true,
+        auto_email_welcome: automationConfig?.auto_email_welcome ?? true,
+        auto_email_payments: automationConfig?.auto_email_payments ?? true,
+        auto_email_kyc: automationConfig?.auto_email_kyc ?? true,
+        auto_email_withdrawals: automationConfig?.auto_email_withdrawals ?? true,
+        auto_email_creator_updates: automationConfig?.auto_email_creator_updates ?? true,
+        auto_email_admin_alerts: automationConfig?.auto_email_admin_alerts ?? true,
     });
 
     const testForm = useForm({
@@ -242,6 +262,15 @@ export default function EmailCenter({
                             }`}
                         >
                             <Send className="w-3.5 h-3.5" /> নোটিশ পাঠান
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setActiveTab('automation')}
+                            className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                                activeTab === 'automation' ? 'emerald-gradient text-white shadow-sm' : 'text-slate-600 hover:text-brand-700'
+                            }`}
+                        >
+                            <Sparkles className="w-3.5 h-3.5" /> অটো ইমেইল ও ভেরিফিকেশন
                         </button>
                         <button
                             type="button"
@@ -490,7 +519,110 @@ export default function EmailCenter({
                     </div>
                 )}
 
-                {/* TAB 2: SENT LOGS */}
+                {/* TAB 2: AUTO EMAIL & VERIFICATION CONTROLS */}
+                {activeTab === 'automation' && (
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            autoForm.post('/admin/emails/automation', { preserveScroll: true });
+                        }}
+                        className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-5"
+                    >
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                                <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
+                                    <Sparkles className="w-4 h-4 text-brand-600" /> ইমেইল ভেরিফিকেশন ও অটো আপডেট ইমেইল কন্ট্রোল
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    কোন কোন ইভেন্টে ইউজার ও সুপার অ্যাডমিনের কাছে স্বয়ংক্রিয়ভাবে ব্র্যান্ডেড ইমেইল যাবে তা এখান থেকে চালু বা বন্ধ করুন।
+                                </p>
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={autoForm.processing}
+                                className="px-6 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-sm disabled:opacity-50"
+                            >
+                                {autoForm.processing ? 'সংরক্ষণ হচ্ছে...' : 'অটো-ইমেইল সেটিংস সেভ করুন'}
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                            {([
+                                {
+                                    key: 'enable_email_verification',
+                                    title: 'ইমেইল ভেরিফিকেশন লিংক (নতুন ইউজার ও প্রোফাইল)',
+                                    desc: 'নতুন রেজিস্ট্রেশনে ভেরিফিকেশন মেইল যাবে এবং প্রোফাইল থেকে ১ ক্লিকে ভেরিফিকেশন লিংক পাঠানো যাবে।',
+                                },
+                                {
+                                    key: 'auto_email_welcome',
+                                    title: 'নতুন অ্যাকাউন্ট স্বাগতম (Welcome) ইমেইল',
+                                    desc: 'নতুন ইউজার সাইনআপ করলেই ফ্রি ট্রায়াল ও ড্যাশবোর্ড গাইডসহ স্বাগতম মেইল যাবে।',
+                                },
+                                {
+                                    key: 'auto_email_payments',
+                                    title: 'পেমেন্ট, সাবস্ক্রিপশন ও ওয়ালেট ডিপোজিট রিসিট',
+                                    desc: 'bKash/ওয়ালেট পেমেন্ট, প্যাকেজ বা পেইড ডিজাইন ক্রয় সফল হলে ট্রানজেকশন রিসিট ইমেইল যাবে।',
+                                },
+                                {
+                                    key: 'auto_email_kyc',
+                                    title: 'KYC ডকুমেন্ট জমা, অনুমোদন ও বাতিল আপডেট',
+                                    desc: 'KYC সাবমিট, অ্যাপ্রুভ বা রিজেক্ট (কারণসহ) হলে ইউজারের মেইলে স্বয়ংক্রিয়ভাবে নোটিশ যাবে।',
+                                },
+                                {
+                                    key: 'auto_email_withdrawals',
+                                    title: 'টাকা উত্তোলন (Withdrawal) স্ট্যাটাস আপডেট',
+                                    desc: 'উত্তোলনের আবেদন, পেমেন্ট সম্পন্ন (TrxID সহ) বা বাতিল/রিফান্ড হলে অটো ইমেইল যাবে।',
+                                },
+                                {
+                                    key: 'auto_email_creator_updates',
+                                    title: 'ক্রিয়েটর ফ্রেম/রিসোর্স অনুমোদন ও বিক্রয় ইনকাম মেইল',
+                                    desc: 'ক্রিয়েটরের ফ্রেম/রিসোর্স লাইভ বা বাতিল হলে এবং পেইড ডিজাইন বিক্রি হলে আয়ের ইমেইল যাবে।',
+                                },
+                                {
+                                    key: 'auto_email_admin_alerts',
+                                    title: 'সুপার অ্যাডমিন অ্যালার্ট ইমেইল (info@atrbd.com)',
+                                    desc: 'কোনো ইউজার নতুন KYC বা টাকা উত্তোলনের আবেদন করলে সুপার অ্যাডমিনের মেইলে অ্যালার্ট যাবে।',
+                                },
+                            ] as const).map((item) => {
+                                const enabled = Boolean(autoForm.data[item.key]);
+                                return (
+                                    <label
+                                        key={item.key}
+                                        className={`flex items-start justify-between gap-4 p-4 rounded-2xl border cursor-pointer transition-all ${
+                                            enabled
+                                                ? 'bg-emerald-50/50 border-emerald-200'
+                                                : 'bg-slate-50/70 border-slate-200'
+                                        }`}
+                                    >
+                                        <div className="space-y-1">
+                                            <div className="text-xs font-black text-slate-900">{item.title}</div>
+                                            <p className="text-[11px] text-slate-500 leading-relaxed">{item.desc}</p>
+                                        </div>
+                                        <div className="shrink-0 pt-0.5">
+                                            <input
+                                                type="checkbox"
+                                                checked={enabled}
+                                                onChange={(e) => autoForm.setData(item.key, e.target.checked)}
+                                                className="sr-only"
+                                            />
+                                            <span
+                                                className={`inline-flex items-center px-3 py-1 rounded-full text-[11px] font-extrabold ${
+                                                    enabled
+                                                        ? 'emerald-gradient text-white shadow-xs'
+                                                        : 'bg-slate-200 text-slate-600'
+                                                }`}
+                                            >
+                                                {enabled ? 'চালু' : 'বন্ধ'}
+                                            </span>
+                                        </div>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </form>
+                )}
+
+                {/* TAB 3: SENT LOGS */}
                 {activeTab === 'logs' && (
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4">
                         <h3 className="text-base font-black text-slate-900 flex items-center gap-2">

@@ -217,6 +217,15 @@ class PlatformSetting extends Model
             'mail_password' => '',
             'mail_from_address' => 'info@atrbd.com',
             'mail_from_name' => 'ATRBD',
+
+            // Automated Email Verification & Event Notifications
+            'enable_email_verification' => true,
+            'auto_email_welcome' => true,
+            'auto_email_payments' => true,
+            'auto_email_kyc' => true,
+            'auto_email_withdrawals' => true,
+            'auto_email_creator_updates' => true,
+            'auto_email_admin_alerts' => true,
         ];
     }
 

@@ -496,6 +496,19 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                     $updates['status'] === 'published' ? 'success' : 'warning',
                     $updates['status'] === 'published' ? '/design-resources' : '/creator/studio'
                 );
+
+                \App\Services\AdminMailService::notifyEvent(
+                    settingKey: 'auto_email_creator_updates',
+                    user: (int) $resource->user_id,
+                    subject: $updates['status'] === 'published'
+                        ? "ATRBD — আপনার ডিজাইন রিসোর্স \"{$title}\" অনুমোদিত হয়েছে!"
+                        : "ATRBD — আপনার ডিজাইন রিসোর্স \"{$title}\" বাতিল হয়েছে",
+                    body: $updates['status'] === 'published'
+                        ? "অভিনন্দন! আপনার আপলোড করা \"{$title}\" ডিজাইন রিসোর্সটি অ্যাডমিন অনুমোদন করেছেন এবং এখন সাইটে লাইভ আছে।"
+                        : "দুঃখিত, আপনার \"{$title}\" ডিজাইন রিসোর্সটি মডারেশনে বাতিল করা হয়েছে। প্রয়োজনে সংশোধন করে ক্রিয়েটর স্টুডিও থেকে পুনরায় আপলোড করুন।",
+                    actionText: $updates['status'] === 'published' ? 'ডিজাইন রিসোর্স দেখুন' : 'ক্রিয়েটর স্টুডিও',
+                    actionUrl: url($updates['status'] === 'published' ? '/design-resources' : '/creator/studio'),
+                );
             }
         }
 
@@ -924,6 +937,23 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                 'kyc',
                 '/dashboard'
             );
+
+            $noteLine = trim((string) $request->input('admin_note', '')) !== ''
+                ? "\n\nঅ্যাডমিন নোট: ".trim((string) $request->input('admin_note'))
+                : '';
+
+            \App\Services\AdminMailService::notifyEvent(
+                settingKey: 'auto_email_kyc',
+                user: $user,
+                subject: $decision === 'approved'
+                    ? 'ATRBD — আপনার KYC ভেরিফিকেশন অনুমোদিত হয়েছে!'
+                    : 'ATRBD — আপনার KYC ভেরিফিকেশন বাতিল হয়েছে',
+                body: ($decision === 'approved'
+                    ? 'অভিনন্দন! আপনার অ্যাকাউন্ট সফলভাবে KYC ভেরিফাইড হয়েছে। এখন আপনি ক্রিয়েটর পোর্টফোলিও ও ওয়ালেট থেকে টাকা উত্তোলন ব্যবহার করতে পারবেন।'
+                    : 'আপনার জমা দেওয়া KYC ডকুমেন্টটি বাতিল করা হয়েছে। সঠিক ও স্পষ্ট ডকুমেন্ট দিয়ে আবার আবেদন করুন।').$noteLine,
+                actionText: 'ড্যাশবোর্ডে যান',
+                actionUrl: url('/dashboard'),
+            );
         }
 
         return back()->with('success', 'KYC রিভিউ সম্পন্ন হয়েছে!');
@@ -977,6 +1007,19 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                 : 'আপনার উত্তোলনের আবেদন বাতিল হওয়ায় টাকা ওয়ালেটে ফেরত দেওয়া হয়েছে।',
             'wallet',
             '/dashboard/transactions'
+        );
+
+        \App\Services\AdminMailService::notifyEvent(
+            settingKey: 'auto_email_withdrawals',
+            user: (int) $tx->user_id,
+            subject: $decision === 'completed'
+                ? 'ATRBD — টাকা উত্তোলন সম্পন্ন হয়েছে (৳'.number_format((float) $tx->amount, 0).')'
+                : 'ATRBD — টাকা উত্তোলনের আবেদন বাতিল ও রিফান্ড',
+            body: $decision === 'completed'
+                ? "আপনার ৳".number_format((float) $tx->amount, 2)." টাকা উত্তোলন সফলভাবে সম্পন্ন হয়েছে।\n\nনম্বর: {$tx->account_number}".($payoutRef !== '' ? "\nট্রানজেকশন রেফারেন্স: {$payoutRef}" : '').($adminNote !== '' ? "\nনোট: {$adminNote}" : '')
+                : "আপনার ৳".number_format((float) $tx->amount, 2)." টাকা উত্তোলনের আবেদন বাতিল করা হয়েছে এবং সম্পূর্ণ টাকা আপনার ATRBD ওয়ালেটে ফেরত দেওয়া হয়েছে।".($adminNote !== '' ? "\nকারণ: {$adminNote}" : ''),
+            actionText: 'লেনদেন দেখুন',
+            actionUrl: url('/dashboard/transactions'),
         );
 
         return back()->with('success', 'উত্তোলন অনুরোধ আপডেট হয়েছে!');

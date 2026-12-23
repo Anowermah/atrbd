@@ -307,6 +307,15 @@ class PaymentGatewayManager
                 '/dashboard/transactions'
             );
 
+            \App\Services\AdminMailService::notifyEvent(
+                settingKey: 'auto_email_payments',
+                user: $user,
+                subject: 'ATRBD — ওয়ালেট ডিপোজিট সফল হয়েছে (৳'.number_format((float) $tx->amount, 0).')',
+                body: "আপনার ATRBD ওয়ালেটে ৳".number_format((float) $tx->amount, 2)." সফলভাবে যোগ করা হয়েছে।\n\nপেমেন্ট মাধ্যম: ".strtoupper((string) $tx->gateway)."\nট্রানজেকশন আইডি: {$tx->transaction_id}\nবর্তমান ব্যালেন্স: ৳".number_format($newBalance, 2),
+                actionText: 'ওয়ালেট ও লেনদেন দেখুন',
+                actionUrl: url('/dashboard/transactions'),
+            );
+
             return;
         }
 
@@ -411,6 +420,15 @@ class PaymentGatewayManager
             "{$title} (৳".number_format((float) $tx->amount, 0).') সফলভাবে সক্রিয় হয়েছে।',
             'success',
             '/dashboard/purchased'
+        );
+
+        \App\Services\AdminMailService::notifyEvent(
+            settingKey: 'auto_email_payments',
+            user: $userId,
+            subject: "ATRBD পেমেন্ট রিসিট — {$title}",
+            body: "আপনার \"{$title}\" ক্রয় সফলভাবে সম্পন্ন ও সক্রিয় হয়েছে!\n\nমোট পরিশোধ: ৳".number_format((float) $tx->amount, 2)."\nপেমেন্ট মাধ্যম: ".strtoupper((string) $tx->gateway)."\nট্রানজেকশন আইডি: {$tx->transaction_id}",
+            actionText: 'কেনা আইটেম দেখুন',
+            actionUrl: url('/dashboard/purchased'),
         );
     }
 

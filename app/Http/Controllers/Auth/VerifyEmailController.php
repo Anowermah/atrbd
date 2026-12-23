@@ -15,13 +15,17 @@ class VerifyEmailController extends Controller
     public function __invoke(EmailVerificationRequest $request): RedirectResponse
     {
         if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+            return redirect()
+                ->intended(route('dashboard', absolute: false).'?verified=1')
+                ->with('success', 'আপনার ইমেইল ইতিমধ্যেই ভেরিফাইড আছে।');
         }
 
         if ($request->user()->markEmailAsVerified()) {
             event(new Verified($request->user()));
         }
 
-        return redirect()->intended(route('dashboard', absolute: false).'?verified=1');
+        return redirect()
+            ->intended(route('dashboard', absolute: false).'?verified=1')
+            ->with('success', 'অভিনন্দন! আপনার ইমেইল সফলভাবে ভেরিফাইড হয়েছে।');
     }
 }

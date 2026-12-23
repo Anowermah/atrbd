@@ -514,6 +514,19 @@ class AdminController extends Controller implements HasMiddleware
                 $campaign->status === 'published' ? 'success' : 'warning',
                 $campaign->status === 'published' ? '/campaigns/'.$campaign->slug : '/creator/studio'
             );
+
+            \App\Services\AdminMailService::notifyEvent(
+                settingKey: 'auto_email_creator_updates',
+                user: (int) $campaign->creator_id,
+                subject: $campaign->status === 'published'
+                    ? "ATRBD — আপনার ফ্রেম \"{$title}\" লাইভ হয়েছে!"
+                    : "ATRBD — আপনার ফ্রেম \"{$title}\" বাতিল হয়েছে",
+                body: $campaign->status === 'published'
+                    ? "অভিনন্দন! আপনার তৈরি করা ফ্রেম \"{$title}\" অ্যাডমিন অনুমোদন করেছেন এবং এখন ATRBD-তে লাইভ আছে।"
+                    : "দুঃখিত, আপনার \"{$title}\" ফ্রেমটি মডারেশনে বাতিল করা হয়েছে। প্রয়োজনে সংশোধন করে আবার আপলোড করুন।",
+                actionText: $campaign->status === 'published' ? 'ফ্রেমটি দেখুন' : 'ক্রিয়েটর স্টুডিও',
+                actionUrl: url($campaign->status === 'published' ? '/campaigns/'.$campaign->slug : '/creator/studio'),
+            );
         }
 
         return back()->with('success', 'Campaign status updated to '.$request->status.'.');
