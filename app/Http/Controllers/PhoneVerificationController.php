@@ -27,6 +27,11 @@ class PhoneVerificationController extends Controller
      */
     public function sendOtp(Request $request, SmsService $smsService)
     {
+        $user = Auth::user();
+        if ($user && $user->phone_verified_at !== null) {
+            return back()->with('error', 'আপনার মোবাইল নম্বর ইতিমধ্যেই ভেরিফাইড হয়েছে। পুনরায় OTP কোড পাঠানো যাবে না।');
+        }
+
         if (! filter_var(PlatformSetting::get('enable_sms_verification', true), FILTER_VALIDATE_BOOLEAN)) {
             return back()->with('error', 'SMS ভেরিফিকেশন বর্তমানে সুপার অ্যাডমিন দ্বারা বন্ধ রাখা হয়েছে।');
         }
@@ -36,7 +41,6 @@ class PhoneVerificationController extends Controller
         $normalized = SmsService::normalizeLocalBdPhone($request->input('phone'));
         $request->merge(['phone' => $normalized]);
 
-        $user = Auth::user();
         $validated = $request->validate([
             'phone' => [
                 'required',
@@ -76,6 +80,11 @@ class PhoneVerificationController extends Controller
      */
     public function verifyOtp(Request $request)
     {
+        $user = Auth::user();
+        if ($user && $user->phone_verified_at !== null) {
+            return back()->with('success', 'আপনার মোবাইল নম্বর ইতিমধ্যেই ভেরিফাইড হয়েছে।');
+        }
+
         $this->ensurePhoneColumnsExist();
 
         $normalizedOtp = preg_replace('/\D+/', '', SmsService::toAsciiDigits((string) $request->input('otp', ''))) ?? '';
@@ -87,8 +96,6 @@ class PhoneVerificationController extends Controller
             'otp.required' => '৬ ডিজিটের OTP কোড লিখুন।',
             'otp.size' => 'OTP কোড অবশ্যই ৬ ডিজিটের হতে হবে।',
         ]);
-
-        $user = Auth::user();
 
         if (! $user->phone_otp || ! $user->phone_otp_expires_at || now()->gt($user->phone_otp_expires_at)) {
             return back()->with('error', 'OTP কোডের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে নতুন কোড পাঠান।');

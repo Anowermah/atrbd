@@ -291,17 +291,33 @@ export default function Edit({
                                 </div>
 
                                 <div>
-                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">মোবাইল নম্বর (১১ ডিজিট)</label>
+                                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                                        <label className="block text-xs font-extrabold text-slate-700">মোবাইল নম্বর (১১ ডিজিট)</label>
+                                        {user?.phone_verified_at && (
+                                            <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-brand-700 border border-emerald-200 text-[10px] font-extrabold">
+                                                ✓ ভেরিফাইড
+                                            </span>
+                                        )}
+                                    </div>
                                     <input
                                         type="tel"
+                                        readOnly={Boolean(user?.phone_verified_at)}
                                         value={personalForm.data.phone}
                                         onChange={(e) => {
+                                            if (user?.phone_verified_at) return;
                                             personalForm.setData('phone', e.target.value);
                                             setPhoneInput(e.target.value);
                                         }}
                                         placeholder="017XXXXXXXX বা +88017XXXXXXXX"
-                                        className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
+                                        className={`w-full rounded-2xl text-sm font-semibold ${
+                                            user?.phone_verified_at
+                                                ? 'border-emerald-200 bg-emerald-50/40 text-slate-600 cursor-not-allowed'
+                                                : 'border-slate-200 focus:border-brand-600 focus:ring-brand-600'
+                                        }`}
                                     />
+                                    {user?.phone_verified_at && (
+                                        <p className="text-[11px] text-slate-500 mt-1">ভেরিফাইড নম্বর নিরাপত্তার স্বার্থে লক করা হয়েছে। পরিবর্তনের জন্য সাপোর্টে যোগাযোগ করুন।</p>
+                                    )}
                                     {personalForm.errors.phone && <p className="text-xs font-bold text-rose-600 mt-1">{personalForm.errors.phone}</p>}
                                 </div>
                             </div>
@@ -323,10 +339,21 @@ export default function Edit({
                                 <input
                                     type="email"
                                     required
+                                    readOnly={Boolean(user?.email_verified_at)}
                                     value={personalForm.data.email}
-                                    onChange={(e) => personalForm.setData('email', e.target.value)}
-                                    className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
+                                    onChange={(e) => {
+                                        if (user?.email_verified_at) return;
+                                        personalForm.setData('email', e.target.value);
+                                    }}
+                                    className={`w-full rounded-2xl text-sm font-semibold ${
+                                        user?.email_verified_at
+                                            ? 'border-emerald-200 bg-emerald-50/40 text-slate-600 cursor-not-allowed'
+                                            : 'border-slate-200 focus:border-brand-600 focus:ring-brand-600'
+                                    }`}
                                 />
+                                {user?.email_verified_at && (
+                                    <p className="text-[11px] text-slate-500 mt-1">ভেরিফাইড ইমেইল নিরাপত্তার স্বার্থে লক করা হয়েছে।</p>
+                                )}
                                 {personalForm.errors.email && <p className="text-xs font-bold text-rose-600 mt-1">{personalForm.errors.email}</p>}
 
                                 {mustVerifyEmail && user?.email_verified_at === null && platform_settings?.enable_email_verification !== false && (
@@ -383,63 +410,72 @@ export default function Edit({
                                 )}
                             </div>
 
-                            {!smsOtpEnabled && (
-                                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
-                                    SMS OTP ভেরিফিকেশন বর্তমানে সুপার অ্যাডমিন দ্বারা বন্ধ আছে। অ্যাডমিন প্যানেলের "SMS OTP ভেরিফিকেশন" সুইচ চালু করলে OTP পাঠানো যাবে।
+                            {user?.phone_verified_at ? (
+                                <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center gap-2">
+                                    <CheckCircle2 className="w-4 h-4 text-brand-600 shrink-0" />
+                                    <span>আপনার মোবাইল নম্বর ({user.phone}) সফলভাবে ভেরিফাইড হয়েছে। পুনরায় OTP কোড পাঠানোর প্রয়োজন নেই।</span>
                                 </div>
-                            )}
+                            ) : (
+                                <>
+                                    {!smsOtpEnabled && (
+                                        <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+                                            SMS OTP ভেরিফিকেশন বর্তমানে সুপার অ্যাডমিন দ্বারা বন্ধ আছে। অ্যাডমিন প্যানেলের "SMS OTP ভেরিফিকেশন" সুইচ চালু করলে OTP পাঠানো যাবে।
+                                        </div>
+                                    )}
 
-                            <div className="flex flex-wrap gap-2">
-                                <input
-                                    type="tel"
-                                    value={phoneInput}
-                                    onChange={(e) => {
-                                        setPhoneInput(e.target.value);
-                                        setOtpError(null);
-                                        setOtpSuccess(null);
-                                    }}
-                                    placeholder="017XXXXXXXX"
-                                    className="flex-1 min-w-[200px] rounded-2xl border-slate-200 text-xs font-bold"
-                                />
-                                <button
-                                    type="button"
-                                    onClick={handleSendOtp}
-                                    disabled={sendingOtp || !phoneInput.trim() || !smsOtpEnabled}
-                                    className="px-5 py-2 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 hover:bg-brand-600 hover:text-white text-xs font-extrabold disabled:opacity-50 transition-all"
-                                >
-                                    {sendingOtp ? 'পাঠানো হচ্ছে...' : 'OTP কোড পাঠান'}
-                                </button>
-                            </div>
-                            {otpError && (
-                                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
-                                    {otpError}
-                                </div>
-                            )}
-                            {otpSuccess && (
-                                <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
-                                    {otpSuccess}
-                                </div>
-                            )}
+                                    <div className="flex flex-wrap gap-2">
+                                        <input
+                                            type="tel"
+                                            value={phoneInput}
+                                            onChange={(e) => {
+                                                setPhoneInput(e.target.value);
+                                                setOtpError(null);
+                                                setOtpSuccess(null);
+                                            }}
+                                            placeholder="017XXXXXXXX"
+                                            className="flex-1 min-w-[200px] rounded-2xl border-slate-200 text-xs font-bold"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={handleSendOtp}
+                                            disabled={sendingOtp || !phoneInput.trim() || !smsOtpEnabled}
+                                            className="px-5 py-2 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 hover:bg-brand-600 hover:text-white text-xs font-extrabold disabled:opacity-50 transition-all"
+                                        >
+                                            {sendingOtp ? 'পাঠানো হচ্ছে...' : 'OTP কোড পাঠান'}
+                                        </button>
+                                    </div>
+                                    {otpError && (
+                                        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                                            {otpError}
+                                        </div>
+                                    )}
+                                    {otpSuccess && (
+                                        <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                                            {otpSuccess}
+                                        </div>
+                                    )}
 
-                            {otpSent && (
-                                <div className="p-3.5 bg-brand-50 rounded-2xl border border-emerald-200 flex flex-wrap items-center gap-2">
-                                    <input
-                                        type="text"
-                                        maxLength={6}
-                                        value={otpInput}
-                                        onChange={(e) => setOtpInput(e.target.value)}
-                                        placeholder="৬ ডিজিটের OTP"
-                                        className="w-40 rounded-xl border-emerald-200 text-xs font-mono font-bold text-center tracking-widest"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={handleVerifyOtp}
-                                        disabled={verifyingOtp || otpInput.length !== 6}
-                                        className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50"
-                                    >
-                                        {verifyingOtp ? 'যাচাই হচ্ছে...' : 'ভেরিফাই করুন'}
-                                    </button>
-                                </div>
+                                    {otpSent && (
+                                        <div className="p-3.5 bg-brand-50 rounded-2xl border border-emerald-200 flex flex-wrap items-center gap-2">
+                                            <input
+                                                type="text"
+                                                maxLength={6}
+                                                value={otpInput}
+                                                onChange={(e) => setOtpInput(e.target.value)}
+                                                placeholder="৬ ডিজিটের OTP"
+                                                className="w-40 rounded-xl border-emerald-200 text-xs font-mono font-bold text-center tracking-widest"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={handleVerifyOtp}
+                                                disabled={verifyingOtp || otpInput.length !== 6}
+                                                className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50"
+                                            >
+                                                {verifyingOtp ? 'যাচাই হচ্ছে...' : 'ভেরিফাই করুন'}
+                                            </button>
+                                        </div>
+                                    )}
+                                </>
                             )}
                         </div>
                     </div>

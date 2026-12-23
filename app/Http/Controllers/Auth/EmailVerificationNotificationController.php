@@ -16,7 +16,7 @@ class EmailVerificationNotificationController extends Controller
     public function store(Request $request, AdminMailService $mailService): RedirectResponse
     {
         if ($request->user()->hasVerifiedEmail()) {
-            return redirect()->intended(route('dashboard', absolute: false));
+            return back()->with('success', 'আপনার ইমেইল ইতিমধ্যেই ভেরিফাইড হয়েছে। পুনরায় ভেরিফিকেশন লিংক পাঠানোর প্রয়োজন নেই।');
         }
 
         if (! filter_var(PlatformSetting::get('enable_email_verification', true), FILTER_VALIDATE_BOOLEAN)) {

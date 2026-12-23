@@ -159,58 +159,60 @@ export default function UpdateProfileInformation({
                     </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <TextInput
-                        type="tel"
-                        value={phoneInput}
-                        onChange={(e) => setPhoneInput(e.target.value)}
-                        placeholder="017XXXXXXXX"
-                        className="flex-1 min-w-[200px]"
-                    />
-                    <button
-                        type="button"
-                        onClick={handleSendOtp}
-                        disabled={isSendingOtp || !phoneInput}
-                        className="px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
-                    >
-                        {isSendingOtp ? 'পাঠানো হচ্ছে...' : user.phone_verified_at ? 'নম্বর পরিবর্তন ও OTP পাঠান' : 'OTP কোড পাঠান'}
-                    </button>
-                </div>
-
                 {user.phone_verified_at ? (
                     <p className="text-xs font-bold text-emerald-600">
-                        ✓ আপনার মোবাইল নম্বর ({user.phone}) ভেরিফাইড।
+                        ✓ আপনার মোবাইল নম্বর ({user.phone}) ভেরিফাইড। পুনরায় OTP পাঠানোর প্রয়োজন নেই।
                     </p>
                 ) : (
-                    <p className="text-xs font-semibold text-amber-600">
-                        ⚠ মোবাইল নম্বরটি এখনো ভেরিফাইড নয়।
-                    </p>
-                )}
-
-                {otpSent && (
-                    <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-200 space-y-2">
-                        <label className="block text-xs font-bold text-indigo-900">
-                            আপনার মোবাইলে পাঠানো ৬ ডিজিটের OTP কোডটি লিখুন:
-                        </label>
-                        <div className="flex items-center gap-2">
+                    <>
+                        <div className="flex flex-wrap items-center gap-2">
                             <TextInput
-                                type="text"
-                                maxLength={6}
-                                value={otpInput}
-                                onChange={(e) => setOtpInput(e.target.value)}
-                                placeholder="6-digit OTP"
-                                className="w-40 font-mono tracking-widest text-center"
+                                type="tel"
+                                value={phoneInput}
+                                onChange={(e) => setPhoneInput(e.target.value)}
+                                placeholder="017XXXXXXXX"
+                                className="flex-1 min-w-[200px]"
                             />
                             <button
                                 type="button"
-                                onClick={handleVerifyOtp}
-                                disabled={isVerifyingOtp || otpInput.length !== 6}
-                                className="px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                                onClick={handleSendOtp}
+                                disabled={isSendingOtp || !phoneInput}
+                                className="px-4 py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold disabled:opacity-50"
                             >
-                                {isVerifyingOtp ? 'যাচাই হচ্ছে...' : 'ভেরিফাই করুন'}
+                                {isSendingOtp ? 'পাঠানো হচ্ছে...' : 'OTP কোড পাঠান'}
                             </button>
                         </div>
-                    </div>
+
+                        <p className="text-xs font-semibold text-amber-600">
+                            ⚠ মোবাইল নম্বরটি এখনো ভেরিফাইড নয়।
+                        </p>
+
+                        {otpSent && (
+                            <div className="p-3 bg-indigo-50 rounded-xl border border-indigo-200 space-y-2">
+                                <label className="block text-xs font-bold text-indigo-900">
+                                    আপনার মোবাইলে পাঠানো ৬ ডিজিটের OTP কোডটি লিখুন:
+                                </label>
+                                <div className="flex items-center gap-2">
+                                    <TextInput
+                                        type="text"
+                                        maxLength={6}
+                                        value={otpInput}
+                                        onChange={(e) => setOtpInput(e.target.value)}
+                                        placeholder="6-digit OTP"
+                                        className="w-40 font-mono tracking-widest text-center"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleVerifyOtp}
+                                        disabled={isVerifyingOtp || otpInput.length !== 6}
+                                        className="px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                                    >
+                                        {isVerifyingOtp ? 'যাচাই হচ্ছে...' : 'ভেরিফাই করুন'}
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                    </>
                 )}
             </div>
         </section>

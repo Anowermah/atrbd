@@ -83,8 +83,15 @@ class ProfileController extends Controller
             $user->avatar_url = '/storage/avatars/'.$filename;
         }
 
-        if (array_key_exists('phone', $validated) && $validated['phone'] !== $user->phone) {
+        // Once phone or email is verified, lock it on self-service profile so users cannot reset & spam OTP/verification emails
+        if ($user->phone_verified_at !== null) {
+            unset($validated['phone']);
+        } elseif (array_key_exists('phone', $validated) && $validated['phone'] !== $user->phone) {
             $user->phone_verified_at = null;
+        }
+
+        if ($user->hasVerifiedEmail()) {
+            unset($validated['email']);
         }
 
         $user->fill($validated);
