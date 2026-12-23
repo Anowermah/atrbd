@@ -24,6 +24,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -184,31 +185,46 @@ class DashboardController extends Controller
             return back()->with('error', 'ভেরিফিকেশন প্রয়োজন! টাকা উত্তোলনের আগে আপনার অ্যাকাউন্ট ভেরিফাই করুন।');
         }
 
+        $minWithdraw = max(50, (int) PlatformSetting::get('min_withdrawal_amount', 500));
+
         $validated = $request->validate([
-            'amount' => 'required|numeric|min:100|max:50000',
+            'amount' => ['required', 'numeric', "min:{$minWithdraw}", 'max:50000'],
             'gateway' => 'required|in:bkash,nagad,rocket',
             'account_number' => ['required', 'string', 'regex:/^01[3-9]\d{8}$/'],
+        ], [
+            'amount.min' => "ন্যূনতম ৳{$minWithdraw} টাকা উত্তোলন করা যাবে।",
         ]);
 
-        $amount = (float) $validated['amount'];
-        if ((float) $user->wallet_balance < $amount) {
+        $amount = round((float) $validated['amount'], 2);
+        $insufficient = false;
+
+        DB::transaction(function () use ($user, $amount, $validated, &$insufficient) {
+            $lockedUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ((float) $lockedUser->wallet_balance < $amount) {
+                $insufficient = true;
+
+                return;
+            }
+
+            $newBalance = round((float) $lockedUser->wallet_balance - $amount, 2);
+            $lockedUser->update(['wallet_balance' => $newBalance]);
+
+            WalletTransaction::create([
+                'user_id' => $lockedUser->id,
+                'type' => 'withdraw',
+                'amount' => $amount,
+                'balance_after' => $newBalance,
+                'gateway' => $validated['gateway'],
+                'account_number' => $validated['account_number'],
+                'status' => 'pending',
+                'reference_id' => 'WD'.strtoupper(uniqid()),
+                'note' => strtoupper($validated['gateway']).' নম্বরে উত্তোলন অনুরোধ: '.$validated['account_number'],
+            ]);
+        });
+
+        if ($insufficient) {
             return back()->with('error', 'ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই।');
         }
-
-        $newBalance = round((float) $user->wallet_balance - $amount, 2);
-        $user->update(['wallet_balance' => $newBalance]);
-
-        WalletTransaction::create([
-            'user_id' => $user->id,
-            'type' => 'withdraw',
-            'amount' => $amount,
-            'balance_after' => $newBalance,
-            'gateway' => $validated['gateway'],
-            'account_number' => $validated['account_number'],
-            'status' => 'pending',
-            'reference_id' => 'WD'.strtoupper(uniqid()),
-            'note' => strtoupper($validated['gateway']).' নম্বরে উত্তোলন অনুরোধ: '.$validated['account_number'],
-        ]);
 
         UserNotification::notifyUser(
             $user->id,

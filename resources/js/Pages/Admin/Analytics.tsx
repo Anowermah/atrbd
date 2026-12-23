@@ -21,60 +21,60 @@ export default function AdminAnalytics({ stats, visitorStats }: { stats: any; vi
     const maxTrend = Math.max(1, ...(v.dailyTrend || []).map((d: any) => d.visitors || 0));
     return (
         <AdminLayout
-            title="Analytics & Insights"
-            subtitle="Visitor traffic, device split, and campaign engagement metrics"
+            title="ভিজিটর ও অ্যানালিটিক্স রিপোর্ট"
+            subtitle="দৈনিক ভিজিটর, ডিভাইস পরিসংখ্যান, জনপ্রিয় পেজ ও ক্যাম্পেইন পারফরম্যান্স দেখুন"
         >
-            <Head title="Analytics - Admin ATRBD" />
+            <Head title="ভিজিটর রিপোর্ট - অ্যাডমিন ATRBD" />
 
-            <div className="space-y-6">
+            <div className="space-y-5">
 
                 {/* Visitor & Traffic Overview Cards */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
+                    <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-4 sm:p-5">
                         <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Today&apos;s Visitors</span>
-                            <Users className="w-4 h-4 text-purple-600" />
+                            <span className="text-[11px] font-bold text-slate-500">আজকের ভিজিটর</span>
+                            <Users className="w-4 h-4 text-brand-600" />
                         </div>
                         <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5">{v.todayVisitors}</div>
-                        <span className="text-[11px] text-slate-500 font-medium block mt-0.5">Yesterday: {v.yesterdayVisitors}</span>
+                        <span className="text-[11px] text-slate-500 font-medium block mt-0.5">গতকাল: {v.yesterdayVisitors}</span>
                     </div>
 
-                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
+                    <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-4 sm:p-5">
                         <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Last 30 Days</span>
-                            <TrendingUp className="w-4 h-4 text-indigo-600" />
+                            <span className="text-[11px] font-bold text-slate-500">গত ৩০ দিন</span>
+                            <TrendingUp className="w-4 h-4 text-teal-600" />
                         </div>
                         <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5">{v.last30DaysVisitors}</div>
-                        <span className="text-[11px] text-slate-500 font-medium block mt-0.5">Last 7d: {v.last7DaysVisitors}</span>
+                        <span className="text-[11px] text-slate-500 font-medium block mt-0.5">গত ৭ দিন: {v.last7DaysVisitors}</span>
                     </div>
 
-                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
+                    <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-4 sm:p-5">
                         <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Page Views</span>
+                            <span className="text-[11px] font-bold text-slate-500">মোট পেজ ভিউ</span>
                             <Eye className="w-4 h-4 text-emerald-600" />
                         </div>
                         <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5">{v.totalPageViews}</div>
-                        <span className="text-[11px] text-emerald-600 font-semibold block mt-0.5">Unique: {v.totalUniqueVisitors}</span>
+                        <span className="text-[11px] text-brand-700 font-semibold block mt-0.5">ইউনিক ভিজিটর: {v.totalUniqueVisitors}</span>
                     </div>
 
-                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-5">
+                    <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-4 sm:p-5">
                         <div className="flex items-center justify-between">
-                            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Device Split (30d)</span>
+                            <span className="text-[11px] font-bold text-slate-500">ডিভাইস (৩০ দিন)</span>
                             <Smartphone className="w-4 h-4 text-amber-500" />
                         </div>
-                        <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5">{mobilePct}% Mobile</div>
+                        <div className="text-2xl sm:text-3xl font-black text-slate-900 mt-1.5">{mobilePct}% মোবাইল</div>
                         <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
-                            Mobile: {v.mobileVisitors} · Desktop: {v.desktopVisitors}
+                            মোবাইল: {v.mobileVisitors} · ডেস্কটপ: {v.desktopVisitors}
                         </span>
                     </div>
                 </div>
 
                 {/* 14-Day Visitor Trend & Top Visited Pages */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                            <BarChart3 className="w-4 h-4 text-indigo-600" />
-                            <h2 className="text-sm sm:text-base font-bold text-slate-900">14-Day Visitor Trend</h2>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+                    <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-4 sm:p-6 space-y-4">
+                        <div className="flex items-center gap-2 pb-2 border-b border-emerald-50">
+                            <BarChart3 className="w-4 h-4 text-brand-600" />
+                            <h2 className="text-sm sm:text-base font-black text-slate-900">১৪ দিনের ভিজিটর ট্রেন্ড</h2>
                         </div>
                         {v.dailyTrend && v.dailyTrend.length > 0 ? (
                             <div className="flex items-end gap-1.5 h-40 pt-4">
@@ -84,7 +84,7 @@ export default function AdminAnalytics({ stats, visitorStats }: { stats: any; vi
                                             {d.visitors}
                                         </span>
                                         <div
-                                            className="w-full bg-gradient-to-t from-indigo-600 to-purple-500 rounded-t-md min-h-[4px] transition-all"
+                                            className="w-full bg-gradient-to-t from-brand-700 to-emerald-400 rounded-t-md min-h-[4px] transition-all"
                                             style={{ height: `${Math.max(6, Math.round((d.visitors / maxTrend) * 100))}%` }}
                                             title={`${d.date}: ${d.visitors} visitors (${d.views} views)`}
                                         />
@@ -93,14 +93,14 @@ export default function AdminAnalytics({ stats, visitorStats }: { stats: any; vi
                                 ))}
                             </div>
                         ) : (
-                            <p className="text-xs text-slate-400 py-8 text-center">No visitor data recorded yet.</p>
+                            <p className="text-xs text-slate-400 py-8 text-center">এখনো ভিজিটর ডেটা রেকর্ড হয়নি।</p>
                         )}
                     </div>
 
-                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                            <Globe className="w-4 h-4 text-emerald-600" />
-                            <h2 className="text-sm sm:text-base font-bold text-slate-900">Top Visited Pages (30 Days)</h2>
+                    <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-4 sm:p-6 space-y-4">
+                        <div className="flex items-center gap-2 pb-2 border-b border-emerald-50">
+                            <Globe className="w-4 h-4 text-brand-600" />
+                            <h2 className="text-sm sm:text-base font-black text-slate-900">সর্বাধিক ভিজিট হওয়া পেজ (৩০ দিন)</h2>
                         </div>
                         <div className="space-y-2">
                             {v.topPages && v.topPages.length > 0 ? (
@@ -124,12 +124,12 @@ export default function AdminAnalytics({ stats, visitorStats }: { stats: any; vi
                     </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
                     {/* Top Campaigns by Supporters */}
-                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
-                        <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-                            <TrendingUp className="w-4 h-4 text-purple-600" />
-                            <h2 className="text-sm sm:text-base font-bold text-slate-900">Top Performing Campaigns</h2>
+                    <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-4 sm:p-6 space-y-4">
+                        <div className="flex items-center gap-2 pb-2 border-b border-emerald-50">
+                            <TrendingUp className="w-4 h-4 text-brand-600" />
+                            <h2 className="text-sm sm:text-base font-black text-slate-900">সেরা পারফর্মিং ফ্রেমসমূহ</h2>
                         </div>
 
                         <div className="space-y-2.5 pt-1">

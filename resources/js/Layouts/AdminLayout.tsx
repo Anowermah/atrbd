@@ -32,6 +32,7 @@ import {
     PlayCircle,
     Mail,
     MessageSquareText,
+    Wallet,
 } from 'lucide-react';
 
 interface AdminLayoutProps {
@@ -122,6 +123,13 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 { href: '/admin/users', label: 'ইউজার ও রোল', icon: Users },
                 ...(isSuperAdmin
                     ? [
+                        {
+                            href: '/admin/finance',
+                            label: 'ফিন্যান্স ও হিসাব',
+                            icon: Wallet,
+                            badge: adminBadges?.pendingWithdrawals || 0,
+                            badgeColor: 'amber' as const,
+                        },
                         { href: '/admin/emails', label: 'ইমেইল নোটিশ', icon: Mail },
                         { href: '/admin/sms', label: 'SMS নোটিশ', icon: MessageSquareText },
                     ]
@@ -158,6 +166,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'ইউজার ও রোল ম্যানেজমেন্ট', keywords: 'users role verify suspend ban', href: '/admin/users', icon: Users },
             ...(isSuperAdmin
                 ? [
+                    { label: 'ফিন্যান্স, আয়-ব্যয় ও ক্রিয়েটর লেভেল হিসাব', keywords: 'finance accounting ledger commission level payout withdraw revenue bkash balance sheet', href: '/admin/finance', icon: Wallet },
                     { label: 'ইমেইল নোটিশ সেন্টার ও SMTP', keywords: 'email mail notice smtp send bulk users', href: '/admin/emails', icon: Mail },
                     { label: 'SMS নোটিশ সেন্টার ও BulkSMSBD', keywords: 'sms bulksmsbd phone notice text otp balance', href: '/admin/sms', icon: MessageSquareText },
                 ]
@@ -177,7 +186,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'SEO ও অ্যানালিটিক্স স্ক্রিপ্ট', keywords: 'seo meta google analytics verification', href: '/admin/settings?tab=seo', icon: Globe },
             { label: 'সব সাইট সেটিংস', keywords: 'settings branding logo color', href: '/admin/settings', icon: Settings },
         ],
-        []
+        [isSuperAdmin]
     );
 
     const filteredCommands = useMemo(() => {

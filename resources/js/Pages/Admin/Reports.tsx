@@ -9,18 +9,14 @@ export default function AdminReports({ reports }: { reports: any }) {
     };
 
     return (
-        <AdminLayout title="Reports & Moderation" subtitle="Review flagged campaigns and community reports">
-            <Head title="Content Reports - Admin ATRBD" />
+        <AdminLayout
+            title="রিপোর্ট ও মডারেশন"
+            subtitle="অভিযোগকৃত ফ্রেম ও কমিউনিটি রিপোর্ট পর্যালোচনা এবং ব্যবস্থা গ্রহণ করুন"
+        >
+            <Head title="রিপোর্ট ও মডারেশন - অ্যাডমিন ATRBD" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-6 sm:space-y-8">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Content Moderation & Reports</h1>
-                    <p className="text-xs text-slate-500 mt-0.5">Review reported campaigns and protect community safety</p>
-                </div>
-
-                {/* AdminNav removed: unified in AdminLayout */}
-
-                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
+            <div className="space-y-5">
+                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden">
                     {reports.data && reports.data.length > 0 ? (
                         <>
                             {/* MOBILE VIEW FOR REPORTS */}

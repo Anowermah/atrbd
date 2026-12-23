@@ -70,14 +70,19 @@ class HandleInertiaRequests extends Middleware
                 }
 
                 try {
+                    $pendingWithdrawals = Schema::hasTable('wallet_transactions')
+                        ? WalletTransaction::where('type', 'withdraw')->where('status', 'pending')->count()
+                        : 0;
+
                     return [
                         'pendingReports' => Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0,
                         'pendingCampaigns' => Schema::hasTable('campaigns') ? Campaign::where('status', 'pending')->count() : 0,
+                        'pendingWithdrawals' => $pendingWithdrawals,
                         'pendingHubTasks' => (Schema::hasTable('kyc_verifications') ? KycVerification::where('status', 'pending')->count() : 0)
-                            + (Schema::hasTable('wallet_transactions') ? WalletTransaction::where('type', 'withdraw')->where('status', 'pending')->count() : 0),
+                            + $pendingWithdrawals,
                     ];
                 } catch (\Throwable $e) {
-                    return ['pendingReports' => 0, 'pendingCampaigns' => 0, 'pendingHubTasks' => 0];
+                    return ['pendingReports' => 0, 'pendingCampaigns' => 0, 'pendingWithdrawals' => 0, 'pendingHubTasks' => 0];
                 }
             },
             'active_ads' => function () use ($request) {

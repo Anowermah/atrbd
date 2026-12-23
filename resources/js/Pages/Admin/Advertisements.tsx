@@ -271,83 +271,68 @@ export default function AdminAdvertisements({
     };
 
     return (
-        <AdminLayout title="বিজ্ঞাপন ম্যানেজমেন্ট (Ad Manager)" subtitle="Manage banners, sponsored slots, and ad placements">
-            <Head title="বিজ্ঞাপন ম্যানেজমেন্ট (Ad Manager)" />
-
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-                {/* Navigation Header */}
-                <div className="space-y-4">
-                    {/* AdminNav removed: unified in AdminLayout */}
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200/80 shadow-xs">
-                        <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                                <span className="p-2 bg-brand-50 text-brand-600 rounded-xl">
-                                    <Megaphone className="w-6 h-6" />
-                                </span>
-                                <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                                    বিজ্ঞাপন ও ব্যানার ম্যানেজার (Ad Management)
-                                </h1>
-                            </div>
-                            <p className="text-sm text-slate-600">
-                                বিভিন্ন সাইজ ভেরিয়েন্ট (পপআপ, মেগা ব্যানার, লিডারবোর্ড, ইন-ফিড ও সাইডবার) এবং স্থান নিয়ন্ত্রণ করুন
-                            </p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <button
-                                type="button"
-                                onClick={() => setIsSizeGuideOpen(true)}
-                                className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-2xl transition-all"
-                            >
-                                <Info className="w-4 h-4 text-slate-500" />
-                                <span>সাইজ গাইড</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={openCreateModal}
-                                className="inline-flex items-center gap-2 px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white text-sm font-bold rounded-2xl shadow-md shadow-brand-500/20 active:scale-95 transition-all"
-                            >
-                                <Plus className="w-4 h-4" />
-                                <span>নতুন বিজ্ঞাপন যুক্ত করুন</span>
-                            </button>
-                        </div>
-                    </div>
+        <AdminLayout
+            title="বিজ্ঞাপন ও ব্যানার ম্যানেজার"
+            subtitle="পপআপ, মেগা ব্যানার, লিডারবোর্ড, ইন-ফিড ও সাইডবার বিজ্ঞাপন এবং স্লট নিয়ন্ত্রণ করুন"
+            actions={
+                <div className="flex items-center gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setIsSizeGuideOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-brand-50 text-slate-700 border border-emerald-200 text-xs font-bold rounded-full transition-all"
+                    >
+                        <Info className="w-3.5 h-3.5 text-brand-600" />
+                        <span className="hidden md:inline">সাইজ গাইড</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={openCreateModal}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 emerald-gradient hover:opacity-95 text-white text-xs font-extrabold rounded-full shadow-sm shadow-brand-600/20 active:scale-95 transition-all"
+                    >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>নতুন বিজ্ঞাপন</span>
+                    </button>
                 </div>
+            }
+        >
+            <Head title="বিজ্ঞাপন ম্যানেজমেন্ট - অ্যাডমিন" />
 
+            <div className="space-y-5">
                 {/* Statistics Overview */}
                 <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">মোট বিজ্ঞাপন</p>
+                    <div className="bg-white p-5 rounded-[22px] border border-emerald-100 shadow-card space-y-1">
+                        <p className="text-xs font-bold text-slate-500">মোট বিজ্ঞাপন</p>
                         <p className="text-2xl font-black text-slate-900">{stats.total}</p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">সক্রিয় বিজ্ঞাপন</p>
-                        <p className="text-2xl font-black text-emerald-600">{stats.active}</p>
+                    <div className="bg-white p-5 rounded-[22px] border border-emerald-100 shadow-card space-y-1">
+                        <p className="text-xs font-bold text-brand-700">সক্রিয় বিজ্ঞাপন</p>
+                        <p className="text-2xl font-black text-brand-700">{stats.active}</p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
+                    <div className="bg-white p-5 rounded-[22px] border border-emerald-100 shadow-card space-y-1">
                         <div className="flex items-center justify-between">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">ইমপ্রেশন (Views)</p>
+                            <p className="text-xs font-bold text-slate-500">ইমপ্রেশন (Views)</p>
                             <Eye className="w-4 h-4 text-slate-400" />
                         </div>
                         <p className="text-2xl font-black text-slate-900">{stats.impressions.toLocaleString()}</p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-1">
+                    <div className="bg-white p-5 rounded-[22px] border border-emerald-100 shadow-card space-y-1">
                         <div className="flex items-center justify-between">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">মোট ক্লিক (Clicks)</p>
-                            <MousePointerClick className="w-4 h-4 text-brand-500" />
+                            <p className="text-xs font-bold text-slate-500">মোট ক্লিক (Clicks)</p>
+                            <MousePointerClick className="w-4 h-4 text-brand-600" />
                         </div>
-                        <p className="text-2xl font-black text-brand-600">{stats.clicks.toLocaleString()}</p>
+                        <p className="text-2xl font-black text-brand-700">{stats.clicks.toLocaleString()}</p>
                     </div>
-                    <div className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-2xs space-y-1 col-span-2 lg:col-span-1">
+                    <div className="bg-white p-5 rounded-[22px] border border-emerald-100 shadow-card space-y-1 col-span-2 lg:col-span-1">
                         <div className="flex items-center justify-between">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-purple-600">গড় CTR রেট</p>
-                            <BarChart3 className="w-4 h-4 text-purple-500" />
+                            <p className="text-xs font-bold text-teal-700">গড় CTR রেট</p>
+                            <BarChart3 className="w-4 h-4 text-teal-600" />
                         </div>
-                        <p className="text-2xl font-black text-purple-600">{stats.ctr}</p>
+                        <p className="text-2xl font-black text-teal-700">{stats.ctr}</p>
                     </div>
                 </div>
 
                 {/* Filters */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-200/80">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-4 rounded-[22px] border border-emerald-100 shadow-card">
                     <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         <span className="text-xs font-bold text-slate-500 flex items-center gap-1.5 mr-1">
                             <Filter className="w-3.5 h-3.5" /> ফিল্টার:

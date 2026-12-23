@@ -158,20 +158,20 @@ export default function UsersPage({
 
     return (
         <AdminLayout
-            title="Users Management"
+            title="ইউজার ও রোল ম্যানেজমেন্ট"
             subtitle="নিবন্ধিত ইউজার, রোল, ভেরিফিকেশন, পাসওয়ার্ড ও অ্যাকাউন্ট স্ট্যাটাস নিয়ন্ত্রণ করুন"
         >
-            <Head title="User Management - Admin ATRBD" />
+            <Head title="ইউজার ও রোল - অ্যাডমিন ATRBD" />
 
             <div className="space-y-5">
                 {/* Summary KPI Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
                     {statPills.map((s) => {
                         const Icon = s.icon;
                         return (
                             <div
                                 key={s.label}
-                                className="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 flex items-center justify-between gap-3"
+                                className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-4 sm:p-5 flex items-center justify-between gap-3"
                             >
                                 <div>
                                     <div className="text-[11px] font-bold text-slate-500">{s.label}</div>
@@ -186,7 +186,7 @@ export default function UsersPage({
                 </div>
 
                 {/* Users Table & Filters Card */}
-                <div className="bg-white rounded-3xl border border-slate-200/80 shadow-sm p-4 sm:p-6 space-y-4">
+                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-4 sm:p-6 space-y-4">
                     {/* Responsive Filters bar */}
                     <form
                         onSubmit={handleSearch}
@@ -234,9 +234,9 @@ export default function UsersPage({
 
                             <button
                                 type="submit"
-                                className="px-4 py-2 bg-slate-900 hover:bg-brand-600 text-white rounded-xl text-xs font-bold transition-all sm:col-span-2 lg:col-span-1"
+                                className="px-4 py-2 emerald-gradient hover:opacity-95 text-white rounded-xl text-xs font-extrabold transition-all sm:col-span-2 lg:col-span-1 shadow-xs"
                             >
-                                Search
+                                খুঁজুন
                             </button>
                         </div>
 

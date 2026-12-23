@@ -99,20 +99,20 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
 
     return (
         <AdminLayout
-            title="Campaign Types"
-            subtitle="Create and customize dynamic campaign types & default Canva-style fields"
+            title="ক্যাম্পেইন টাইপ ম্যানেজার"
+            subtitle="ডাইনামিক ক্যাম্পেইন টাইপ, ডিফল্ট ক্যানভাস রেশিও এবং ফিল্ড কাস্টমাইজ করুন"
         >
-            <Head title="Campaign Types - Admin ATRBD" />
+            <Head title="ক্যাম্পেইন টাইপ - অ্যাডমিন ATRBD" />
 
-            <div className="space-y-6">
+            <div className="space-y-5">
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                     {/* Create / Edit Form */}
-                    <form onSubmit={handleSubmit} className="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-4">
-                        <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                                <Wand2 className="w-4 h-4 text-purple-600" />
-                                <span>{editingId ? 'Edit Campaign Type' : 'Create Campaign Type'}</span>
+                    <form onSubmit={handleSubmit} className="lg:col-span-5 bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
+                        <div className="flex items-center justify-between pb-2 border-b border-emerald-50">
+                            <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                <Wand2 className="w-4 h-4 text-brand-600" />
+                                <span>{editingId ? 'ক্যাম্পেইন টাইপ এডিট করুন' : 'নতুন ক্যাম্পেইন টাইপ তৈরি করুন'}</span>
                             </h2>
                             {editingId && (
                                 <button
@@ -163,8 +163,8 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                             onClick={() => setAspectRatio(r)}
                                             className={`py-1.5 rounded-xl text-xs font-bold border transition-all ${
                                                 aspectRatio === r
-                                                    ? 'bg-purple-600 text-white border-purple-600'
-                                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                                    ? 'emerald-gradient text-white border-brand-600'
+                                                    : 'bg-brand-50/40 text-slate-700 border-emerald-100 hover:bg-brand-50'
                                             }`}
                                         >
                                             {r}
@@ -185,12 +185,12 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 onClick={() => toggleField(f.id)}
                                                 className={`w-full px-3 py-2 rounded-xl border text-left text-xs font-semibold flex items-center justify-between transition-all ${
                                                     active
-                                                        ? 'bg-purple-50 border-purple-300 text-purple-900'
+                                                        ? 'bg-brand-50 border-emerald-300 text-brand-900'
                                                         : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                                                 }`}
                                             >
                                                 <span>{f.label}</span>
-                                                {active && <Check className="w-3.5 h-3.5 text-purple-600" />}
+                                                {active && <Check className="w-3.5 h-3.5 text-brand-600" />}
                                             </button>
                                         );
                                     })}
@@ -232,7 +232,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                     <button
                                         type="button"
                                         onClick={handleAddCustomField}
-                                        className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0"
+                                        className="px-3 py-1.5 rounded-xl emerald-gradient hover:opacity-95 text-white text-xs font-bold shrink-0"
                                     >
                                         + যোগ করুন
                                     </button>
@@ -243,17 +243,17 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                         <button
                             type="submit"
                             disabled={isSubmitting}
-                            className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition-all"
+                            className="w-full py-2.5 px-4 rounded-full emerald-gradient hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm shadow-brand-600/20 active:scale-95 transition-all"
                         >
                             <Plus className="w-4 h-4" />
-                            <span>{editingId ? 'Update Campaign Type' : 'Add Campaign Type'}</span>
+                            <span>{editingId ? 'ক্যাম্পেইন টাইপ আপডেট করুন' : 'নতুন ক্যাম্পেইন টাইপ যুক্ত করুন'}</span>
                         </button>
                     </form>
 
                     {/* Existing Campaign Types List */}
-                    <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-5 space-y-3">
-                        <h2 className="text-sm font-bold text-slate-900 pb-2 border-b border-slate-100">
-                            Configured Campaign Types ({campaignTypes.length})
+                    <div className="lg:col-span-7 bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
+                        <h2 className="text-sm font-black text-slate-900 pb-2 border-b border-emerald-50">
+                            তৈরিকৃত ক্যাম্পেইন টাইপসমূহ ({campaignTypes.length}টি)
                         </h2>
 
                         {campaignTypes.length > 0 ? (

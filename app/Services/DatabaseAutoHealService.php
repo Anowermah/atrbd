@@ -30,52 +30,12 @@ class DatabaseAutoHealService
             Schema::hasTable('portal_automations') &&
             Schema::hasTable('admin_email_logs') &&
             Schema::hasTable('admin_sms_logs') &&
+            Schema::hasTable('financial_ledgers') &&
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district')
         ) {
-            try {
-            if (! Schema::hasTable('admin_email_logs')) {
-                Schema::create('admin_email_logs', function (Blueprint $table) {
-                    $table->id();
-                    $table->unsignedBigInteger('sender_id')->nullable()->index();
-                    $table->string('audience_type', 40)->default('single');
-                    $table->string('audience_label', 255)->nullable();
-                    $table->string('subject', 255);
-                    $table->text('body');
-                    $table->string('action_text', 120)->nullable();
-                    $table->string('action_url', 500)->nullable();
-                    $table->unsignedInteger('recipients_count')->default(0);
-                    $table->unsignedInteger('sent_count')->default(0);
-                    $table->unsignedInteger('failed_count')->default(0);
-                    $table->string('status', 30)->default('sent');
-                    $table->text('error_summary')->nullable();
-                    $table->timestamps();
-                });
-            }
-        } catch (\Throwable) {
-        }
-
-        try {
-            if (! Schema::hasTable('admin_sms_logs')) {
-                Schema::create('admin_sms_logs', function (Blueprint $table) {
-                    $table->id();
-                    $table->unsignedBigInteger('sender_id')->nullable()->index();
-                    $table->string('audience_type', 40)->default('single');
-                    $table->string('audience_label', 255)->nullable();
-                    $table->text('message');
-                    $table->unsignedInteger('recipients_count')->default(0);
-                    $table->unsignedInteger('sent_count')->default(0);
-                    $table->unsignedInteger('failed_count')->default(0);
-                    $table->string('status', 30)->default('sent');
-                    $table->text('error_summary')->nullable();
-                    $table->timestamps();
-                });
-            }
-        } catch (\Throwable) {
-        }
-
-        self::syncLegacyBrandDefaults();
+            self::syncLegacyBrandDefaults();
 
             return;
         }
@@ -631,6 +591,31 @@ class DatabaseAutoHealService
                     $table->unsignedInteger('failed_count')->default(0);
                     $table->string('status', 30)->default('sent');
                     $table->text('error_summary')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('financial_ledgers')) {
+                Schema::create('financial_ledgers', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('reference_id', 120)->nullable()->index();
+                    $table->string('category', 50)->index();
+                    $table->string('direction', 20)->default('inflow');
+                    $table->string('payment_gateway', 40)->default('bkash');
+                    $table->unsignedBigInteger('payer_user_id')->nullable()->index();
+                    $table->unsignedBigInteger('beneficiary_user_id')->nullable()->index();
+                    $table->unsignedBigInteger('admin_user_id')->nullable()->index();
+                    $table->decimal('gross_amount', 12, 2)->default(0);
+                    $table->decimal('platform_commission_percent', 5, 2)->default(100);
+                    $table->decimal('platform_amount', 12, 2)->default(0);
+                    $table->decimal('creator_amount', 12, 2)->default(0);
+                    $table->string('creator_level', 60)->nullable();
+                    $table->string('item_title', 255)->nullable();
+                    $table->string('status', 30)->default('completed')->index();
+                    $table->text('note')->nullable();
                     $table->timestamps();
                 });
             }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\DesignResource;
 use App\Models\ExamRoutine;
+use App\Models\FinancialLedger;
 use App\Models\KycVerification;
 use App\Models\NewsCardTemplate;
 use App\Models\PaymentTransaction;
@@ -18,6 +19,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WalletTransaction;
 use App\Services\BkashPaymentService;
+use App\Services\FinanceAccountingService;
 use App\Services\NewsCardTemplateSeederService;
 use App\Services\PlatformStarterDataService;
 use Illuminate\Http\RedirectResponse;
@@ -25,6 +27,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -658,28 +661,60 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
 
         $target = User::where('email', $validated['user_email'])->firstOrFail();
         $amount = round((float) $validated['amount'], 2);
+        $newBalance = 0.0;
+        $insufficient = false;
 
-        if ($validated['action'] === 'debit' && (float) $target->wallet_balance < $amount) {
+        DB::transaction(function () use ($target, $validated, $amount, &$newBalance, &$insufficient) {
+            $lockedUser = User::whereKey($target->id)->lockForUpdate()->firstOrFail();
+
+            if ($validated['action'] === 'debit' && (float) $lockedUser->wallet_balance < $amount) {
+                $insufficient = true;
+
+                return;
+            }
+
+            $newBalance = $validated['action'] === 'credit'
+                ? round((float) $lockedUser->wallet_balance + $amount, 2)
+                : round((float) $lockedUser->wallet_balance - $amount, 2);
+
+            $lockedUser->update(['wallet_balance' => $newBalance]);
+            $ref = 'ADM'.strtoupper(Str::random(8));
+
+            if (Schema::hasTable('wallet_transactions')) {
+                WalletTransaction::create([
+                    'user_id' => $lockedUser->id,
+                    'type' => $validated['action'] === 'credit' ? 'deposit' : 'purchase',
+                    'amount' => $amount,
+                    'balance_after' => $newBalance,
+                    'gateway' => 'admin',
+                    'status' => 'completed',
+                    'reference_id' => $ref,
+                    'note' => 'Super Admin Adjustment: '.trim($validated['note']),
+                ]);
+            }
+
+            if (Schema::hasTable('financial_ledgers')) {
+                FinancialLedger::create([
+                    'reference_id' => $ref,
+                    'category' => 'admin_adjustment',
+                    'direction' => 'internal',
+                    'payment_gateway' => 'admin',
+                    'payer_user_id' => null,
+                    'beneficiary_user_id' => $lockedUser->id,
+                    'admin_user_id' => Auth::id(),
+                    'gross_amount' => $amount,
+                    'platform_commission_percent' => 0,
+                    'platform_amount' => $validated['action'] === 'credit' ? -$amount : $amount,
+                    'creator_amount' => $validated['action'] === 'credit' ? $amount : -$amount,
+                    'item_title' => $validated['action'] === 'credit' ? 'সুপার অ্যাডমিন ওয়ালেট ক্রেডিট' : 'সুপার অ্যাডমিন ওয়ালেট ডেবিট',
+                    'status' => 'completed',
+                    'note' => trim($validated['note']),
+                ]);
+            }
+        });
+
+        if ($insufficient) {
             return back()->with('error', 'ইউজারের ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই।');
-        }
-
-        $newBalance = $validated['action'] === 'credit'
-            ? round((float) $target->wallet_balance + $amount, 2)
-            : round((float) $target->wallet_balance - $amount, 2);
-
-        $target->update(['wallet_balance' => $newBalance]);
-
-        if (Schema::hasTable('wallet_transactions')) {
-            WalletTransaction::create([
-                'user_id' => $target->id,
-                'type' => $validated['action'] === 'credit' ? 'deposit' : 'purchase',
-                'amount' => $amount,
-                'balance_after' => $newBalance,
-                'gateway' => 'admin',
-                'status' => 'completed',
-                'reference_id' => 'ADM'.strtoupper(Str::random(8)),
-                'note' => 'Super Admin Adjustment: '.trim($validated['note']),
-            ]);
         }
 
         UserNotification::notifyUser(
@@ -732,23 +767,46 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
             return back();
         }
 
-        $tx->update(['status' => $decision]);
+        $payoutRef = trim((string) $request->input('payout_ref', ''));
+        $adminNote = trim((string) $request->input('admin_note', ''));
 
-        $user = User::find($tx->user_id);
-        if ($user) {
-            if ($decision === 'rejected') {
-                $user->update(['wallet_balance' => round((float) $user->wallet_balance + (float) $tx->amount, 2)]);
+        DB::transaction(function () use ($tx, $decision, $payoutRef, $adminNote) {
+            $lockedTx = WalletTransaction::whereKey($tx->id)->lockForUpdate()->firstOrFail();
+            if ($lockedTx->status !== 'pending') {
+                return;
             }
-            UserNotification::notifyUser(
-                $user->id,
-                $decision === 'completed' ? 'উত্তোলন সম্পন্ন হয়েছে' : 'উত্তোলনের আবেদন বাতিল',
-                $decision === 'completed'
-                    ? 'আপনার ৳'.number_format((float) $tx->amount, 0).' টাকা '.$tx->account_number.' নম্বরে পাঠানো হয়েছে।'
-                    : 'আপনার উত্তোলনের আবেদন বাতিল হওয়ায় টাকা ওয়ালেটে ফেরত দেওয়া হয়েছে।',
-                'wallet',
-                '/dashboard/transactions'
-            );
-        }
+
+            if ($decision === 'rejected') {
+                $user = User::whereKey($lockedTx->user_id)->lockForUpdate()->first();
+                if ($user) {
+                    $user->update(['wallet_balance' => round((float) $user->wallet_balance + (float) $lockedTx->amount, 2)]);
+                }
+            }
+
+            $lockedTx->update([
+                'status' => $decision,
+                'reference_id' => $payoutRef !== '' ? $payoutRef : $lockedTx->reference_id,
+            ]);
+
+            if ($decision === 'completed') {
+                app(FinanceAccountingService::class)->recordWithdrawalPayout(
+                    $lockedTx,
+                    Auth::user(),
+                    $payoutRef !== '' ? $payoutRef : null,
+                    $adminNote !== '' ? $adminNote : null
+                );
+            }
+        });
+
+        UserNotification::notifyUser(
+            (int) $tx->user_id,
+            $decision === 'completed' ? 'উত্তোলন সম্পন্ন হয়েছে' : 'উত্তোলনের আবেদন বাতিল',
+            $decision === 'completed'
+                ? 'আপনার ৳'.number_format((float) $tx->amount, 0).' টাকা '.$tx->account_number.' নম্বরে পাঠানো হয়েছে।'
+                : 'আপনার উত্তোলনের আবেদন বাতিল হওয়ায় টাকা ওয়ালেটে ফেরত দেওয়া হয়েছে।',
+            'wallet',
+            '/dashboard/transactions'
+        );
 
         return back()->with('success', 'উত্তোলন অনুরোধ আপডেট হয়েছে!');
     }

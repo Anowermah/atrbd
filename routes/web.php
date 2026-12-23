@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminMailController;
 use App\Http\Controllers\AdminPhotocardHubController;
 use App\Http\Controllers\AdminSmsController;
@@ -355,6 +356,12 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/sms/settings', [AdminSmsController::class, 'saveSettings'])->name('admin.sms.settings');
     Route::post('/sms/balance', [AdminSmsController::class, 'checkBalance'])->name('admin.sms.balance');
     Route::post('/sms/test', [AdminSmsController::class, 'sendTest'])->name('admin.sms.test');
+
+    // Super Admin Finance, Accounting, Creator Tiers & Ledger
+    Route::get('/finance', [AdminFinanceController::class, 'index'])->name('admin.finance');
+    Route::post('/finance/settings', [AdminFinanceController::class, 'saveSettings'])->name('admin.finance.settings');
+    Route::post('/finance/withdrawals/{id}', [AdminFinanceController::class, 'reviewWithdrawal'])->whereNumber('id')->name('admin.finance.withdrawals.review');
+    Route::get('/finance/export-csv', [AdminFinanceController::class, 'exportCsv'])->name('admin.finance.export');
     Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
     Route::post('/users/{id}/toggle-phone-verification', [AdminController::class, 'togglePhoneVerification'])->name('admin.users.toggle-phone');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');

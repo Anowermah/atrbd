@@ -297,6 +297,8 @@ class PaymentGatewayManager
                 ]);
             }
 
+            app(FinanceAccountingService::class)->recordWalletDeposit($tx);
+
             UserNotification::notifyUser(
                 $user->id,
                 'ওয়ালেট ডিপোজিট সফল',
@@ -312,6 +314,7 @@ class PaymentGatewayManager
         if (in_array($tx->payable_type, ['voice_pack', 'reel_pack'], true)) {
             $meta = is_array($tx->metadata) ? $tx->metadata : [];
             $qty = max(1, (int) ($meta['quantity'] ?? 10));
+            $itemTitle = (string) ($meta['item_name'] ?? 'Add-on Pack');
             $sub = UserSubscription::where('user_id', $user->id)->where('status', 'active')->latest()->first();
 
             if ($sub) {
@@ -335,7 +338,8 @@ class PaymentGatewayManager
                 }
             }
 
-            $this->recordPurchasedItem($user->id, $tx, (string) ($meta['item_name'] ?? 'Add-on Pack'));
+            $this->recordPurchasedItem($user->id, $tx, $itemTitle);
+            app(FinanceAccountingService::class)->recordPlatformProductSale($tx, (string) $tx->payable_type, $itemTitle);
             $this->creditReferralCommission($user, $tx);
 
             return;
@@ -359,21 +363,29 @@ class PaymentGatewayManager
                     'remaining_voices' => $plan->ai_voice_limit,
                 ]);
 
-                $this->recordPurchasedItem($user->id, $tx, $plan->name_bn ?: $plan->name);
+                $planTitle = $plan->name_bn ?: $plan->name;
+                $this->recordPurchasedItem($user->id, $tx, $planTitle);
+                app(FinanceAccountingService::class)->recordPlatformProductSale($tx, 'subscription', $planTitle);
                 $this->creditReferralCommission($user, $tx);
             }
 
             return;
         }
 
-        // 4. Paid Campaign Frame or Design Resource
+        // 4. Paid Campaign Frame or Design Resource (auto-splits earnings to creator by level)
         if ($tx->payable_type === Campaign::class) {
             $camp = Campaign::find($tx->payable_id);
-            $this->recordPurchasedItem($user->id, $tx, $camp ? ($camp->title_bn ?: $camp->title) : 'Premium Frame');
+            $title = $camp ? ($camp->title_bn ?: $camp->title) : 'Premium Frame';
+            $creator = ($camp && $camp->creator_id) ? User::find($camp->creator_id) : null;
+            $this->recordPurchasedItem($user->id, $tx, $title);
+            app(FinanceAccountingService::class)->recordCreatorDesignSale($tx, 'design_sale', $title, $creator);
             $this->creditReferralCommission($user, $tx);
         } elseif ($tx->payable_type === DesignResource::class) {
             $res = DesignResource::find($tx->payable_id);
-            $this->recordPurchasedItem($user->id, $tx, $res ? ($res->title_bn ?: $res->title) : 'Design Resource');
+            $title = $res ? ($res->title_bn ?: $res->title) : 'Design Resource';
+            $creator = ($res && $res->user_id) ? User::find($res->user_id) : null;
+            $this->recordPurchasedItem($user->id, $tx, $title);
+            app(FinanceAccountingService::class)->recordCreatorDesignSale($tx, 'resource_sale', $title, $creator);
             $this->creditReferralCommission($user, $tx);
         }
     }
@@ -419,21 +431,30 @@ class PaymentGatewayManager
             return;
         }
 
-        $newBalance = round((float) $referrer->wallet_balance + $commission, 2);
-        $referrer->update(['wallet_balance' => $newBalance]);
+        DB::transaction(function () use ($referrer, $buyer, $tx, $commission, $commissionPercent) {
+            $lockedReferrer = User::query()->whereKey($referrer->id)->lockForUpdate()->first();
+            if (! $lockedReferrer) {
+                return;
+            }
 
-        if (Schema::hasTable('wallet_transactions')) {
-            WalletTransaction::create([
-                'user_id' => $referrer->id,
-                'type' => 'referral_bonus',
-                'amount' => $commission,
-                'balance_after' => $newBalance,
-                'gateway' => 'referral',
-                'status' => 'completed',
-                'reference_id' => $tx->transaction_id,
-                'note' => $buyer->name.'-এর প্যাকেজ ক্রয়ে ২০% রেফারেল বোনাস',
-            ]);
-        }
+            $newBalance = round((float) $lockedReferrer->wallet_balance + $commission, 2);
+            $lockedReferrer->update(['wallet_balance' => $newBalance]);
+
+            if (Schema::hasTable('wallet_transactions')) {
+                WalletTransaction::create([
+                    'user_id' => $lockedReferrer->id,
+                    'type' => 'referral_bonus',
+                    'amount' => $commission,
+                    'balance_after' => $newBalance,
+                    'gateway' => 'referral',
+                    'status' => 'completed',
+                    'reference_id' => $tx->transaction_id,
+                    'note' => "{$buyer->name}-এর প্যাকেজ ক্রয়ে {$commissionPercent}% রেফারেল বোনাস",
+                ]);
+            }
+
+            app(FinanceAccountingService::class)->recordReferralBonus($buyer, $lockedReferrer, $tx, $commission, $commissionPercent);
+        });
 
         UserNotification::notifyUser(
             $referrer->id,

@@ -135,6 +135,14 @@ class PlatformSetting extends Model
             // Monetization, Referral & Payment Gateway Controls
             'payment_sandbox_mode' => true,
             'referral_commission_percent' => 20,
+            'min_withdrawal_amount' => 500,
+            'withdrawal_fee_percent' => 0,
+            'creator_commission_tiers' => [
+                ['level' => 1, 'name' => 'Starter', 'name_bn' => 'স্টার্টার (লেভেল ১)', 'min_sales' => 0, 'creator_percent' => 70, 'platform_percent' => 30],
+                ['level' => 2, 'name' => 'Rising', 'name_bn' => 'রাইজিং (লেভেল ২)', 'min_sales' => 10, 'creator_percent' => 75, 'platform_percent' => 25],
+                ['level' => 3, 'name' => 'Pro', 'name_bn' => 'প্রো (লেভেল ৩)', 'min_sales' => 50, 'creator_percent' => 80, 'platform_percent' => 20],
+                ['level' => 4, 'name' => 'Master', 'name_bn' => 'মাস্টার (লেভেল ৪)', 'min_sales' => 200, 'creator_percent' => 85, 'platform_percent' => 15],
+            ],
             'trial_days_default' => 5,
             'trial_days_referred' => 7,
             'openweather_api_key' => '',

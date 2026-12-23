@@ -5,7 +5,7 @@ import {
     Users, Layers, ShieldAlert, Sparkles, ArrowRight, BarChart3,
     Settings, Wand2, Megaphone, Grid, Layout, RefreshCw, Check,
     Sliders, Globe, ShieldCheck, Plus, Download, Smartphone, Lock,
-    Activity, Newspaper, UserCog, CreditCard, Megaphone as SpeakerIcon
+    Activity, Newspaper, UserCog, CreditCard, Megaphone as SpeakerIcon, Wallet
 } from 'lucide-react';
 
 interface DailyVisitorPoint {
@@ -214,7 +214,12 @@ export default function Overview({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        <Link href="/admin/photocard-hub" className="px-4 py-2.5 rounded-full bg-white text-brand-700 hover:bg-emerald-50 text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm">
+                        {auth?.user?.role === 'super_admin' && (
+                            <Link href="/admin/finance" className="px-4 py-2.5 rounded-full bg-white text-brand-700 hover:bg-emerald-50 text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm">
+                                <Wallet className="w-4 h-4" /> ফিন্যান্স ও হিসাব
+                            </Link>
+                        )}
+                        <Link href="/admin/photocard-hub" className="px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5">
                             <Newspaper className="w-4 h-4" /> পেমেন্ট ও KYC হাব
                         </Link>
                         <Link href="/admin/profile" className="px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-bold inline-flex items-center gap-1.5">

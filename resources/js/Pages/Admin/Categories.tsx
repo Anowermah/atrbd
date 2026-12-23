@@ -78,23 +78,19 @@ export default function AdminCategories({ categories = [] }: { categories: Categ
     const iconOptions = ['Flag', 'GraduationCap', 'Cpu', 'HeartHandshake', 'Trophy', 'Briefcase', 'Sparkles'];
 
     return (
-        <AdminLayout title="Categories Management" subtitle="Organize campaign categories and display order">
-            <Head title="Category Management - Admin ATRBD" />
+        <AdminLayout
+            title="ক্যাটাগরি ম্যানেজার"
+            subtitle="ফ্রেম ও ক্যাম্পেইন ক্যাটাগরি, বাংলা নাম, আইকন এবং ক্রম (Order) নিয়ন্ত্রণ করুন"
+        >
+            <Head title="ক্যাটাগরি ম্যানেজমেন্ট - অ্যাডমিন ATRBD" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">Category Taxonomy Management</h1>
-                    <p className="text-xs text-gray-500 mt-0.5">Control campaign categories, icons, Bengali labels, and sequence order</p>
-                </div>
-
-                {/* AdminNav removed: unified in AdminLayout */}
-
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+            <div className="space-y-5">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
                     {/* Add / Edit Category Form */}
-                    <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
-                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                                {editingCategory ? `Edit: ${editingCategory.name}` : 'Add New Category'}
+                    <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-4">
+                        <div className="flex items-center justify-between border-b border-emerald-50 pb-3">
+                            <h2 className="text-sm sm:text-base font-black text-slate-900">
+                                {editingCategory ? `এডিট: ${editingCategory.name}` : 'নতুন ক্যাটাগরি যোগ করুন'}
                             </h2>
                             {editingCategory && (
                                 <button
@@ -224,18 +220,18 @@ export default function AdminCategories({ categories = [] }: { categories: Categ
 
                             <button
                                 type="submit"
-                                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl transition-all shadow-xs active:scale-95"
+                                className="w-full py-2.5 emerald-gradient hover:opacity-95 text-white font-extrabold rounded-full transition-all shadow-sm shadow-brand-600/20 active:scale-95"
                             >
-                                {editingCategory ? 'Update Category' : 'Create Category'}
+                                {editingCategory ? 'ক্যাটাগরি আপডেট করুন' : 'নতুন ক্যাটাগরি তৈরি করুন'}
                             </button>
                         </form>
                     </div>
 
                     {/* Category List */}
-                    <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 shadow-2xs overflow-hidden">
-                        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                            <span className="text-xs font-bold text-slate-700">
-                                Total Categories: {categories.length}
+                    <div className="lg:col-span-2 bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden">
+                        <div className="p-4 border-b border-emerald-50 flex items-center justify-between bg-brand-50/40">
+                            <span className="text-xs font-extrabold text-slate-700">
+                                মোট ক্যাটাগরি: {categories.length}টি
                             </span>
                         </div>
 

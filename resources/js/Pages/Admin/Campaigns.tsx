@@ -87,20 +87,16 @@ export default function AdminCampaigns({
     };
 
     return (
-        <AdminLayout title="Campaigns Management" subtitle="Review, feature, and moderate community campaigns">
-            <Head title="Manage Campaigns - Admin ATRBD" />
+        <AdminLayout
+            title="ফ্রেম ও ক্যাম্পেইন ম্যানেজার"
+            subtitle="কমিউনিটি ফ্রেম অনুমোদন, ফিচার, ট্রেন্ডিং এবং মডারেশন নিয়ন্ত্রণ করুন"
+        >
+            <Head title="ফ্রেম ও ক্যাম্পেইন - অ্যাডমিন ATRBD" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 space-y-8">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-black text-gray-900 tracking-tight">Campaign Curation & Moderation</h1>
-                    <p className="text-xs text-gray-500 mt-0.5">Approve, feature, unpublish, and moderate community campaign twibbons</p>
-                </div>
-
-                {/* AdminNav removed: unified in AdminLayout */}
-
-                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-2xs p-4 sm:p-6 space-y-4">
+            <div className="space-y-5">
+                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-4 sm:p-6 space-y-4">
                     {/* Responsive Filters bar */}
-                    <form onSubmit={handleSearch} className="flex flex-col lg:flex-row gap-2.5 lg:items-center justify-between pb-2 border-b border-slate-100">
+                    <form onSubmit={handleSearch} className="flex flex-col lg:flex-row gap-2.5 lg:items-center justify-between pb-3 border-b border-emerald-50">
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:flex items-center gap-2 w-full lg:w-auto">
                             <div className="relative w-full sm:col-span-2 lg:w-64">
                                 <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
@@ -108,8 +104,8 @@ export default function AdminCampaigns({
                                     type="text"
                                     value={search}
                                     onChange={(e) => setSearch(e.target.value)}
-                                    placeholder="Search by title or slug..."
-                                    className="w-full text-xs pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 focus:border-slate-400 focus:ring-0"
+                                    placeholder="ফ্রেমের নাম বা স্লাগ খুঁজুন..."
+                                    className="w-full text-xs pl-9 pr-3.5 py-2 rounded-xl border border-emerald-200 focus:border-brand-500 focus:ring-brand-500"
                                 />
                             </div>
 
@@ -119,13 +115,13 @@ export default function AdminCampaigns({
                                     setStatus(e.target.value);
                                     applyFilters({ search, status: e.target.value, category_id: categoryId });
                                 }}
-                                className="text-xs p-2 rounded-xl border-slate-200 bg-white"
+                                className="text-xs p-2 rounded-xl border-emerald-200 bg-white focus:border-brand-500 focus:ring-brand-500"
                             >
-                                <option value="">All Statuses</option>
-                                <option value="published">Published</option>
-                                <option value="pending">Pending Approval</option>
-                                <option value="draft">Draft</option>
-                                <option value="rejected">Rejected</option>
+                                <option value="">সব স্ট্যাটাস</option>
+                                <option value="published">Published (লাইভ)</option>
+                                <option value="pending">Pending (পেন্ডিং)</option>
+                                <option value="draft">Draft (খসড়া)</option>
+                                <option value="rejected">Rejected (বাতিল)</option>
                             </select>
 
                             <select
@@ -134,9 +130,9 @@ export default function AdminCampaigns({
                                     setCategoryId(e.target.value);
                                     applyFilters({ search, status, category_id: e.target.value });
                                 }}
-                                className="text-xs p-2 rounded-xl border-slate-200 bg-white"
+                                className="text-xs p-2 rounded-xl border-emerald-200 bg-white focus:border-brand-500 focus:ring-brand-500"
                             >
-                                <option value="">All Categories</option>
+                                <option value="">সব ক্যাটাগরি</option>
                                 {categories.map((cat: any) => (
                                     <option key={cat.id} value={cat.id}>{cat.name}</option>
                                 ))}
@@ -144,14 +140,14 @@ export default function AdminCampaigns({
 
                             <button
                                 type="submit"
-                                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all sm:col-span-2 lg:col-span-1"
+                                className="px-4 py-2 emerald-gradient hover:opacity-95 text-white rounded-xl text-xs font-extrabold transition-all sm:col-span-2 lg:col-span-1 shadow-xs"
                             >
-                                Filter
+                                ফিল্টার
                             </button>
                         </div>
 
-                        <span className="text-xs text-slate-500 font-medium">
-                            Total: <strong className="text-slate-800 font-bold">{campaigns.total ?? campaigns.data?.length ?? 0}</strong>
+                        <span className="text-xs text-slate-500 font-semibold">
+                            মোট ফ্রেম: <strong className="text-slate-900 font-black">{campaigns.total ?? campaigns.data?.length ?? 0}</strong>
                         </span>
                     </form>
 
