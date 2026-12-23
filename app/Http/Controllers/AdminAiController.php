@@ -122,7 +122,7 @@ class AdminAiController extends Controller implements HasMiddleware
                 'ai_news_headline_enabled' => (bool) PlatformSetting::get('ai_news_headline_enabled', true),
                 'enable_ai_bg_removal' => (bool) PlatformSetting::get('enable_ai_bg_removal', true),
                 'ai_auto_center_enabled' => (bool) PlatformSetting::get('ai_auto_center_enabled', true),
-                'gemini_model' => (string) PlatformSetting::get('gemini_model', 'gemini-2.5-flash'),
+                'gemini_model' => (string) PlatformSetting::get('gemini_model', 'gemini-3.5-flash-lite'),
                 'openai_model' => (string) PlatformSetting::get('openai_model', 'gpt-4o-mini'),
                 'groq_model' => (string) PlatformSetting::get('groq_model', 'llama-3.3-70b-versatile'),
                 'openrouter_model' => (string) PlatformSetting::get('openrouter_model', 'meta-llama/llama-3.3-70b-instruct:free'),

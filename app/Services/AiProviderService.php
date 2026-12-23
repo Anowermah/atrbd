@@ -12,7 +12,7 @@ class AiProviderService
         'gemini' => [
             'name' => 'Google Gemini',
             'label_bn' => 'Google Gemini (ফ্রি টিয়ার)',
-            'default_model' => 'gemini-2.5-flash',
+            'default_model' => 'gemini-3.5-flash-lite',
         ],
         'openai' => [
             'name' => 'OpenAI (ChatGPT)',
@@ -280,6 +280,38 @@ class AiProviderService
             ->timeout(14)
             ->withHeaders(['x-goog-api-key' => $cfg['api_key']])
             ->post($url, $payload);
+
+        // If Google deprecated the selected model (HTTP 404), auto-retry with Google's suggested model or gemini-3.5-flash-lite
+        if ($response->status() === 404) {
+            $errBody = (string) ($response->json('error.message') ?? '');
+            $fallbackModel = 'gemini-3.5-flash-lite';
+            if (preg_match_all('/models\/([a-zA-Z0-9._-]+)/', $errBody, $matches)) {
+                foreach ($matches[1] as $candidate) {
+                    if ($candidate !== $cfg['model']) {
+                        $fallbackModel = $candidate;
+                        break;
+                    }
+                }
+            }
+            if ($fallbackModel !== $cfg['model']) {
+                $retryUrl = "https://generativelanguage.googleapis.com/v1beta/models/{$fallbackModel}:generateContent";
+                $retryResp = Http::withOptions(['force_ip_resolve' => 'v4'])
+                    ->timeout(14)
+                    ->withHeaders(['x-goog-api-key' => $cfg['api_key']])
+                    ->post($retryUrl, $payload);
+
+                if ($retryResp->successful()) {
+                    $retryText = trim((string) ($retryResp->json('candidates.0.content.parts.0.text') ?? ''));
+                    if ($retryText !== '') {
+                        PlatformSetting::set('gemini_model', $fallbackModel, 'string');
+
+                        return ['ok' => true, 'text' => $retryText, 'provider' => 'gemini', 'model' => $fallbackModel, 'error' => null];
+                    }
+                }
+                $response = $retryResp;
+                $cfg['model'] = $fallbackModel;
+            }
+        }
 
         if ($response->successful()) {
             $text = trim((string) ($response->json('candidates.0.content.parts.0.text') ?? ''));

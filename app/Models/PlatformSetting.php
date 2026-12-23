@@ -206,7 +206,7 @@ class PlatformSetting extends Model
             'ai_suggestions' => "বিজয় দিবসের ফ্রেম\nজন্মদিনের শুভেচ্ছা ফ্রেম\nমাহফিল নোটিশ পোস্টার\nসাধারণ ফ্রেম",
             'ai_provider' => 'gemini',
             'gemini_api_key' => '',
-            'gemini_model' => 'gemini-2.5-flash',
+            'gemini_model' => 'gemini-3.5-flash-lite',
             'openai_api_key' => '',
             'openai_model' => 'gpt-4o-mini',
             'groq_api_key' => '',
