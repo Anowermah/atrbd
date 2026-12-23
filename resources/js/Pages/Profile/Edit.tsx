@@ -52,6 +52,8 @@ export default function Edit({
     const [sendingOtp, setSendingOtp] = useState(false);
     const [verifyingOtp, setVerifyingOtp] = useState(false);
     const [otpError, setOtpError] = useState<string | null>(null);
+    const [otpSuccess, setOtpSuccess] = useState<string | null>(null);
+    const smsOtpEnabled = platform_settings?.enable_sms_verification !== false;
 
     const personalForm = useForm({
         _method: 'patch',
@@ -104,14 +106,27 @@ export default function Edit({
 
     const handleSendOtp = () => {
         setOtpError(null);
+        setOtpSuccess(null);
         setSendingOtp(true);
         router.post('/phone/send-otp', { phone: phoneInput }, {
             preserveScroll: true,
-            onSuccess: () => {
-                setOtpSent(true);
-                personalForm.setData('phone', phoneInput);
+            onSuccess: (page: any) => {
+                const flashErr = page?.props?.flash?.error;
+                const flashOk = page?.props?.flash?.success;
+                if (flashErr) {
+                    setOtpSent(false);
+                    setOtpError(flashErr);
+                } else {
+                    setOtpSent(true);
+                    setOtpSuccess(flashOk || 'আপনার মোবাইলে ৬ ডিজিটের ভেরিফিকেশন কোড (OTP) পাঠানো হয়েছে।');
+                }
+                if (page?.props?.auth?.user?.phone) {
+                    personalForm.setData('phone', page.props.auth.user.phone);
+                    setPhoneInput(page.props.auth.user.phone);
+                }
             },
             onError: (errs: any) => {
+                setOtpSent(false);
                 setOtpError(errs?.phone || Object.values(errs || {})[0] || 'সঠিক ১১ ডিজিটের মোবাইল নম্বর দিন।');
             },
             onFinish: () => setSendingOtp(false),
@@ -120,12 +135,20 @@ export default function Edit({
 
     const handleVerifyOtp = () => {
         setOtpError(null);
+        setOtpSuccess(null);
         setVerifyingOtp(true);
         router.post('/phone/verify-otp', { otp: otpInput }, {
             preserveScroll: true,
-            onSuccess: () => {
-                setOtpSent(false);
-                setOtpInput('');
+            onSuccess: (page: any) => {
+                const flashErr = page?.props?.flash?.error;
+                const flashOk = page?.props?.flash?.success;
+                if (flashErr) {
+                    setOtpError(flashErr);
+                } else {
+                    setOtpSent(false);
+                    setOtpInput('');
+                    setOtpSuccess(flashOk || 'আপনার মোবাইল নম্বরটি সফলভাবে ভেরিফাইড হয়েছে!');
+                }
             },
             onError: (errs: any) => {
                 setOtpError(errs?.otp || Object.values(errs || {})[0] || 'ভুল OTP কোড দিয়েছেন।');
@@ -344,6 +367,12 @@ export default function Edit({
                                 )}
                             </div>
 
+                            {!smsOtpEnabled && (
+                                <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+                                    SMS OTP ভেরিফিকেশন বর্তমানে সুপার অ্যাডমিন দ্বারা বন্ধ আছে। অ্যাডমিন প্যানেলের "SMS OTP ভেরিফিকেশন" সুইচ চালু করলে OTP পাঠানো যাবে।
+                                </div>
+                            )}
+
                             <div className="flex flex-wrap gap-2">
                                 <input
                                     type="tel"
@@ -351,6 +380,7 @@ export default function Edit({
                                     onChange={(e) => {
                                         setPhoneInput(e.target.value);
                                         setOtpError(null);
+                                        setOtpSuccess(null);
                                     }}
                                     placeholder="017XXXXXXXX"
                                     className="flex-1 min-w-[200px] rounded-2xl border-slate-200 text-xs font-bold"
@@ -358,14 +388,21 @@ export default function Edit({
                                 <button
                                     type="button"
                                     onClick={handleSendOtp}
-                                    disabled={sendingOtp || !phoneInput.trim()}
+                                    disabled={sendingOtp || !phoneInput.trim() || !smsOtpEnabled}
                                     className="px-5 py-2 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 hover:bg-brand-600 hover:text-white text-xs font-extrabold disabled:opacity-50 transition-all"
                                 >
                                     {sendingOtp ? 'পাঠানো হচ্ছে...' : 'OTP কোড পাঠান'}
                                 </button>
                             </div>
                             {otpError && (
-                                <p className="text-xs font-bold text-rose-600">{otpError}</p>
+                                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                                    {otpError}
+                                </div>
+                            )}
+                            {otpSuccess && (
+                                <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                                    {otpSuccess}
+                                </div>
                             )}
 
                             {otpSent && (

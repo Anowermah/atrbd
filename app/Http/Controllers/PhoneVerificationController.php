@@ -61,7 +61,7 @@ class PhoneVerificationController extends Controller
 
         $res = $smsService->sendDetailed(
             $validated['phone'],
-            "ATRBD ভেরিফিকেশন কোড (OTP): {$otp}। কোডটি ১০ মিনিট পর্যন্ত কার্যকর থাকবে।"
+            "Your ATRBD verification code (OTP) is {$otp}. Valid for 10 minutes."
         );
 
         if (! $res['ok']) {
@@ -78,8 +78,14 @@ class PhoneVerificationController extends Controller
     {
         $this->ensurePhoneColumnsExist();
 
+        $normalizedOtp = preg_replace('/\D+/', '', SmsService::toAsciiDigits((string) $request->input('otp', ''))) ?? '';
+        $request->merge(['otp' => $normalizedOtp]);
+
         $request->validate([
             'otp' => 'required|string|size:6',
+        ], [
+            'otp.required' => '৬ ডিজিটের OTP কোড লিখুন।',
+            'otp.size' => 'OTP কোড অবশ্যই ৬ ডিজিটের হতে হবে।',
         ]);
 
         $user = Auth::user();
