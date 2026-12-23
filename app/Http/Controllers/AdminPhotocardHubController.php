@@ -132,9 +132,10 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                 ? PortalAutomation::with('user:id,name,email')->latest()->take(50)->get()
                 : [],
             'transactions' => PaymentTransaction::with('user:id,name,email')->latest()->take(50)->get(),
-            'campaigns' => Campaign::select('id', 'title', 'title_bn', 'slug', 'is_editors_choice', 'is_premium', 'price')
+            'campaigns' => Campaign::select('id', 'title', 'title_bn', 'slug', 'frame_url', 'status', 'creator_id', 'is_editors_choice', 'is_premium', 'price')
+                ->with('creator:id,name')
                 ->latest()
-                ->take(50)
+                ->take(80)
                 ->get(),
             'pendingKyc' => Schema::hasTable('kyc_verifications')
                 ? KycVerification::with('user:id,name,email')->where('status', 'pending')->latest()->take(50)->get()
@@ -477,8 +478,14 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         if ($request->has('is_premium')) {
             $updates['is_premium'] = $request->boolean('is_premium');
         }
-        if ($request->filled('price')) {
+        if (array_key_exists('price', $validated) && $validated['price'] !== null) {
             $updates['price'] = (float) $validated['price'];
+            if (! array_key_exists('is_premium', $updates)) {
+                $updates['is_premium'] = $updates['price'] > 0;
+            }
+        }
+        if (isset($updates['is_premium']) && $updates['is_premium'] === false) {
+            $updates['price'] = 0.0;
         }
 
         if (! empty($updates)) {
@@ -717,14 +724,32 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
 
     public function toggleCampaignFlags(Request $request, int $id): RedirectResponse
     {
-        $campaign = Campaign::findOrFail($id);
-        $campaign->update([
-            'is_editors_choice' => $request->has('is_editors_choice') ? $request->boolean('is_editors_choice') : $campaign->is_editors_choice,
-            'is_premium' => $request->has('is_premium') ? $request->boolean('is_premium') : $campaign->is_premium,
-            'price' => $request->filled('price') ? (float) $request->input('price') : $campaign->price,
+        $validated = $request->validate([
+            'is_editors_choice' => 'nullable|boolean',
+            'is_premium' => 'nullable|boolean',
+            'price' => 'nullable|numeric|min:0|max:50000',
         ]);
 
-        return back()->with('success', 'ক্যাম্পেইন ফ্ল্যাগ আপডেট হয়েছে!');
+        $campaign = Campaign::findOrFail($id);
+        $isPremium = $request->has('is_premium') ? $request->boolean('is_premium') : (bool) $campaign->is_premium;
+        $price = array_key_exists('price', $validated) && $validated['price'] !== null
+            ? (float) $validated['price']
+            : (float) $campaign->price;
+
+        if ($request->has('price') && ! $request->has('is_premium')) {
+            $isPremium = $price > 0;
+        }
+        if (! $isPremium) {
+            $price = 0.0;
+        }
+
+        $campaign->update([
+            'is_editors_choice' => $request->has('is_editors_choice') ? $request->boolean('is_editors_choice') : $campaign->is_editors_choice,
+            'is_premium' => $isPremium,
+            'price' => $price,
+        ]);
+
+        return back()->with('success', 'ক্যাম্পেইন মূল্য ও ফ্ল্যাগ আপডেট হয়েছে!');
     }
 
     public function updateGatewaySettings(Request $request): RedirectResponse

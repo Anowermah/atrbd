@@ -3,7 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { 
     Star, Flame, Trash2, Eye, Edit, Search, 
-    Filter, CheckCircle, Clock, AlertTriangle, XCircle 
+    Filter, CheckCircle, Clock, AlertTriangle, XCircle, Save 
 } from 'lucide-react';
 
 interface CampaignItem {
@@ -14,6 +14,8 @@ interface CampaignItem {
     status: string;
     is_featured: boolean;
     is_trending: boolean;
+    is_premium?: boolean;
+    price?: number;
     supporters_count: number;
     creator?: {
         id: number;
@@ -38,6 +40,13 @@ export default function AdminCampaigns({
     const [search, setSearch] = useState(filters.search || '');
     const [status, setStatus] = useState(filters.status || '');
     const [categoryId, setCategoryId] = useState(filters.category_id || '');
+    const [priceDrafts, setPriceDrafts] = useState<Record<number, string>>({});
+
+    const handleSavePricing = (c: CampaignItem, isPremium: boolean, rawPrice: string | number) => {
+        const numeric = isPremium ? Math.max(1, Number(rawPrice) || Number(c.price) || 30) : 0;
+        setPriceDrafts((prev) => ({ ...prev, [c.id]: String(numeric) }));
+        router.post(`/admin/campaigns/${c.id}/pricing`, { is_premium: isPremium, price: numeric }, { preserveScroll: true });
+    };
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
@@ -208,6 +217,40 @@ export default function AdminCampaigns({
                                     </select>
                                 </div>
 
+                                {/* Pricing Control (Mobile) */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/60">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleSavePricing(c, !c.is_premium, priceDrafts[c.id] ?? c.price ?? 30)}
+                                        className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${
+                                            c.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-slate-600 border-slate-200'
+                                        }`}
+                                    >
+                                        {c.is_premium ? 'PRO (পেইড)' : 'Free (ফ্রি)'}
+                                    </button>
+                                    <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2 py-0.5">
+                                        <span className="text-[11px] font-bold text-slate-500">৳</span>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            max={50000}
+                                            value={priceDrafts[c.id] ?? String(Math.round(Number(c.price || 0)))}
+                                            onChange={(e) => setPriceDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                                            className="w-16 border-0 bg-transparent p-0.5 text-xs font-black text-slate-900 focus:ring-0"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const v = Number(priceDrafts[c.id] ?? c.price ?? 0);
+                                                handleSavePricing(c, v > 0, v);
+                                            }}
+                                            className="px-2 py-0.5 rounded bg-brand-600 text-white text-[10px] font-extrabold inline-flex items-center gap-0.5"
+                                        >
+                                            <Save className="w-3 h-3" /> সেভ
+                                        </button>
+                                    </div>
+                                </div>
+
                                 {/* Action Buttons */}
                                 <div className="flex items-center justify-end gap-1.5 pt-1">
                                     <Link
@@ -246,6 +289,7 @@ export default function AdminCampaigns({
                                     <th className="p-3">Creator</th>
                                     <th className="p-3">Category</th>
                                     <th className="p-3">Supporters</th>
+                                    <th className="p-3">মূল্য (PRO/Free)</th>
                                     <th className="p-3">Status</th>
                                     <th className="p-3">Curate</th>
                                     <th className="p-3 text-right">Actions</th>
@@ -274,6 +318,41 @@ export default function AdminCampaigns({
                                         </td>
                                         <td className="p-3 font-bold text-slate-900">
                                             {(c.supporters_count ?? 0).toLocaleString()}
+                                        </td>
+                                        <td className="p-3 whitespace-nowrap">
+                                            <div className="inline-flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleSavePricing(c, !c.is_premium, priceDrafts[c.id] ?? c.price ?? 30)}
+                                                    className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+                                                        c.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-100 text-slate-600 border-slate-200'
+                                                    }`}
+                                                >
+                                                    {c.is_premium ? 'PRO' : 'Free'}
+                                                </button>
+                                                <div className="inline-flex items-center gap-0.5 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5">
+                                                    <span className="text-[10px] font-bold text-slate-500">৳</span>
+                                                    <input
+                                                        type="number"
+                                                        min={0}
+                                                        max={50000}
+                                                        value={priceDrafts[c.id] ?? String(Math.round(Number(c.price || 0)))}
+                                                        onChange={(e) => setPriceDrafts((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                                                        className="w-14 border-0 bg-transparent p-0 text-[11px] font-black text-slate-900 focus:ring-0"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const v = Number(priceDrafts[c.id] ?? c.price ?? 0);
+                                                            handleSavePricing(c, v > 0, v);
+                                                        }}
+                                                        className="p-1 rounded bg-brand-600 hover:bg-brand-700 text-white"
+                                                        title="দাম সেভ করুন"
+                                                    >
+                                                        <Save className="w-3 h-3" />
+                                                    </button>
+                                                </div>
+                                            </div>
                                         </td>
                                         <td className="p-3">
                                             <select

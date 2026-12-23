@@ -532,6 +532,27 @@ class AdminController extends Controller implements HasMiddleware
         return back()->with('success', 'Campaign status updated to '.$request->status.'.');
     }
 
+    public function updateCampaignPricing(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'is_premium' => ['required', 'boolean'],
+            'price' => ['nullable', 'numeric', 'min:0', 'max:50000'],
+        ]);
+
+        $campaign = Campaign::findOrFail($id);
+        $isPremium = (bool) $validated['is_premium'];
+        $price = $isPremium ? max(1, (float) ($validated['price'] ?? $campaign->price ?: 30)) : 0.0;
+
+        $campaign->update([
+            'is_premium' => $isPremium,
+            'price' => $price,
+        ]);
+
+        return back()->with('success', $isPremium
+            ? 'ফ্রেমটি PRO (৳'.number_format($price, 0).') হিসেবে আপডেট হয়েছে।'
+            : 'ফ্রেমটি Free হিসেবে আপডেট হয়েছে।');
+    }
+
     public function adminDeleteCampaign(int $id)
     {
         $campaign = Campaign::findOrFail($id);

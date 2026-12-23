@@ -29,6 +29,7 @@ import {
     CalendarClock,
     Plus,
     Send,
+    Download,
 } from 'lucide-react';
 
 type HubTab = 'finance' | 'templates' | 'plans' | 'resources' | 'community';
@@ -209,9 +210,23 @@ export default function PhotocardHub({
 
     const [activeTab, setActiveTab] = useState<HubTab>(resolveTabFromUrl);
     const [campaignSearch, setCampaignSearch] = useState('');
+    const [resourceFilter, setResourceFilter] = useState<'all' | 'pending' | 'published' | 'rejected'>('all');
+    const [resourcePrices, setResourcePrices] = useState<Record<number, string>>({});
+    const [campaignPrices, setCampaignPrices] = useState<Record<number, string>>({});
+    const [previewResource, setPreviewResource] = useState<any | null>(null);
     const [testingBkash, setTestingBkash] = useState(false);
     const [runningAutopostId, setRunningAutopostId] = useState<number | null>(null);
     const [editingTutorialId, setEditingTutorialId] = useState<number | null>(null);
+
+    const filteredResources = useMemo(() => {
+        if (resourceFilter === 'all') return resources;
+        return resources.filter((r: any) => (r.status || 'published') === resourceFilter);
+    }, [resources, resourceFilter]);
+
+    const pendingResourcesCount = useMemo(
+        () => resources.filter((r: any) => r.status === 'pending').length,
+        [resources]
+    );
 
     const newPlanForm = useForm({
         name: '',
@@ -1292,52 +1307,242 @@ export default function PhotocardHub({
                 {/* TAB 4: DESIGN RESOURCES & CAMPAIGN FLAGS */}
                 {activeTab === 'resources' && (
                     <div className="space-y-6">
-                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                            <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                                <Package className="w-4 h-4 text-brand-600" /> ডিজাইন রিসোর্স মডারেশন ({resources.length})
-                            </h2>
-                            <div className="divide-y divide-slate-100">
-                                {resources.map((res: any) => (
-                                    <div key={res.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                        <div>
-                                            <span className="font-bold text-slate-900">{res.title_bn || res.title}</span>
-                                            <span className="ml-2 text-[11px] text-slate-500">{res.category} · {res.creator?.name || 'Admin'} · {res.downloads_count || 0} ডাউনলোড</span>
-                                        </div>
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <select
-                                                value={res.status || 'published'}
-                                                onChange={(e) => router.post(`/admin/photocard-hub/resources/${res.id}/update`, { status: e.target.value }, { preserveScroll: true })}
-                                                className="rounded-lg border-slate-200 text-[11px] font-bold py-1"
-                                            >
-                                                <option value="pending">Pending (পেন্ডিং)</option>
-                                                <option value="published">Published (লাইভ)</option>
-                                                <option value="draft">Draft</option>
-                                                <option value="rejected">Rejected (বাতিল)</option>
-                                            </select>
-                                            <button
-                                                type="button"
-                                                onClick={() => router.post(`/admin/photocard-hub/resources/${res.id}/update`, { is_premium: !res.is_premium, price: res.is_premium ? 0 : (Number(res.price) || 50) }, { preserveScroll: true })}
-                                                className={`px-2.5 py-1 rounded-lg font-bold border ${res.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
-                                            >
-                                                {res.is_premium ? `PRO (৳${Math.round(Number(res.price || 50))})` : 'Free'}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                onClick={() => confirm('রিসোর্সটি মুছে ফেলবেন?') && router.delete(`/admin/photocard-hub/resources/${res.id}`, { preserveScroll: true })}
-                                                className="p-1.5 rounded-lg bg-rose-50 text-rose-600"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
-                                        </div>
-                                    </div>
-                                ))}
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                        <Package className="w-4 h-4 text-brand-600" /> ডিজাইন রিসোর্স মডারেশন ও মূল্য নিয়ন্ত্রণ ({resources.length})
+                                    </h2>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                        ক্রিয়েটরদের আপলোড করা PSD/AI/PNG/ZIP ফাইল প্রিভিউ ও ডাউনলোড করে যাচাই করুন এবং কাস্টম দাম (৳) সেট করুন।
+                                    </p>
+                                </div>
+                                <div className="inline-flex flex-wrap gap-1 bg-brand-50 p-1 rounded-full border border-emerald-100">
+                                    {([
+                                        { id: 'all', label: `সব (${resources.length})` },
+                                        { id: 'pending', label: `পেন্ডিং (${pendingResourcesCount})` },
+                                        { id: 'published', label: 'লাইভ' },
+                                        { id: 'rejected', label: 'বাতিল' },
+                                    ] as const).map((tab) => (
+                                        <button
+                                            key={tab.id}
+                                            type="button"
+                                            onClick={() => setResourceFilter(tab.id)}
+                                            className={`px-3 py-1 rounded-full text-[11px] font-extrabold transition-all ${
+                                                resourceFilter === tab.id
+                                                    ? 'emerald-gradient text-white shadow-xs'
+                                                    : 'text-slate-600 hover:text-brand-700'
+                                            }`}
+                                        >
+                                            {tab.label}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
+
+                            {filteredResources.length === 0 ? (
+                                <p className="text-xs text-slate-400 text-center py-8">এই ফিল্টারে কোনো ডিজাইন রিসোর্স নেই।</p>
+                            ) : (
+                                <div className="divide-y divide-emerald-50">
+                                    {filteredResources.map((res: any) => {
+                                        const draftPrice = resourcePrices[res.id] ?? String(Math.round(Number(res.price || 0)));
+                                        return (
+                                            <div key={res.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                                <div className="flex items-center gap-3 min-w-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewResource(res)}
+                                                        className="w-12 h-12 rounded-xl overflow-hidden bg-emerald-50/50 border border-emerald-100 shrink-0 hover:ring-2 hover:ring-brand-500 transition-all"
+                                                        title="বড় করে প্রিভিউ দেখুন"
+                                                    >
+                                                        {res.preview_url ? (
+                                                            <img src={res.preview_url} alt={res.title_bn || res.title} className="w-full h-full object-cover" />
+                                                        ) : (
+                                                            <div className="w-full h-full flex items-center justify-center text-brand-600">
+                                                                <Package className="w-5 h-5" />
+                                                            </div>
+                                                        )}
+                                                    </button>
+                                                    <div className="min-w-0">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="font-bold text-slate-900 truncate max-w-xs">{res.title_bn || res.title}</span>
+                                                            {res.file_format && (
+                                                                <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-black uppercase">
+                                                                    {res.file_format}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        <div className="text-[11px] text-slate-500 mt-0.5">
+                                                            {res.category} · ক্রিয়েটর: <strong>{res.creator?.name || 'Admin'}</strong> · {res.downloads_count || 0} ডাউনলোড
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setPreviewResource(res)}
+                                                        className="px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-slate-200 font-bold inline-flex items-center gap-1"
+                                                        title="ডিজাইন প্রিভিউ দেখুন"
+                                                    >
+                                                        <Eye className="w-3.5 h-3.5" /> প্রিভিউ
+                                                    </button>
+                                                    {res.file_url && (
+                                                        <a
+                                                            href={res.file_url}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            download
+                                                            className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-brand-600 text-brand-700 hover:text-white border border-emerald-200 font-bold inline-flex items-center gap-1 transition-colors"
+                                                            title="আপলোড করা মূল ফাইল ডাউনলোড করে চেক করুন"
+                                                        >
+                                                            <Download className="w-3.5 h-3.5" /> ফাইল
+                                                        </a>
+                                                    )}
+                                                    <select
+                                                        value={res.status || 'published'}
+                                                        onChange={(e) => router.post(`/admin/photocard-hub/resources/${res.id}/update`, { status: e.target.value }, { preserveScroll: true })}
+                                                        className="rounded-lg border-slate-200 text-[11px] font-bold py-1"
+                                                    >
+                                                        <option value="pending">Pending (পেন্ডিং)</option>
+                                                        <option value="published">Published (লাইভ)</option>
+                                                        <option value="draft">Draft</option>
+                                                        <option value="rejected">Rejected (বাতিল)</option>
+                                                    </select>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const nextPremium = !res.is_premium;
+                                                            const nextPrice = nextPremium ? Math.max(1, Number(draftPrice) || Number(res.price) || 50) : 0;
+                                                            setResourcePrices((prev) => ({ ...prev, [res.id]: String(nextPrice) }));
+                                                            router.post(`/admin/photocard-hub/resources/${res.id}/update`, { is_premium: nextPremium, price: nextPrice }, { preserveScroll: true });
+                                                        }}
+                                                        className={`px-2.5 py-1 rounded-lg font-bold border ${res.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
+                                                    >
+                                                        {res.is_premium ? 'PRO' : 'Free'}
+                                                    </button>
+                                                    <div className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5">
+                                                        <span className="text-[11px] font-extrabold text-slate-500">৳</span>
+                                                        <input
+                                                            type="number"
+                                                            min={0}
+                                                            max={50000}
+                                                            value={draftPrice}
+                                                            onChange={(e) => setResourcePrices((prev) => ({ ...prev, [res.id]: e.target.value }))}
+                                                            className="w-16 border-0 bg-transparent p-0.5 text-[11px] font-black text-slate-900 focus:ring-0"
+                                                            title="কাস্টম দাম (৳)"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => {
+                                                                const numeric = Math.max(0, Number(draftPrice) || 0);
+                                                                router.post(
+                                                                    `/admin/photocard-hub/resources/${res.id}/update`,
+                                                                    { is_premium: numeric > 0, price: numeric },
+                                                                    { preserveScroll: true }
+                                                                );
+                                                            }}
+                                                            className="px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white text-[10px] font-extrabold inline-flex items-center gap-0.5"
+                                                            title="দাম সংরক্ষণ করুন"
+                                                        >
+                                                            <Save className="w-3 h-3" /> সেভ
+                                                        </button>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => confirm('রিসোর্সটি মুছে ফেলবেন?') && router.delete(`/admin/photocard-hub/resources/${res.id}`, { preserveScroll: true })}
+                                                        className="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100"
+                                                        title="মুছে ফেলুন"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
 
-                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                        {/* Resource Preview & Quick Approve Modal */}
+                        {previewResource && (
+                            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4" onClick={() => setPreviewResource(null)}>
+                                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-2xl max-w-lg w-full overflow-hidden" onClick={(e) => e.stopPropagation()}>
+                                    <div className="flex items-center justify-between px-5 py-3.5 border-b border-emerald-50">
+                                        <h3 className="text-sm font-black text-slate-900 truncate pr-3">
+                                            {previewResource.title_bn || previewResource.title}
+                                        </h3>
+                                        <button type="button" onClick={() => setPreviewResource(null)} className="p-1 rounded-full hover:bg-slate-100 text-slate-500">
+                                            <X className="w-4 h-4" />
+                                        </button>
+                                    </div>
+                                    <div className="p-5 space-y-4">
+                                        {previewResource.preview_url && (
+                                            <div className="rounded-2xl overflow-hidden bg-emerald-50/40 border border-emerald-100 max-h-72 flex items-center justify-center">
+                                                <img src={previewResource.preview_url} alt={previewResource.title} className="max-h-72 object-contain" />
+                                            </div>
+                                        )}
+                                        <div className="grid grid-cols-2 gap-2 text-xs">
+                                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                                                <span className="text-[10px] text-slate-400 block">ক্রিয়েটর</span>
+                                                <strong className="text-slate-800">{previewResource.creator?.name || 'Admin'}</strong>
+                                            </div>
+                                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
+                                                <span className="text-[10px] text-slate-400 block">ফরম্যাট ও মূল্য</span>
+                                                <strong className="text-slate-800">
+                                                    {(previewResource.file_format || 'FILE').toUpperCase()} · {previewResource.is_premium ? `PRO ৳${Math.round(Number(previewResource.price || 0))}` : 'Free'}
+                                                </strong>
+                                            </div>
+                                        </div>
+                                        {previewResource.description && (
+                                            <p className="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl">
+                                                {previewResource.description}
+                                            </p>
+                                        )}
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-50">
+                                            {previewResource.file_url ? (
+                                                <a
+                                                    href={previewResource.file_url}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    download
+                                                    className="px-4 py-2 rounded-full bg-emerald-50 text-brand-700 border border-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5 hover:bg-brand-600 hover:text-white transition-colors"
+                                                >
+                                                    <Download className="w-3.5 h-3.5" /> মূল ফাইল ডাউনলোড করে চেক করুন
+                                                </a>
+                                            ) : <span />}
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        router.post(`/admin/photocard-hub/resources/${previewResource.id}/update`, { status: 'rejected' }, { preserveScroll: true });
+                                                        setPreviewResource(null);
+                                                    }}
+                                                    className="px-4 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-extrabold hover:bg-rose-100"
+                                                >
+                                                    বাতিল করুন
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        router.post(`/admin/photocard-hub/resources/${previewResource.id}/update`, { status: 'published' }, { preserveScroll: true });
+                                                        setPreviewResource(null);
+                                                    }}
+                                                    className="px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs"
+                                                >
+                                                    অনুমোদন (Live)
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
-                                    <Star className="w-4 h-4 text-amber-500" /> ক্যাম্পেইন Editor&apos;s Choice ও Premium নিয়ন্ত্রণ ({filteredCampaigns.length})
+                                <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                    <Star className="w-4 h-4 text-amber-500" /> ক্যাম্পেইন ফ্রেম মূল্য ও Editor&apos;s Choice নিয়ন্ত্রণ ({filteredCampaigns.length})
                                 </h2>
                                 <div className="relative">
                                     <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1350,20 +1555,71 @@ export default function PhotocardHub({
                                     />
                                 </div>
                             </div>
-                            <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
-                                {filteredCampaigns.map((c: any) => (
-                                    <div key={c.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                        <span className="font-bold text-slate-800">{c.title_bn || c.title}</span>
-                                        <div className="flex items-center gap-2">
-                                            <button type="button" onClick={() => router.post(`/admin/photocard-hub/campaigns/${c.id}/flags`, { is_editors_choice: !c.is_editors_choice }, { preserveScroll: true })} className={`px-2.5 py-1 rounded-lg font-bold border ${c.is_editors_choice ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                                                Editor&apos;s Choice
-                                            </button>
-                                            <button type="button" onClick={() => router.post(`/admin/photocard-hub/campaigns/${c.id}/flags`, { is_premium: !c.is_premium, price: c.is_premium ? 0 : 30 }, { preserveScroll: true })} className={`px-2.5 py-1 rounded-lg font-bold border ${c.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
-                                                {c.is_premium ? `PRO (৳${Math.round(Number(c.price || 30))})` : 'Free'}
-                                            </button>
+                            <div className="divide-y divide-emerald-50 max-h-[28rem] overflow-y-auto">
+                                {filteredCampaigns.map((c: any) => {
+                                    const draftPrice = campaignPrices[c.id] ?? String(Math.round(Number(c.price || 0)));
+                                    return (
+                                        <div key={c.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <div className="flex items-center gap-2.5 min-w-0">
+                                                {c.frame_url && (
+                                                    <img src={c.frame_url} alt="" className="w-10 h-10 rounded-lg object-contain bg-emerald-50/40 border border-emerald-100 p-0.5 shrink-0" />
+                                                )}
+                                                <div className="min-w-0">
+                                                    <a href={`/campaigns/${c.slug}`} target="_blank" rel="noopener noreferrer" className="font-bold text-slate-800 hover:text-brand-700 truncate block max-w-xs">
+                                                        {c.title_bn || c.title}
+                                                    </a>
+                                                    <span className="text-[10px] text-slate-400">
+                                                        {c.creator?.name || 'Admin'} · {c.status || 'published'}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/campaigns/${c.id}/flags`, { is_editors_choice: !c.is_editors_choice }, { preserveScroll: true })} className={`px-2.5 py-1 rounded-lg font-bold border ${c.is_editors_choice ? 'bg-amber-500 text-white border-amber-500' : 'bg-slate-50 text-slate-600 border-slate-200'}`}>
+                                                    Editor&apos;s Choice
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const nextPremium = !c.is_premium;
+                                                        const nextPrice = nextPremium ? Math.max(1, Number(draftPrice) || Number(c.price) || 30) : 0;
+                                                        setCampaignPrices((prev) => ({ ...prev, [c.id]: String(nextPrice) }));
+                                                        router.post(`/admin/photocard-hub/campaigns/${c.id}/flags`, { is_premium: nextPremium, price: nextPrice }, { preserveScroll: true });
+                                                    }}
+                                                    className={`px-2.5 py-1 rounded-lg font-bold border ${c.is_premium ? 'bg-purple-600 text-white border-purple-600' : 'bg-slate-50 text-slate-600 border-slate-200'}`}
+                                                >
+                                                    {c.is_premium ? 'PRO' : 'Free'}
+                                                </button>
+                                                <div className="inline-flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-1.5 py-0.5">
+                                                    <span className="text-[11px] font-extrabold text-slate-500">৳</span>
+                                                    <input
+                                                        type="number"
+                                                        min={0}
+                                                        max={50000}
+                                                        value={draftPrice}
+                                                        onChange={(e) => setCampaignPrices((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                                                        className="w-16 border-0 bg-transparent p-0.5 text-[11px] font-black text-slate-900 focus:ring-0"
+                                                        title="কাস্টম দাম (৳)"
+                                                    />
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            const numeric = Math.max(0, Number(draftPrice) || 0);
+                                                            router.post(
+                                                                `/admin/photocard-hub/campaigns/${c.id}/flags`,
+                                                                { is_premium: numeric > 0, price: numeric },
+                                                                { preserveScroll: true }
+                                                            );
+                                                        }}
+                                                        className="px-2 py-0.5 rounded bg-brand-600 hover:bg-brand-700 text-white text-[10px] font-extrabold inline-flex items-center gap-0.5"
+                                                        title="দাম সংরক্ষণ করুন"
+                                                    >
+                                                        <Save className="w-3 h-3" /> সেভ
+                                                    </button>
+                                                </div>
+                                            </div>
                                         </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
                     </div>

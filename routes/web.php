@@ -390,6 +390,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/campaigns/{id}/feature', [AdminController::class, 'toggleCampaignFeature'])->name('admin.campaigns.feature');
     Route::post('/campaigns/{id}/trending', [AdminController::class, 'toggleCampaignTrending'])->name('admin.campaigns.trending');
     Route::post('/campaigns/{id}/status', [AdminController::class, 'updateCampaignStatus'])->name('admin.campaigns.status');
+    Route::post('/campaigns/{id}/pricing', [AdminController::class, 'updateCampaignPricing'])->name('admin.campaigns.pricing');
     Route::delete('/campaigns/{id}', [AdminController::class, 'adminDeleteCampaign'])->name('admin.campaigns.delete');
 
     Route::get('/categories', [AdminController::class, 'categories'])->name('admin.categories');
