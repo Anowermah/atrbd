@@ -24,6 +24,7 @@ import {
     Sliders,
     Layout,
     ChevronRight,
+    ChevronLeft,
     ChevronDown,
     ShieldCheck,
     Newspaper,
@@ -40,7 +41,46 @@ import {
     Bell,
     UserCheck,
     Crown,
+    Palette,
+    Type,
+    RotateCcw,
+    Save,
 } from 'lucide-react';
+
+const FONT_OPTIONS = [
+    { id: 'Hind Siliguri', label: 'হিন্দ শিলিগুড়ি (মডার্ন)' },
+    { id: 'Anek Bangla', label: 'অনেক বাংলা (স্মার্ট প্রো)' },
+    { id: 'Noto Sans Bengali', label: 'নোটো স্যান্স (অফিসিয়াল)' },
+    { id: 'Baloo Da 2', label: 'বালু দা ২ (স্টাইলিশ)' },
+    { id: 'Mina', label: 'মিনা (ক্ল্যাসিক)' },
+    { id: 'Noto Serif Bengali', label: 'নোটো সেরিফ (পত্রিকা)' },
+    { id: 'Tiro Bangla', label: 'তিরো বাংলা (সাহিত্য)' },
+];
+
+const THEME_PRESETS = [
+    { name: 'এমারেল্ড', primary: '#0a6b0a', secondary: '#047857' },
+    { name: 'রয়্যাল ব্লু', primary: '#1d4ed8', secondary: '#0284c7' },
+    { name: 'প্রো পার্পল', primary: '#6d28d9', secondary: '#7c3aed' },
+    { name: 'টিল ওশান', primary: '#0f766e', secondary: '#0d9488' },
+    { name: 'বিকাশ রোজ', primary: '#be123c', secondary: '#e11d48' },
+    { name: 'অ্যাম্বার গোল্ড', primary: '#b45309', secondary: '#d97706' },
+];
+
+const TEXT_COLOR_PRESETS = [
+    { name: 'গাঢ় স্লেট', color: '#0f172a' },
+    { name: 'খাঁটি কালো', color: '#000000' },
+    { name: 'ডার্ক গ্রে', color: '#1e293b' },
+    { name: 'গাঢ় সবুজ', color: '#064e3b' },
+    { name: 'নেভি ব্লু', color: '#172554' },
+];
+
+const GROUP_ICON_STYLES: Record<string, { tile: string; dot: string }> = {
+    dashboard: { tile: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100', dot: 'bg-emerald-500' },
+    store: { tile: 'bg-violet-50 text-violet-600 group-hover:bg-violet-100', dot: 'bg-violet-500' },
+    hub: { tile: 'bg-amber-50 text-amber-600 group-hover:bg-amber-100', dot: 'bg-amber-500' },
+    money: { tile: 'bg-teal-50 text-teal-600 group-hover:bg-teal-100', dot: 'bg-teal-500' },
+    system: { tile: 'bg-sky-50 text-sky-600 group-hover:bg-sky-100', dot: 'bg-sky-500' },
+};
 
 interface AdminLayoutProps {
     title: string;
@@ -76,13 +116,110 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const siteName = platformSettings?.site_name || 'ATRBD';
 
     const [mobileOpen, setMobileOpen] = useState(false);
-    const [collapsed, setCollapsed] = useState(false);
+    const [collapsed, setCollapsed] = useState<boolean>(() => {
+        if (typeof window === 'undefined') return false;
+        return localStorage.getItem('atrbd_admin_sidebar_collapsed') === '1';
+    });
     const [commandOpen, setCommandOpen] = useState(false);
     const [commandQuery, setCommandQuery] = useState('');
     const [pendingOpen, setPendingOpen] = useState(false);
+    const [themeOpen, setThemeOpen] = useState(false);
+    const [savingTheme, setSavingTheme] = useState(false);
     const [clearingCache, setClearingCache] = useState(false);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
     const pendingRef = useRef<HTMLDivElement>(null);
+    const themeRef = useRef<HTMLDivElement>(null);
+
+    const [fontFamily, setFontFamily] = useState<string>(() => {
+        if (typeof window !== 'undefined') {
+            const local = localStorage.getItem('atrbd_ui_font');
+            if (local) return local;
+        }
+        return platformSettings?.ui_font_family || 'Hind Siliguri';
+    });
+    const [fontScale, setFontScale] = useState<number>(() => {
+        if (typeof window !== 'undefined') {
+            const local = Number(localStorage.getItem('atrbd_ui_scale'));
+            if (local >= 85 && local <= 125) return local;
+        }
+        return Number(platformSettings?.ui_font_scale || 100);
+    });
+    const [primaryColor, setPrimaryColor] = useState<string>(() => {
+        if (typeof window !== 'undefined') {
+            const local = localStorage.getItem('atrbd_ui_primary');
+            if (local) return local;
+        }
+        return platformSettings?.primary_color || '#0a6b0a';
+    });
+    const [secondaryColor, setSecondaryColor] = useState<string>(() => {
+        if (typeof window !== 'undefined') {
+            const local = localStorage.getItem('atrbd_ui_secondary');
+            if (local) return local;
+        }
+        return platformSettings?.secondary_color || '#047857';
+    });
+    const [textColor, setTextColor] = useState<string>(() => {
+        if (typeof window !== 'undefined') {
+            const local = localStorage.getItem('atrbd_ui_text');
+            if (local) return local;
+        }
+        return platformSettings?.ui_text_color || '#0f172a';
+    });
+
+    const toggleSidebarCollapse = () => {
+        setCollapsed((prev) => {
+            const next = !prev;
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('atrbd_admin_sidebar_collapsed', next ? '1' : '0');
+            }
+            return next;
+        });
+    };
+
+    useEffect(() => {
+        if (typeof document === 'undefined') return;
+        const root = document.documentElement;
+        root.style.setProperty('--ui-font-family', `'${fontFamily}', 'Hind Siliguri', 'Inter', system-ui, sans-serif`);
+        root.style.setProperty('--ui-font-scale', String(fontScale));
+        root.style.setProperty('--brand-primary', primaryColor);
+        root.style.setProperty('--brand-secondary', secondaryColor);
+        root.style.setProperty('--ui-text-color', textColor);
+
+        localStorage.setItem('atrbd_ui_font', fontFamily);
+        localStorage.setItem('atrbd_ui_scale', String(fontScale));
+        localStorage.setItem('atrbd_ui_primary', primaryColor);
+        localStorage.setItem('atrbd_ui_secondary', secondaryColor);
+        localStorage.setItem('atrbd_ui_text', textColor);
+    }, [fontFamily, fontScale, primaryColor, secondaryColor, textColor]);
+
+    const handleResetTheme = () => {
+        setFontFamily('Hind Siliguri');
+        setFontScale(100);
+        setPrimaryColor('#0a6b0a');
+        setSecondaryColor('#047857');
+        setTextColor('#0f172a');
+    };
+
+    const handleSaveGlobalTheme = () => {
+        setSavingTheme(true);
+        router.post(
+            '/admin/appearance',
+            {
+                ui_font_family: fontFamily,
+                ui_font_scale: fontScale,
+                primary_color: primaryColor,
+                secondary_color: secondaryColor,
+                ui_text_color: textColor,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setSavingTheme(false);
+                    setThemeOpen(false);
+                },
+            }
+        );
+    };
 
     const flashKey = `${flash?.success || ''}|${flash?.error || ''}`;
     const showSuccess = Boolean(flash?.success) && dismissedFlash !== flashKey;
@@ -101,11 +238,15 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 setCommandOpen(false);
                 setMobileOpen(false);
                 setPendingOpen(false);
+                setThemeOpen(false);
             }
         };
         const handleClickOutside = (e: MouseEvent) => {
             if (pendingRef.current && !pendingRef.current.contains(e.target as Node)) {
                 setPendingOpen(false);
+            }
+            if (themeRef.current && !themeRef.current.contains(e.target as Node)) {
+                setThemeOpen(false);
             }
         };
         window.addEventListener('keydown', handleKeyDown);
@@ -384,30 +525,36 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 )}
             </div>
 
-            {/* Clean 5-Group Accordion Navigation (never overflows or clips) */}
-            <nav className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2 scrollbar-none">
+            {/* Clean 5-Group Accordion Navigation with Colorful Icon Tiles & Hover Tooltips */}
+            <nav className={`flex-1 ${isCompact ? 'overflow-visible' : 'overflow-y-auto'} px-2.5 py-2.5 space-y-2 scrollbar-none`}>
                 {navGroups.map((group, groupIdx) => {
                     const isOpen = isCompact || Boolean(openGroups[group.id]);
                     const groupPending = group.items.reduce((acc, it) => acc + (it.badge || 0), 0);
+                    const gStyle = GROUP_ICON_STYLES[group.id] || GROUP_ICON_STYLES.dashboard;
                     return (
                         <div
                             key={group.id}
-                            className={`space-y-0.5 ${isCompact && groupIdx > 0 ? 'pt-2 border-t border-emerald-100/80' : ''}`}
+                            className={`space-y-1 ${isCompact && groupIdx > 0 ? 'pt-2 border-t border-emerald-100/80' : ''}`}
                         >
                             {!isCompact && (
                                 <button
                                     type="button"
                                     onClick={() => toggleGroup(group.id)}
-                                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-brand-700 hover:bg-brand-50/60 transition-colors"
+                                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider text-slate-500 hover:text-brand-700 hover:bg-brand-50/70 transition-all"
                                 >
-                                    <span>{group.heading}</span>
+                                    <span className="flex items-center gap-2">
+                                        <span className={`w-1.5 h-1.5 rounded-full ${gStyle.dot}`} />
+                                        <span>{group.heading}</span>
+                                    </span>
                                     <span className="flex items-center gap-1.5">
                                         {!isOpen && groupPending > 0 && (
-                                            <span className="px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">
+                                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">
                                                 {groupPending}
                                             </span>
                                         )}
-                                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-150 ${isOpen ? 'rotate-0' : '-rotate-90'}`} />
+                                        <span className={`w-5 h-5 rounded-lg flex items-center justify-center bg-slate-100/80 text-slate-500 transition-transform duration-200 ${isOpen ? 'rotate-0 bg-emerald-50 text-brand-700' : '-rotate-90'}`}>
+                                            <ChevronDown className="w-3.5 h-3.5" />
+                                        </span>
                                     </span>
                                 </button>
                             )}
@@ -420,15 +567,22 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                             key={item.href}
                                             href={item.href}
                                             onClick={() => setMobileOpen(false)}
-                                            title={isCompact ? item.label : undefined}
-                                            className={`group flex items-center ${isCompact ? 'justify-center w-10 h-9 mx-auto' : 'justify-between px-2.5 py-1.5'} rounded-xl transition-all ${
+                                            className={`group relative flex items-center ${isCompact ? 'justify-center w-10 h-8 mx-auto' : 'justify-between px-2 py-1.5'} rounded-2xl transition-all duration-200 ${
                                                 active
-                                                    ? 'emerald-gradient text-white shadow-sm shadow-brand-600/20 font-extrabold'
-                                                    : 'text-slate-600 hover:text-brand-700 hover:bg-brand-50 font-semibold'
+                                                    ? 'emerald-gradient text-white shadow-md shadow-brand-600/20 font-extrabold'
+                                                    : 'text-slate-700 hover:text-brand-700 hover:bg-brand-50/80 font-semibold'
                                             }`}
                                         >
                                             <div className="flex items-center gap-2.5 min-w-0">
-                                                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400 group-hover:text-brand-600'}`} />
+                                                <span
+                                                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 ${
+                                                        active
+                                                            ? 'bg-white/20 text-white shadow-inner'
+                                                            : gStyle.tile
+                                                    }`}
+                                                >
+                                                    <Icon className="w-4 h-4 shrink-0" />
+                                                </span>
                                                 {!isCompact && <span className="text-xs truncate">{item.label}</span>}
                                             </div>
                                             {!isCompact && item.badge && item.badge > 0 ? (
@@ -444,6 +598,18 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                                     {item.badge}
                                                 </span>
                                             ) : null}
+
+                                            {isCompact && item.badge && item.badge > 0 ? (
+                                                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+                                            ) : null}
+
+                                            {/* Crisp Floating Tooltip in Collapsed Mini Mode */}
+                                            {isCompact && (
+                                                <span className="pointer-events-none opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all duration-150 absolute left-full ml-3 z-50 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold whitespace-nowrap shadow-xl">
+                                                    {item.label}
+                                                    {item.badge && item.badge > 0 ? ` (${item.badge})` : ''}
+                                                </span>
+                                            )}
                                         </Link>
                                     );
                                 })}
@@ -498,28 +664,36 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         </div>
     );
 
-    const sidebarWidth = collapsed ? 'w-[76px]' : 'w-[252px]';
-    const contentPadding = collapsed ? 'lg:pl-[76px]' : 'lg:pl-[252px]';
+    const sidebarWidth = collapsed ? 'w-[80px]' : 'w-[260px]';
+    const contentPadding = collapsed ? 'lg:pl-[80px]' : 'lg:pl-[260px]';
 
     return (
-        <div className="min-h-screen bg-[#f4faf6] font-sans antialiased text-slate-900 flex">
-            {/* Desktop Fixed Sidebar */}
-            <aside className={`hidden lg:block ${sidebarWidth} shrink-0 fixed inset-y-0 left-0 z-40 transition-all duration-200`}>
+        <div className="admin-themed min-h-screen bg-[#f4faf6] font-sans antialiased text-slate-900 flex">
+            {/* Desktop Fixed Sidebar with Floating Edge Close/Open Handle */}
+            <aside className={`hidden lg:block ${sidebarWidth} shrink-0 fixed inset-y-0 left-0 z-40 transition-all duration-300 ease-out`}>
                 <SidebarContent isCompact={collapsed} />
+                <button
+                    type="button"
+                    onClick={toggleSidebarCollapse}
+                    title={collapsed ? 'সাইডবার ওপেন করুন' : 'সাইডবার ক্লোজ (সংক্ষিপ্ত) করুন'}
+                    className="absolute -right-3.5 top-[52px] z-50 w-7 h-7 rounded-full emerald-gradient text-white shadow-lg ring-4 ring-[#f4faf6] hover:scale-110 active:scale-95 flex items-center justify-center transition-all duration-200"
+                >
+                    <ChevronLeft className={`w-4 h-4 transition-transform duration-300 ${collapsed ? 'rotate-180' : 'rotate-0'}`} />
+                </button>
             </aside>
 
             {/* Mobile Slide-Over Drawer */}
             {mobileOpen && (
                 <div className="fixed inset-0 z-50 lg:hidden flex">
-                    <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-                    <div className="relative w-[264px] max-w-[85vw] h-full z-10 shadow-2xl">
+                    <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
+                    <div className="relative w-[272px] max-w-[85vw] h-full z-10 shadow-2xl">
                         <SidebarContent />
                     </div>
                 </div>
             )}
 
             {/* Main Content Area */}
-            <div className={`flex-1 flex flex-col min-w-0 ${contentPadding} transition-all duration-200`}>
+            <div className={`flex-1 flex flex-col min-w-0 ${contentPadding} transition-all duration-300 ease-out`}>
                 {auth?.impersonating && (
                     <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
@@ -550,11 +724,12 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             </button>
                             <button
                                 type="button"
-                                onClick={() => setCollapsed((c) => !c)}
-                                className="hidden lg:flex p-2 rounded-xl bg-brand-50/70 hover:bg-brand-100 text-brand-700 border border-emerald-100 transition-colors"
+                                onClick={toggleSidebarCollapse}
+                                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-brand-50/80 hover:bg-brand-100 text-brand-700 border border-emerald-200/70 text-[11px] font-extrabold transition-all"
                                 title={collapsed ? 'সাইডবার বড় করুন' : 'সাইডবার ছোট করুন'}
                             >
                                 {collapsed ? <PanelLeftOpen className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
+                                <span className="hidden 2xl:inline">{collapsed ? 'মেনু খুলুন' : 'সংক্ষিপ্ত'}</span>
                             </button>
                             <div className="min-w-0">
                                 <div className="flex items-center gap-2">
@@ -584,6 +759,212 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                 </span>
                                 <kbd className="px-1.5 py-0.5 text-[10px] font-bold bg-white text-slate-400 rounded border border-emerald-100">⌘K</kbd>
                             </button>
+
+                            {/* Live Font, Size & Color Customizer Popover */}
+                            <div ref={themeRef} className="relative">
+                                <button
+                                    type="button"
+                                    onClick={() => setThemeOpen((v) => !v)}
+                                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-extrabold transition-all ${
+                                        themeOpen
+                                            ? 'emerald-gradient text-white border-transparent shadow-sm'
+                                            : 'bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border-emerald-200/80'
+                                    }`}
+                                    title="ফন্ট, লেখার সাইজ ও কালার পরিবর্তন করুন"
+                                >
+                                    <Palette className="w-3.5 h-3.5" />
+                                    <span className="hidden lg:inline">ফন্ট ও কালার</span>
+                                </button>
+
+                                {themeOpen && (
+                                    <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-[24px] shadow-2xl border border-emerald-100 overflow-hidden z-50">
+                                        <div className="px-4 py-3 emerald-gradient text-white flex items-center justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <Type className="w-4 h-4" />
+                                                <span className="text-xs font-black">ফন্ট, লেখার সাইজ ও থিম কালার</span>
+                                            </div>
+                                            <button type="button" onClick={() => setThemeOpen(false)} className="p-1 rounded-full hover:bg-white/20">
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        </div>
+
+                                        <div className="p-4 space-y-4 max-h-[75vh] overflow-y-auto text-xs">
+                                            {/* 1. Font Family */}
+                                            <div className="space-y-1.5">
+                                                <label className="text-[11px] font-black text-slate-700 block">বাংলা ও UI ফন্ট বেছে নিন</label>
+                                                <div className="grid grid-cols-2 gap-1.5">
+                                                    {FONT_OPTIONS.map((f) => (
+                                                        <button
+                                                            key={f.id}
+                                                            type="button"
+                                                            onClick={() => setFontFamily(f.id)}
+                                                            style={{ fontFamily: `'${f.id}', sans-serif` }}
+                                                            className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-bold transition-all ${
+                                                                fontFamily === f.id
+                                                                    ? 'emerald-gradient text-white border-transparent shadow-xs'
+                                                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-brand-400'
+                                                            }`}
+                                                        >
+                                                            {f.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            {/* 2. Font Scale (Small / Normal / Large / XL + Slider) */}
+                                            <div className="space-y-2 pt-2 border-t border-emerald-50">
+                                                <div className="flex items-center justify-between">
+                                                    <label className="text-[11px] font-black text-slate-700">লেখার সাইজ ছোট-বড় ({fontScale}%)</label>
+                                                    <div className="flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFontScale((s) => Math.max(85, s - 5))}
+                                                            className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-brand-50 text-slate-700 font-black"
+                                                        >
+                                                            A-
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setFontScale((s) => Math.min(125, s + 5))}
+                                                            className="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-brand-50 text-slate-700 font-black"
+                                                        >
+                                                            A+
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div className="grid grid-cols-4 gap-1.5">
+                                                    {[
+                                                        { v: 90, l: 'ছোট' },
+                                                        { v: 100, l: 'সাধারণ' },
+                                                        { v: 110, l: 'বড়' },
+                                                        { v: 120, l: 'আরও বড়' },
+                                                    ].map((opt) => (
+                                                        <button
+                                                            key={opt.v}
+                                                            type="button"
+                                                            onClick={() => setFontScale(opt.v)}
+                                                            className={`py-1.5 rounded-xl text-[11px] font-extrabold border transition-all ${
+                                                                fontScale === opt.v
+                                                                    ? 'emerald-gradient text-white border-transparent'
+                                                                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-brand-300'
+                                                            }`}
+                                                        >
+                                                            {opt.l}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                                <input
+                                                    type="range"
+                                                    min={85}
+                                                    max={125}
+                                                    step={5}
+                                                    value={fontScale}
+                                                    onChange={(e) => setFontScale(Number(e.target.value))}
+                                                    className="w-full accent-brand-600"
+                                                />
+                                            </div>
+
+                                            {/* 3. Accent / Theme Color */}
+                                            <div className="space-y-2 pt-2 border-t border-emerald-50">
+                                                <div className="flex items-center justify-between">
+                                                    <label className="text-[11px] font-black text-slate-700">থিম ও বাটন কালার</label>
+                                                    <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-500 cursor-pointer">
+                                                        <span>কাস্টম:</span>
+                                                        <input
+                                                            type="color"
+                                                            value={primaryColor}
+                                                            onChange={(e) => {
+                                                                setPrimaryColor(e.target.value);
+                                                                setSecondaryColor(e.target.value);
+                                                            }}
+                                                            className="w-6 h-6 rounded-lg border-0 cursor-pointer"
+                                                        />
+                                                    </label>
+                                                </div>
+                                                <div className="grid grid-cols-3 gap-1.5">
+                                                    {THEME_PRESETS.map((p) => {
+                                                        const selected = primaryColor.toLowerCase() === p.primary.toLowerCase();
+                                                        return (
+                                                            <button
+                                                                key={p.name}
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    setPrimaryColor(p.primary);
+                                                                    setSecondaryColor(p.secondary);
+                                                                }}
+                                                                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all ${
+                                                                    selected ? 'border-slate-900 bg-slate-50 shadow-2xs' : 'border-slate-200 hover:border-slate-300'
+                                                                }`}
+                                                            >
+                                                                <span
+                                                                    className="w-4 h-4 rounded-full shrink-0 shadow-xs"
+                                                                    style={{ background: `linear-gradient(135deg, ${p.primary}, ${p.secondary})` }}
+                                                                />
+                                                                <span className="truncate">{p.name}</span>
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+
+                                            {/* 4. Text Color */}
+                                            <div className="space-y-2 pt-2 border-t border-emerald-50">
+                                                <div className="flex items-center justify-between">
+                                                    <label className="text-[11px] font-black text-slate-700">লেখার রং (Text Color)</label>
+                                                    <label className="inline-flex items-center gap-1.5 text-[10px] font-bold text-slate-500 cursor-pointer">
+                                                        <span>কাস্টম:</span>
+                                                        <input
+                                                            type="color"
+                                                            value={textColor}
+                                                            onChange={(e) => setTextColor(e.target.value)}
+                                                            className="w-6 h-6 rounded-lg border-0 cursor-pointer"
+                                                        />
+                                                    </label>
+                                                </div>
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {TEXT_COLOR_PRESETS.map((tc) => (
+                                                        <button
+                                                            key={tc.name}
+                                                            type="button"
+                                                            onClick={() => setTextColor(tc.color)}
+                                                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${
+                                                                textColor.toLowerCase() === tc.color.toLowerCase()
+                                                                    ? 'border-slate-900 bg-slate-100'
+                                                                    : 'border-slate-200 hover:bg-slate-50'
+                                                            }`}
+                                                        >
+                                                            <span className="w-3 h-3 rounded-full" style={{ backgroundColor: tc.color }} />
+                                                            <span>{tc.name}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            </div>
+
+                                            {/* Actions */}
+                                            <div className="flex items-center justify-between gap-2 pt-3 border-t border-emerald-100">
+                                                <button
+                                                    type="button"
+                                                    onClick={handleResetTheme}
+                                                    className="inline-flex items-center gap-1 px-3 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-extrabold"
+                                                >
+                                                    <RotateCcw className="w-3.5 h-3.5" /> রিসেট
+                                                </button>
+                                                {canAdmin('manage_settings') && (
+                                                    <button
+                                                        type="button"
+                                                        disabled={savingTheme}
+                                                        onClick={handleSaveGlobalTheme}
+                                                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full emerald-gradient text-white text-[11px] font-extrabold shadow-sm disabled:opacity-50"
+                                                    >
+                                                        <Save className="w-3.5 h-3.5" />
+                                                        <span>{savingTheme ? 'সেভ হচ্ছে...' : 'পুরো সাইটের জন্য সেভ'}</span>
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
 
                             {/* Top Bar Pending Alert Bell */}
                             <div ref={pendingRef} className="relative">

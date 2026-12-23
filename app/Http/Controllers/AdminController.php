@@ -54,6 +54,7 @@ class AdminController extends Controller implements HasMiddleware
                         'admin/reports*' => 'manage_reports',
                         'admin/analytics*' => 'view_analytics',
                         'admin/settings*' => 'manage_settings',
+                        'admin/appearance' => 'manage_settings',
                         'admin/quick-toggle' => 'manage_settings',
                         'admin/announcement' => 'manage_settings',
                         'admin/hero-slides*' => 'manage_settings',
@@ -276,6 +277,29 @@ class AdminController extends Controller implements HasMiddleware
         PlatformSetting::set('announcement_text', (string) ($validated['announcement_text'] ?? ''), 'string');
 
         return back()->with('success', 'অ্যানাউন্সমেন্ট ব্যানার সফলভাবে আপডেট হয়েছে!');
+    }
+
+    /**
+     * Save global typography, font size scale, primary/secondary accent & text color.
+     */
+    public function saveAppearanceSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'ui_font_family' => ['required', 'string', 'in:Hind Siliguri,Anek Bangla,Noto Sans Bengali,Baloo Da 2,Mina,Noto Serif Bengali,Tiro Bangla,Inter'],
+            'ui_font_scale' => ['required', 'integer', 'min:85', 'max:125'],
+            'primary_color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'secondary_color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'ui_text_color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+        ]);
+
+        PlatformSetting::set('ui_font_family', $validated['ui_font_family'], 'string');
+        PlatformSetting::set('ui_font_scale', (int) $validated['ui_font_scale'], 'integer');
+        PlatformSetting::set('primary_color', $validated['primary_color'], 'string');
+        PlatformSetting::set('secondary_color', $validated['secondary_color'], 'string');
+        PlatformSetting::set('ui_text_color', $validated['ui_text_color'], 'string');
+        PlatformSetting::clearCache();
+
+        return back()->with('success', 'ফন্ট, লেখার সাইজ ও থিম কালার সফলভাবে সেভ হয়েছে!');
     }
 
     /**

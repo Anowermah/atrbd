@@ -46,6 +46,10 @@ class PlatformSetting extends Model
             'site_logo' => '',
             'site_favicon' => '/favicon.ico',
             'primary_color' => '#0a6b0a',
+            'secondary_color' => '#047857',
+            'ui_font_family' => 'Hind Siliguri',
+            'ui_font_scale' => 100,
+            'ui_text_color' => '#0f172a',
             'footer_text' => 'ATRBD (atrbd.com). All rights reserved. Photo Frame & News Card Platform.',
 
             // Contact & Social

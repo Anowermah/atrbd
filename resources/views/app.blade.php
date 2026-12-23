@@ -198,6 +198,23 @@
             @endif
         @endif
 
+        @php
+            $uiFontFamily = (string) \App\Models\PlatformSetting::get('ui_font_family', 'Hind Siliguri');
+            $uiFontScale = max(85, min(125, (int) \App\Models\PlatformSetting::get('ui_font_scale', 100)));
+            $uiPrimaryColor = (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a');
+            $uiSecondaryColor = (string) \App\Models\PlatformSetting::get('secondary_color', '#047857');
+            $uiTextColor = (string) \App\Models\PlatformSetting::get('ui_text_color', '#0f172a');
+        @endphp
+        <style id="atrbd-dynamic-theme">
+            :root {
+                --ui-font-family: '{{ e($uiFontFamily) }}', 'Hind Siliguri', 'Inter', system-ui, sans-serif;
+                --ui-font-scale: {{ $uiFontScale }};
+                --brand-primary: {{ e($uiPrimaryColor) }};
+                --brand-secondary: {{ e($uiSecondaryColor) }};
+                --ui-text-color: {{ e($uiTextColor) }};
+            }
+        </style>
+
         <!-- Custom Header Scripts (Admin Database) -->
         {!! \App\Models\PlatformSetting::get('custom_header_scripts', '') !!}
 

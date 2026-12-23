@@ -2,6 +2,30 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+    --ui-font-family: 'Hind Siliguri', 'Inter', system-ui, sans-serif;
+    --ui-font-scale: 100;
+    --brand-primary: #0a6b0a;
+    --brand-secondary: #047857;
+    --ui-text-color: #0f172a;
+}
+
+html {
+    font-size: calc(16px * var(--ui-font-scale, 100) / 100);
+}
+
+body,
+button,
+input,
+select,
+textarea {
+    font-family: var(--ui-font-family, 'Hind Siliguri', 'Inter', system-ui, sans-serif);
+}
+
+body {
+    color: var(--ui-text-color, #0f172a);
+}
+
 @layer utilities {
     .bg-mint-dots {
         background-color: #f0fdf4;
@@ -10,8 +34,26 @@
     }
 
     .emerald-gradient {
-        background: linear-gradient(135deg, #0a6b0a 0%, #047857 100%);
+        background: linear-gradient(135deg, var(--brand-primary, #0a6b0a) 0%, var(--brand-secondary, #047857) 100%);
     }
+}
+
+/* Dynamic Theme Color Overrides when custom primary/text color is selected */
+.text-brand-600,
+.text-brand-700 {
+    color: var(--brand-primary, #0a6b0a);
+}
+
+.bg-brand-600 {
+    background-color: var(--brand-primary, #0a6b0a);
+}
+
+.border-brand-600 {
+    border-color: var(--brand-primary, #0a6b0a);
+}
+
+.admin-themed .text-slate-900 {
+    color: var(--ui-text-color, #0f172a);
 }
 
 html.dark body {
