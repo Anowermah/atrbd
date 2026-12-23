@@ -132,41 +132,21 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const pendingRef = useRef<HTMLDivElement>(null);
     const themeRef = useRef<HTMLDivElement>(null);
 
-    const [fontFamily, setFontFamily] = useState<string>(() => {
-        if (typeof window !== 'undefined') {
-            const local = localStorage.getItem('atrbd_ui_font');
-            if (local) return local;
-        }
-        return platformSettings?.ui_font_family || 'Bornomala';
-    });
-    const [fontScale, setFontScale] = useState<number>(() => {
-        if (typeof window !== 'undefined') {
-            const local = Number(localStorage.getItem('atrbd_ui_scale'));
-            if (local >= 85 && local <= 125) return local;
-        }
-        return Number(platformSettings?.ui_font_scale || 100);
-    });
-    const [primaryColor, setPrimaryColor] = useState<string>(() => {
-        if (typeof window !== 'undefined') {
-            const local = localStorage.getItem('atrbd_ui_primary');
-            if (local) return local;
-        }
-        return platformSettings?.primary_color || '#0a6b0a';
-    });
-    const [secondaryColor, setSecondaryColor] = useState<string>(() => {
-        if (typeof window !== 'undefined') {
-            const local = localStorage.getItem('atrbd_ui_secondary');
-            if (local) return local;
-        }
-        return platformSettings?.secondary_color || '#047857';
-    });
-    const [textColor, setTextColor] = useState<string>(() => {
-        if (typeof window !== 'undefined') {
-            const local = localStorage.getItem('atrbd_ui_text');
-            if (local) return local;
-        }
-        return platformSettings?.ui_text_color || '#0f172a';
-    });
+    const [fontFamily, setFontFamily] = useState<string>(
+        () => platformSettings?.ui_font_family || 'Bornomala'
+    );
+    const [fontScale, setFontScale] = useState<number>(
+        () => Number(platformSettings?.ui_font_scale || 100)
+    );
+    const [primaryColor, setPrimaryColor] = useState<string>(
+        () => platformSettings?.primary_color || '#0a6b0a'
+    );
+    const [secondaryColor, setSecondaryColor] = useState<string>(
+        () => platformSettings?.secondary_color || '#047857'
+    );
+    const [textColor, setTextColor] = useState<string>(
+        () => platformSettings?.ui_text_color || '#0f172a'
+    );
 
     const toggleSidebarCollapse = () => {
         setCollapsed((prev) => {
@@ -181,17 +161,11 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     useEffect(() => {
         if (typeof document === 'undefined') return;
         const root = document.documentElement;
-        root.style.setProperty('--ui-font-family', `'${fontFamily}', 'Hind Siliguri', 'Inter', system-ui, sans-serif`);
+        root.style.setProperty('--ui-font-family', `'${fontFamily}', 'Bornomala', 'Hind Siliguri', 'Inter', system-ui, sans-serif`);
         root.style.setProperty('--ui-font-scale', String(fontScale));
         root.style.setProperty('--brand-primary', primaryColor);
         root.style.setProperty('--brand-secondary', secondaryColor);
         root.style.setProperty('--ui-text-color', textColor);
-
-        localStorage.setItem('atrbd_ui_font', fontFamily);
-        localStorage.setItem('atrbd_ui_scale', String(fontScale));
-        localStorage.setItem('atrbd_ui_primary', primaryColor);
-        localStorage.setItem('atrbd_ui_secondary', secondaryColor);
-        localStorage.setItem('atrbd_ui_text', textColor);
     }, [fontFamily, fontScale, primaryColor, secondaryColor, textColor]);
 
     const handleResetTheme = () => {
@@ -821,6 +795,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                                         <button
                                                             key={f.id}
                                                             type="button"
+                                                            data-font-preview="1"
                                                             onClick={() => setFontFamily(f.id)}
                                                             style={{ fontFamily: `'${f.id}', sans-serif` }}
                                                             className={`px-2.5 py-2 rounded-xl border text-left text-[11px] font-bold transition-all ${

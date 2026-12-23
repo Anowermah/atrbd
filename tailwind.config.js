@@ -44,8 +44,8 @@ export default {
                 mutedText: '#64748b',
             },
             fontFamily: {
-                sans: ['Hind Siliguri', 'Inter', ...defaultTheme.fontFamily.sans],
-                bengali: ['Hind Siliguri', ...defaultTheme.fontFamily.sans],
+                sans: ['var(--ui-font-family)', 'Bornomala', 'Hind Siliguri', 'Inter', ...defaultTheme.fontFamily.sans],
+                bengali: ['var(--ui-font-family)', 'Bornomala', 'Hind Siliguri', ...defaultTheme.fontFamily.sans],
             },
             boxShadow: {
                 'card': '0 10px 40px -10px rgba(15, 23, 42, 0.06), 0 2px 6px -1px rgba(10, 107, 10, 0.04)',

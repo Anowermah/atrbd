@@ -27,15 +27,39 @@
 }
 
 html {
-    font-size: calc(16px * var(--ui-font-scale, 100) / 100);
+    font-size: calc(16px * var(--ui-font-scale, 100) / 100) !important;
 }
 
+html,
 body,
-button,
+.font-sans,
+.font-bengali,
+button:not([data-font-preview]),
 input,
 select,
 textarea {
-    font-family: var(--ui-font-family, 'Hind Siliguri', 'Inter', system-ui, sans-serif);
+    font-family: var(--ui-font-family, 'Bornomala', 'Hind Siliguri', 'Inter', system-ui, sans-serif) !important;
+}
+
+code,
+pre,
+kbd,
+.font-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+}
+
+/* Scale hardcoded micro-pixel Tailwind utilities alongside rem font scale */
+.text-\[10px\] {
+    font-size: calc(10px * var(--ui-font-scale, 100) / 100) !important;
+}
+.text-\[11px\] {
+    font-size: calc(11px * var(--ui-font-scale, 100) / 100) !important;
+}
+.text-\[12px\] {
+    font-size: calc(12px * var(--ui-font-scale, 100) / 100) !important;
+}
+.text-\[13px\] {
+    font-size: calc(13px * var(--ui-font-scale, 100) / 100) !important;
 }
 
 body {
@@ -50,26 +74,40 @@ body {
     }
 
     .emerald-gradient {
-        background: linear-gradient(135deg, var(--brand-primary, #0a6b0a) 0%, var(--brand-secondary, #047857) 100%);
+        background: linear-gradient(135deg, var(--brand-primary, #0a6b0a) 0%, var(--brand-secondary, #047857) 100%) !important;
     }
 }
 
-/* Dynamic Theme Color Overrides when custom primary/text color is selected */
-.text-brand-600,
-.text-brand-700 {
-    color: var(--brand-primary, #0a6b0a);
+/* Dynamic Theme Color Overrides across the entire UI (light mode) */
+html:not(.dark) .text-brand-600,
+html:not(.dark) .text-brand-700 {
+    color: var(--brand-primary, #0a6b0a) !important;
 }
 
-.bg-brand-600 {
-    background-color: var(--brand-primary, #0a6b0a);
+html:not(.dark) .bg-brand-600,
+html:not(.dark) .bg-brand-500 {
+    background-color: var(--brand-primary, #0a6b0a) !important;
 }
 
-.border-brand-600 {
-    border-color: var(--brand-primary, #0a6b0a);
+html:not(.dark) .border-brand-600 {
+    border-color: var(--brand-primary, #0a6b0a) !important;
 }
 
-.admin-themed .text-slate-900 {
-    color: var(--ui-text-color, #0f172a);
+html:not(.dark) .text-slate-900,
+html:not(.dark) .text-gray-900 {
+    color: var(--ui-text-color, #0f172a) !important;
+}
+
+html:not(.dark) .text-slate-800,
+html:not(.dark) .text-gray-800,
+html:not(.dark) .text-slate-700,
+html:not(.dark) .text-gray-700 {
+    color: color-mix(in srgb, var(--ui-text-color, #0f172a) 88%, transparent) !important;
+}
+
+html:not(.dark) .text-slate-600,
+html:not(.dark) .text-gray-600 {
+    color: color-mix(in srgb, var(--ui-text-color, #0f172a) 72%, transparent) !important;
 }
 
 html.dark body {
