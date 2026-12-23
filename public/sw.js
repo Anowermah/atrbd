@@ -1,6 +1,6 @@
 /* FrameFusion PWA Service Worker (Laravel + Inertia.js Safe) */
-const STATIC_CACHE = 'framefusion-static-v1';
-const MEDIA_CACHE = 'framefusion-media-v1';
+const STATIC_CACHE = 'framefusion-static-v2';
+const MEDIA_CACHE = 'framefusion-media-v2';
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [

@@ -124,6 +124,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const [commandQuery, setCommandQuery] = useState('');
     const [pendingOpen, setPendingOpen] = useState(false);
     const [themeOpen, setThemeOpen] = useState(false);
+    const [hoveredTip, setHoveredTip] = useState<{ label: string; badge?: number; top: number } | null>(null);
     const [savingTheme, setSavingTheme] = useState(false);
     const [clearingCache, setClearingCache] = useState(false);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
@@ -525,8 +526,11 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 )}
             </div>
 
-            {/* Clean 5-Group Accordion Navigation with Colorful Icon Tiles & Hover Tooltips */}
-            <nav className={`flex-1 ${isCompact ? 'overflow-visible' : 'overflow-y-auto'} px-2.5 py-2.5 space-y-2 scrollbar-none`}>
+            {/* Clean 5-Group Accordion Navigation (always scrollable so collapsed icons never overflow footer) */}
+            <nav
+                onScroll={() => hoveredTip && setHoveredTip(null)}
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-2.5 space-y-2 scrollbar-none"
+            >
                 {navGroups.map((group, groupIdx) => {
                     const isOpen = isCompact || Boolean(openGroups[group.id]);
                     const groupPending = group.items.reduce((acc, it) => acc + (it.badge || 0), 0);
@@ -566,8 +570,21 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                         <Link
                                             key={item.href}
                                             href={item.href}
-                                            onClick={() => setMobileOpen(false)}
-                                            className={`group relative flex items-center ${isCompact ? 'justify-center w-10 h-8 mx-auto' : 'justify-between px-2 py-1.5'} rounded-2xl transition-all duration-200 ${
+                                            onClick={() => {
+                                                setMobileOpen(false);
+                                                setHoveredTip(null);
+                                            }}
+                                            onMouseEnter={(e) => {
+                                                if (!isCompact) return;
+                                                const rect = e.currentTarget.getBoundingClientRect();
+                                                setHoveredTip({
+                                                    label: item.label,
+                                                    badge: item.badge,
+                                                    top: rect.top + rect.height / 2,
+                                                });
+                                            }}
+                                            onMouseLeave={() => isCompact && setHoveredTip(null)}
+                                            className={`group relative flex items-center ${isCompact ? 'justify-center w-10 h-9 mx-auto' : 'justify-between px-2 py-1.5'} rounded-2xl transition-all duration-200 ${
                                                 active
                                                     ? 'emerald-gradient text-white shadow-md shadow-brand-600/20 font-extrabold'
                                                     : 'text-slate-700 hover:text-brand-700 hover:bg-brand-50/80 font-semibold'
@@ -602,14 +619,6 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                             {isCompact && item.badge && item.badge > 0 ? (
                                                 <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
                                             ) : null}
-
-                                            {/* Crisp Floating Tooltip in Collapsed Mini Mode */}
-                                            {isCompact && (
-                                                <span className="pointer-events-none opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all duration-150 absolute left-full ml-3 z-50 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold whitespace-nowrap shadow-xl">
-                                                    {item.label}
-                                                    {item.badge && item.badge > 0 ? ` (${item.badge})` : ''}
-                                                </span>
-                                            )}
                                         </Link>
                                     );
                                 })}
@@ -674,13 +683,27 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 <SidebarContent isCompact={collapsed} />
                 <button
                     type="button"
-                    onClick={toggleSidebarCollapse}
+                    onClick={() => {
+                        setHoveredTip(null);
+                        toggleSidebarCollapse();
+                    }}
                     title={collapsed ? 'সাইডবার ওপেন করুন' : 'সাইডবার ক্লোজ (সংক্ষিপ্ত) করুন'}
-                    className="absolute -right-3.5 top-[52px] z-50 w-7 h-7 rounded-full emerald-gradient text-white shadow-lg ring-4 ring-[#f4faf6] hover:scale-110 active:scale-95 flex items-center justify-center transition-all duration-200"
+                    className="absolute -right-3.5 top-4 z-50 w-7 h-7 rounded-full emerald-gradient text-white shadow-lg ring-4 ring-[#f4faf6] hover:scale-110 active:scale-95 flex items-center justify-center transition-all duration-200"
                 >
                     <ChevronLeft className={`w-4 h-4 transition-transform duration-300 ${collapsed ? 'rotate-180' : 'rotate-0'}`} />
                 </button>
             </aside>
+
+            {/* Fixed Floating Tooltip for Collapsed Mini Sidebar (never clipped by scroll) */}
+            {collapsed && hoveredTip && (
+                <div
+                    style={{ top: hoveredTip.top }}
+                    className="hidden lg:block fixed left-[90px] -translate-y-1/2 z-[70] pointer-events-none px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold whitespace-nowrap shadow-xl"
+                >
+                    {hoveredTip.label}
+                    {hoveredTip.badge && hoveredTip.badge > 0 ? ` (${hoveredTip.badge})` : ''}
+                </div>
+            )}
 
             {/* Mobile Slide-Over Drawer */}
             {mobileOpen && (
@@ -751,33 +774,33 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                     setCommandQuery('');
                                     setCommandOpen(true);
                                 }}
-                                className="hidden md:flex items-center gap-2 px-3 py-2 rounded-full bg-brand-50/70 hover:bg-brand-50 border border-emerald-200/70 text-xs text-slate-500 transition-all w-48 lg:w-56 justify-between"
+                                className="hidden md:flex items-center gap-2 px-3 py-2 rounded-full bg-brand-50/70 hover:bg-brand-50 border border-emerald-200/70 text-xs text-slate-500 transition-all w-36 xl:w-48 justify-between"
                             >
                                 <span className="flex items-center gap-1.5 truncate">
                                     <Search className="w-3.5 h-3.5 text-brand-600 shrink-0" />
-                                    <span className="truncate">দ্রুত খুঁজুন...</span>
+                                    <span className="truncate">খুঁজুন...</span>
                                 </span>
                                 <kbd className="px-1.5 py-0.5 text-[10px] font-bold bg-white text-slate-400 rounded border border-emerald-100">⌘K</kbd>
                             </button>
 
-                            {/* Live Font, Size & Color Customizer Popover */}
+                            {/* Live Font, Size & Color Customizer Popover (always visible & prominent) */}
                             <div ref={themeRef} className="relative">
                                 <button
                                     type="button"
                                     onClick={() => setThemeOpen((v) => !v)}
-                                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-extrabold transition-all ${
+                                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-extrabold transition-all shadow-2xs ${
                                         themeOpen
                                             ? 'emerald-gradient text-white border-transparent shadow-sm'
-                                            : 'bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border-emerald-200/80'
+                                            : 'bg-emerald-50 hover:bg-emerald-100 text-brand-700 border-emerald-300'
                                     }`}
                                     title="ফন্ট, লেখার সাইজ ও কালার পরিবর্তন করুন"
                                 >
-                                    <Palette className="w-3.5 h-3.5" />
-                                    <span className="hidden lg:inline">ফন্ট ও কালার</span>
+                                    <Palette className="w-4 h-4 shrink-0" />
+                                    <span className="hidden sm:inline">ফন্ট ও কালার</span>
                                 </button>
 
                                 {themeOpen && (
-                                    <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-[24px] shadow-2xl border border-emerald-100 overflow-hidden z-50">
+                                    <div className="absolute right-0 mt-2 w-[calc(100vw-2rem)] sm:w-96 max-w-[380px] bg-white rounded-[24px] shadow-2xl border border-emerald-100 overflow-hidden z-50">
                                         <div className="px-4 py-3 emerald-gradient text-white flex items-center justify-between">
                                             <div className="flex items-center gap-2">
                                                 <Type className="w-4 h-4" />
