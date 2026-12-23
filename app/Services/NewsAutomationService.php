@@ -240,35 +240,22 @@ class NewsAutomationService
     }
 
     /**
-     * Rewrite article in fresh Bangla copy using Gemini API (or structured fallback).
+     * Rewrite article in fresh Bangla copy using the active AI provider (Gemini/OpenAI/Groq/OpenRouter/DeepSeek/Claude/Custom) or structured fallback.
      *
      * @return array{title: string, body: string}
      */
     public function rewriteWithGemini(string $headline, string $summary): array
     {
-        $apiKey = trim((string) PlatformSetting::get('gemini_api_key', config('services.gemini.key', '')));
-        $model = (string) config('services.gemini.model', 'gemini-2.5-flash');
+        $aiService = app(AiProviderService::class);
+        if ($aiService->activeConfig()['configured']) {
+            $prompt = "You are a Bangladeshi news editor. Rewrite this news headline and short summary into clean, neutral, original Bangla news copy (headline on line 1 starting with HEADLINE:, then body paragraph).\nTitle: {$headline}\nSummary: {$summary}";
+            $res = $aiService->generateText($prompt, 500);
+            if ($res['ok'] && ! empty($res['text'])) {
+                $lines = preg_split('/\r?\n/', $res['text'], 2);
+                $newTitle = trim(str_ireplace('HEADLINE:', '', (string) ($lines[0] ?? $headline)));
+                $newBody = trim((string) ($lines[1] ?? $summary ?: $headline));
 
-        if ($apiKey !== '') {
-            try {
-                $prompt = "You are a Bangladeshi news editor. Rewrite this news headline and short summary into clean, neutral, original Bangla news copy (headline on line 1 starting with HEADLINE:, then body paragraph).\nTitle: {$headline}\nSummary: {$summary}";
-                $resp = Http::timeout(12)->post(
-                    "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}",
-                    [
-                        'contents' => [['parts' => [['text' => $prompt]]]],
-                    ]
-                );
-                if ($resp->successful()) {
-                    $text = trim((string) ($resp->json('candidates.0.content.parts.0.text') ?? ''));
-                    if ($text !== '') {
-                        $lines = preg_split('/\r?\n/', $text, 2);
-                        $newTitle = trim(str_ireplace('HEADLINE:', '', (string) ($lines[0] ?? $headline)));
-                        $newBody = trim((string) ($lines[1] ?? $summary ?: $headline));
-
-                        return ['title' => $newTitle ?: $headline, 'body' => $newBody ?: $headline];
-                    }
-                }
-            } catch (\Throwable) {
+                return ['title' => $newTitle ?: $headline, 'body' => $newBody ?: $headline];
             }
         }
 

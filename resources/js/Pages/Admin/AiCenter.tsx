@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
     Sparkles,
@@ -16,7 +16,10 @@ import {
     Cpu,
     ExternalLink,
     Activity,
+    KeyRound,
 } from 'lucide-react';
+
+type AiProviderId = 'gemini' | 'openai' | 'groq' | 'openrouter' | 'deepseek' | 'claude' | 'custom' | 'local';
 
 interface AiLogItem {
     id: number;
@@ -36,13 +39,21 @@ interface AiCenterProps {
     stats: {
         totalRequests: number;
         todayRequests: number;
-        geminiRequests: number;
+        apiRequests: number;
         localRequests: number;
         captionRequests: number;
         headlineRequests: number;
     };
     logs: AiLogItem[];
+    providerStatus: Record<string, { has_key: boolean; masked_key: string }>;
+    activeEngine: {
+        provider: string;
+        name: string;
+        model: string;
+        configured: boolean;
+    };
     aiConfig: {
+        ai_provider: AiProviderId;
         ai_assistant_enabled: boolean;
         ai_chat_widget_enabled: boolean;
         ai_studio_page_enabled: boolean;
@@ -50,9 +61,14 @@ interface AiCenterProps {
         ai_news_headline_enabled: boolean;
         enable_ai_bg_removal: boolean;
         ai_auto_center_enabled: boolean;
-        has_gemini_key: boolean;
-        masked_gemini_key: string;
         gemini_model: string;
+        openai_model: string;
+        groq_model: string;
+        openrouter_model: string;
+        deepseek_model: string;
+        claude_model: string;
+        ai_custom_base_url: string;
+        ai_custom_model: string;
         ai_temperature: number;
         ai_max_tokens: number;
         ai_daily_limit_free: number;
@@ -70,12 +86,134 @@ interface AiCenterProps {
     };
 }
 
-export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: AiCenterProps) {
+const PROVIDER_CARDS: {
+    id: AiProviderId;
+    title: string;
+    badge: string;
+    desc: string;
+    keyField?: 'gemini_api_key' | 'openai_api_key' | 'groq_api_key' | 'openrouter_api_key' | 'deepseek_api_key' | 'claude_api_key' | 'ai_custom_api_key';
+    modelField?: 'gemini_model' | 'openai_model' | 'groq_model' | 'openrouter_model' | 'deepseek_model' | 'claude_model' | 'ai_custom_model';
+    keyPlaceholder?: string;
+    modelPresets?: { id: string; label: string }[];
+    getKeyUrl?: string;
+}[] = [
+    {
+        id: 'gemini',
+        title: 'Google Gemini',
+        badge: 'ফ্রি টিয়ার',
+        desc: 'দ্রুত বাংলা ও ইংরেজি উত্তর, ফ্রি API টিয়ার।',
+        keyField: 'gemini_api_key',
+        modelField: 'gemini_model',
+        keyPlaceholder: 'AIzaSy...',
+        getKeyUrl: 'https://aistudio.google.com/apikey',
+        modelPresets: [
+            { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (দ্রুত ও সেরা — প্রস্তাবিত)' },
+            { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro (সবচেয়ে বুদ্ধিমান)' },
+            { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash (হাই-স্পিড)' },
+            { id: 'gemini-2.0-flash-lite', label: 'gemini-2.0-flash-lite (সর্বনিম্ন খরচ)' },
+        ],
+    },
+    {
+        id: 'openai',
+        title: 'OpenAI (ChatGPT)',
+        badge: 'জনপ্রিয়',
+        desc: 'GPT-4o / 4.1 দিয়ে প্রফেশনাল বাংলা ও কপিরাইটিং।',
+        keyField: 'openai_api_key',
+        modelField: 'openai_model',
+        keyPlaceholder: 'sk-proj-...',
+        getKeyUrl: 'https://platform.openai.com/api-keys',
+        modelPresets: [
+            { id: 'gpt-4o-mini', label: 'gpt-4o-mini (দ্রুত ও সাশ্রয়ী — প্রস্তাবিত)' },
+            { id: 'gpt-4.1-mini', label: 'gpt-4.1-mini (নতুন ও স্মার্ট)' },
+            { id: 'gpt-4o', label: 'gpt-4o (প্রিমিয়াম)' },
+            { id: 'gpt-4.1', label: 'gpt-4.1 (হাই-এন্ড)' },
+        ],
+    },
+    {
+        id: 'groq',
+        title: 'Groq AI',
+        badge: 'ফ্রি ও ফাস্ট',
+        desc: 'আল্ট্রা-ফাস্ট Llama 3.3 ও Qwen — ফ্রি টিয়ার আছে।',
+        keyField: 'groq_api_key',
+        modelField: 'groq_model',
+        keyPlaceholder: 'gsk_...',
+        getKeyUrl: 'https://console.groq.com/keys',
+        modelPresets: [
+            { id: 'llama-3.3-70b-versatile', label: 'llama-3.3-70b-versatile (সেরা ও ফ্রি)' },
+            { id: 'llama-3.1-8b-instant', label: 'llama-3.1-8b-instant (সুপার ফাস্ট)' },
+            { id: 'qwen-qwq-32b', label: 'qwen-qwq-32b (স্মার্ট)' },
+        ],
+    },
+    {
+        id: 'openrouter',
+        title: 'OpenRouter',
+        badge: '১০০+ মডেল',
+        desc: '১টা Key দিয়ে ফ্রি (:free) ও পেইড যেকোনো মডেল!',
+        keyField: 'openrouter_api_key',
+        modelField: 'openrouter_model',
+        keyPlaceholder: 'sk-or-v1-...',
+        getKeyUrl: 'https://openrouter.ai/keys',
+        modelPresets: [
+            { id: 'meta-llama/llama-3.3-70b-instruct:free', label: 'Llama 3.3 70B (:free — একদম ফ্রি)' },
+            { id: 'deepseek/deepseek-chat-v3-0324:free', label: 'DeepSeek V3 (:free — ফ্রি)' },
+            { id: 'google/gemini-2.0-flash-exp:free', label: 'Gemini 2.0 Flash (:free — ফ্রি)' },
+            { id: 'openai/gpt-4o-mini', label: 'OpenAI GPT-4o Mini' },
+            { id: 'anthropic/claude-3.5-haiku', label: 'Claude 3.5 Haiku' },
+        ],
+    },
+    {
+        id: 'deepseek',
+        title: 'DeepSeek AI',
+        badge: 'কম খরচ',
+        desc: 'অত্যন্ত সাশ্রয়ী মূল্যে চমৎকার বাংলা ও টেক্সট AI।',
+        keyField: 'deepseek_api_key',
+        modelField: 'deepseek_model',
+        keyPlaceholder: 'sk-...',
+        getKeyUrl: 'https://platform.deepseek.com/api_keys',
+        modelPresets: [
+            { id: 'deepseek-chat', label: 'deepseek-chat (দ্রুত ও সেরা)' },
+            { id: 'deepseek-reasoner', label: 'deepseek-reasoner (ডিপ থিংকিং)' },
+        ],
+    },
+    {
+        id: 'claude',
+        title: 'Anthropic Claude',
+        badge: 'প্রিমিয়াম বাংলা',
+        desc: 'সবচেয়ে ন্যাচারাল ও সাবলীল বাংলা লেখার জন্য সেরা।',
+        keyField: 'claude_api_key',
+        modelField: 'claude_model',
+        keyPlaceholder: 'sk-ant-...',
+        getKeyUrl: 'https://console.anthropic.com/settings/keys',
+        modelPresets: [
+            { id: 'claude-3-5-haiku-latest', label: 'claude-3-5-haiku-latest (দ্রুত ও সাশ্রয়ী)' },
+            { id: 'claude-sonnet-4-20250514', label: 'claude-sonnet-4 (প্রিমিয়াম)' },
+            { id: 'claude-3-7-sonnet-latest', label: 'claude-3-7-sonnet (হাই কোয়ালিটি)' },
+        ],
+    },
+    {
+        id: 'custom',
+        title: 'কাস্টম API',
+        badge: 'যেকোনো AI',
+        desc: 'যেকোনো OpenAI-Compatible URL, Key ও Model বসান।',
+        keyField: 'ai_custom_api_key',
+        modelField: 'ai_custom_model',
+        keyPlaceholder: 'Bearer API Key...',
+    },
+    {
+        id: 'local',
+        title: 'ফ্রি লোকাল ইঞ্জিন',
+        badge: '০ টাকা',
+        desc: 'কোনো API Key ছাড়াই বিল্ট-ইন স্মার্ট বাংলা ইঞ্জিন।',
+    },
+];
+
+export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatus = {}, activeEngine, aiConfig }: AiCenterProps) {
     const [activeTab, setActiveTab] = useState<'controls' | 'knowledge' | 'logs'>('controls');
     const [logSearch, setLogSearch] = useState('');
     const [testingApi, setTestingApi] = useState(false);
 
     const form = useForm({
+        ai_provider: (aiConfig.ai_provider || 'gemini') as AiProviderId,
         ai_assistant_enabled: aiConfig.ai_assistant_enabled,
         ai_chat_widget_enabled: aiConfig.ai_chat_widget_enabled,
         ai_studio_page_enabled: aiConfig.ai_studio_page_enabled,
@@ -84,8 +222,21 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
         enable_ai_bg_removal: aiConfig.enable_ai_bg_removal,
         ai_auto_center_enabled: aiConfig.ai_auto_center_enabled,
         gemini_api_key: '',
-        clear_gemini_key: false,
+        openai_api_key: '',
+        groq_api_key: '',
+        openrouter_api_key: '',
+        deepseek_api_key: '',
+        claude_api_key: '',
+        ai_custom_api_key: '',
+        clear_active_key: false,
         gemini_model: aiConfig.gemini_model || 'gemini-2.5-flash',
+        openai_model: aiConfig.openai_model || 'gpt-4o-mini',
+        groq_model: aiConfig.groq_model || 'llama-3.3-70b-versatile',
+        openrouter_model: aiConfig.openrouter_model || 'meta-llama/llama-3.3-70b-instruct:free',
+        deepseek_model: aiConfig.deepseek_model || 'deepseek-chat',
+        claude_model: aiConfig.claude_model || 'claude-3-5-haiku-latest',
+        ai_custom_base_url: aiConfig.ai_custom_base_url || '',
+        ai_custom_model: aiConfig.ai_custom_model || '',
         ai_temperature: aiConfig.ai_temperature ?? 0.7,
         ai_max_tokens: aiConfig.ai_max_tokens ?? 512,
         ai_daily_limit_free: aiConfig.ai_daily_limit_free ?? 30,
@@ -99,6 +250,9 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
         ai_knowledge_base: aiConfig.ai_knowledge_base || '',
     });
 
+    const selectedProviderMeta = PROVIDER_CARDS.find((p) => p.id === form.data.ai_provider) || PROVIDER_CARDS[0];
+    const selectedStatus = providerStatus[form.data.ai_provider] || { has_key: false, masked_key: '' };
+
     const filteredLogs = useMemo(() => {
         const q = logSearch.trim().toLowerCase();
         if (!q) return logs;
@@ -107,7 +261,8 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                 l.prompt.toLowerCase().includes(q) ||
                 (l.reply_preview || '').toLowerCase().includes(q) ||
                 (l.user?.name || '').toLowerCase().includes(q) ||
-                l.mode.toLowerCase().includes(q)
+                l.mode.toLowerCase().includes(q) ||
+                l.engine.toLowerCase().includes(q)
         );
     }, [logs, logSearch]);
 
@@ -116,19 +271,42 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
         form.post('/admin/ai/settings', {
             preserveScroll: true,
             onSuccess: () => {
-                form.setData('gemini_api_key', '');
-                form.setData('clear_gemini_key', false);
+                form.setData({
+                    ...form.data,
+                    gemini_api_key: '',
+                    openai_api_key: '',
+                    groq_api_key: '',
+                    openrouter_api_key: '',
+                    deepseek_api_key: '',
+                    claude_api_key: '',
+                    ai_custom_api_key: '',
+                    clear_active_key: false,
+                });
             },
         });
     };
 
-    const handleTestGemini = () => {
+    const handleTestProvider = () => {
         setTestingApi(true);
         router.post(
             '/admin/ai/test',
             {
+                ai_provider: form.data.ai_provider,
                 gemini_api_key: form.data.gemini_api_key,
+                openai_api_key: form.data.openai_api_key,
+                groq_api_key: form.data.groq_api_key,
+                openrouter_api_key: form.data.openrouter_api_key,
+                deepseek_api_key: form.data.deepseek_api_key,
+                claude_api_key: form.data.claude_api_key,
+                ai_custom_api_key: form.data.ai_custom_api_key,
                 gemini_model: form.data.gemini_model,
+                openai_model: form.data.openai_model,
+                groq_model: form.data.groq_model,
+                openrouter_model: form.data.openrouter_model,
+                deepseek_model: form.data.deepseek_model,
+                claude_model: form.data.claude_model,
+                ai_custom_base_url: form.data.ai_custom_base_url,
+                ai_custom_model: form.data.ai_custom_model,
             },
             {
                 preserveScroll: true,
@@ -189,12 +367,12 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
     return (
         <AdminLayout
             title="ATRBD AI কন্ট্রোল সেন্টার"
-            subtitle="এক জায়গা থেকে AI স্টুডিও, চ্যাটবট, Gemini API, ক্যাপশন/হেডলাইন জেনারেটর, নলেজ বেস ও চ্যাট লগ নিয়ন্ত্রণ করুন"
+            subtitle="Gemini, ChatGPT, Groq, OpenRouter, DeepSeek, Claude বা কাস্টম AI — সবকিছু এক জায়গা থেকে নিয়ন্ত্রণ করুন"
         >
             <Head title="AI কন্ট্রোল সেন্টার — সুপার অ্যাডমিন" />
 
             <div className="space-y-5">
-                {/* Top Status Banner & Quick KPIs */}
+                {/* Top Status Banner */}
                 <div className="rounded-[24px] emerald-gradient p-5 sm:p-6 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold">
@@ -204,15 +382,15 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                             </span>
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25">
                                 <Cpu className="w-3.5 h-3.5 text-amber-300" />
-                                ইঞ্জিন: {aiConfig.has_gemini_key ? `Gemini (${aiConfig.gemini_model})` : 'ফ্রি লোকাল স্মার্ট ইঞ্জিন'}
+                                সক্রিয় ইঞ্জিন: {activeEngine?.configured ? `${activeEngine.name} (${activeEngine.model})` : 'ফ্রি লোকাল স্মার্ট ইঞ্জিন'}
                             </span>
                         </div>
                         <h2 className="text-xl font-black flex items-center gap-2">
                             <Sparkles className="w-5 h-5 text-amber-300" />
-                            <span>{aiConfig.ai_bot_name_bn} — একীভূত AI ম্যানেজমেন্ট</span>
+                            <span>{aiConfig.ai_bot_name_bn} — মাল্টি-প্রোভাইডার AI ম্যানেজার</span>
                         </h2>
                         <p className="text-xs text-emerald-100 max-w-2xl">
-                            মোট রিকোয়েস্ট: <strong>{stats.totalRequests.toLocaleString()}</strong> · আজকে: <strong>{stats.todayRequests.toLocaleString()}</strong> · Gemini: <strong>{stats.geminiRequests}</strong> · ক্যাপশন: <strong>{stats.captionRequests}</strong> · হেডলাইন: <strong>{stats.headlineRequests}</strong>
+                            মোট রিকোয়েস্ট: <strong>{stats.totalRequests.toLocaleString()}</strong> · আজকে: <strong>{stats.todayRequests.toLocaleString()}</strong> · API উত্তর: <strong>{stats.apiRequests}</strong> · ক্যাপশন: <strong>{stats.captionRequests}</strong> · হেডলাইন: <strong>{stats.headlineRequests}</strong>
                         </p>
                     </div>
 
@@ -223,17 +401,17 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                             rel="noreferrer"
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white text-brand-700 hover:bg-emerald-50 text-xs font-extrabold shadow-sm"
                         >
-                            <span>লাইভ AI স্টুডিও দেখুন</span>
+                            <span>লাইভ AI স্টুডিও</span>
                             <ExternalLink className="w-3.5 h-3.5" />
                         </a>
                         <button
                             type="button"
-                            onClick={handleTestGemini}
+                            onClick={handleTestProvider}
                             disabled={testingApi}
                             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-extrabold disabled:opacity-60"
                         >
                             <FlaskConical className="w-3.5 h-3.5" />
-                            <span>{testingApi ? 'টেস্ট হচ্ছে...' : '১-ক্লিক Gemini টেস্ট'}</span>
+                            <span>{testingApi ? 'টেস্ট হচ্ছে...' : `${selectedProviderMeta.title} টেস্ট`}</span>
                         </button>
                     </div>
                 </div>
@@ -242,7 +420,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                 <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap gap-1">
                         {([
-                            { id: 'controls', label: 'ফিচার সুইচ ও Gemini ইঞ্জিন', icon: Sliders },
+                            { id: 'controls', label: 'AI প্রোভাইডার ও ফিচার সুইচ', icon: Sliders },
                             { id: 'knowledge', label: 'বট পরিচয়, প্রম্পট ও নলেজ বেস', icon: BookOpen },
                             { id: 'logs', label: `ব্যবহার রিপোর্ট ও লগ (${logs.length})`, icon: History },
                         ] as const).map((t) => {
@@ -289,109 +467,204 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                     <form onSubmit={handleSave} className="space-y-6">
                         {activeTab === 'controls' && (
                             <div className="space-y-6">
-                                {/* 7 Master AI Switches */}
-                                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-4">
-                                    <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                                        <Sliders className="w-4 h-4 text-brand-600" /> সব AI মডিউল সুইচ (১ ক্লিকে কন্ট্রোল)
-                                    </h3>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                        {featureSwitches.map((sw) => {
-                                            const enabled = Boolean(form.data[sw.key]);
-                                            return (
-                                                <label
-                                                    key={sw.key}
-                                                    className={`flex items-start justify-between gap-3 p-4 rounded-2xl border cursor-pointer transition-all ${
-                                                        enabled ? 'bg-emerald-50/50 border-emerald-200' : 'bg-slate-50 border-slate-200'
-                                                    }`}
-                                                >
-                                                    <div className="space-y-0.5">
-                                                        <div className="text-xs font-black text-slate-900">{sw.title}</div>
-                                                        <p className="text-[11px] text-slate-500">{sw.desc}</p>
-                                                    </div>
-                                                    <div className="shrink-0">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={enabled}
-                                                            onChange={(e) => form.setData(sw.key, e.target.checked)}
-                                                            className="sr-only"
-                                                        />
-                                                        <span
-                                                            className={`inline-flex px-3 py-1 rounded-full text-[11px] font-extrabold ${
-                                                                enabled ? 'emerald-gradient text-white shadow-xs' : 'bg-slate-200 text-slate-600'
-                                                            }`}
-                                                        >
-                                                            {enabled ? 'চালু' : 'বন্ধ'}
-                                                        </span>
-                                                    </div>
-                                                </label>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-
-                                {/* Gemini API, Model & Daily Rate Limits */}
+                                {/* 1. MULTI-PROVIDER AI SELECTOR & CREDENTIALS */}
                                 <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-5">
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div>
                                             <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                                                <Cpu className="w-4 h-4 text-brand-600" /> Google Gemini API ও দৈনিক লিমিট
+                                                <Cpu className="w-4 h-4 text-brand-600" /> অ্যাক্টিভ AI প্রোভাইডার নির্বাচন করুন (১ ক্লিকে সুইচ)
                                             </h3>
                                             <p className="text-xs text-slate-500 mt-0.5">
-                                                API Key না দিলেও ফ্রি লোকাল স্মার্ট বাংলা ইঞ্জিন চলবে; Gemini Key দিলে আরও বুদ্ধিমান চ্যাট, ক্যাপশন ও নিউজ হেডলাইন পাবেন।
+                                                যেকোনো প্রোভাইডার বেছে নিয়ে API Key ও Model সেভ করলেই চ্যাটবট, স্টুডিও, ক্যাপশন, হেডলাইন ও নিউজ অটোমেশন ওই AI দিয়ে চলবে।
                                             </p>
                                         </div>
                                         <button
                                             type="button"
-                                            onClick={handleTestGemini}
+                                            onClick={handleTestProvider}
                                             disabled={testingApi}
                                             className="px-4 py-2 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold inline-flex items-center gap-1.5"
                                         >
                                             <FlaskConical className="w-3.5 h-3.5" />
-                                            <span>{testingApi ? 'টেস্ট হচ্ছে...' : 'API কানেকশন টেস্ট'}</span>
+                                            <span>{testingApi ? 'টেস্ট হচ্ছে...' : '১-ক্লিক লাইভ টেস্ট'}</span>
                                         </button>
                                     </div>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                                        <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">
-                                                Gemini API Key {aiConfig.has_gemini_key ? `(সেভ করা: ${aiConfig.masked_gemini_key})` : '(ঐচ্ছিক)'}
-                                            </label>
-                                            <input
-                                                type="password"
-                                                value={form.data.gemini_api_key}
-                                                onChange={(e) => form.setData('gemini_api_key', e.target.value)}
-                                                placeholder={aiConfig.has_gemini_key ? 'পরিবর্তন করতে নতুন Key লিখুন...' : 'AIzaSy...'}
-                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
-                                            />
-                                            {aiConfig.has_gemini_key && (
-                                                <label className="inline-flex items-center gap-1.5 mt-1.5 text-[11px] text-rose-600 font-bold cursor-pointer">
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={form.data.clear_gemini_key}
-                                                        onChange={(e) => form.setData('clear_gemini_key', e.target.checked)}
-                                                        className="rounded text-rose-600"
-                                                    />
-                                                    <span>সেভ করা API Key মুছে শুধু ফ্রি লোকাল ইঞ্জিন ব্যবহার করুন</span>
-                                                </label>
-                                            )}
-                                        </div>
-
-                                        <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">Gemini মডেল নির্বাচন</label>
-                                            <select
-                                                value={form.data.gemini_model}
-                                                onChange={(e) => form.setData('gemini_model', e.target.value)}
-                                                className="w-full rounded-2xl border-slate-200 text-xs font-bold"
-                                            >
-                                                <option value="gemini-2.5-flash">gemini-2.5-flash (দ্রুত ও সেরা — প্রস্তাবিত)</option>
-                                                <option value="gemini-2.5-pro">gemini-2.5-pro (সবচেয়ে বুদ্ধিমান)</option>
-                                                <option value="gemini-2.0-flash">gemini-2.0-flash (হাই-স্পিড)</option>
-                                                <option value="gemini-2.0-flash-lite">gemini-2.0-flash-lite (সর্বনিম্ন খরচ)</option>
-                                            </select>
-                                        </div>
+                                    {/* 8 Provider Cards */}
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                                        {PROVIDER_CARDS.map((card) => {
+                                            const selected = form.data.ai_provider === card.id;
+                                            const configured = card.id === 'local' || Boolean(providerStatus[card.id]?.has_key);
+                                            return (
+                                                <button
+                                                    key={card.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        form.setData('ai_provider', card.id);
+                                                        form.setData('clear_active_key', false);
+                                                    }}
+                                                    className={`text-left p-3.5 rounded-2xl border transition-all space-y-1 ${
+                                                        selected
+                                                            ? 'emerald-gradient text-white border-transparent shadow-md'
+                                                            : 'bg-[#f9fdfb] hover:bg-white text-slate-800 border-emerald-100 hover:border-brand-400'
+                                                    }`}
+                                                >
+                                                    <div className="flex items-center justify-between gap-1">
+                                                        <span className="text-xs font-black truncate">{card.title}</span>
+                                                        <span
+                                                            className={`px-1.5 py-0.5 rounded-full text-[9px] font-black shrink-0 ${
+                                                                selected
+                                                                    ? 'bg-white/20 text-white'
+                                                                    : configured
+                                                                    ? 'bg-emerald-100 text-brand-700'
+                                                                    : 'bg-slate-200 text-slate-600'
+                                                            }`}
+                                                        >
+                                                            {configured && card.id !== 'local' ? '✓ রেডি' : card.badge}
+                                                        </span>
+                                                    </div>
+                                                    <p className={`text-[10px] leading-snug ${selected ? 'text-emerald-100' : 'text-slate-500'}`}>
+                                                        {card.desc}
+                                                    </p>
+                                                </button>
+                                            );
+                                        })}
                                     </div>
 
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                                    {/* Active Provider Credential & Model Box */}
+                                    {form.data.ai_provider === 'local' ? (
+                                        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 font-bold">
+                                            ✓ ফ্রি লোকাল স্মার্ট বাংলা ইঞ্জিন নির্বাচিত আছে—কোনো API Key বা খরচের প্রয়োজন নেই।
+                                        </div>
+                                    ) : (
+                                        <div className="p-4 sm:p-5 rounded-2xl bg-[#f9fdfb] border border-emerald-200/80 space-y-4 text-xs">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div className="font-black text-slate-900 flex items-center gap-1.5">
+                                                    <KeyRound className="w-4 h-4 text-brand-600" />
+                                                    <span>{selectedProviderMeta.title} কনফিগারেশন</span>
+                                                </div>
+                                                {selectedProviderMeta.getKeyUrl && (
+                                                    <a
+                                                        href={selectedProviderMeta.getKeyUrl}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="text-[11px] font-extrabold text-brand-700 hover:underline inline-flex items-center gap-1"
+                                                    >
+                                                        <span>API Key সংগ্রহ করুন</span>
+                                                        <ExternalLink className="w-3 h-3" />
+                                                    </a>
+                                                )}
+                                            </div>
+
+                                            {form.data.ai_provider === 'custom' && (
+                                                <div>
+                                                    <label className="block font-extrabold text-slate-700 mb-1">
+                                                        Custom API Base URL * (OpenAI-Compatible)
+                                                    </label>
+                                                    <input
+                                                        type="url"
+                                                        value={form.data.ai_custom_base_url}
+                                                        onChange={(e) => form.setData('ai_custom_base_url', e.target.value)}
+                                                        placeholder="https://api.example.com/v1/chat/completions"
+                                                        className="w-full rounded-2xl border-slate-200 font-mono text-xs bg-white"
+                                                    />
+                                                </div>
+                                            )}
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {selectedProviderMeta.keyField && (
+                                                    <div>
+                                                        <label className="block font-extrabold text-slate-700 mb-1">
+                                                            {selectedProviderMeta.title} API Key{' '}
+                                                            {selectedStatus.has_key ? `(সেভ করা: ${selectedStatus.masked_key})` : '*'}
+                                                        </label>
+                                                        <input
+                                                            type="password"
+                                                            value={form.data[selectedProviderMeta.keyField]}
+                                                            onChange={(e) =>
+                                                                selectedProviderMeta.keyField &&
+                                                                form.setData(selectedProviderMeta.keyField, e.target.value)
+                                                            }
+                                                            placeholder={
+                                                                selectedStatus.has_key
+                                                                    ? 'পরিবর্তন করতে নতুন Key লিখুন...'
+                                                                    : selectedProviderMeta.keyPlaceholder || 'API Key...'
+                                                            }
+                                                            className="w-full rounded-2xl border-slate-200 font-mono text-xs bg-white"
+                                                        />
+                                                        {selectedStatus.has_key && (
+                                                            <label className="inline-flex items-center gap-1.5 mt-1.5 text-[11px] text-rose-600 font-bold cursor-pointer">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={form.data.clear_active_key}
+                                                                    onChange={(e) => form.setData('clear_active_key', e.target.checked)}
+                                                                    className="rounded text-rose-600"
+                                                                />
+                                                                <span>এই প্রোভাইডারের সেভ করা API Key মুছে ফেলুন</span>
+                                                            </label>
+                                                        )}
+                                                    </div>
+                                                )}
+
+                                                {selectedProviderMeta.modelField && (
+                                                    <div>
+                                                        <label className="block font-extrabold text-slate-700 mb-1">
+                                                            মডেল (Model ID)
+                                                        </label>
+                                                        {selectedProviderMeta.modelPresets ? (
+                                                            <div className="space-y-1.5">
+                                                                <select
+                                                                    value={
+                                                                        selectedProviderMeta.modelPresets.some(
+                                                                            (m) => m.id === form.data[selectedProviderMeta.modelField!]
+                                                                        )
+                                                                            ? form.data[selectedProviderMeta.modelField!]
+                                                                            : '__custom__'
+                                                                    }
+                                                                    onChange={(e) => {
+                                                                        if (e.target.value !== '__custom__' && selectedProviderMeta.modelField) {
+                                                                            form.setData(selectedProviderMeta.modelField, e.target.value);
+                                                                        }
+                                                                    }}
+                                                                    className="w-full rounded-2xl border-slate-200 text-xs font-bold bg-white"
+                                                                >
+                                                                    {selectedProviderMeta.modelPresets.map((m) => (
+                                                                        <option key={m.id} value={m.id}>
+                                                                            {m.label}
+                                                                        </option>
+                                                                    ))}
+                                                                    <option value="__custom__">কাস্টম মডেল নাম নিচে লিখুন...</option>
+                                                                </select>
+                                                                <input
+                                                                    type="text"
+                                                                    value={form.data[selectedProviderMeta.modelField]}
+                                                                    onChange={(e) =>
+                                                                        selectedProviderMeta.modelField &&
+                                                                        form.setData(selectedProviderMeta.modelField, e.target.value)
+                                                                    }
+                                                                    placeholder="অথবা যেকোনো নতুন Model ID লিখুন..."
+                                                                    className="w-full rounded-xl border-slate-200 font-mono text-[11px] bg-white"
+                                                                />
+                                                            </div>
+                                                        ) : (
+                                                            <input
+                                                                type="text"
+                                                                value={form.data[selectedProviderMeta.modelField]}
+                                                                onChange={(e) =>
+                                                                    selectedProviderMeta.modelField &&
+                                                                    form.setData(selectedProviderMeta.modelField, e.target.value)
+                                                                }
+                                                                placeholder="যেমন: gpt-4o-mini বা llama-3.3-70b"
+                                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs bg-white"
+                                                            />
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Temperature, Tokens & Daily Rate Limits */}
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs pt-2 border-t border-emerald-50">
                                         <div>
                                             <label className="block font-extrabold text-slate-700 mb-1">ক্রিয়েটিভিটি (Temperature)</label>
                                             <input
@@ -437,6 +710,46 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                                                 className="w-full rounded-2xl border-slate-200 text-xs font-bold"
                                             />
                                         </div>
+                                    </div>
+                                </div>
+
+                                {/* 2. 7 Master AI Switches */}
+                                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-4">
+                                    <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                        <Sliders className="w-4 h-4 text-brand-600" /> সব AI মডিউল সুইচ (১ ক্লিকে কন্ট্রোল)
+                                    </h3>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                        {featureSwitches.map((sw) => {
+                                            const enabled = Boolean(form.data[sw.key]);
+                                            return (
+                                                <label
+                                                    key={sw.key}
+                                                    className={`flex items-start justify-between gap-3 p-4 rounded-2xl border cursor-pointer transition-all ${
+                                                        enabled ? 'bg-emerald-50/50 border-emerald-200' : 'bg-slate-50 border-slate-200'
+                                                    }`}
+                                                >
+                                                    <div className="space-y-0.5">
+                                                        <div className="text-xs font-black text-slate-900">{sw.title}</div>
+                                                        <p className="text-[11px] text-slate-500">{sw.desc}</p>
+                                                    </div>
+                                                    <div className="shrink-0">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={enabled}
+                                                            onChange={(e) => form.setData(sw.key, e.target.checked)}
+                                                            className="sr-only"
+                                                        />
+                                                        <span
+                                                            className={`inline-flex px-3 py-1 rounded-full text-[11px] font-extrabold ${
+                                                                enabled ? 'emerald-gradient text-white shadow-xs' : 'bg-slate-200 text-slate-600'
+                                                            }`}
+                                                        >
+                                                            {enabled ? 'চালু' : 'বন্ধ'}
+                                                        </span>
+                                                    </div>
+                                                </label>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             </div>
@@ -506,7 +819,6 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                                         value={form.data.ai_system_prompt}
                                         onChange={(e) => form.setData('ai_system_prompt', e.target.value)}
                                         className="w-full rounded-2xl border-slate-200 text-xs"
-                                        placeholder="তুমি ATRBD-এর অফিসিয়াল বাংলা AI সহকারী..."
                                     />
                                 </div>
 
@@ -531,7 +843,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                                 className="inline-flex items-center gap-2 px-7 py-3 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md hover:opacity-95 disabled:opacity-50"
                             >
                                 <Save className="w-4 h-4" />
-                                <span>{form.processing ? 'সংরক্ষণ হচ্ছে...' : 'সব AI সেটিংস সংরক্ষণ করুন'}</span>
+                                <span>{form.processing ? 'সংরক্ষণ হচ্ছে...' : 'সব AI প্রোভাইডার ও সেটিংস সেভ করুন'}</span>
                             </button>
                         </div>
                     </form>
@@ -543,7 +855,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                             {[
                                 { label: 'মোট AI রিকোয়েস্ট', val: stats.totalRequests, sub: `আজকে ${stats.todayRequests}টি` },
-                                { label: 'Gemini API উত্তর', val: stats.geminiRequests, sub: `লোকাল ফলব্যাক ${stats.localRequests}টি` },
+                                { label: 'এক্সটার্নাল AI উত্তর', val: stats.apiRequests, sub: `লোকাল ফলব্যাক ${stats.localRequests}টি` },
                                 { label: 'ক্যাপশন জেনারেট', val: stats.captionRequests, sub: 'বাংলা/ইংরেজি ক্যাপশন' },
                                 { label: 'নিউজ হেডলাইন AI', val: stats.headlineRequests, sub: 'নিউজ কার্ড শিরোনাম' },
                             ].map((card) => (
@@ -567,7 +879,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                                             type="text"
                                             value={logSearch}
                                             onChange={(e) => setLogSearch(e.target.value)}
-                                            placeholder="প্রম্পট বা ইউজার খুঁজুন..."
+                                            placeholder="প্রম্পট, প্রোভাইডার বা ইউজার খুঁজুন..."
                                             className="pl-8 pr-3 py-1.5 rounded-full border-slate-200 text-xs"
                                         />
                                     </div>
@@ -596,10 +908,10 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], aiConfig }: A
                                                     </span>
                                                     <span
                                                         className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                                                            l.engine === 'gemini' ? 'bg-purple-50 text-purple-700' : 'bg-slate-100 text-slate-600'
+                                                            l.engine !== 'local' ? 'bg-purple-50 text-purple-700' : 'bg-slate-100 text-slate-600'
                                                         }`}
                                                     >
-                                                        {l.engine === 'gemini' ? `Gemini (${l.model || 'flash'})` : 'Local Smart'}
+                                                        {l.engine !== 'local' ? `${l.engine.toUpperCase()} (${l.model || 'API'})` : 'Local Smart'}
                                                     </span>
                                                     <span className="text-[11px] font-bold text-slate-700">
                                                         {l.user ? l.user.name : `গেস্ট (${l.ip_address || '-'})`}

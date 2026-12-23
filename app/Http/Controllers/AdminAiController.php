@@ -4,12 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\AiChatLog;
 use App\Models\PlatformSetting;
+use App\Services\AiProviderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -33,15 +33,43 @@ class AdminAiController extends Controller implements HasMiddleware
         ];
     }
 
+    private function maskKey(string $key): string
+    {
+        $clean = trim($key);
+        if ($clean === '') {
+            return '';
+        }
+        if (strlen($clean) <= 10) {
+            return str_repeat('•', strlen($clean));
+        }
+
+        return substr($clean, 0, 6).'••••••••'.substr($clean, -4);
+    }
+
     /**
      * Unified Super Admin AI Control Center (/admin/ai)
      */
-    public function index(): Response
+    public function index(AiProviderService $aiService): Response
     {
-        $savedKey = trim((string) (PlatformSetting::get('gemini_api_key') ?: config('services.gemini.key', '')));
-        $maskedKey = $savedKey !== ''
-            ? substr($savedKey, 0, 6).'••••••••'.substr($savedKey, -4)
-            : '';
+        $activeCfg = $aiService->activeConfig();
+
+        $keyMap = [
+            'gemini' => trim((string) (PlatformSetting::get('gemini_api_key') ?: config('services.gemini.key', ''))),
+            'openai' => trim((string) PlatformSetting::get('openai_api_key', '')),
+            'groq' => trim((string) PlatformSetting::get('groq_api_key', '')),
+            'openrouter' => trim((string) PlatformSetting::get('openrouter_api_key', '')),
+            'deepseek' => trim((string) PlatformSetting::get('deepseek_api_key', '')),
+            'claude' => trim((string) PlatformSetting::get('claude_api_key', '')),
+            'custom' => trim((string) PlatformSetting::get('ai_custom_api_key', '')),
+        ];
+
+        $providerStatus = [];
+        foreach ($keyMap as $prov => $k) {
+            $providerStatus[$prov] = [
+                'has_key' => $k !== '',
+                'masked_key' => $this->maskKey($k),
+            ];
+        }
 
         $hasLogs = Schema::hasTable('ai_chat_logs');
         $today = now('Asia/Dhaka')->startOfDay()->utc();
@@ -49,7 +77,7 @@ class AdminAiController extends Controller implements HasMiddleware
         $stats = [
             'totalRequests' => $hasLogs ? AiChatLog::count() : 0,
             'todayRequests' => $hasLogs ? AiChatLog::where('created_at', '>=', $today)->count() : 0,
-            'geminiRequests' => $hasLogs ? AiChatLog::where('engine', 'gemini')->count() : 0,
+            'apiRequests' => $hasLogs ? AiChatLog::where('engine', '!=', 'local')->count() : 0,
             'localRequests' => $hasLogs ? AiChatLog::where('engine', 'local')->count() : 0,
             'captionRequests' => $hasLogs ? AiChatLog::where('mode', 'caption')->count() : 0,
             'headlineRequests' => $hasLogs ? AiChatLog::where('mode', 'headline')->count() : 0,
@@ -78,7 +106,15 @@ class AdminAiController extends Controller implements HasMiddleware
             'isSuperAdmin' => (bool) Auth::user()?->isSuperAdmin(),
             'stats' => $stats,
             'logs' => $logs,
+            'providerStatus' => $providerStatus,
+            'activeEngine' => [
+                'provider' => $activeCfg['provider'],
+                'name' => $activeCfg['name'],
+                'model' => $activeCfg['model'],
+                'configured' => $activeCfg['configured'],
+            ],
             'aiConfig' => [
+                'ai_provider' => (string) PlatformSetting::get('ai_provider', 'gemini'),
                 'ai_assistant_enabled' => (bool) PlatformSetting::get('ai_assistant_enabled', true),
                 'ai_chat_widget_enabled' => (bool) PlatformSetting::get('ai_chat_widget_enabled', true),
                 'ai_studio_page_enabled' => (bool) PlatformSetting::get('ai_studio_page_enabled', true),
@@ -86,9 +122,14 @@ class AdminAiController extends Controller implements HasMiddleware
                 'ai_news_headline_enabled' => (bool) PlatformSetting::get('ai_news_headline_enabled', true),
                 'enable_ai_bg_removal' => (bool) PlatformSetting::get('enable_ai_bg_removal', true),
                 'ai_auto_center_enabled' => (bool) PlatformSetting::get('ai_auto_center_enabled', true),
-                'has_gemini_key' => $savedKey !== '',
-                'masked_gemini_key' => $maskedKey,
-                'gemini_model' => (string) PlatformSetting::get('gemini_model', config('services.gemini.model', 'gemini-2.5-flash')),
+                'gemini_model' => (string) PlatformSetting::get('gemini_model', 'gemini-2.5-flash'),
+                'openai_model' => (string) PlatformSetting::get('openai_model', 'gpt-4o-mini'),
+                'groq_model' => (string) PlatformSetting::get('groq_model', 'llama-3.3-70b-versatile'),
+                'openrouter_model' => (string) PlatformSetting::get('openrouter_model', 'meta-llama/llama-3.3-70b-instruct:free'),
+                'deepseek_model' => (string) PlatformSetting::get('deepseek_model', 'deepseek-chat'),
+                'claude_model' => (string) PlatformSetting::get('claude_model', 'claude-3-5-haiku-latest'),
+                'ai_custom_base_url' => (string) PlatformSetting::get('ai_custom_base_url', ''),
+                'ai_custom_model' => (string) PlatformSetting::get('ai_custom_model', ''),
                 'ai_temperature' => (float) PlatformSetting::get('ai_temperature', '0.7'),
                 'ai_max_tokens' => (int) PlatformSetting::get('ai_max_tokens', 512),
                 'ai_daily_limit_free' => (int) PlatformSetting::get('ai_daily_limit_free', 30),
@@ -108,11 +149,12 @@ class AdminAiController extends Controller implements HasMiddleware
     }
 
     /**
-     * Save all unified AI Control Center settings
+     * Save all unified AI Control Center settings (Multi-Provider + Switches + Knowledge Base)
      */
     public function saveSettings(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'ai_provider' => ['required', 'in:gemini,openai,groq,openrouter,deepseek,claude,custom,local'],
             'ai_assistant_enabled' => ['required', 'boolean'],
             'ai_chat_widget_enabled' => ['required', 'boolean'],
             'ai_studio_page_enabled' => ['required', 'boolean'],
@@ -121,8 +163,21 @@ class AdminAiController extends Controller implements HasMiddleware
             'enable_ai_bg_removal' => ['required', 'boolean'],
             'ai_auto_center_enabled' => ['required', 'boolean'],
             'gemini_api_key' => ['nullable', 'string', 'max:255'],
-            'clear_gemini_key' => ['nullable', 'boolean'],
-            'gemini_model' => ['required', 'string', 'in:gemini-2.5-flash,gemini-2.5-pro,gemini-2.0-flash,gemini-2.0-flash-lite'],
+            'openai_api_key' => ['nullable', 'string', 'max:255'],
+            'groq_api_key' => ['nullable', 'string', 'max:255'],
+            'openrouter_api_key' => ['nullable', 'string', 'max:255'],
+            'deepseek_api_key' => ['nullable', 'string', 'max:255'],
+            'claude_api_key' => ['nullable', 'string', 'max:255'],
+            'ai_custom_api_key' => ['nullable', 'string', 'max:255'],
+            'clear_active_key' => ['nullable', 'boolean'],
+            'gemini_model' => ['nullable', 'string', 'max:120'],
+            'openai_model' => ['nullable', 'string', 'max:120'],
+            'groq_model' => ['nullable', 'string', 'max:120'],
+            'openrouter_model' => ['nullable', 'string', 'max:150'],
+            'deepseek_model' => ['nullable', 'string', 'max:120'],
+            'claude_model' => ['nullable', 'string', 'max:120'],
+            'ai_custom_base_url' => ['nullable', 'url', 'max:400'],
+            'ai_custom_model' => ['nullable', 'string', 'max:150'],
             'ai_temperature' => ['required', 'numeric', 'min:0', 'max:1.5'],
             'ai_max_tokens' => ['required', 'integer', 'min:100', 'max:2048'],
             'ai_daily_limit_free' => ['required', 'integer', 'min:5', 'max:5000'],
@@ -135,6 +190,8 @@ class AdminAiController extends Controller implements HasMiddleware
             'ai_system_prompt' => ['nullable', 'string', 'max:3000'],
             'ai_knowledge_base' => ['nullable', 'string', 'max:5000'],
         ]);
+
+        PlatformSetting::set('ai_provider', (string) $validated['ai_provider'], 'string');
 
         $booleans = [
             'ai_assistant_enabled',
@@ -149,13 +206,43 @@ class AdminAiController extends Controller implements HasMiddleware
             PlatformSetting::set($key, (bool) $validated[$key], 'boolean');
         }
 
-        if ($request->boolean('clear_gemini_key')) {
-            PlatformSetting::set('gemini_api_key', '', 'string');
-        } elseif (! empty($validated['gemini_api_key'])) {
-            PlatformSetting::set('gemini_api_key', trim((string) $validated['gemini_api_key']), 'string');
+        $apiKeys = [
+            'gemini' => 'gemini_api_key',
+            'openai' => 'openai_api_key',
+            'groq' => 'groq_api_key',
+            'openrouter' => 'openrouter_api_key',
+            'deepseek' => 'deepseek_api_key',
+            'claude' => 'claude_api_key',
+            'custom' => 'ai_custom_api_key',
+        ];
+        $activeProvider = (string) $validated['ai_provider'];
+
+        if ($request->boolean('clear_active_key') && isset($apiKeys[$activeProvider])) {
+            PlatformSetting::set($apiKeys[$activeProvider], '', 'string');
+        } else {
+            foreach ($apiKeys as $settingKey) {
+                if (! empty($validated[$settingKey])) {
+                    PlatformSetting::set($settingKey, trim((string) $validated[$settingKey]), 'string');
+                }
+            }
         }
 
-        PlatformSetting::set('gemini_model', (string) $validated['gemini_model'], 'string');
+        $modelFields = [
+            'gemini_model',
+            'openai_model',
+            'groq_model',
+            'openrouter_model',
+            'deepseek_model',
+            'claude_model',
+            'ai_custom_base_url',
+            'ai_custom_model',
+        ];
+        foreach ($modelFields as $mf) {
+            if (array_key_exists($mf, $validated)) {
+                PlatformSetting::set($mf, trim((string) ($validated[$mf] ?? '')), 'string');
+            }
+        }
+
         PlatformSetting::set('ai_temperature', (string) $validated['ai_temperature'], 'string');
         PlatformSetting::set('ai_max_tokens', (int) $validated['ai_max_tokens'], 'integer');
         PlatformSetting::set('ai_daily_limit_free', (int) $validated['ai_daily_limit_free'], 'integer');
@@ -169,73 +256,43 @@ class AdminAiController extends Controller implements HasMiddleware
         PlatformSetting::set('ai_knowledge_base', (string) ($validated['ai_knowledge_base'] ?? ''), 'string');
         PlatformSetting::clearCache();
 
-        return back()->with('success', 'ATRBD AI কন্ট্রোল সেন্টারের সব সেটিংস সফলভাবে সংরক্ষিত হয়েছে!');
+        return back()->with('success', 'ATRBD AI কন্ট্রোল সেন্টারের সব প্রোভাইডার ও সেটিংস সফলভাবে সংরক্ষিত হয়েছে!');
     }
 
     /**
-     * 1-Click Live Gemini API Connection Test
+     * 1-Click Live Connection Test for ANY AI Provider
      */
-    public function testConnection(Request $request): RedirectResponse
+    public function testConnection(Request $request, AiProviderService $aiService): RedirectResponse
     {
-        $inputKey = trim((string) $request->input('gemini_api_key', ''));
-        $apiKey = $inputKey !== ''
-            ? $inputKey
-            : trim((string) (PlatformSetting::get('gemini_api_key') ?: config('services.gemini.key', '')));
+        $override = $request->only([
+            'ai_provider',
+            'gemini_api_key',
+            'openai_api_key',
+            'groq_api_key',
+            'openrouter_api_key',
+            'deepseek_api_key',
+            'claude_api_key',
+            'ai_custom_api_key',
+            'gemini_model',
+            'openai_model',
+            'groq_model',
+            'openrouter_model',
+            'deepseek_model',
+            'claude_model',
+            'ai_custom_base_url',
+            'ai_custom_model',
+        ]);
 
-        $model = trim((string) ($request->input('gemini_model') ?: PlatformSetting::get('gemini_model', 'gemini-2.5-flash')));
+        $res = $aiService->testConnection($override);
+        $nowStr = now('Asia/Dhaka')->format('d M Y, h:i A');
 
-        if ($apiKey === '') {
-            PlatformSetting::set('ai_last_test_status', 'failed', 'string');
-            PlatformSetting::set('ai_last_test_message', 'কোনো Gemini API Key সেট করা নেই (লোকাল স্মার্ট ইঞ্জিন চালু আছে)।', 'string');
-            PlatformSetting::set('ai_last_test_at', now('Asia/Dhaka')->format('d M Y, h:i A'), 'string');
+        PlatformSetting::set('ai_last_test_status', $res['ok'] ? 'connected' : 'failed', 'string');
+        PlatformSetting::set('ai_last_test_message', $res['message'], 'string');
+        PlatformSetting::set('ai_last_test_at', $nowStr, 'string');
 
-            return back()->with('error', 'Gemini API Key ফাঁকা আছে! আগে API Key দিয়ে সেভ বা টেস্ট করুন।');
-        }
-
-        try {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
-            $response = Http::withOptions(['force_ip_resolve' => 'v4'])
-                ->timeout(12)
-                ->withHeaders(['x-goog-api-key' => $apiKey])
-                ->post($url, [
-                    'contents' => [
-                        [
-                            'role' => 'user',
-                            'parts' => [['text' => 'Say "ATRBD AI কানেক্টেড!" in 4 words only.']],
-                        ],
-                    ],
-                    'generationConfig' => [
-                        'maxOutputTokens' => 40,
-                    ],
-                ]);
-
-            $nowStr = now('Asia/Dhaka')->format('d M Y, h:i A');
-
-            if ($response->successful()) {
-                $reply = trim((string) ($response->json('candidates.0.content.parts.0.text') ?? 'OK'));
-                $msg = "Gemini ({$model}) সক্রিয় আছে! রেসপন্স: {$reply}";
-                PlatformSetting::set('ai_last_test_status', 'connected', 'string');
-                PlatformSetting::set('ai_last_test_message', $msg, 'string');
-                PlatformSetting::set('ai_last_test_at', $nowStr, 'string');
-
-                return back()->with('success', '✅ '.$msg);
-            }
-
-            $errMsg = (string) ($response->json('error.message') ?? 'HTTP '.$response->status());
-            $msg = "Gemini API ব্যর্থ [HTTP {$response->status()}]: {$errMsg}";
-            PlatformSetting::set('ai_last_test_status', 'failed', 'string');
-            PlatformSetting::set('ai_last_test_message', $msg, 'string');
-            PlatformSetting::set('ai_last_test_at', $nowStr, 'string');
-
-            return back()->with('error', '❌ '.$msg);
-        } catch (\Throwable $e) {
-            $msg = 'সার্ভার সংযোগ ব্যর্থ: '.$e->getMessage();
-            PlatformSetting::set('ai_last_test_status', 'failed', 'string');
-            PlatformSetting::set('ai_last_test_message', $msg, 'string');
-            PlatformSetting::set('ai_last_test_at', now('Asia/Dhaka')->format('d M Y, h:i A'), 'string');
-
-            return back()->with('error', '❌ '.$msg);
-        }
+        return $res['ok']
+            ? back()->with('success', '✅ '.$res['message'])
+            : back()->with('error', '❌ '.$res['message']);
     }
 
     /**

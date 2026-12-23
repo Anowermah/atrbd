@@ -33,6 +33,7 @@ interface Props {
         headline_enabled?: boolean;
         bg_removal_enabled?: boolean;
         gemini_configured?: boolean;
+        provider_name?: string;
         daily_limit?: number;
         remaining_today?: number;
     };
@@ -296,7 +297,7 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                             </span>
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25">
                                 <Cpu className="w-3.5 h-3.5 text-emerald-200" />
-                                {aiSettings.gemini_configured ? 'Gemini AI সক্রিয়' : 'স্মার্ট বাংলা AI ইঞ্জিন'}
+                                {aiSettings.provider_name || (aiSettings.gemini_configured ? 'Gemini AI সক্রিয়' : 'স্মার্ট বাংলা AI ইঞ্জিন')}
                             </span>
                             {remainingToday < 9000 && (
                                 <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30">

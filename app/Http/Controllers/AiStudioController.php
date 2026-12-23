@@ -8,10 +8,10 @@ use App\Models\Category;
 use App\Models\DesignResource;
 use App\Models\PlatformSetting;
 use App\Models\UserSubscription;
+use App\Services\AiProviderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -39,7 +39,7 @@ class AiStudioController extends Controller
             ->get();
 
         $limitInfo = $this->resolveDailyQuota(request());
-        $geminiConfigured = trim((string) (PlatformSetting::get('gemini_api_key') ?: config('services.gemini.key', ''))) !== '';
+        $activeAi = app(AiProviderService::class)->activeConfig();
 
         return Inertia::render('AiStudio/Index', [
             'categories' => $categories,
@@ -54,7 +54,8 @@ class AiStudioController extends Controller
                 'caption_enabled' => (bool) PlatformSetting::get('ai_caption_generator_enabled', true),
                 'headline_enabled' => (bool) PlatformSetting::get('ai_news_headline_enabled', true),
                 'bg_removal_enabled' => (bool) PlatformSetting::get('enable_ai_bg_removal', true),
-                'gemini_configured' => $geminiConfigured,
+                'gemini_configured' => $activeAi['configured'],
+                'provider_name' => $activeAi['configured'] ? $activeAi['name'] : 'স্মার্ট বাংলা AI',
                 'daily_limit' => $limitInfo['limit'],
                 'remaining_today' => $limitInfo['remaining'],
             ],
@@ -241,18 +242,18 @@ class AiStudioController extends Controller
             $resources = $this->findMatchingResources($message);
             $actions = $this->detectSmartActions($message);
 
-            $geminiKey = trim((string) (PlatformSetting::get('gemini_api_key') ?: config('services.gemini.key', '')));
-            $model = (string) PlatformSetting::get('gemini_model', config('services.gemini.model', 'gemini-2.5-flash'));
+            $aiService = app(AiProviderService::class);
+            $activeCfg = $aiService->activeConfig();
 
-            if ($geminiKey !== '') {
-                $geminiReply = $this->callGeminiChat($geminiKey, $model, $message, $history, $campaigns, $resources, $isBengali);
-                if (! empty($geminiReply)) {
-                    $this->logAiUsage($request, 'chat', $message, $geminiReply, 'gemini', $model, count($campaigns));
+            if ($activeCfg['configured']) {
+                $aiResult = $this->callActiveAiChat($aiService, $message, $history, $campaigns, $resources, $isBengali);
+                if ($aiResult['ok'] && ! empty($aiResult['text'])) {
+                    $this->logAiUsage($request, 'chat', $message, $aiResult['text'], $aiResult['provider'], $aiResult['model'], count($campaigns));
 
                     return response()->json([
                         'success' => true,
-                        'reply' => $geminiReply,
-                        'engine' => 'gemini',
+                        'reply' => $aiResult['text'],
+                        'engine' => $aiResult['provider'],
                         'campaigns' => $campaigns,
                         'resources' => $resources,
                         'actions' => $actions,
@@ -316,23 +317,22 @@ class AiStudioController extends Controller
         $tone = (string) ($validated['tone'] ?? 'warm');
         $lang = (string) ($validated['language'] ?? 'bn');
 
-        $geminiKey = trim((string) (PlatformSetting::get('gemini_api_key') ?: config('services.gemini.key', '')));
-        $model = (string) PlatformSetting::get('gemini_model', config('services.gemini.model', 'gemini-2.5-flash'));
+        $aiService = app(AiProviderService::class);
         $promptSummary = "{$occasion}".($topic !== '' ? " — {$topic}" : '');
 
-        if ($geminiKey !== '') {
+        if ($aiService->activeConfig()['configured']) {
             $aiPrompt = $lang === 'bn'
                 ? "তুমি একজন প্রফেশনাল বাংলা সোশ্যাল মিডিয়া কপিরাইটার। নিচের বিষয়ের জন্য ৩টি আলাদা, হৃদয়গ্রাহী ও আকর্ষণীয় বাংলা ক্যাপশন (প্রতিটির শেষে ৩-৪টি হ্যাশট্যাগসহ) লিখে দাও। শুধু JSON অ্যারে রিটার্ন করো: [\"ক্যাপশন ১\", \"ক্যাপশন ২\", \"ক্যাপশন ৩\"]।\nউপলক্ষ: {$occasion}\nটোন: {$tone}\nবিস্তারিত: ".($topic !== '' ? $topic : 'সাধারণ শুভেচ্ছা ও পোস্টার')
                 : "You are a social media copywriter. Write 3 distinct, engaging English captions with 3-4 hashtags each. Return ONLY a valid JSON array of 3 strings.\nOccasion: {$occasion}\nTone: {$tone}\nDetails: ".($topic !== '' ? $topic : 'General greeting');
 
-            $raw = $this->callGeminiRaw($geminiKey, $model, $aiPrompt, 600);
-            $parsed = $this->extractJsonStringList($raw);
-            if (! empty($parsed)) {
-                $this->logAiUsage($request, 'caption', $promptSummary, $parsed[0], 'gemini', $model, count($parsed));
+            $gen = $aiService->generateText($aiPrompt, 600);
+            $parsed = $this->extractJsonStringList($gen['text']);
+            if ($gen['ok'] && ! empty($parsed)) {
+                $this->logAiUsage($request, 'caption', $promptSummary, $parsed[0], $gen['provider'], $gen['model'], count($parsed));
 
                 return response()->json([
                     'success' => true,
-                    'engine' => 'gemini',
+                    'engine' => $gen['provider'],
                     'captions' => array_slice($parsed, 0, 3),
                     'remaining_today' => max(0, $quota['remaining'] - 1),
                 ]);
@@ -372,19 +372,18 @@ class AiStudioController extends Controller
         $newsText = trim($validated['news_text']);
         $style = (string) ($validated['style'] ?? 'breaking');
 
-        $geminiKey = trim((string) (PlatformSetting::get('gemini_api_key') ?: config('services.gemini.key', '')));
-        $model = (string) PlatformSetting::get('gemini_model', config('services.gemini.model', 'gemini-2.5-flash'));
+        $aiService = app(AiProviderService::class);
 
-        if ($geminiKey !== '') {
+        if ($aiService->activeConfig()['configured']) {
             $aiPrompt = "তুমি একজন অভিজ্ঞ বাংলাদেশি নিউজ এডিটর। নিচের খবরের জন্য সোশ্যাল মিডিয়া ফটো কার্ডের উপযোগী ৩টি সংক্ষিপ্ত ও আকর্ষণীয় বাংলা শিরোনাম (প্রতিটি সর্বোচ্চ ১২ শব্দের), এবং প্রতিটি শিরোনামের জন্য ১টি সংক্ষিপ্ত সাবটাইটেল (সর্বোচ্চ ১৫ শব্দের) তৈরি করো। স্টাইল: {$style}। শুধু JSON অ্যারে রিটার্ন করো: [{\"headline\":\"...\",\"subtitle\":\"...\"}]।\n\nখবর:\n{$newsText}";
-            $raw = $this->callGeminiRaw($geminiKey, $model, $aiPrompt, 600);
-            $items = $this->extractJsonHeadlineList($raw);
-            if (! empty($items)) {
-                $this->logAiUsage($request, 'headline', mb_strimwidth($newsText, 0, 180, '...'), $items[0]['headline'], 'gemini', $model, count($items));
+            $gen = $aiService->generateText($aiPrompt, 600);
+            $items = $this->extractJsonHeadlineList($gen['text']);
+            if ($gen['ok'] && ! empty($items)) {
+                $this->logAiUsage($request, 'headline', mb_strimwidth($newsText, 0, 180, '...'), $items[0]['headline'], $gen['provider'], $gen['model'], count($items));
 
                 return response()->json([
                     'success' => true,
-                    'engine' => 'gemini',
+                    'engine' => $gen['provider'],
                     'items' => array_slice($items, 0, 3),
                     'remaining_today' => max(0, $quota['remaining'] - 1),
                 ]);
@@ -415,118 +414,57 @@ class AiStudioController extends Controller
     }
 
     /**
-     * Call Gemini API with multi-turn conversation history, custom system prompt & site knowledge base
+     * Call active AI provider with multi-turn history, custom system prompt & site knowledge base
      *
      * @param  array<int, array<string, mixed>>  $history
      * @param  array<int, array<string, mixed>>  $campaigns
      * @param  array<int, array<string, mixed>>  $resources
+     * @return array{ok: bool, text: ?string, provider: string, model: string, error: ?string}
      */
-    protected function callGeminiChat(
-        string $apiKey,
-        string $model,
+    protected function callActiveAiChat(
+        AiProviderService $aiService,
         string $message,
         array $history,
         array $campaigns,
         array $resources,
         bool $isBengali,
-    ): ?string {
-        try {
-            $campaignTitles = array_map(
-                fn ($c) => ($c['title_bn'] ?? '') !== '' ? "{$c['title_bn']} ({$c['title']})" : ($c['title'] ?? ''),
-                array_slice($campaigns, 0, 4)
-            );
-            $resourceTitles = array_map(
-                fn ($r) => ($r['title_bn'] ?? '') !== '' ? $r['title_bn'] : ($r['title'] ?? ''),
-                array_slice($resources, 0, 3)
-            );
+    ): array {
+        $campaignTitles = array_map(
+            fn ($c) => ($c['title_bn'] ?? '') !== '' ? "{$c['title_bn']} ({$c['title']})" : ($c['title'] ?? ''),
+            array_slice($campaigns, 0, 4)
+        );
+        $resourceTitles = array_map(
+            fn ($r) => ($r['title_bn'] ?? '') !== '' ? $r['title_bn'] : ($r['title'] ?? ''),
+            array_slice($resources, 0, 3)
+        );
 
-            $customPrompt = trim((string) PlatformSetting::get('ai_system_prompt', ''));
-            $knowledgeBase = trim((string) PlatformSetting::get('ai_knowledge_base', ''));
-            $temperature = max(0.0, min(1.5, (float) PlatformSetting::get('ai_temperature', '0.7')));
-            $maxTokens = max(120, min(2048, (int) PlatformSetting::get('ai_max_tokens', 512)));
+        $customPrompt = trim((string) PlatformSetting::get('ai_system_prompt', ''));
+        $knowledgeBase = trim((string) PlatformSetting::get('ai_knowledge_base', ''));
 
-            $langInstruction = $isBengali
-                ? 'সর্বদা ভদ্র, স্বাভাবিক ও সংক্ষিপ্ত বাংলায় উত্তর দাও (সর্বোচ্চ ৩টি সংক্ষিপ্ত বাক্য)।'
-                : 'Always reply in friendly, concise English (max 3 short sentences).';
+        $langInstruction = $isBengali
+            ? 'সর্বদা ভদ্র, স্বাভাবিক ও সংক্ষিপ্ত বাংলায় উত্তর দাও (সর্বোচ্চ ৩টি সংক্ষিপ্ত বাক্য)।'
+            : 'Always reply in friendly, concise English (max 3 short sentences).';
 
-            $systemText = ($customPrompt !== '' ? $customPrompt : 'You are ATRBD AI Assistant for atrbd.com.')
-                ."\n{$langInstruction}"
-                .($knowledgeBase !== '' ? "\n\nPlatform Knowledge Base:\n{$knowledgeBase}" : '')
-                .(! empty($campaignTitles) ? "\n\nMatched Frames: ".implode(', ', $campaignTitles) : '')
-                .(! empty($resourceTitles) ? "\nMatched Design Resources: ".implode(', ', $resourceTitles) : '');
+        $systemText = ($customPrompt !== '' ? $customPrompt : 'You are ATRBD AI Assistant for atrbd.com.')
+            ."\n{$langInstruction}"
+            .($knowledgeBase !== '' ? "\n\nPlatform Knowledge Base:\n{$knowledgeBase}" : '')
+            .(! empty($campaignTitles) ? "\n\nMatched Frames: ".implode(', ', $campaignTitles) : '')
+            .(! empty($resourceTitles) ? "\nMatched Design Resources: ".implode(', ', $resourceTitles) : '');
 
-            $contents = [];
-            foreach (array_slice($history, -6) as $turn) {
-                $turnText = trim((string) ($turn['text'] ?? ''));
-                if ($turnText === '') {
-                    continue;
-                }
-                $role = (($turn['sender'] ?? 'user') === 'bot') ? 'model' : 'user';
-                $contents[] = [
-                    'role' => $role,
-                    'parts' => [['text' => mb_strimwidth($turnText, 0, 500, '')]],
-                ];
+        $turns = [];
+        foreach (array_slice($history, -6) as $turn) {
+            $turnText = trim((string) ($turn['text'] ?? ''));
+            if ($turnText === '') {
+                continue;
             }
-            $contents[] = [
-                'role' => 'user',
-                'parts' => [['text' => $message]],
+            $turns[] = [
+                'role' => (($turn['sender'] ?? 'user') === 'bot') ? 'assistant' : 'user',
+                'text' => mb_strimwidth($turnText, 0, 500, ''),
             ];
-
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
-            $response = Http::withOptions(['force_ip_resolve' => 'v4'])
-                ->timeout(10)
-                ->withHeaders(['x-goog-api-key' => $apiKey])
-                ->post($url, [
-                    'system_instruction' => [
-                        'parts' => [['text' => $systemText]],
-                    ],
-                    'contents' => $contents,
-                    'generationConfig' => [
-                        'temperature' => $temperature,
-                        'maxOutputTokens' => $maxTokens,
-                    ],
-                ]);
-
-            if ($response->successful()) {
-                $text = trim((string) ($response->json('candidates.0.content.parts.0.text') ?? ''));
-
-                return $text !== '' ? $text : null;
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Gemini API chat error: '.$e->getMessage());
         }
+        $turns[] = ['role' => 'user', 'text' => $message];
 
-        return null;
-    }
-
-    protected function callGeminiRaw(string $apiKey, string $model, string $prompt, int $maxTokens = 600): ?string
-    {
-        try {
-            $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent";
-            $response = Http::withOptions(['force_ip_resolve' => 'v4'])
-                ->timeout(12)
-                ->withHeaders(['x-goog-api-key' => $apiKey])
-                ->post($url, [
-                    'contents' => [
-                        [
-                            'role' => 'user',
-                            'parts' => [['text' => $prompt]],
-                        ],
-                    ],
-                    'generationConfig' => [
-                        'temperature' => 0.75,
-                        'maxOutputTokens' => $maxTokens,
-                    ],
-                ]);
-
-            if ($response->successful()) {
-                return trim((string) ($response->json('candidates.0.content.parts.0.text') ?? ''));
-            }
-        } catch (\Throwable $e) {
-            Log::warning('Gemini raw generation warning: '.$e->getMessage());
-        }
-
-        return null;
+        return $aiService->chat($systemText, $turns);
     }
 
     /**
