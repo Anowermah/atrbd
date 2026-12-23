@@ -16,9 +16,11 @@ use App\Models\SubscriptionPlan;
 use App\Models\SupportMessage;
 use App\Models\TutorialVideo;
 use App\Models\User;
+use App\Models\UserNewsBrand;
 use App\Models\UserNotification;
 use App\Models\WalletTransaction;
 use App\Services\BkashPaymentService;
+use App\Services\DailyAutoPostService;
 use App\Services\FinanceAccountingService;
 use App\Services\NewsCardTemplateSeederService;
 use App\Services\PlatformStarterDataService;
@@ -97,7 +99,35 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
             'polls' => Poll::latest()->take(50)->get(),
             'tutorials' => TutorialVideo::orderBy('sort_order')->orderByDesc('id')->get(),
             'routines' => ExamRoutine::latest()->take(50)->get(),
-            'plans' => SubscriptionPlan::orderBy('sort_order')->get(),
+            'plans' => SubscriptionPlan::orderBy('sort_order')->orderBy('id')->get(),
+            'packPricing' => is_array(PlatformSetting::get('pack_pricing'))
+                ? array_merge(PlatformSetting::defaults()['pack_pricing'], PlatformSetting::get('pack_pricing'))
+                : PlatformSetting::defaults()['pack_pricing'],
+            'autopostConfig' => [
+                'daily_card_enabled' => (bool) PlatformSetting::get('daily_card_enabled', true),
+                'daily_autopost_enabled' => (bool) PlatformSetting::get('daily_autopost_enabled', true),
+                'daily_autopost_require_pro' => (bool) PlatformSetting::get('daily_autopost_require_pro', true),
+            ],
+            'autopostBrands' => Schema::hasTable('user_news_brands')
+                ? UserNewsBrand::with('user:id,name,email')
+                    ->latest('updated_at')
+                    ->take(50)
+                    ->get()
+                    ->map(fn (UserNewsBrand $b) => [
+                        'id' => $b->id,
+                        'org_name' => $b->org_name ?: ($b->user?->name ?? 'User'),
+                        'user' => $b->user,
+                        'daily_autopost_enabled' => (bool) $b->daily_autopost_enabled,
+                        'daily_autopost_time' => $b->daily_autopost_time ?: '08:00',
+                        'daily_autopost_district' => $b->daily_autopost_district ?: 'dhaka',
+                        'has_telegram' => ! empty($b->telegram_bot_token) && ! empty($b->telegram_channel_id),
+                        'has_facebook' => ! empty($b->fb_page_id) && ! empty($b->fb_page_access_token),
+                        'has_webhook' => ! empty($b->autopost_webhook_url),
+                        'last_run_at' => $b->daily_autopost_last_run_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
+                        'last_status' => $b->daily_autopost_last_status,
+                        'last_message' => $b->daily_autopost_last_message,
+                    ])
+                : [],
             'portals' => Schema::hasTable('portal_automations')
                 ? PortalAutomation::with('user:id,name,email')->latest()->take(50)->get()
                 : [],
@@ -465,6 +495,52 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         return back()->with('success', 'ডিজাইন রিসোর্স মুছে ফেলা হয়েছে।');
     }
 
+    public function storePlan(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:120',
+            'name_bn' => 'required|string|max:150',
+            'billing_cycle' => 'required|in:weekly,biweekly,monthly,quarterly,yearly,lifetime',
+            'price' => 'required|numeric|min:0|max:100000',
+            'duration_days' => 'required|integer|min:1|max:3650',
+            'reel_limit' => 'required|integer|min:0|max:100000',
+            'ai_voice_limit' => 'required|integer|min:0|max:100000',
+            'features_text' => 'nullable|string|max:3000',
+            'is_popular' => 'boolean',
+            'is_active' => 'boolean',
+        ]);
+
+        $features = collect(preg_split('/\r\n|\r|\n/', (string) ($validated['features_text'] ?? '')))
+            ->map(fn ($line) => trim((string) $line))
+            ->filter()
+            ->values()
+            ->all();
+
+        $slugBase = Str::slug($validated['name']) ?: 'plan';
+        $slug = $slugBase;
+        $i = 1;
+        while (SubscriptionPlan::where('slug', $slug)->exists()) {
+            $slug = $slugBase.'-'.(++$i);
+        }
+
+        SubscriptionPlan::create([
+            'name' => $validated['name'],
+            'name_bn' => $validated['name_bn'],
+            'slug' => $slug,
+            'billing_cycle' => $validated['billing_cycle'],
+            'price' => (float) $validated['price'],
+            'duration_days' => (int) $validated['duration_days'],
+            'reel_limit' => (int) $validated['reel_limit'],
+            'ai_voice_limit' => (int) $validated['ai_voice_limit'],
+            'features' => $features,
+            'is_popular' => $request->boolean('is_popular'),
+            'is_active' => $request->boolean('is_active', true),
+            'sort_order' => (int) (SubscriptionPlan::max('sort_order') ?? 0) + 1,
+        ]);
+
+        return back()->with('success', 'নতুন সাবস্ক্রিপশন প্ল্যান তৈরি হয়েছে!');
+    }
+
     public function updatePlan(Request $request, int $id): RedirectResponse
     {
         $plan = SubscriptionPlan::findOrFail($id);
@@ -475,11 +551,12 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
             'duration_days' => 'required|integer|min:1|max:3650',
             'reel_limit' => 'required|integer|min:0|max:100000',
             'ai_voice_limit' => 'required|integer|min:0|max:100000',
+            'features_text' => 'nullable|string|max:3000',
             'is_popular' => 'boolean',
             'is_active' => 'boolean',
         ]);
 
-        $plan->update([
+        $payload = [
             'name_bn' => $validated['name_bn'],
             'price' => (float) $validated['price'],
             'duration_days' => (int) $validated['duration_days'],
@@ -487,9 +564,74 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
             'ai_voice_limit' => (int) $validated['ai_voice_limit'],
             'is_popular' => $request->boolean('is_popular'),
             'is_active' => $request->boolean('is_active'),
-        ]);
+        ];
+
+        if ($request->has('features_text')) {
+            $payload['features'] = collect(preg_split('/\r\n|\r|\n/', (string) ($validated['features_text'] ?? '')))
+                ->map(fn ($line) => trim((string) $line))
+                ->filter()
+                ->values()
+                ->all();
+        }
+
+        $plan->update($payload);
 
         return back()->with('success', 'সাবস্ক্রিপশন প্ল্যান আপডেট হয়েছে!');
+    }
+
+    public function destroyPlan(int $id): RedirectResponse
+    {
+        if (SubscriptionPlan::count() <= 1) {
+            return back()->with('error', 'কমপক্ষে ১টি সাবস্ক্রিপশন প্ল্যান চালু রাখতে হবে।');
+        }
+
+        SubscriptionPlan::findOrFail($id)->delete();
+
+        return back()->with('success', 'সাবস্ক্রিপশন প্ল্যান মুছে ফেলা হয়েছে।');
+    }
+
+    public function updatePackPricing(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'voice_10' => 'required|numeric|min:5|max:50000',
+            'voice_20' => 'required|numeric|min:5|max:50000',
+            'voice_50' => 'required|numeric|min:5|max:50000',
+            'voice_unit_default' => 'required|numeric|min:0.5|max:500',
+            'voice_unit_200' => 'required|numeric|min:0.5|max:500',
+            'voice_unit_500' => 'required|numeric|min:0.5|max:500',
+            'reel_10' => 'required|numeric|min:5|max:50000',
+            'reel_30' => 'required|numeric|min:5|max:50000',
+            'reel_100' => 'required|numeric|min:5|max:50000',
+            'reel_unit_default' => 'required|numeric|min:0.5|max:500',
+        ]);
+
+        $clean = [];
+        foreach ($validated as $k => $v) {
+            $clean[$k] = round((float) $v, 2);
+        }
+
+        PlatformSetting::set('pack_pricing', $clean, 'json');
+        PlatformSetting::clearCache();
+
+        return back()->with('success', 'AI কণ্ঠ ও রিল প্যাকের মূল্য সফলভাবে আপডেট হয়েছে!');
+    }
+
+    public function toggleAutoPostBrand(int $id): RedirectResponse
+    {
+        $brand = UserNewsBrand::findOrFail($id);
+        $brand->update(['daily_autopost_enabled' => ! $brand->daily_autopost_enabled]);
+
+        return back()->with('success', 'ডেইলি অটো-পোস্ট স্ট্যাটাস আপডেট হয়েছে!');
+    }
+
+    public function runAutoPostBrand(int $id, DailyAutoPostService $autoPost): RedirectResponse
+    {
+        $brand = UserNewsBrand::findOrFail($id);
+        $res = $autoPost->dispatchForBrand($brand);
+
+        return $res['success']
+            ? back()->with('success', '✅ অটো-পোস্ট রান সফল: '.$res['summary'])
+            : back()->with('error', '❌ '.$res['summary']);
     }
 
     public function storeRoutine(Request $request): RedirectResponse

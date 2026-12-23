@@ -28,16 +28,26 @@ class UserNewsBrand extends Model
         'daily_autopost_enabled',
         'daily_autopost_time',
         'daily_autopost_district',
+        'daily_autopost_cards',
+        'fb_page_id',
+        'fb_page_access_token',
+        'autopost_webhook_url',
+        'daily_autopost_last_run_at',
+        'daily_autopost_last_status',
+        'daily_autopost_last_message',
     ];
 
     protected $hidden = [
         'telegram_bot_token',
+        'fb_page_access_token',
     ];
 
     protected function casts(): array
     {
         return [
             'daily_autopost_enabled' => 'boolean',
+            'daily_autopost_cards' => 'array',
+            'daily_autopost_last_run_at' => 'datetime',
         ];
     }
 

@@ -40,6 +40,7 @@ class PaymentController extends Controller
         return Inertia::render('Pricing/Index', [
             'plans' => $plans,
             'activeSubscription' => $activeSub,
+            'walletBalance' => Auth::check() ? (float) (Auth::user()?->wallet_balance ?? 0) : 0,
         ]);
     }
 
@@ -58,6 +59,7 @@ class PaymentController extends Controller
             'walletBalance' => Auth::check() ? (float) (Auth::user()?->wallet_balance ?? 0) : 0,
             'remainingReels' => (int) ($activeSub?->remaining_reels ?? 0),
             'remainingVoices' => (int) ($activeSub?->remaining_voices ?? 0),
+            'packPricing' => $this->packPricing(),
         ]);
     }
 
@@ -92,21 +94,27 @@ class PaymentController extends Controller
                 return [DesignResource::class, $res->id, max(10.0, (float) ($res->price ?: 30)), $res->title_bn ?: $res->title];
             })(),
             'voice_pack' => (function () use ($qty) {
+                $p = $this->packPricing();
                 $price = match ($qty) {
-                    10 => 50.0,
-                    20 => 95.0,
-                    50 => 225.0,
-                    default => $qty >= 500 ? $qty * 3.0 : ($qty >= 200 ? $qty * 3.5 : $qty * 4.0),
+                    10 => (float) $p['voice_10'],
+                    20 => (float) $p['voice_20'],
+                    50 => (float) $p['voice_50'],
+                    default => $qty >= 500
+                        ? round($qty * (float) $p['voice_unit_500'], 2)
+                        : ($qty >= 200
+                            ? round($qty * (float) $p['voice_unit_200'], 2)
+                            : round($qty * (float) $p['voice_unit_default'], 2)),
                 };
 
                 return ['voice_pack', $qty, $price, "AI কণ্ঠ প্যাক ({$qty}টি)"];
             })(),
             'reel_pack' => (function () use ($qty) {
+                $p = $this->packPricing();
                 $price = match ($qty) {
-                    10 => 49.0,
-                    30 => 129.0,
-                    100 => 349.0,
-                    default => $qty * 3.5,
+                    10 => (float) $p['reel_10'],
+                    30 => (float) $p['reel_30'],
+                    100 => (float) $p['reel_100'],
+                    default => round($qty * (float) $p['reel_unit_default'], 2),
                 };
 
                 return ['reel_pack', $qty, $price, "রিল ভিডিও প্যাক ({$qty}টি)"];
@@ -281,5 +289,16 @@ class PaymentController extends Controller
         }
 
         return redirect()->route('pricing')->with('error', 'পেমেন্ট সম্পন্ন হয়নি। আবার চেষ্টা করুন।');
+    }
+
+    /**
+     * @return array<string, float>
+     */
+    private function packPricing(): array
+    {
+        $defaults = PlatformSetting::defaults()['pack_pricing'];
+        $saved = PlatformSetting::get('pack_pricing');
+
+        return is_array($saved) ? array_merge($defaults, $saved) : $defaults;
     }
 }

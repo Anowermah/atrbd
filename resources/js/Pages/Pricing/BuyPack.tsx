@@ -8,9 +8,21 @@ interface Props {
     walletBalance: number;
     remainingReels: number;
     remainingVoices: number;
+    packPricing?: {
+        voice_10: number;
+        voice_20: number;
+        voice_50: number;
+        voice_unit_default: number;
+        voice_unit_200: number;
+        voice_unit_500: number;
+        reel_10: number;
+        reel_30: number;
+        reel_100: number;
+        reel_unit_default: number;
+    };
 }
 
-export default function BuyPack({ kind: initialKind, walletBalance, remainingReels, remainingVoices }: Props) {
+export default function BuyPack({ kind: initialKind, walletBalance, remainingReels, remainingVoices, packPricing }: Props) {
     const { flash, platform_settings } = usePage().props as any;
     const [kind, setKind] = useState<'voice' | 'reel'>(initialKind);
 
@@ -46,20 +58,40 @@ export default function BuyPack({ kind: initialKind, walletBalance, remainingRee
         }
     }, [availableGateways, gateway]);
 
+    const pp = packPricing || {
+        voice_10: 50,
+        voice_20: 95,
+        voice_50: 225,
+        voice_unit_default: 4,
+        voice_unit_200: 3.5,
+        voice_unit_500: 3,
+        reel_10: 49,
+        reel_30: 129,
+        reel_100: 349,
+        reel_unit_default: 3.5,
+    };
+
     const voicePacks = [
-        { qty: 10, price: 50, label: '১০টি AI কণ্ঠ', badge: 'স্টার্টার' },
-        { qty: 20, price: 95, label: '২০টি AI কণ্ঠ', badge: 'জনপ্রিয়' },
-        { qty: 50, price: 225, label: '৫০টি AI কণ্ঠ', badge: 'সাশ্রয়ী' },
+        { qty: 10, price: pp.voice_10, label: '১০টি AI কণ্ঠ', badge: 'স্টার্টার' },
+        { qty: 20, price: pp.voice_20, label: '২০টি AI কণ্ঠ', badge: 'জনপ্রিয়' },
+        { qty: 50, price: pp.voice_50, label: '৫০টি AI কণ্ঠ', badge: 'সাশ্রয়ী' },
     ];
 
     const reelPacks = [
-        { qty: 10, price: 49, label: '১০টি রিল ভিডিও', badge: 'বেসিক' },
-        { qty: 30, price: 129, label: '৩০টি রিল ভিডিও', badge: 'জনপ্রিয়' },
-        { qty: 100, price: 349, label: '১০০টি রিল ভিডিও', badge: 'প্রো প্যাক' },
+        { qty: 10, price: pp.reel_10, label: '১০টি রিল ভিডিও', badge: 'বেসিক' },
+        { qty: 30, price: pp.reel_30, label: '৩০টি রিল ভিডিও', badge: 'জনপ্রিয়' },
+        { qty: 100, price: pp.reel_100, label: '১০০টি রিল ভিডিও', badge: 'প্রো প্যাক' },
     ];
 
     const packs = kind === 'voice' ? voicePacks : reelPacks;
-    const customUnitRate = kind === 'voice' ? (customQty >= 500 ? 3 : customQty >= 200 ? 3.5 : 4) : 3.5;
+    const customUnitRate =
+        kind === 'voice'
+            ? customQty >= 500
+                ? pp.voice_unit_500
+                : customQty >= 200
+                    ? pp.voice_unit_200
+                    : pp.voice_unit_default
+            : pp.reel_unit_default;
 
     const buy = (qty: number) => {
         setProcessing(true);

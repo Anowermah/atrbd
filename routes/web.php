@@ -73,6 +73,8 @@ Route::middleware(['auth'])->group(function () {
 // 64-District Daily Ready Cards
 Route::get('/daily-card', [DailyCardController::class, 'index'])->name('daily-card.index');
 Route::get('/daily-card/auto-post', [DailyCardController::class, 'autoPost'])->name('daily-card.auto-post');
+Route::post('/daily-card/auto-post', [DailyCardController::class, 'saveAutoPost'])->middleware('auth')->name('daily-card.auto-post.save');
+Route::post('/daily-card/auto-post/test', [DailyCardController::class, 'testAutoPost'])->middleware('auth')->name('daily-card.auto-post.test');
 Route::get('/api/daily-card/data', [DailyCardController::class, 'data'])->name('api.daily-card.data')->middleware('throttle:60,1');
 
 // Pricing, Add-on Packs & Bangladeshi Payment Gateways
@@ -441,7 +443,12 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/photocard-hub/resources/{id}/update', [AdminPhotocardHubController::class, 'updateResource'])->whereNumber('id')->name('admin.photocard-hub.resources.update');
     Route::delete('/photocard-hub/resources/{id}', [AdminPhotocardHubController::class, 'destroyResource'])->whereNumber('id')->name('admin.photocard-hub.resources.destroy');
 
+    Route::post('/photocard-hub/plans', [AdminPhotocardHubController::class, 'storePlan'])->name('admin.photocard-hub.plans.store');
     Route::put('/photocard-hub/plans/{id}', [AdminPhotocardHubController::class, 'updatePlan'])->whereNumber('id')->name('admin.photocard-hub.plans.update');
+    Route::delete('/photocard-hub/plans/{id}', [AdminPhotocardHubController::class, 'destroyPlan'])->whereNumber('id')->name('admin.photocard-hub.plans.destroy');
+    Route::post('/photocard-hub/pack-pricing', [AdminPhotocardHubController::class, 'updatePackPricing'])->name('admin.photocard-hub.pack-pricing');
+    Route::post('/photocard-hub/autopost/{id}/toggle', [AdminPhotocardHubController::class, 'toggleAutoPostBrand'])->whereNumber('id')->name('admin.photocard-hub.autopost.toggle');
+    Route::post('/photocard-hub/autopost/{id}/run', [AdminPhotocardHubController::class, 'runAutoPostBrand'])->whereNumber('id')->name('admin.photocard-hub.autopost.run');
 
     Route::post('/photocard-hub/routines', [AdminPhotocardHubController::class, 'storeRoutine'])->name('admin.photocard-hub.routines.store');
     Route::post('/photocard-hub/routines/{id}/toggle', [AdminPhotocardHubController::class, 'toggleRoutine'])->whereNumber('id')->name('admin.photocard-hub.routines.toggle');

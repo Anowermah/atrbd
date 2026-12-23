@@ -229,6 +229,8 @@ class AdminController extends Controller implements HasMiddleware
             'element_library_enabled',
             'news_card_enabled',
             'daily_card_enabled',
+            'daily_autopost_enabled',
+            'daily_autopost_require_pro',
             'utility_tools_enabled',
             'design_resources_enabled',
             'polls_enabled',

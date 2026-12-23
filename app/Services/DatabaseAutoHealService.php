@@ -35,7 +35,8 @@ class DatabaseAutoHealService
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('users', 'permissions') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
-            Schema::hasColumn('user_news_brands', 'daily_autopost_district')
+            Schema::hasColumn('user_news_brands', 'daily_autopost_district') &&
+            Schema::hasColumn('user_news_brands', 'daily_autopost_last_run_at')
         ) {
             self::syncLegacyBrandDefaults();
 
@@ -175,6 +176,27 @@ class DatabaseAutoHealService
                     }
                     if (! Schema::hasColumn('user_news_brands', 'daily_autopost_district')) {
                         $table->string('daily_autopost_district', 60)->default('dhaka');
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'daily_autopost_cards')) {
+                        $table->json('daily_autopost_cards')->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'fb_page_id')) {
+                        $table->string('fb_page_id', 120)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'fb_page_access_token')) {
+                        $table->text('fb_page_access_token')->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'autopost_webhook_url')) {
+                        $table->string('autopost_webhook_url', 500)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'daily_autopost_last_run_at')) {
+                        $table->timestamp('daily_autopost_last_run_at')->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'daily_autopost_last_status')) {
+                        $table->string('daily_autopost_last_status', 40)->nullable();
+                    }
+                    if (! Schema::hasColumn('user_news_brands', 'daily_autopost_last_message')) {
+                        $table->text('daily_autopost_last_message')->nullable();
                     }
                 });
             }

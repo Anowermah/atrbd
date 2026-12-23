@@ -26,6 +26,9 @@ import {
     ArrowUp,
     ArrowDown,
     X,
+    CalendarClock,
+    Plus,
+    Send,
 } from 'lucide-react';
 
 type HubTab = 'finance' | 'templates' | 'plans' | 'resources' | 'community';
@@ -37,6 +40,7 @@ function PlanRowEditor({ plan }: { plan: any }) {
         duration_days: Number(plan.duration_days || 30),
         reel_limit: Number(plan.reel_limit || 0),
         ai_voice_limit: Number(plan.ai_voice_limit || 0),
+        features_text: Array.isArray(plan.features) ? plan.features.join('\n') : '',
         is_popular: Boolean(plan.is_popular),
         is_active: plan.is_active !== false,
     });
@@ -132,11 +136,36 @@ function PlanRowEditor({ plan }: { plan: any }) {
                 </div>
             </div>
 
-            <div className="flex justify-end">
+            <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                    প্ল্যানের সুবিধাসমূহ / ফিচার লিস্ট (প্রতি লাইনে একটি ফিচার লিখুন)
+                </label>
+                <textarea
+                    rows={3}
+                    value={form.data.features_text}
+                    onChange={(e) => form.setData('features_text', e.target.value)}
+                    placeholder="যেমন:&#10;ওয়াটারমার্ক-মুক্ত নিউজ কার্ড&#10;৬৪ জেলার ডেইলি কার্ড অটো পোস্ট প্রো"
+                    className="w-full rounded-xl border-slate-200 text-xs"
+                />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (confirm(`"${plan.name_bn || plan.name}" প্ল্যানটি মুছে ফেলবেন?`)) {
+                            router.delete(`/admin/photocard-hub/plans/${plan.id}`, { preserveScroll: true });
+                        }
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold"
+                >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>মুছুন</span>
+                </button>
                 <button
                     type="submit"
                     disabled={form.processing}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full emerald-gradient hover:opacity-95 text-white text-xs font-extrabold disabled:opacity-50"
                 >
                     <Save className="w-3.5 h-3.5" />
                     <span>{form.processing ? 'সেভ হচ্ছে...' : 'প্ল্যান আপডেট'}</span>
@@ -157,6 +186,9 @@ export default function PhotocardHub({
     tutorials = [],
     routines = [],
     plans = [],
+    packPricing = {},
+    autopostConfig = {},
+    autopostBrands = [],
     portals = [],
     transactions = [],
     campaigns = [],
@@ -178,7 +210,34 @@ export default function PhotocardHub({
     const [activeTab, setActiveTab] = useState<HubTab>(resolveTabFromUrl);
     const [campaignSearch, setCampaignSearch] = useState('');
     const [testingBkash, setTestingBkash] = useState(false);
+    const [runningAutopostId, setRunningAutopostId] = useState<number | null>(null);
     const [editingTutorialId, setEditingTutorialId] = useState<number | null>(null);
+
+    const newPlanForm = useForm({
+        name: '',
+        name_bn: '',
+        billing_cycle: 'monthly',
+        price: 499,
+        duration_days: 30,
+        reel_limit: 50,
+        ai_voice_limit: 30,
+        features_text: 'ওয়াটারমার্ক-মুক্ত নিউজ কার্ড\n৬৪ জেলার ডেইলি কার্ড অটো পোস্ট প্রো\nসব PRO রিসোর্স এক্সেস',
+        is_popular: false,
+        is_active: true,
+    });
+
+    const packPricingForm = useForm({
+        voice_10: Number(packPricing?.voice_10 ?? 50),
+        voice_20: Number(packPricing?.voice_20 ?? 95),
+        voice_50: Number(packPricing?.voice_50 ?? 225),
+        voice_unit_default: Number(packPricing?.voice_unit_default ?? 4),
+        voice_unit_200: Number(packPricing?.voice_unit_200 ?? 3.5),
+        voice_unit_500: Number(packPricing?.voice_unit_500 ?? 3),
+        reel_10: Number(packPricing?.reel_10 ?? 49),
+        reel_30: Number(packPricing?.reel_30 ?? 129),
+        reel_100: Number(packPricing?.reel_100 ?? 349),
+        reel_unit_default: Number(packPricing?.reel_unit_default ?? 3.5),
+    });
 
     useEffect(() => {
         setActiveTab(resolveTabFromUrl());
@@ -623,8 +682,112 @@ export default function PhotocardHub({
                             </div>
                         </div>
 
+                        {/* Daily Card Auto Post Pro Master Control & Monitor */}
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                        <CalendarClock className="w-4 h-4 text-brand-600" />
+                                        ডেইলি কার্ড অটো পোস্ট প্রো কন্ট্রোল ও মনিটর ({autopostBrands.length})
+                                    </h2>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                        cPanel Cron কমান্ড: <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded">* * * * * php artisan schedule:run</code>
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            router.post(
+                                                '/admin/quick-toggle',
+                                                { key: 'daily_autopost_enabled', value: !autopostConfig?.daily_autopost_enabled },
+                                                { preserveScroll: true }
+                                            )
+                                        }
+                                        className={`px-3 py-1.5 rounded-full text-xs font-extrabold border ${
+                                            autopostConfig?.daily_autopost_enabled !== false
+                                                ? 'bg-emerald-50 text-brand-700 border-emerald-200'
+                                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                                        }`}
+                                    >
+                                        অটো-পোস্ট ফিচার: {autopostConfig?.daily_autopost_enabled !== false ? 'চালু' : 'বন্ধ'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            router.post(
+                                                '/admin/quick-toggle',
+                                                { key: 'daily_autopost_require_pro', value: !autopostConfig?.daily_autopost_require_pro },
+                                                { preserveScroll: true }
+                                            )
+                                        }
+                                        className={`px-3 py-1.5 rounded-full text-xs font-extrabold border ${
+                                            autopostConfig?.daily_autopost_require_pro !== false
+                                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                                : 'bg-sky-50 text-sky-700 border-sky-200'
+                                        }`}
+                                    >
+                                        এক্সেস: {autopostConfig?.daily_autopost_require_pro !== false ? 'শুধু PRO সাবস্ক্রাইবার' : 'সবার জন্য ফ্রি'}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {autopostBrands.length === 0 ? (
+                                <p className="text-xs text-slate-400">কোনো ইউজার এখনো ডেইলি অটো-পোস্ট শিডিউল সেট করেননি।</p>
+                            ) : (
+                                <div className="divide-y divide-emerald-50">
+                                    {autopostBrands.map((b: any) => (
+                                        <div key={b.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <div>
+                                                <div className="font-bold text-slate-900">
+                                                    {b.org_name}{' '}
+                                                    <span className="font-normal text-slate-500">({b.user?.email})</span>
+                                                </div>
+                                                <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
+                                                    <span>সময়: {b.daily_autopost_time} · জেলা: {b.daily_autopost_district}</span>
+                                                    {b.has_telegram && <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 font-bold">Telegram</span>}
+                                                    {b.has_facebook && <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-bold">Facebook</span>}
+                                                    {b.has_webhook && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-brand-700 font-bold">Webhook</span>}
+                                                    {b.last_run_at && <span>· শেষ রান: {b.last_run_at} ({b.last_status})</span>}
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center gap-1.5">
+                                                <button
+                                                    type="button"
+                                                    disabled={runningAutopostId === b.id}
+                                                    onClick={() => {
+                                                        setRunningAutopostId(b.id);
+                                                        router.post(
+                                                            `/admin/photocard-hub/autopost/${b.id}/run`,
+                                                            {},
+                                                            { preserveScroll: true, onFinish: () => setRunningAutopostId(null) }
+                                                        );
+                                                    }}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 font-bold disabled:opacity-50"
+                                                >
+                                                    <Send className="w-3 h-3" />
+                                                    <span>{runningAutopostId === b.id ? 'চলছে...' : 'এখনই রান'}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => router.post(`/admin/photocard-hub/autopost/${b.id}/toggle`, {}, { preserveScroll: true })}
+                                                    className={`px-2.5 py-1 rounded-lg font-bold border ${
+                                                        b.daily_autopost_enabled
+                                                            ? 'bg-emerald-50 text-brand-700 border-emerald-200'
+                                                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                                                    }`}
+                                                >
+                                                    {b.daily_autopost_enabled ? 'সক্রিয়' : 'বন্ধ'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+
                         {/* News Pilot Portals Monitor */}
-                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-2">
                             <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-1.5">
                                 <Rss className="w-4 h-4 text-orange-500" /> কানেক্টেড নিউজ পাইলট পোর্টাল ({portals.length})
                             </h2>
@@ -907,14 +1070,169 @@ export default function PhotocardHub({
                             </div>
                         </div>
 
-                        <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
-                            <h2 className="text-sm font-extrabold text-slate-900">সাবস্ক্রিপশন প্ল্যান ও প্রাইসিং কন্ট্রোল ({plans.length})</h2>
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <h2 className="text-sm font-black text-slate-900">সাবস্ক্রিপশন প্ল্যান ও প্রাইসিং কন্ট্রোল ({plans.length})</h2>
+                                <a href="/pricing" target="_blank" rel="noreferrer" className="text-xs font-extrabold text-brand-700 hover:underline">
+                                    লাইভ প্রাইসিং পেজ দেখুন →
+                                </a>
+                            </div>
+
+                            {/* Create New Plan Form */}
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    newPlanForm.post('/admin/photocard-hub/plans', {
+                                        preserveScroll: true,
+                                        onSuccess: () => newPlanForm.reset('name', 'name_bn'),
+                                    });
+                                }}
+                                className="p-4 rounded-2xl bg-brand-50/40 border border-emerald-200 space-y-3 text-xs"
+                            >
+                                <div className="font-black text-brand-900 flex items-center gap-1.5">
+                                    <Plus className="w-4 h-4 text-brand-600" /> নতুন সাবস্ক্রিপশন প্ল্যান তৈরি করুন
+                                </div>
+                                <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="ইংরেজি নাম (Pro Monthly)"
+                                        value={newPlanForm.data.name}
+                                        onChange={(e) => newPlanForm.setData('name', e.target.value)}
+                                        className="rounded-xl border-emerald-200 text-xs bg-white"
+                                    />
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="বাংলা নাম (প্রো মাসিক)"
+                                        value={newPlanForm.data.name_bn}
+                                        onChange={(e) => newPlanForm.setData('name_bn', e.target.value)}
+                                        className="rounded-xl border-emerald-200 text-xs bg-white"
+                                    />
+                                    <select
+                                        value={newPlanForm.data.billing_cycle}
+                                        onChange={(e) => newPlanForm.setData('billing_cycle', e.target.value)}
+                                        className="rounded-xl border-emerald-200 text-xs font-bold bg-white"
+                                    >
+                                        <option value="weekly">সাপ্তাহিক</option>
+                                        <option value="biweekly">পাক্ষিক</option>
+                                        <option value="monthly">মাসিক</option>
+                                        <option value="quarterly">৩ মাস</option>
+                                        <option value="yearly">বার্ষিক</option>
+                                        <option value="lifetime">লাইফটাইম</option>
+                                    </select>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        required
+                                        placeholder="মূল্য (৳)"
+                                        value={newPlanForm.data.price}
+                                        onChange={(e) => newPlanForm.setData('price', Number(e.target.value))}
+                                        className="rounded-xl border-emerald-200 text-xs bg-white"
+                                    />
+                                    <input
+                                        type="number"
+                                        min={1}
+                                        required
+                                        placeholder="মেয়াদ (দিন)"
+                                        value={newPlanForm.data.duration_days}
+                                        onChange={(e) => newPlanForm.setData('duration_days', Number(e.target.value))}
+                                        className="rounded-xl border-emerald-200 text-xs bg-white"
+                                    />
+                                    <button
+                                        type="submit"
+                                        disabled={newPlanForm.processing}
+                                        className="px-4 py-2 rounded-full emerald-gradient text-white font-extrabold"
+                                    >
+                                        + প্ল্যান যোগ
+                                    </button>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        placeholder="রিল লিমিট"
+                                        value={newPlanForm.data.reel_limit}
+                                        onChange={(e) => newPlanForm.setData('reel_limit', Number(e.target.value))}
+                                        className="rounded-xl border-emerald-200 text-xs bg-white"
+                                    />
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        placeholder="AI ভয়েস লিমিট"
+                                        value={newPlanForm.data.ai_voice_limit}
+                                        onChange={(e) => newPlanForm.setData('ai_voice_limit', Number(e.target.value))}
+                                        className="rounded-xl border-emerald-200 text-xs bg-white"
+                                    />
+                                    <label className="flex items-center gap-2 font-bold text-slate-700 px-2">
+                                        <input
+                                            type="checkbox"
+                                            checked={newPlanForm.data.is_popular}
+                                            onChange={(e) => newPlanForm.setData('is_popular', e.target.checked)}
+                                            className="rounded text-amber-500"
+                                        />
+                                        <span>জনপ্রিয় (Popular) ব্যাজ</span>
+                                    </label>
+                                </div>
+                                <textarea
+                                    rows={2}
+                                    placeholder="ফিচার লিস্ট (প্রতি লাইনে একটি)"
+                                    value={newPlanForm.data.features_text}
+                                    onChange={(e) => newPlanForm.setData('features_text', e.target.value)}
+                                    className="w-full rounded-xl border-emerald-200 text-xs bg-white"
+                                />
+                            </form>
+
                             <div className="space-y-3">
                                 {plans.map((plan: any) => (
                                     <PlanRowEditor key={plan.id} plan={plan} />
                                 ))}
                             </div>
                         </div>
+
+                        {/* Add-on Voice & Reel Pack Pricing Control */}
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                packPricingForm.post('/admin/photocard-hub/pack-pricing', { preserveScroll: true });
+                            }}
+                            className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4 text-xs"
+                        >
+                            <h2 className="text-sm font-black text-slate-900">AI কণ্ঠ ও রিল ভিডিও প্যাকের মূল্য কন্ট্রোল (/news-card/buy-pack)</h2>
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                {[
+                                    { k: 'voice_10', label: '১০টি AI কণ্ঠ (৳)' },
+                                    { k: 'voice_20', label: '২০টি AI কণ্ঠ (৳)' },
+                                    { k: 'voice_50', label: '৫০টি AI কণ্ঠ (৳)' },
+                                    { k: 'voice_unit_default', label: 'কাস্টম কণ্ঠ/পিস (৳)' },
+                                    { k: 'voice_unit_500', label: '৫০০+ কণ্ঠ/পিস (৳)' },
+                                    { k: 'reel_10', label: '১০টি রিল (৳)' },
+                                    { k: 'reel_30', label: '৩০টি রিল (৳)' },
+                                    { k: 'reel_100', label: '১০০টি রিল (৳)' },
+                                    { k: 'reel_unit_default', label: 'কাস্টম রিল/পিস (৳)' },
+                                    { k: 'voice_unit_200', label: '২০০+ কণ্ঠ/পিস (৳)' },
+                                ].map((f) => (
+                                    <div key={f.k}>
+                                        <label className="block text-[10px] font-bold text-slate-500 mb-1">{f.label}</label>
+                                        <input
+                                            type="number"
+                                            step="0.5"
+                                            min={0.5}
+                                            value={(packPricingForm.data as any)[f.k]}
+                                            onChange={(e) => packPricingForm.setData(f.k as any, Number(e.target.value))}
+                                            className="w-full rounded-xl border-emerald-200 text-xs font-bold"
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                            <button
+                                type="submit"
+                                disabled={packPricingForm.processing}
+                                className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs disabled:opacity-50"
+                            >
+                                {packPricingForm.processing ? 'সেভ হচ্ছে...' : 'প্যাক প্রাইসিং সংরক্ষণ করুন'}
+                            </button>
+                        </form>
 
                         <form
                             onSubmit={(e) => {
