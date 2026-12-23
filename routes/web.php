@@ -3,6 +3,7 @@
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminMailController;
 use App\Http\Controllers\AdminPhotocardHubController;
+use App\Http\Controllers\AdminSmsController;
 use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
 use App\Http\Controllers\BackgroundRemoverController;
@@ -340,12 +341,20 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/users/{id}/subscription', [AdminController::class, 'assignUserSubscription'])->name('admin.users.subscription');
     Route::post('/users/{id}/notify', [AdminController::class, 'sendUserNotification'])->name('admin.users.notify');
     Route::post('/users/{id}/send-email', [AdminMailController::class, 'sendToSingleUser'])->name('admin.users.send-email');
+    Route::post('/users/{id}/send-sms', [AdminSmsController::class, 'sendToSingleUser'])->name('admin.users.send-sms');
 
     // Super Admin Email Notice Center & SMTP Settings
     Route::get('/emails', [AdminMailController::class, 'index'])->name('admin.emails');
     Route::post('/emails/send', [AdminMailController::class, 'send'])->name('admin.emails.send');
     Route::post('/emails/smtp', [AdminMailController::class, 'saveSmtpSettings'])->name('admin.emails.smtp');
     Route::post('/emails/test', [AdminMailController::class, 'sendTest'])->name('admin.emails.test');
+
+    // Super Admin SMS Notice Center & BulkSMSBD Settings
+    Route::get('/sms', [AdminSmsController::class, 'index'])->name('admin.sms');
+    Route::post('/sms/send', [AdminSmsController::class, 'send'])->name('admin.sms.send');
+    Route::post('/sms/settings', [AdminSmsController::class, 'saveSettings'])->name('admin.sms.settings');
+    Route::post('/sms/balance', [AdminSmsController::class, 'checkBalance'])->name('admin.sms.balance');
+    Route::post('/sms/test', [AdminSmsController::class, 'sendTest'])->name('admin.sms.test');
     Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
     Route::post('/users/{id}/toggle-phone-verification', [AdminController::class, 'togglePhoneVerification'])->name('admin.users.toggle-phone');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');

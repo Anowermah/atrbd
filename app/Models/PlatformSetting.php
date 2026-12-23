@@ -169,6 +169,7 @@ class PlatformSetting extends Model
             'enable_sms_verification' => true,
             'bulksms_api_key' => '',
             'bulksms_sender_id' => '',
+            'bulksms_api_url' => 'https://bulksmsbd.net/api/smsapi',
 
             // Super Admin Mailer & SMTP Notice Settings
             'mail_mailer' => 'smtp',

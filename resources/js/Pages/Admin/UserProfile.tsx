@@ -4,7 +4,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import {
     ArrowLeft, UserCheck, Shield, Ban, CheckCircle2, Layers, LogIn,
     Save, ExternalLink, Key, Trash2, Smartphone, Wallet, Crown,
-    ShieldCheck, Bell, History, Gift, FileText, Mail
+    ShieldCheck, Bell, History, Gift, FileText, Mail, MessageSquareText
 } from 'lucide-react';
 
 export default function AdminUserProfile({
@@ -63,6 +63,11 @@ export default function AdminUserProfile({
     const [emailSubject, setEmailSubject] = useState('');
     const [emailBody, setEmailBody] = useState('');
     const [sendingEmail, setSendingEmail] = useState(false);
+
+    // Direct SMS state (Super Admin)
+    const [smsPhone, setSmsPhone] = useState(targetUser.phone || '');
+    const [smsMessage, setSmsMessage] = useState('');
+    const [sendingSms, setSendingSms] = useState(false);
 
     // Inline KYC note
     const [kycNote, setKycNote] = useState('');
@@ -150,6 +155,20 @@ export default function AdminUserProfile({
                 setEmailBody('');
             },
             onFinish: () => setSendingEmail(false),
+        });
+    };
+
+    const handleSendSms = (e: React.FormEvent) => {
+        e.preventDefault();
+        setSendingSms(true);
+        router.post(`/admin/users/${targetUser.id}/send-sms`, {
+            phone: smsPhone,
+            message: smsMessage,
+            also_notify_in_app: false,
+        }, {
+            preserveScroll: true,
+            onSuccess: () => setSmsMessage(''),
+            onFinish: () => setSendingSms(false),
         });
     };
 
@@ -484,6 +503,43 @@ export default function AdminUserProfile({
                             </form>
                         )}
                     </div>
+
+                    {/* 3B. DIRECT SMS NOTICE (Super Admin) */}
+                    {isSuperAdmin && (
+                        <form onSubmit={handleSendSms} className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                    <MessageSquareText className="w-4 h-4 text-brand-600" /> সরাসরি SMS পাঠান
+                                </h3>
+                                <Link href="/admin/sms" className="text-[10px] font-extrabold text-brand-600 hover:underline">
+                                    বাল্ক SMS সেন্টার →
+                                </Link>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <input
+                                    type="tel"
+                                    required
+                                    value={smsPhone}
+                                    onChange={(e) => setSmsPhone(e.target.value)}
+                                    placeholder="017XXXXXXXX"
+                                    className="rounded-2xl border-slate-200 text-xs font-mono font-bold"
+                                />
+                                <input
+                                    type="text"
+                                    required
+                                    value={smsMessage}
+                                    onChange={(e) => setSmsMessage(e.target.value)}
+                                    placeholder="SMS বার্তা লিখুন (যেমন: প্রিয় {name}, ATRBD থেকে নোটিশ...)"
+                                    className="sm:col-span-2 rounded-2xl border-slate-200 text-xs"
+                                />
+                            </div>
+                            <div className="flex justify-end">
+                                <button type="submit" disabled={sendingSms} className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold">
+                                    {sendingSms ? 'SMS যাচ্ছে...' : 'SMS পাঠান'}
+                                </button>
+                            </div>
+                        </form>
+                    )}
 
                     {/* 4. USER'S CAMPAIGNS */}
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">

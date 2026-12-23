@@ -29,6 +29,7 @@ class DatabaseAutoHealService
             Schema::hasTable('purchased_items') &&
             Schema::hasTable('portal_automations') &&
             Schema::hasTable('admin_email_logs') &&
+            Schema::hasTable('admin_sms_logs') &&
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district')
@@ -44,6 +45,25 @@ class DatabaseAutoHealService
                     $table->text('body');
                     $table->string('action_text', 120)->nullable();
                     $table->string('action_url', 500)->nullable();
+                    $table->unsignedInteger('recipients_count')->default(0);
+                    $table->unsignedInteger('sent_count')->default(0);
+                    $table->unsignedInteger('failed_count')->default(0);
+                    $table->string('status', 30)->default('sent');
+                    $table->text('error_summary')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('admin_sms_logs')) {
+                Schema::create('admin_sms_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('sender_id')->nullable()->index();
+                    $table->string('audience_type', 40)->default('single');
+                    $table->string('audience_label', 255)->nullable();
+                    $table->text('message');
                     $table->unsignedInteger('recipients_count')->default(0);
                     $table->unsignedInteger('sent_count')->default(0);
                     $table->unsignedInteger('failed_count')->default(0);
@@ -587,6 +607,25 @@ class DatabaseAutoHealService
                     $table->text('body');
                     $table->string('action_text', 120)->nullable();
                     $table->string('action_url', 500)->nullable();
+                    $table->unsignedInteger('recipients_count')->default(0);
+                    $table->unsignedInteger('sent_count')->default(0);
+                    $table->unsignedInteger('failed_count')->default(0);
+                    $table->string('status', 30)->default('sent');
+                    $table->text('error_summary')->nullable();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('admin_sms_logs')) {
+                Schema::create('admin_sms_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('sender_id')->nullable()->index();
+                    $table->string('audience_type', 40)->default('single');
+                    $table->string('audience_label', 255)->nullable();
+                    $table->text('message');
                     $table->unsignedInteger('recipients_count')->default(0);
                     $table->unsignedInteger('sent_count')->default(0);
                     $table->unsignedInteger('failed_count')->default(0);
