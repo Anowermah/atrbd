@@ -14,6 +14,7 @@ interface CampaignItem {
     status: string;
     is_featured: boolean;
     is_trending: boolean;
+    is_pinned?: boolean;
     is_premium?: boolean;
     price?: number;
     supporters_count: number;
@@ -72,6 +73,10 @@ export default function AdminCampaigns({
 
     const handleToggleTrending = (id: number) => {
         router.post(`/admin/campaigns/${id}/trending`, {}, { preserveScroll: true });
+    };
+
+    const handleTogglePin = (id: number) => {
+        router.post(`/admin/campaigns/${id}/pin`, {}, { preserveScroll: true });
     };
 
     const handleDelete = (c: CampaignItem) => {
@@ -202,6 +207,15 @@ export default function AdminCampaigns({
                                             }`}
                                         >
                                             🔥 Trending
+                                        </button>
+                                        <button
+                                            onClick={() => handleTogglePin(c.id)}
+                                            className={`px-2.5 py-1 rounded-full text-[10px] font-bold transition-all ${
+                                                c.is_pinned ? 'bg-emerald-600 text-white border border-emerald-600' : 'bg-white text-slate-500 border border-slate-200'
+                                            }`}
+                                            title="হোমপেজের ১ নম্বরে পিন করুন"
+                                        >
+                                            📌 {c.is_pinned ? 'Pinned' : 'Pin'}
                                         </button>
                                     </div>
 
@@ -382,6 +396,15 @@ export default function AdminCampaigns({
                                                 }`}
                                             >
                                                 🔥 Trending
+                                            </button>
+                                            <button
+                                                onClick={() => handleTogglePin(c.id)}
+                                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold transition-all ${
+                                                    c.is_pinned ? 'bg-emerald-600 text-white border border-emerald-600' : 'bg-slate-100 text-slate-400'
+                                                }`}
+                                                title="হোমপেজের ১ নম্বরে পিন করুন"
+                                            >
+                                                📌 Pin
                                             </button>
                                         </td>
                                         <td className="p-3 text-right space-x-1 whitespace-nowrap">

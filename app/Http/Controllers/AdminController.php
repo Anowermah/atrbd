@@ -541,6 +541,18 @@ class AdminController extends Controller implements HasMiddleware
         return back()->with('success', 'Campaign trending status updated.');
     }
 
+    public function toggleCampaignPin(int $id)
+    {
+        if (! Schema::hasColumn('campaigns', 'is_pinned')) {
+            \App\Services\DatabaseAutoHealService::ensure();
+        }
+        $campaign = Campaign::findOrFail($id);
+        $campaign->is_pinned = ! (bool) $campaign->is_pinned;
+        $campaign->save();
+
+        return back()->with('success', $campaign->is_pinned ? 'ফ্রেমটি হোমপেজের ১ নম্বরে পিন করা হয়েছে!' : 'ফ্রেমটি আনপিন করা হয়েছে।');
+    }
+
     public function updateCampaignStatus(Request $request, int $id)
     {
         $request->validate([

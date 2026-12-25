@@ -15,6 +15,8 @@ export interface CampaignData {
     campaign_type: string;
     is_trending: boolean;
     is_featured: boolean;
+    is_pinned?: boolean;
+    created_at?: string;
     supporters_count: number;
     views_count: number;
     is_saved?: boolean;
@@ -113,6 +115,17 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
 
                 {/* Top-Left Status Pills */}
                 <div className="absolute top-2.5 left-2.5 z-20 flex flex-col gap-1 pointer-events-none">
+                    {campaign.is_pinned && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white shadow-sm">
+                            <span>📌 {language === 'bn' ? 'পিন করা' : 'Pinned'}</span>
+                        </span>
+                    )}
+                    {!campaign.is_pinned && campaign.created_at && (Date.now() - new Date(campaign.created_at).getTime() < 7 * 24 * 60 * 60 * 1000) && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand-600 text-white shadow-sm">
+                            <Sparkles className="w-2.5 h-2.5" />
+                            <span>{language === 'bn' ? 'নতুন' : 'NEW'}</span>
+                        </span>
+                    )}
                     {(campaign.is_premium || Number(campaign.price || 0) > 0) && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-sm">
                             <Crown className="w-3 h-3 fill-white" />

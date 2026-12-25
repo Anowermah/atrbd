@@ -9,7 +9,7 @@ import {
     Search, Sparkles, Flame, Star, ArrowRight,
     Upload, Download, HeartHandshake, Flag, GraduationCap, Cpu,
     Trophy, Briefcase, ChevronRight, Compass, Heart,
-    Camera, User, Scissors, PlayCircle, Newspaper, PhoneCall, Mail, MessageCircle
+    Camera, User, Scissors, PlayCircle, Newspaper, PhoneCall, Mail, MessageCircle, Clock
 } from 'lucide-react';
 
 interface CategoryData {
@@ -41,6 +41,15 @@ interface HomeProps {
     tutorialSectionTitle?: string;
     heroSlides?: HeroSlideData[];
     communitySupporters?: CommunitySupporterItem[];
+    homeConfig?: {
+        primary_section: 'latest' | 'trending';
+        latest_limit: number;
+        show_latest: boolean;
+        show_trending: boolean;
+        show_featured: boolean;
+        show_editors_choice: boolean;
+        show_community_wall: boolean;
+    };
     stats: {
         totalSupporters: number;
         totalCampaigns: number;
@@ -57,12 +66,30 @@ export default function Home({
     tutorialSectionTitle,
     heroSlides = [],
     communitySupporters = [],
+    homeConfig,
     stats,
 }: HomeProps) {
     const { platform_settings } = usePage().props as any;
     const { language, t } = useLanguage();
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('');
+    const [latestCatFilter, setLatestCatFilter] = useState<string>('all');
+
+    const cfg = {
+        primary_section: homeConfig?.primary_section || 'latest',
+        latest_limit: homeConfig?.latest_limit || 8,
+        show_latest: homeConfig?.show_latest !== false,
+        show_trending: homeConfig?.show_trending !== false,
+        show_featured: homeConfig?.show_featured !== false,
+        show_editors_choice: homeConfig?.show_editors_choice !== false,
+        show_community_wall: homeConfig?.show_community_wall !== false,
+    };
+
+    const filteredLatestCampaigns = (
+        latestCatFilter === 'all'
+            ? recentCampaigns
+            : recentCampaigns.filter((c) => c.category?.slug === latestCatFilter)
+    ).slice(0, cfg.latest_limit);
 
     const handleSearchSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -86,8 +113,15 @@ export default function Home({
         }
     };
 
-    // Build 4 staggered hero collage cards from live campaigns (fallback to default PNGs)
-    const collagePool = [...trendingCampaigns, ...featuredCampaigns, ...recentCampaigns];
+    // Build 4 staggered hero collage cards from newest live campaigns first (fallback to default PNGs)
+    const collageSeen = new Set<number>();
+    const collagePool: CampaignData[] = [];
+    for (const item of [...recentCampaigns, ...trendingCampaigns, ...featuredCampaigns]) {
+        if (item && !collageSeen.has(item.id)) {
+            collageSeen.add(item.id);
+            collagePool.push(item);
+        }
+    }
     const collageItems = [0, 1, 2, 3].map((idx) => {
         const item = collagePool[idx];
         const fallbackImgs = [
@@ -310,31 +344,122 @@ export default function Home({
                 </div>
             </section>
 
-            {/* SECTION 1: TRENDING / HOT COLLECTION (4-col desktop / 2-col mobile) */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <div className="flex items-center justify-between mb-6">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <span className="p-1.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
-                                <Flame className="w-4 h-4 fill-rose-500" />
-                            </span>
-                            <h2 className="text-xl sm:text-2xl font-black text-slate-900">{t('trendingSection')}</h2>
+            {/* PRIMARY CAMPAIGN SECTIONS (Latest First by default, or Trending First via Super Admin Settings) */}
+            {(() => {
+                const latestSection = cfg.show_latest && recentCampaigns.length > 0 ? (
+                    <section key="latest" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-5">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <span className="p-1.5 rounded-xl bg-emerald-50 text-brand-600 border border-emerald-200">
+                                        <Clock className="w-4 h-4" />
+                                    </span>
+                                    <h2 className="text-xl sm:text-2xl font-black text-slate-900">
+                                        {language === 'bn' ? 'সর্বশেষ যুক্ত ফ্রেমসমূহ' : 'Latest Added Frames'}
+                                    </h2>
+                                    <span className="px-2.5 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-black">
+                                        {language === 'bn' ? 'নতুন আগে' : 'NEWEST FIRST'}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-500 mt-1">
+                                    {language === 'bn'
+                                        ? 'ওয়েবসাইটে নতুন যুক্ত হওয়া প্রতিটি ফটো ফ্রেম এখানে সবার আগে দেখতে পাবেন'
+                                        : 'Freshly published photo frames appear here first automatically'}
+                                </p>
+                            </div>
+
+                            <Link href="/explore?sort=latest" className="text-xs font-extrabold text-brand-600 hover:text-brand-700 flex items-center gap-1 bg-white px-3.5 py-1.5 rounded-full border border-emerald-200 self-start sm:self-auto shrink-0">
+                                <span>{t('viewAll')}</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                            </Link>
                         </div>
-                        <p className="text-xs text-slate-500 mt-1">{t('trendingDesc')}</p>
-                    </div>
 
-                    <Link href="/trending" className="text-xs font-extrabold text-brand-600 hover:text-brand-700 flex items-center gap-1 bg-white px-3.5 py-1.5 rounded-full border border-emerald-200">
-                        <span>{t('viewAll')}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                    </Link>
-                </div>
+                        {/* Instant Category Filter Pills (Zero Reload) */}
+                        {categories.length > 0 && (
+                            <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none pb-4 [-webkit-overflow-scrolling:touch]">
+                                <button
+                                    type="button"
+                                    onClick={() => setLatestCatFilter('all')}
+                                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all shrink-0 ${
+                                        latestCatFilter === 'all'
+                                            ? 'emerald-gradient text-white border-transparent shadow-xs'
+                                            : 'bg-white text-slate-600 border-emerald-100 hover:border-brand-300 hover:text-brand-700'
+                                    }`}
+                                >
+                                    {language === 'bn' ? 'সব ফ্রেম' : 'All Frames'}
+                                </button>
+                                {categories
+                                    .filter((cat) => recentCampaigns.some((rc) => rc.category?.slug === cat.slug))
+                                    .map((cat) => (
+                                        <button
+                                            key={cat.id}
+                                            type="button"
+                                            onClick={() => setLatestCatFilter(cat.slug)}
+                                            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold border transition-all shrink-0 ${
+                                                latestCatFilter === cat.slug
+                                                    ? 'emerald-gradient text-white border-transparent shadow-xs'
+                                                    : 'bg-white text-slate-600 border-emerald-100 hover:border-brand-300 hover:text-brand-700'
+                                            }`}
+                                        >
+                                            {language === 'bn' && cat.name_bn ? cat.name_bn : cat.name}
+                                        </button>
+                                    ))}
+                            </div>
+                        )}
 
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
-                    {trendingCampaigns.map((camp) => (
-                        <CampaignCard key={camp.id} campaign={camp} />
-                    ))}
-                </div>
-            </section>
+                        {filteredLatestCampaigns.length > 0 ? (
+                            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+                                {filteredLatestCampaigns.map((camp) => (
+                                    <CampaignCard key={camp.id} campaign={camp} />
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="p-8 text-center bg-white rounded-2xl border border-emerald-100 text-xs text-slate-500">
+                                {language === 'bn' ? 'এই ক্যাটাগরিতে সাম্প্রতিক কোনো ফ্রেম নেই।' : 'No recent frames in this category.'}
+                            </div>
+                        )}
+                    </section>
+                ) : null;
+
+                const trendingSection = cfg.show_trending && trendingCampaigns.length > 0 ? (
+                    <section key="trending" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                        <div className="flex items-center justify-between mb-6">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <span className="p-1.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-100">
+                                        <Flame className="w-4 h-4 fill-rose-500" />
+                                    </span>
+                                    <h2 className="text-xl sm:text-2xl font-black text-slate-900">{t('trendingSection')}</h2>
+                                </div>
+                                <p className="text-xs text-slate-500 mt-1">{t('trendingDesc')}</p>
+                            </div>
+
+                            <Link href="/trending" className="text-xs font-extrabold text-brand-600 hover:text-brand-700 flex items-center gap-1 bg-white px-3.5 py-1.5 rounded-full border border-emerald-200">
+                                <span>{t('viewAll')}</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                            </Link>
+                        </div>
+
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+                            {trendingCampaigns.map((camp) => (
+                                <CampaignCard key={camp.id} campaign={camp} />
+                            ))}
+                        </div>
+                    </section>
+                ) : null;
+
+                return cfg.primary_section === 'trending' ? (
+                    <>
+                        {trendingSection}
+                        {latestSection}
+                    </>
+                ) : (
+                    <>
+                        {latestSection}
+                        {trendingSection}
+                    </>
+                );
+            })()}
 
             {/* SPONSOR AD SLOT */}
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 my-4">
@@ -342,30 +467,32 @@ export default function Home({
             </div>
 
             {/* SECTION 2: FEATURED CAMPAIGNS (4-col desktop / 2-col mobile) */}
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <div className="flex items-center justify-between mb-6">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <span className="p-1.5 rounded-xl bg-brand-100 text-brand-600 border border-emerald-200">
-                                <Star className="w-4 h-4 fill-brand-600" />
-                            </span>
-                            <h2 className="text-xl sm:text-2xl font-black text-slate-900">{t('featuredSection')}</h2>
+            {cfg.show_featured && featuredCampaigns.length > 0 && (
+                <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                    <div className="flex items-center justify-between mb-6">
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <span className="p-1.5 rounded-xl bg-brand-100 text-brand-600 border border-emerald-200">
+                                    <Star className="w-4 h-4 fill-brand-600" />
+                                </span>
+                                <h2 className="text-xl sm:text-2xl font-black text-slate-900">{t('featuredSection')}</h2>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-1">{t('featuredDesc')}</p>
                         </div>
-                        <p className="text-xs text-slate-500 mt-1">{t('featuredDesc')}</p>
+
+                        <Link href="/explore?sort=featured" className="text-xs font-extrabold text-brand-600 hover:text-brand-700 flex items-center gap-1 bg-white px-3.5 py-1.5 rounded-full border border-emerald-200">
+                            <span>{t('viewAll')}</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                        </Link>
                     </div>
 
-                    <Link href="/explore?sort=featured" className="text-xs font-extrabold text-brand-600 hover:text-brand-700 flex items-center gap-1 bg-white px-3.5 py-1.5 rounded-full border border-emerald-200">
-                        <span>{t('viewAll')}</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                    </Link>
-                </div>
-
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
-                    {featuredCampaigns.map((camp) => (
-                        <CampaignCard key={camp.id} campaign={camp} />
-                    ))}
-                </div>
-            </section>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5">
+                        {featuredCampaigns.map((camp) => (
+                            <CampaignCard key={camp.id} campaign={camp} />
+                        ))}
+                    </div>
+                </section>
+            )}
 
             {/* HOW IT WORKS (Clean 3-step emerald cards) */}
             <section className="bg-white py-12 border-y border-emerald-100 my-6">
@@ -413,7 +540,7 @@ export default function Home({
             </section>
 
             {/* EDITOR'S CHOICE COLLECTION */}
-            {editorsChoiceCampaigns.length > 0 && (
+            {cfg.show_editors_choice && editorsChoiceCampaigns.length > 0 && (
                 <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                     <div className="flex items-center justify-between mb-6">
                         <div>
@@ -473,7 +600,7 @@ export default function Home({
             )}
 
             {/* LIVE COMMUNITY SUPPORTERS SHOWCASE */}
-            {communitySupporters && communitySupporters.length > 0 && (
+            {cfg.show_community_wall && communitySupporters && communitySupporters.length > 0 && (
                 <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                     <div className="p-5 sm:p-8 rounded-[24px] bg-white border border-emerald-100 shadow-card space-y-6">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

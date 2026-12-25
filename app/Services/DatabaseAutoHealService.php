@@ -37,6 +37,7 @@ class DatabaseAutoHealService
             Schema::hasColumn('users', 'phone') &&
             Schema::hasColumn('users', 'permissions') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
+            Schema::hasColumn('campaigns', 'is_pinned') &&
             Schema::hasColumn('campaign_types', 'field_presets') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_last_run_at')
@@ -67,6 +68,9 @@ class DatabaseAutoHealService
                     }
                     if (! Schema::hasColumn('campaigns', 'is_editors_choice')) {
                         $table->boolean('is_editors_choice')->default(false)->index();
+                    }
+                    if (! Schema::hasColumn('campaigns', 'is_pinned')) {
+                        $table->boolean('is_pinned')->default(false)->index();
                     }
                 });
             }

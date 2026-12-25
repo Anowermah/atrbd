@@ -73,6 +73,16 @@ class PlatformSetting extends Model
             'hero_slider_enabled' => true,
             'hero_slider_autoplay' => true,
             'hero_slider_interval' => 5,
+            'home_primary_section' => 'latest',
+            'home_latest_limit' => 8,
+            'home_trending_limit' => 8,
+            'home_featured_limit' => 8,
+            'home_show_latest' => true,
+            'home_show_trending' => true,
+            'home_show_featured' => true,
+            'home_show_editors_choice' => true,
+            'home_show_community_wall' => true,
+            'home_deduplicate_sections' => true,
 
             // Feature Flags & Super Admin Mandatory Login Controls
             'allow_guest_downloads' => true,

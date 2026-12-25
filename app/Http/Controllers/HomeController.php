@@ -16,32 +16,74 @@ class HomeController extends Controller
 {
     public function index()
     {
-        $categories = Category::withCount('campaigns')
+        $categories = Category::withCount(['campaigns' => function ($q) {
+            $q->where('status', 'published')->where('visibility', 'public');
+        }])
             ->orderBy('order')
             ->get();
 
-        $trendingCampaigns = Campaign::with(['creator', 'category'])
+        $primarySection = (string) PlatformSetting::get('home_primary_section', 'latest');
+        if (! in_array($primarySection, ['latest', 'trending'], true)) {
+            $primarySection = 'latest';
+        }
+        $latestLimit = max(4, min(24, (int) PlatformSetting::get('home_latest_limit', 8)));
+        $trendingLimit = max(4, min(16, (int) PlatformSetting::get('home_trending_limit', 8)));
+        $featuredLimit = max(4, min(16, (int) PlatformSetting::get('home_featured_limit', 8)));
+        $deduplicate = (bool) PlatformSetting::get('home_deduplicate_sections', true);
+
+        $hasPinnedColumn = Schema::hasColumn('campaigns', 'is_pinned');
+
+        // 1. Latest / Newest Frames (Pinned first, then newest created_at/id — fetch extra pool for instant homepage category tabs)
+        $latestQuery = Campaign::with(['creator', 'category'])
             ->where('status', 'published')
-            ->where('visibility', 'public')
-            ->where('is_trending', true)
-            ->orderByDesc('supporters_count')
-            ->take(6)
+            ->where('visibility', 'public');
+        if ($hasPinnedColumn) {
+            $latestQuery->orderByDesc('is_pinned');
+        }
+        $recentCampaigns = $latestQuery
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->take(max(24, $latestLimit))
             ->get();
 
-        $featuredCampaigns = Campaign::with(['creator', 'category'])
+        // 2. Trending Campaigns (ordered by supporters_count, tie-broken by newest)
+        $trendingQuery = Campaign::with(['creator', 'category'])
             ->where('status', 'published')
             ->where('visibility', 'public')
-            ->where('is_featured', true)
+            ->where('is_trending', true);
+        if ($hasPinnedColumn) {
+            $trendingQuery->orderByDesc('is_pinned');
+        }
+        $trendingCampaigns = $trendingQuery
             ->orderByDesc('supporters_count')
-            ->take(6)
+            ->orderByDesc('created_at')
+            ->take($trendingLimit)
             ->get();
 
-        $recentCampaigns = Campaign::with(['creator', 'category'])
+        // 3. Featured Campaigns (optionally deduplicated from Trending so cards don't repeat across rows)
+        $featuredQuery = Campaign::with(['creator', 'category'])
             ->where('status', 'published')
             ->where('visibility', 'public')
-            ->latest()
-            ->take(6)
+            ->where('is_featured', true);
+        if ($deduplicate && $trendingCampaigns->isNotEmpty()) {
+            $featuredQuery->whereNotIn('id', $trendingCampaigns->pluck('id')->all());
+        }
+        $featuredCampaigns = $featuredQuery
+            ->orderByDesc('created_at')
+            ->orderByDesc('supporters_count')
+            ->take($featuredLimit)
             ->get();
+
+        // Fallback if deduplication emptied featured completely
+        if ($featuredCampaigns->isEmpty() && $deduplicate) {
+            $featuredCampaigns = Campaign::with(['creator', 'category'])
+                ->where('status', 'published')
+                ->where('visibility', 'public')
+                ->where('is_featured', true)
+                ->orderByDesc('created_at')
+                ->take($featuredLimit)
+                ->get();
+        }
 
         $totalSupporters = CampaignSupporter::count() + 54000;
         $totalCampaigns = Campaign::where('status', 'published')->count();
@@ -58,7 +100,7 @@ class HomeController extends Controller
 
         // Community Showcase Supporters for Homepage Live Feed
         $communitySupporters = [];
-        if (Schema::hasTable('campaign_supporters')) {
+        if (Schema::hasTable('campaign_supporters') && (bool) PlatformSetting::get('home_show_community_wall', true)) {
             try {
                 $communitySupporters = CampaignSupporter::where('status', 'published')
                     ->whereNotNull('photo_url')
@@ -92,8 +134,9 @@ class HomeController extends Controller
                 ->where('status', 'published')
                 ->where('visibility', 'public')
                 ->where('is_editors_choice', true)
+                ->orderByDesc('created_at')
                 ->orderByDesc('supporters_count')
-                ->take(3)
+                ->take(4)
                 ->get();
         }
 
@@ -126,6 +169,15 @@ class HomeController extends Controller
             'tutorialSectionTitle' => $tutorialSectionTitle,
             'heroSlides' => $heroSlides,
             'communitySupporters' => $communitySupporters,
+            'homeConfig' => [
+                'primary_section' => $primarySection,
+                'latest_limit' => $latestLimit,
+                'show_latest' => (bool) PlatformSetting::get('home_show_latest', true),
+                'show_trending' => (bool) PlatformSetting::get('home_show_trending', true),
+                'show_featured' => (bool) PlatformSetting::get('home_show_featured', true),
+                'show_editors_choice' => (bool) PlatformSetting::get('home_show_editors_choice', true),
+                'show_community_wall' => (bool) PlatformSetting::get('home_show_community_wall', true),
+            ],
             'stats' => [
                 'totalSupporters' => $totalSupporters,
                 'totalCampaigns' => $totalCampaigns,

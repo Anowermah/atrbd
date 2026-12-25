@@ -27,6 +27,7 @@ class Campaign extends Model
         'visibility',
         'is_featured',
         'is_trending',
+        'is_pinned',
         'supporters_count',
         'views_count',
         'start_date',
@@ -48,6 +49,7 @@ class Campaign extends Model
     protected $casts = [
         'is_featured' => 'boolean',
         'is_trending' => 'boolean',
+        'is_pinned' => 'boolean',
         'enable_showcase' => 'boolean',
         'is_premium' => 'boolean',
         'is_editors_choice' => 'boolean',

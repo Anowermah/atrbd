@@ -39,6 +39,18 @@ export default function AdminSettings({
         announcement_text: settings.announcement_text || '',
         announcement_enabled: !!settings.announcement_enabled,
 
+        // Homepage Campaign Ordering & Sections
+        home_primary_section: settings.home_primary_section || 'latest',
+        home_latest_limit: Number(settings.home_latest_limit || 8),
+        home_trending_limit: Number(settings.home_trending_limit || 8),
+        home_featured_limit: Number(settings.home_featured_limit || 8),
+        home_show_latest: settings.home_show_latest !== false,
+        home_show_trending: settings.home_show_trending !== false,
+        home_show_featured: settings.home_show_featured !== false,
+        home_show_editors_choice: settings.home_show_editors_choice !== false,
+        home_show_community_wall: settings.home_show_community_wall !== false,
+        home_deduplicate_sections: settings.home_deduplicate_sections !== false,
+
         // Contact & Social
         contact_email: settings.contact_email || 'info@atrbd.com',
         contact_phone: settings.contact_phone || '+880 1700-000000',
@@ -880,6 +892,105 @@ export default function AdminSettings({
                                                     className="w-full p-2.5 rounded-xl border border-gray-200 bg-white"
                                                 />
                                             </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Homepage Frame Ordering & Section Controls */}
+                                    <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-4">
+                                        <div className="border-b border-emerald-200/70 pb-3">
+                                            <h4 className="text-sm font-black text-slate-900">হোমপেজ ফ্রেম সাজানো ও সেকশন কন্ট্রোল</h4>
+                                            <p className="text-[11px] text-slate-600 mt-0.5">
+                                                সর্বশেষ যুক্ত ফ্রেম সবার আগে রাখুন, প্রতি সেকশনে ফ্রেম সংখ্যা ঠিক করুন এবং কোন সেকশন দেখাবে কন্ট্রোল করুন।
+                                            </p>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                                            <div>
+                                                <label className="font-extrabold text-slate-700 block mb-1">সবার প্রথম সেকশন</label>
+                                                <select
+                                                    value={formData.home_primary_section}
+                                                    onChange={e => handleChange('home_primary_section', e.target.value)}
+                                                    className="w-full rounded-xl border-emerald-200 bg-white text-xs font-bold"
+                                                >
+                                                    <option value="latest">সর্বশেষ যুক্ত ফ্রেম আগে (প্রস্তাবিত ★)</option>
+                                                    <option value="trending">ট্রেন্ডিং ফ্রেম আগে</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="font-extrabold text-slate-700 block mb-1">সর্বশেষ ফ্রেম সংখ্যা</label>
+                                                <select
+                                                    value={formData.home_latest_limit}
+                                                    onChange={e => handleChange('home_latest_limit', Number(e.target.value))}
+                                                    className="w-full rounded-xl border-emerald-200 bg-white text-xs font-bold"
+                                                >
+                                                    <option value={4}>৪টি (১ সারি)</option>
+                                                    <option value={8}>৮টি (২ সারি ★)</option>
+                                                    <option value={12}>১২টি (৩ সারি)</option>
+                                                    <option value={16}>১৬টি (৪ সারি)</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="font-extrabold text-slate-700 block mb-1">ট্রেন্ডিং ফ্রেম সংখ্যা</label>
+                                                <select
+                                                    value={formData.home_trending_limit}
+                                                    onChange={e => handleChange('home_trending_limit', Number(e.target.value))}
+                                                    className="w-full rounded-xl border-emerald-200 bg-white text-xs font-bold"
+                                                >
+                                                    <option value={4}>৪টি (১ সারি)</option>
+                                                    <option value={8}>৮টি (২ সারি ★)</option>
+                                                    <option value={12}>১২টি (৩ সারি)</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label className="font-extrabold text-slate-700 block mb-1">ফিচার্ড ফ্রেম সংখ্যা</label>
+                                                <select
+                                                    value={formData.home_featured_limit}
+                                                    onChange={e => handleChange('home_featured_limit', Number(e.target.value))}
+                                                    className="w-full rounded-xl border-emerald-200 bg-white text-xs font-bold"
+                                                >
+                                                    <option value={4}>৪টি (১ সারি)</option>
+                                                    <option value={8}>৮টি (২ সারি ★)</option>
+                                                    <option value={12}>১২টি (৩ সারি)</option>
+                                                </select>
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                            {([
+                                                { key: 'home_show_latest', label: 'সর্বশেষ যুক্ত ফ্রেম সেকশন' },
+                                                { key: 'home_show_trending', label: 'ট্রেন্ডিং ফ্রেম সেকশন' },
+                                                { key: 'home_show_featured', label: 'ফিচার্ড ফ্রেম সেকশন' },
+                                                { key: 'home_show_editors_choice', label: 'এডিটরস চয়েস সেকশন' },
+                                                { key: 'home_show_community_wall', label: 'লাইভ কমিউনিটি ওয়াল' },
+                                                { key: 'home_deduplicate_sections', label: 'ডুপ্লিকেট ফ্রেম বাদ দিন' },
+                                            ] as const).map((item) => (
+                                                <label
+                                                    key={item.key}
+                                                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-emerald-100 text-xs font-bold text-slate-800 cursor-pointer"
+                                                >
+                                                    <span>{item.label}</span>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={Boolean((formData as any)[item.key])}
+                                                        onChange={e => handleChange(item.key, e.target.checked)}
+                                                        className="rounded text-brand-600 focus:ring-brand-500"
+                                                    />
+                                                </label>
+                                            ))}
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/70">
+                                            <span className="text-[11px] text-emerald-900 font-semibold">
+                                                📌 যেকোনো বিশেষ ইভেন্টের ফ্রেম ১ নম্বরে রাখতে <strong>/admin/campaigns</strong> থেকে <strong>Pin</strong> বাটন ক্লিক করুন।
+                                            </span>
+                                            <button
+                                                type="submit"
+                                                disabled={saving}
+                                                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-sm disabled:opacity-50"
+                                            >
+                                                {saved ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                                                <span>{saved ? 'সংরক্ষিত হয়েছে!' : saving ? 'সংরক্ষণ হচ্ছে...' : 'হোমপেজ সেটিংস সেভ করুন'}</span>
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
