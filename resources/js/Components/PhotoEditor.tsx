@@ -49,7 +49,11 @@ interface PhotoEditorProps {
 export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const { language, t } = useLanguage();
     const { auth, platform_settings } = (usePage?.()?.props || {}) as any;
-    const allowGuestDownloads = platform_settings?.allow_guest_downloads !== false;
+    const allowGuestDownloads =
+        platform_settings?.allow_guest_downloads !== false &&
+        !platform_settings?.require_login_full_site &&
+        !platform_settings?.require_login_for_tools &&
+        !platform_settings?.require_login_frame_editor;
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
     // Multi-Frame Variations Support

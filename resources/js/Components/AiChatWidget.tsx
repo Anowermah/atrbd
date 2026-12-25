@@ -21,11 +21,17 @@ interface ChatMessage {
 }
 
 export default function AiChatWidget() {
-    const { platform_settings, featuredCampaigns, trendingCampaigns, recentCampaigns, active_campaigns_pool } = (usePage?.()?.props || {}) as any;
+    const { auth, platform_settings, featuredCampaigns, trendingCampaigns, recentCampaigns, active_campaigns_pool } = (usePage?.()?.props || {}) as any;
     const { language, t } = useLanguage();
 
     const isEnabled = (platform_settings?.ai_assistant_enabled !== false) && 
                       (platform_settings?.ai_chat_widget_enabled !== false);
+    const loginRequiredForAi = !auth?.user && Boolean(
+        platform_settings?.require_login_full_site ||
+        platform_settings?.require_login_for_tools ||
+        platform_settings?.require_login_ai_studio
+    );
+    const loginNoticeText = (platform_settings?.require_login_message as string) || 'এই সেবাটি ব্যবহার করতে অনুগ্রহ করে ফ্রি লগইন বা নতুন অ্যাকাউন্ট তৈরি করুন।';
 
     const [isOpen, setIsOpen] = useState(false);
     const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -170,6 +176,21 @@ export default function AiChatWidget() {
                     history: messages.slice(-4).map(m => ({ sender: m.sender, text: m.text })),
                 }),
             });
+
+            if (res.status === 401) {
+                const errJson = await res.json().catch(() => null);
+                setMessages(prev => [
+                    ...prev,
+                    {
+                        id: 'login-' + Date.now(),
+                        sender: 'bot',
+                        text: `🔒 ${errJson?.message || loginNoticeText}`,
+                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    },
+                ]);
+                window.location.href = errJson?.login_url || '/login';
+                return;
+            }
 
             if (!res.ok) {
                 const errorData = await res.json().catch(() => null);
@@ -430,6 +451,32 @@ export default function AiChatWidget() {
                     </div>
 
                     {/* Chat Messages Body */}
+                    {loginRequiredForAi ? (
+                        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-slate-50/70 space-y-4">
+                            <div className="w-14 h-14 rounded-2xl emerald-gradient text-white flex items-center justify-center shadow-lg">
+                                <Sparkles className="w-7 h-7 text-amber-300" />
+                            </div>
+                            <div className="space-y-1.5">
+                                <h4 className="text-base font-black text-slate-900">লগইন প্রয়োজন</h4>
+                                <p className="text-xs text-slate-600 leading-relaxed max-w-xs">{loginNoticeText}</p>
+                            </div>
+                            <div className="flex flex-col w-full max-w-xs gap-2 pt-1">
+                                <Link
+                                    href="/login"
+                                    className="w-full py-2.5 px-4 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md text-center"
+                                >
+                                    ফ্রি লগইন করুন
+                                </Link>
+                                <Link
+                                    href="/register"
+                                    className="w-full py-2.5 px-4 rounded-full bg-white hover:bg-emerald-50 text-brand-700 border border-emerald-200 text-xs font-extrabold text-center"
+                                >
+                                    নতুন অ্যাকাউন্ট তৈরি করুন
+                                </Link>
+                            </div>
+                        </div>
+                    ) : (
+                    <>
                     <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-4 bg-slate-50/70">
                         {messages.map((msg) => (
                             <div
@@ -632,12 +679,14 @@ export default function AiChatWidget() {
                         <button
                             type="submit"
                             disabled={!inputValue.trim() || isLoading}
-                            className="w-9 h-9 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white flex items-center justify-center shrink-0 shadow-md shadow-violet-500/25 active:scale-90 transition-transform disabled:opacity-40"
+                            className="w-9 h-9 rounded-full emerald-gradient hover:opacity-95 text-white flex items-center justify-center shrink-0 shadow-md shadow-brand-600/25 active:scale-90 transition-transform disabled:opacity-40"
                             title="Send"
                         >
                             <Send className="w-4 h-4 ml-0.5" />
                         </button>
                     </form>
+                    </>
+                    )}
                 </div>
             )}
         </>

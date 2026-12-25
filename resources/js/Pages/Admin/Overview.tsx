@@ -245,6 +245,12 @@ export default function Overview({
                                 <CreditCard className="w-3.5 h-3.5 text-amber-300" />
                                 bKash: {bkashActive ? 'চালু' : 'বন্ধ'}
                             </span>
+                            {(quickSettings?.require_login_full_site || quickSettings?.require_login_for_tools) && (
+                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/40">
+                                    <Lock className="w-3 h-3" />
+                                    {quickSettings?.require_login_full_site ? 'পুরো সাইট লগইন লক চালু' : 'টুলস লগইন বাধ্যতামূলক চালু'}
+                                </span>
+                            )}
                         </div>
                         <h2 className="text-xl sm:text-2xl font-black">
                             স্বাগতম, {auth?.user?.name || 'Admin'}
@@ -370,7 +376,7 @@ export default function Overview({
                                     </div>
                                     <div>
                                         <h3 className="text-sm sm:text-base font-black text-slate-900">১-ক্লিক ফিচার কন্ট্রোল</h3>
-                                        <p className="text-[11px] text-slate-500">তাৎক্ষণিক সাইটের মূল ফিচার চালু বা বন্ধ করুন</p>
+                                        <p className="text-[11px] text-slate-500">তাৎক্ষণিক সাইটের মূল ফিচার চালু বা বন্ধ করুন (লগইন লক পরীক্ষা করতে Incognito / লগআউট অবস্থায় দেখুন)</p>
                                     </div>
                                 </div>
                                 <Link href="/admin/settings" className="text-xs font-extrabold text-brand-600 hover:underline inline-flex items-center gap-1">

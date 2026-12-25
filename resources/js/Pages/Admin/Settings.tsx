@@ -1089,6 +1089,20 @@ export default function AdminSettings({
                                                     className="w-full p-2.5 rounded-xl border border-emerald-200 bg-white text-xs font-semibold"
                                                 />
                                             </div>
+
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/70">
+                                                <span className="text-[11px] text-emerald-900 font-semibold">
+                                                    💡 লগইন লক পরীক্ষা করতে নতুন Incognito ট্যাবে বা লগআউট করে সাইট ভিজিট করুন।
+                                                </span>
+                                                <button
+                                                    type="submit"
+                                                    disabled={saving}
+                                                    className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-sm disabled:opacity-50"
+                                                >
+                                                    {saved ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                                                    <span>{saved ? 'সংরক্ষিত হয়েছে!' : saving ? 'সংরক্ষণ হচ্ছে...' : 'লগইন কন্ট্রোল সেভ করুন'}</span>
+                                                </button>
+                                            </div>
                                         </div>
 
                                         <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">

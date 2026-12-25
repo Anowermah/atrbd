@@ -440,11 +440,16 @@ class CampaignController extends Controller
      */
     public function generate(Request $request, int $id)
     {
-        if (! Auth::check() && ! (bool) PlatformSetting::get('allow_guest_downloads', true)) {
+        $guestBlocked = ! (bool) PlatformSetting::get('allow_guest_downloads', true)
+            || (bool) PlatformSetting::get('require_login_full_site', false)
+            || (bool) PlatformSetting::get('require_login_for_tools', false)
+            || (bool) PlatformSetting::get('require_login_frame_editor', false);
+
+        if (! Auth::check() && $guestBlocked) {
             return response()->json([
                 'success' => false,
                 'requires_auth' => true,
-                'message' => 'ছবি তৈরি ও ডাউনলোড করতে অনুগ্রহ করে লগইন করুন।',
+                'message' => (string) PlatformSetting::get('require_login_message', 'ছবি তৈরি ও ডাউনলোড করতে অনুগ্রহ করে লগইন করুন।'),
             ], 401);
         }
 

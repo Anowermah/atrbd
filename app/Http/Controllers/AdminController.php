@@ -277,6 +277,12 @@ class AdminController extends Controller implements HasMiddleware
 
         PlatformSetting::set($key, $next, 'boolean');
 
+        // Keep allow_guest_downloads consistent when mandatory login is enabled
+        if ($next && in_array($key, ['require_login_full_site', 'require_login_for_tools', 'require_login_frame_editor'], true)) {
+            PlatformSetting::set('allow_guest_downloads', false, 'boolean');
+        }
+        PlatformSetting::clearCache();
+
         $statusLabel = $next ? 'চালু (ON)' : 'বন্ধ (OFF)';
 
         return back()->with('success', "সেটিং আপডেট হয়েছে: {$key} → {$statusLabel}");
@@ -735,7 +741,8 @@ class AdminController extends Controller implements HasMiddleware
     public function updateSettings(Request $request)
     {
         $data = $request->except(['_token']);
-        $allowedKeys = array_keys(PlatformSetting::defaults());
+        $defaults = PlatformSetting::defaults();
+        $allowedKeys = array_keys($defaults);
         $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
 
         foreach ($data as $key => $val) {
@@ -747,12 +754,23 @@ class AdminController extends Controller implements HasMiddleware
                 continue;
             }
 
-            $type = is_bool($val)
-                ? 'boolean'
-                : (is_int($val) ? 'integer' : (is_array($val) ? 'json' : 'string'));
+            $defaultVal = $defaults[$key];
+            if (is_bool($defaultVal)) {
+                $type = 'boolean';
+                $val = filter_var($val, FILTER_VALIDATE_BOOLEAN);
+            } elseif (is_int($defaultVal)) {
+                $type = 'integer';
+                $val = (int) $val;
+            } elseif (is_array($defaultVal)) {
+                $type = 'json';
+            } else {
+                $type = 'string';
+            }
 
             PlatformSetting::set($key, $val, $type);
         }
+
+        PlatformSetting::clearCache();
 
         return back()->with('success', 'Website settings saved and updated in database successfully.');
     }

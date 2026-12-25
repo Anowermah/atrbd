@@ -6,6 +6,7 @@ use App\Models\PlatformSetting;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnforceLoginRequirement
@@ -24,15 +25,14 @@ class EnforceLoginRequirement
             return $next($request);
         }
 
-        $requireFullSite = (bool) PlatformSetting::get('require_login_full_site', false);
-        $requireAllTools = (bool) PlatformSetting::get('require_login_for_tools', false);
-
-        $blocked = false;
-        if ($requireFullSite) {
-            $blocked = true;
-        } else {
-            $blocked = $this->isProtectedModule($request, $requireAllTools);
+        try {
+            $requireFullSite = (bool) PlatformSetting::get('require_login_full_site', false);
+            $requireAllTools = (bool) PlatformSetting::get('require_login_for_tools', false);
+        } catch (\Throwable) {
+            return $next($request);
         }
+
+        $blocked = $requireFullSite || $this->isProtectedModule($request, $requireAllTools);
 
         if (! $blocked) {
             return $next($request);
@@ -46,7 +46,8 @@ class EnforceLoginRequirement
             $notice = 'এই সেবাটি ব্যবহার করতে অনুগ্রহ করে ফ্রি লগইন বা নতুন অ্যাকাউন্ট তৈরি করুন।';
         }
 
-        if ($request->expectsJson() || $request->is('api/*')) {
+        // Pure JSON / API requests (non-Inertia)
+        if (($request->is('api/*') || $request->expectsJson()) && ! $request->header('X-Inertia')) {
             return response()->json([
                 'success' => false,
                 'requires_login' => true,
@@ -55,11 +56,19 @@ class EnforceLoginRequirement
             ], 401);
         }
 
+        // Preserve intended destination so user returns automatically after login
         if ($request->isMethod('GET') && ! $request->is('login', 'register')) {
             redirect()->setIntendedUrl($request->fullUrl());
         }
 
-        return redirect()->route('login')->with('login_required_notice', $notice);
+        $request->session()->flash('login_required_notice', $notice);
+
+        // Inertia client-side visits: force a clean full-location redirect to /login
+        if ($request->header('X-Inertia')) {
+            return Inertia::location(route('login'));
+        }
+
+        return redirect()->route('login');
     }
 
     private function isAlwaysAllowed(Request $request): bool
@@ -96,13 +105,20 @@ class EnforceLoginRequirement
 
     private function isProtectedModule(Request $request, bool $requireAllTools): bool
     {
-        // 1. Photo Frame Editor & Frame Generation
-        if ($request->is('campaigns/*/editor', 'campaign/*/editor', 'campaigns/*/generate')) {
+        // 1. Photo Frame Editor, Generation & Guest Campaign Interactions
+        if ($request->is(
+            'campaigns/*/editor',
+            'campaign/*/editor',
+            'campaigns/*/generate',
+            'campaigns/*/save',
+            'campaigns/*/supporters/*/like',
+            'campaigns/*/report'
+        )) {
             return $requireAllTools || (bool) PlatformSetting::get('require_login_frame_editor', false);
         }
 
-        // 2. News Photo Card Maker, Video Maker & APIs
-        if ($request->is('news-card/maker', 'news-card/video', 'api/news-card/*')) {
+        // 2. News Photo Card Suite, Maker, Video Maker & APIs
+        if ($request->is('news-card', 'news-card/*', 'api/news-card/*')) {
             return $requireAllTools || (bool) PlatformSetting::get('require_login_news_card', false);
         }
 
@@ -117,7 +133,7 @@ class EnforceLoginRequirement
         }
 
         // 5. AI Background Remover
-        if ($request->is('remove-bg', 'tools/bg-remover', 'api/tools/frames-search')) {
+        if ($request->is('remove-bg', 'tools/bg-remover', 'api/tools/*')) {
             return $requireAllTools || (bool) PlatformSetting::get('require_login_bg_remover', false);
         }
 

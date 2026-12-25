@@ -118,6 +118,10 @@ export default function Show({
                 }),
             });
             const data = await res.json().catch(() => null);
+            if (res.status === 401 && data?.requires_login) {
+                window.location.href = data.login_url || '/login';
+                return;
+            }
             if (res.ok && data?.success && Array.isArray(data.captions)) {
                 setAiCaptions(data.captions);
             }
