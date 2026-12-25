@@ -858,7 +858,7 @@ export default function Overview({
 
             {/* MODAL 6: Live Support Chat */}
             {liveChatOpen && (
-                <div className="fixed bottom-4 right-4 z-50 w-96 max-w-[calc(100vw-2rem)] bg-white rounded-[24px] border border-emerald-200 shadow-2xl overflow-hidden flex flex-col">
+                <div className="fixed bottom-20 md:bottom-4 right-3 sm:right-4 z-50 w-96 max-w-[calc(100vw-1.5rem)] bg-white rounded-[24px] border border-emerald-200 shadow-2xl overflow-hidden flex flex-col">
                     <div className="emerald-gradient text-white p-4 flex items-center justify-between gap-2">
                         <div>
                             <p className="text-xs font-extrabold">সাপোর্ট টিম · অনলাইন</p>

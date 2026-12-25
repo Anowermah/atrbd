@@ -6,7 +6,7 @@ import {
     ShieldCheck, LayoutDashboard, Users, Layers, 
     Settings, LogOut, Sparkles, Image,
     Bookmark, Globe, ArrowRight, X, ExternalLink, Scissors,
-    Newspaper, CalendarDays, Video, Calculator, Award, BarChart3, CreditCard
+    Newspaper, CalendarDays, Video, Calculator, Award, BarChart3, CreditCard, LifeBuoy
 } from 'lucide-react';
 
 export default function MobileBottomNav() {
@@ -141,14 +141,14 @@ export default function MobileBottomNav() {
                             <Link
                                 href="/"
                                 className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 min-w-0 ${
-                                    isActive('/', true) ? 'text-violet-700' : 'text-slate-500 hover:text-slate-800'
+                                    isActive('/', true) ? 'text-brand-700' : 'text-slate-500 hover:text-slate-800'
                                 }`}
                             >
-                                <div className={`p-1 rounded-xl transition-all ${isActive('/', true) ? 'bg-violet-100 text-violet-700 shadow-2xs' : ''}`}>
+                                <div className={`p-1 rounded-xl transition-all ${isActive('/', true) ? 'bg-brand-50 text-brand-700 shadow-2xs' : ''}`}>
                                     <Home className={`w-5 h-5 ${isActive('/', true) ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                 </div>
                                 <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
-                                    isActive('/', true) ? 'text-violet-700 font-black' : 'text-slate-500'
+                                    isActive('/', true) ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
                                     {language === 'bn' ? 'হোম' : 'Home'}
                                 </span>
@@ -158,14 +158,14 @@ export default function MobileBottomNav() {
                             <Link
                                 href="/explore"
                                 className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 min-w-0 ${
-                                    isActive('/explore') ? 'text-violet-700' : 'text-slate-500 hover:text-slate-800'
+                                    isActive('/explore') ? 'text-brand-700' : 'text-slate-500 hover:text-slate-800'
                                 }`}
                             >
-                                <div className={`p-1 rounded-xl transition-all ${isActive('/explore') ? 'bg-violet-100 text-violet-700 shadow-2xs' : ''}`}>
+                                <div className={`p-1 rounded-xl transition-all ${isActive('/explore') ? 'bg-brand-50 text-brand-700 shadow-2xs' : ''}`}>
                                     <Compass className={`w-5 h-5 ${isActive('/explore') ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                 </div>
                                 <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
-                                    isActive('/explore') ? 'text-violet-700 font-black' : 'text-slate-500'
+                                    isActive('/explore') ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
                                     {language === 'bn' ? 'এক্সপ্লোর' : 'Explore'}
                                 </span>
@@ -175,7 +175,7 @@ export default function MobileBottomNav() {
                             <div className="flex flex-col items-center justify-center min-w-0">
                                 <Link
                                     href={user ? "/campaigns/create" : "/login?redirect=/campaigns/create"}
-                                    className="relative flex items-center justify-center w-11 h-11 -mt-5 rounded-full bg-gradient-to-tr from-violet-600 via-indigo-600 to-purple-600 text-white shadow-lg shadow-violet-500/35 ring-4 ring-white active:scale-90 transition-transform group"
+                                    className="relative flex items-center justify-center w-11 h-11 -mt-5 rounded-full emerald-gradient text-white shadow-lg shadow-brand-600/35 ring-4 ring-white active:scale-90 transition-transform group"
                                     title={t('createCampaign')}
                                 >
                                     <Plus className="w-5 h-5 stroke-[2.75] transition-transform group-hover:rotate-90 duration-200" />
@@ -208,12 +208,12 @@ export default function MobileBottomNav() {
                                 type="button"
                                 onClick={() => setSheetOpen(true)}
                                 className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 min-w-0 ${
-                                    sheetOpen ? 'text-violet-700' : 'text-slate-500 hover:text-slate-800'
+                                    sheetOpen ? 'text-brand-700' : 'text-slate-500 hover:text-slate-800'
                                 }`}
                             >
-                                <div className={`p-1 rounded-xl transition-all ${sheetOpen ? 'bg-violet-100 text-violet-700 shadow-2xs' : ''}`}>
+                                <div className={`p-1 rounded-xl transition-all ${sheetOpen ? 'bg-brand-50 text-brand-700 shadow-2xs' : ''}`}>
                                     {user ? (
-                                        <div className="w-5 h-5 rounded-full bg-violet-100 text-violet-700 font-bold flex items-center justify-center text-[10px] overflow-hidden border border-violet-300">
+                                        <div className="w-5 h-5 rounded-full bg-brand-50 text-brand-700 font-bold flex items-center justify-center text-[10px] overflow-hidden border border-emerald-300">
                                             {user.avatar_url ? (
                                                 <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
                                             ) : (
@@ -225,7 +225,7 @@ export default function MobileBottomNav() {
                                     )}
                                 </div>
                                 <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
-                                    sheetOpen ? 'text-violet-700 font-black' : 'text-slate-500'
+                                    sheetOpen ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
                                     {user ? (language === 'bn' ? 'অ্যাকাউন্ট' : 'Account') : (language === 'bn' ? 'মেনু' : 'Menu')}
                                 </span>
@@ -315,7 +315,7 @@ export default function MobileBottomNav() {
                                 </div>
                             ) : (
                                 /* Guest Auth Prompt Card */
-                                <div className="p-4 rounded-2xl bg-gradient-to-br from-brand-500 to-purple-600 text-white shadow-lg shadow-brand-500/25">
+                                <div className="p-4 rounded-2xl emerald-gradient text-white shadow-lg shadow-brand-600/25">
                                     <h4 className="text-sm sm:text-base font-black">
                                         {language === 'bn' ? 'এটিআর বিডি-তে স্বাগতম! ✨' : 'Welcome to ATRBD! ✨'}
                                     </h4>
@@ -547,6 +547,19 @@ export default function MobileBottomNav() {
                                                     <Bookmark className="w-4 h-4 sm:w-5 sm:h-5" />
                                                 </div>
                                                 <span className="text-[11px] sm:text-xs font-bold text-gray-800 line-clamp-1">{t('saved')}</span>
+                                            </Link>
+
+                                            <Link
+                                                href="/dashboard/support"
+                                                onClick={() => setSheetOpen(false)}
+                                                className="flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl bg-emerald-50/70 hover:bg-emerald-100/70 border border-emerald-200/70 text-center transition-all active:scale-95"
+                                            >
+                                                <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center mb-1 shadow-xs">
+                                                    <LifeBuoy className="w-4 h-4 sm:w-5 sm:h-5" />
+                                                </div>
+                                                <span className="text-[11px] sm:text-xs font-bold text-emerald-900 line-clamp-1">
+                                                    {language === 'bn' ? 'সাপোর্ট টিকিট' : 'Support'}
+                                                </span>
                                             </Link>
                                         </>
                                     )}

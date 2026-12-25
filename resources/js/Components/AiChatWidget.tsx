@@ -370,11 +370,11 @@ export default function AiChatWidget() {
     return (
         <>
             {/* FLOATING TRIGGER BUTTON (Always visible at bottom-right) */}
-            <div className="fixed bottom-20 sm:bottom-6 right-3 sm:right-6 z-40">
+            <div className="fixed bottom-20 md:bottom-6 right-3 sm:right-6 z-40">
                 {!isOpen ? (
                     <button
                         onClick={() => setIsOpen(true)}
-                        className="group relative flex items-center gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-full bg-gradient-to-tr from-violet-600 via-indigo-600 to-purple-600 text-white shadow-xl shadow-violet-500/35 hover:shadow-violet-500/50 hover:scale-105 active:scale-95 transition-all duration-300 ring-4 ring-white"
+                        className="group relative flex items-center gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-full emerald-gradient text-white shadow-xl shadow-brand-600/35 hover:shadow-brand-600/50 hover:scale-105 active:scale-95 transition-all duration-300 ring-4 ring-white"
                         title={language === 'bn' ? 'এআই সহকারীর সাথে চ্যাট করুন' : 'Chat with AI Studio'}
                     >
                         <div className="relative">
@@ -395,7 +395,7 @@ export default function AiChatWidget() {
             {isOpen && (
                 <div className="fixed inset-0 sm:inset-auto sm:bottom-6 sm:right-6 z-50 flex flex-col sm:w-[420px] sm:max-h-[640px] h-full sm:h-[85vh] bg-white sm:rounded-3xl shadow-2xl border border-slate-200/80 overflow-hidden animate-in fade-in slide-in-from-bottom-6 duration-300">
                     {/* Chat Header */}
-                    <div className="bg-gradient-to-r from-violet-700 via-indigo-600 to-purple-700 text-white p-3.5 sm:p-4 flex items-center justify-between shrink-0 shadow-md">
+                    <div className="emerald-gradient text-white p-3.5 sm:p-4 flex items-center justify-between shrink-0 shadow-md">
                         <div className="flex items-center gap-2.5">
                             <div className="w-9 h-9 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center text-amber-300 shadow-xs">
                                 <Sparkles className="w-5 h-5 fill-amber-300" />

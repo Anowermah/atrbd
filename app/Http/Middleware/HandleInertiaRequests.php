@@ -72,6 +72,7 @@ class HandleInertiaRequests extends Middleware
             'flash' => [
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
+                'login_required_notice' => fn () => $request->session()->get('login_required_notice'),
             ],
             'notifications_summary' => function () use ($request) {
                 $user = $request->user();

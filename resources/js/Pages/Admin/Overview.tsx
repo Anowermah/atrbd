@@ -18,6 +18,8 @@ interface DailyVisitorPoint {
 interface QuickSettings {
     maintenance_mode: boolean;
     allow_guest_downloads: boolean;
+    require_login_for_tools: boolean;
+    require_login_full_site: boolean;
     require_campaign_approval: boolean;
     enable_sms_verification: boolean;
     ai_assistant_enabled: boolean;
@@ -205,6 +207,12 @@ export default function Overview({
         icon: React.ComponentType<{ className?: string }>;
         dangerWhenOn?: boolean;
     }[] = [
+        ...(isSuperAdmin
+            ? [
+                { key: 'require_login_for_tools' as keyof QuickSettings, title: 'টুলস লগইন বাধ্যতামূলক', subtitle: 'ফ্রেম, নিউজ কার্ড ও AI ব্যবহারে লগইন', icon: KeyRound },
+                { key: 'require_login_full_site' as keyof QuickSettings, title: 'পুরো সাইট লগইন লক', subtitle: 'লগইন ছাড়া কোনো পেজ খোলা যাবে না', icon: Lock, dangerWhenOn: true },
+            ]
+            : []),
         { key: 'maintenance_mode', title: 'মেইনটেন্যান্স মোড', subtitle: 'ভিজিটরদের জন্য সাইট সাময়িক বন্ধ', icon: Lock, dangerWhenOn: true },
         { key: 'allow_guest_downloads', title: 'গেস্ট ডাউনলোড', subtitle: 'লগইন ছাড়াই ফ্রেম ডাউনলোড', icon: Download },
         { key: 'require_campaign_approval', title: 'ফ্রেম অ্যাপ্রুভাল', subtitle: 'নতুন ফ্রেম অ্যাডমিন রিভিউতে যাবে', icon: ShieldCheck },

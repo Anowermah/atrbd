@@ -519,17 +519,31 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                         </div>
 
                         {user ? (
-                            <Link
-                                href="/dashboard"
-                                className="w-8 h-8 rounded-full emerald-gradient text-white font-bold flex items-center justify-center text-xs overflow-hidden shadow-xs ring-2 ring-emerald-200 active:scale-90 transition-transform"
-                                title={user.name}
-                            >
-                                {user.avatar_url ? (
-                                    <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
-                                ) : (
-                                    user.name.charAt(0).toUpperCase()
-                                )}
-                            </Link>
+                            <>
+                                <Link
+                                    href="/notifications"
+                                    className="relative w-8 h-8 rounded-full bg-emerald-50 hover:bg-emerald-100 active:scale-90 text-brand-700 flex items-center justify-center transition-all border border-emerald-200/70"
+                                    title={language === 'bn' ? 'নটিফিকেশন' : 'Notifications'}
+                                >
+                                    <Bell className="w-3.5 h-3.5" />
+                                    {unreadCount > 0 && (
+                                        <span className="absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-rose-600 text-white text-[9px] font-black flex items-center justify-center">
+                                            {unreadCount > 9 ? '9+' : unreadCount}
+                                        </span>
+                                    )}
+                                </Link>
+                                <Link
+                                    href="/dashboard"
+                                    className="w-8 h-8 rounded-full emerald-gradient text-white font-bold flex items-center justify-center text-xs overflow-hidden shadow-xs ring-2 ring-emerald-200 active:scale-90 transition-transform"
+                                    title={user.name}
+                                >
+                                    {user.avatar_url ? (
+                                        <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
+                                    ) : (
+                                        user.name.charAt(0).toUpperCase()
+                                    )}
+                                </Link>
+                            </>
                         ) : (
                             <Link
                                 href="/login"

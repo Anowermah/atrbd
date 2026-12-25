@@ -152,6 +152,8 @@ class AdminController extends Controller implements HasMiddleware
         $quickSettings = [
             'maintenance_mode' => (bool) ($allSettings['maintenance_mode'] ?? false),
             'allow_guest_downloads' => (bool) ($allSettings['allow_guest_downloads'] ?? true),
+            'require_login_for_tools' => (bool) ($allSettings['require_login_for_tools'] ?? false),
+            'require_login_full_site' => (bool) ($allSettings['require_login_full_site'] ?? false),
             'require_campaign_approval' => (bool) ($allSettings['require_campaign_approval'] ?? false),
             'enable_sms_verification' => (bool) ($allSettings['enable_sms_verification'] ?? true),
             'ai_assistant_enabled' => (bool) ($allSettings['ai_assistant_enabled'] ?? true),
@@ -214,6 +216,15 @@ class AdminController extends Controller implements HasMiddleware
         $allowedKeys = [
             'maintenance_mode',
             'allow_guest_downloads',
+            'require_login_full_site',
+            'require_login_for_tools',
+            'require_login_frame_editor',
+            'require_login_news_card',
+            'require_login_daily_card',
+            'require_login_ai_studio',
+            'require_login_bg_remover',
+            'require_login_resources',
+            'require_login_utility_tools',
             'require_campaign_approval',
             'enable_sms_verification',
             'ai_assistant_enabled',
@@ -254,6 +265,11 @@ class AdminController extends Controller implements HasMiddleware
         ]);
 
         $key = $validated['key'];
+
+        if (str_starts_with($key, 'require_login_') && ! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'শুধুমাত্র সুপার অ্যাডমিন বাধ্যতামূলক লগইন কন্ট্রোল পরিবর্তন করতে পারবেন।');
+        }
+
         $current = (bool) PlatformSetting::get($key, false);
         $next = array_key_exists('value', $validated) && $validated['value'] !== null
             ? (bool) $validated['value']
@@ -727,7 +743,7 @@ class AdminController extends Controller implements HasMiddleware
                 continue;
             }
 
-            if (! $isSuperAdmin && in_array($key, PlatformSetting::SENSITIVE_KEYS, true)) {
+            if (! $isSuperAdmin && (in_array($key, PlatformSetting::SENSITIVE_KEYS, true) || str_starts_with($key, 'require_login_'))) {
                 continue;
             }
 

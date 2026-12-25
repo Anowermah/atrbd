@@ -14,7 +14,8 @@ export default function Login({
     status?: string;
     canResetPassword: boolean;
 }) {
-    const { platform_settings } = usePage().props as any;
+    const { platform_settings, flash } = usePage().props as any;
+    const loginNotice = flash?.login_required_notice as string | undefined;
     const { data, setData, post, processing, errors, reset } = useForm({
         email: '',
         password: '',
@@ -37,6 +38,19 @@ export default function Login({
                 <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Welcome Back</h1>
                 <p className="text-sm text-gray-500 mt-1">Sign in to your account to continue</p>
             </div>
+
+            {loginNotice && (
+                <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold leading-relaxed flex flex-col gap-1">
+                    <span>🔒 {loginNotice}</span>
+                    <span className="text-[11px] text-amber-700 font-semibold">
+                        লগইন করার পর আপনি সরাসরি আগের পেজে ফিরে যাবেন। নতুন হলে{' '}
+                        <Link href={route('register')} className="underline font-extrabold text-brand-700">
+                            ফ্রি অ্যাকাউন্ট তৈরি করুন
+                        </Link>
+                        ।
+                    </span>
+                </div>
+            )}
 
             {status && (
                 <div className="mb-4 text-sm font-medium text-green-600">

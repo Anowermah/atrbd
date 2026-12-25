@@ -576,7 +576,7 @@ export default function Home({
                         </div>
 
                         {/* Glassmorphic Contact Pills */}
-                        <div className="flex flex-col gap-3 min-w-[240px]">
+                        <div className="flex flex-col gap-3 w-full sm:w-auto sm:min-w-[240px]">
                             {hotline && (
                                 <a
                                     href={`tel:${hotline}`}
