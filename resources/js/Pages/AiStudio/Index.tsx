@@ -551,45 +551,45 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                         </p>
                     </div>
 
-                    <div className="inline-flex flex-wrap gap-1.5 bg-white/15 p-1.5 rounded-2xl border border-white/20 shrink-0 self-start">
+                    <div className="grid grid-cols-2 sm:inline-flex sm:flex-wrap gap-1.5 bg-white/15 p-1.5 rounded-2xl border border-white/20 shrink-0 w-full sm:w-auto self-start">
                         <button
                             type="button"
                             onClick={() => setStudioTab('chat')}
-                            className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all ${
                                 studioTab === 'chat' ? 'bg-white text-brand-700 shadow-sm' : 'text-white hover:bg-white/15'
                             }`}
                         >
-                            <Layers className="w-4 h-4" /> ফ্রেম ও ডিজাইন চ্যাট
+                            <Layers className="w-4 h-4 shrink-0" /> <span className="truncate">ফ্রেম ও চ্যাট</span>
                         </button>
                         <button
                             type="button"
                             onClick={() => setStudioTab('poster')}
-                            className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                            className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all ${
                                 studioTab === 'poster' ? 'bg-white text-brand-700 shadow-sm' : 'text-white hover:bg-white/15'
                             }`}
                         >
-                            <ImageIcon className="w-4 h-4" /> AI পোস্টার মেকার
+                            <ImageIcon className="w-4 h-4 shrink-0" /> <span className="truncate">AI পোস্টার</span>
                         </button>
                         {aiSettings.caption_enabled !== false && (
                             <button
                                 type="button"
                                 onClick={() => setStudioTab('caption')}
-                                className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                                className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all ${
                                     studioTab === 'caption' ? 'bg-white text-brand-700 shadow-sm' : 'text-white hover:bg-white/15'
                                 }`}
                             >
-                                <MessageSquareText className="w-4 h-4" /> ক্যাপশন AI
+                                <MessageSquareText className="w-4 h-4 shrink-0" /> <span className="truncate">ক্যাপশন AI</span>
                             </button>
                         )}
                         {aiSettings.headline_enabled !== false && (
                             <button
                                 type="button"
                                 onClick={() => setStudioTab('headline')}
-                                className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                                className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition-all ${
                                     studioTab === 'headline' ? 'bg-white text-brand-700 shadow-sm' : 'text-white hover:bg-white/15'
                                 }`}
                             >
-                                <Newspaper className="w-4 h-4" /> নিউজ হেডলাইন AI
+                                <Newspaper className="w-4 h-4 shrink-0" /> <span className="truncate">নিউজ হেডলাইন</span>
                             </button>
                         )}
                     </div>
@@ -598,7 +598,7 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                 {/* TAB 1: SMART FRAME & DESIGN CHAT */}
                 {studioTab === 'chat' && (
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-                        <div className="lg:col-span-8 bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden flex flex-col h-[640px]">
+                        <div className="lg:col-span-8 bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden flex flex-col h-[68vh] min-h-[460px] sm:h-[640px]">
                             <div className="px-5 py-3.5 border-b border-emerald-50 bg-brand-50/40 flex items-center justify-between">
                                 <div className="flex items-center gap-2.5">
                                     <div className="w-9 h-9 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-sm">

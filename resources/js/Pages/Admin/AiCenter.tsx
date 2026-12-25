@@ -677,7 +677,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                         <select
                                             value={form.data.ai_fallback_provider}
                                             onChange={(e) => form.setData('ai_fallback_provider', e.target.value)}
-                                            className="rounded-2xl border-amber-300 bg-white text-xs font-extrabold text-slate-800 min-w-[210px]"
+                                            className="rounded-2xl border-amber-300 bg-white text-xs font-extrabold text-slate-800 w-full sm:w-auto sm:min-w-[210px]"
                                         >
                                             <option value="none">কোনোটি নয় (শুধু লোকাল ব্যাকআপ)</option>
                                             {PROVIDER_CARDS.filter((p) => p.id !== 'local' && p.id !== form.data.ai_provider).map((p) => {

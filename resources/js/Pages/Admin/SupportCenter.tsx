@@ -137,7 +137,7 @@ export default function AdminSupportCenter({
                             </button>
                         ))}
                     </div>
-                    <div className="relative min-w-[220px]">
+                    <div className="relative w-full sm:w-auto sm:min-w-[220px]">
                         <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                             type="text"
