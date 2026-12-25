@@ -74,8 +74,18 @@ class PlatformSetting extends Model
             'hero_slider_autoplay' => true,
             'hero_slider_interval' => 5,
 
-            // Feature Flags
+            // Feature Flags & Super Admin Mandatory Login Controls
             'allow_guest_downloads' => true,
+            'require_login_full_site' => false,
+            'require_login_for_tools' => false,
+            'require_login_frame_editor' => false,
+            'require_login_news_card' => false,
+            'require_login_daily_card' => false,
+            'require_login_ai_studio' => false,
+            'require_login_bg_remover' => false,
+            'require_login_resources' => false,
+            'require_login_utility_tools' => false,
+            'require_login_message' => 'এই সেবাটি ব্যবহার করতে অনুগ্রহ করে ফ্রি লগইন বা নতুন অ্যাকাউন্ট তৈরি করুন।',
             'require_campaign_approval' => false,
             'require_resource_approval' => true,
             'allow_creator_frame_uploads' => true,

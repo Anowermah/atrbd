@@ -51,6 +51,16 @@ export default function AdminSettings({
 
         // Feature Controls
         allow_guest_downloads: settings.allow_guest_downloads !== false,
+        require_login_full_site: !!settings.require_login_full_site,
+        require_login_for_tools: !!settings.require_login_for_tools,
+        require_login_frame_editor: !!settings.require_login_frame_editor,
+        require_login_news_card: !!settings.require_login_news_card,
+        require_login_daily_card: !!settings.require_login_daily_card,
+        require_login_ai_studio: !!settings.require_login_ai_studio,
+        require_login_bg_remover: !!settings.require_login_bg_remover,
+        require_login_resources: !!settings.require_login_resources,
+        require_login_utility_tools: !!settings.require_login_utility_tools,
+        require_login_message: settings.require_login_message || 'এই সেবাটি ব্যবহার করতে অনুগ্রহ করে ফ্রি লগইন বা নতুন অ্যাকাউন্ট তৈরি করুন।',
         require_campaign_approval: !!settings.require_campaign_approval,
         google_login_enabled: settings.google_login_enabled !== false,
         maintenance_mode: !!settings.maintenance_mode,
@@ -981,6 +991,106 @@ export default function AdminSettings({
                                     </div>
 
                                     <div className="space-y-4">
+                                        {/* Super Admin Mandatory User Login Control Center */}
+                                        <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-4">
+                                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200/70 pb-3">
+                                                <div>
+                                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-brand-600 text-white text-[10px] font-black mb-1">
+                                                        SUPER ADMIN ACCESS CONTROL
+                                                    </span>
+                                                    <h4 className="text-sm font-black text-slate-900">ব্যবহারকারী লগইন বাধ্যতামূলক কন্ট্রোল</h4>
+                                                    <p className="text-[11px] text-slate-600">
+                                                        ১ ক্লিকে অন/অফ করে নিয়ন্ত্রণ করুন লগইন ছাড়া ভিজিটররা সাইট বা কোন কোন টুল ব্যবহার করতে পারবে।
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-white border border-emerald-200 shadow-2xs">
+                                                    <div>
+                                                        <span className="text-xs font-black text-slate-900 block">সব টুল ও ডাউনলোডে লগইন বাধ্যতামূলক (SEO-ফ্রেন্ডলি ★)</span>
+                                                        <span className="text-[11px] text-slate-500">ভিজিটররা পেজ দেখতে পারবে, কিন্তু ফ্রেম/নিউজ কার্ড/AI/রিমুভার ব্যবহারে লগইন লাগবে।</span>
+                                                    </div>
+                                                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={formData.require_login_for_tools}
+                                                            onChange={e => handleChange('require_login_for_tools', e.target.checked)}
+                                                            className="sr-only peer"
+                                                        />
+                                                        <div className="w-10 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-600"></div>
+                                                    </label>
+                                                </div>
+
+                                                <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200 shadow-2xs">
+                                                    <div>
+                                                        <span className="text-xs font-black text-rose-900 block">পুরো সাইটেই লগইন বাধ্যতামূলক (Strict Lock)</span>
+                                                        <span className="text-[11px] text-rose-700">চালু করলে লগইন না করা ভিজিটর হোমপেজসহ যেকোনো পেজে ঢুকলেই সরাসরি লগইন পেজে যাবে।</span>
+                                                    </div>
+                                                    <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={formData.require_login_full_site}
+                                                            onChange={e => handleChange('require_login_full_site', e.target.checked)}
+                                                            className="sr-only peer"
+                                                        />
+                                                        <div className="w-10 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-rose-600"></div>
+                                                    </label>
+                                                </div>
+                                            </div>
+
+                                            {/* Per-Module Selective Login Controls */}
+                                            <div className="space-y-2">
+                                                <div className="text-[11px] font-extrabold text-emerald-900">
+                                                    আলাদা মডিউল অনুযায়ী লগইন বাধ্যতামূলক করুন {formData.require_login_for_tools || formData.require_login_full_site ? '(মাস্টার লক চালু থাকায় সবগুলো সক্রিয় আছে)' : '(যেকোনোটি আলাদা অন/অফ করুন)'}:
+                                                </div>
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                                    {([
+                                                        { key: 'require_login_frame_editor', label: 'ফটো ফ্রেম এডিটর ও ডাউনলোড' },
+                                                        { key: 'require_login_news_card', label: 'নিউজ ফটো কার্ড ও রিল মেকার' },
+                                                        { key: 'require_login_daily_card', label: 'ডেইলি রেডি কার্ড (৬৪ জেলা)' },
+                                                        { key: 'require_login_ai_studio', label: 'AI স্টুডিও, পোস্টার ও চ্যাটবট' },
+                                                        { key: 'require_login_bg_remover', label: 'AI ব্যাকগ্রাউন্ড রিমুভার' },
+                                                        { key: 'require_login_resources', label: 'ডিজাইন রিসোর্স ডাউনলোড' },
+                                                        { key: 'require_login_utility_tools', label: '১২+ ইউটিলিটি টুলস ও পোল ভোট' },
+                                                    ] as const).map((mod) => {
+                                                        const lockedByMaster = formData.require_login_for_tools || formData.require_login_full_site;
+                                                        const checked = lockedByMaster || Boolean((formData as any)[mod.key]);
+                                                        return (
+                                                            <label
+                                                                key={mod.key}
+                                                                className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                                                                    checked ? 'bg-white border-brand-400 text-slate-900' : 'bg-white/70 border-emerald-100 text-slate-600'
+                                                                }`}
+                                                            >
+                                                                <span className="truncate">{mod.label}</span>
+                                                                <input
+                                                                    type="checkbox"
+                                                                    disabled={lockedByMaster}
+                                                                    checked={checked}
+                                                                    onChange={e => handleChange(mod.key, e.target.checked)}
+                                                                    className="rounded text-brand-600 focus:ring-brand-500 disabled:opacity-60"
+                                                                />
+                                                            </label>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+
+                                            <div>
+                                                <label className="text-[11px] font-extrabold text-slate-700 block mb-1">
+                                                    লগইন পেজে প্রদর্শিত কাস্টম নোটিশ বার্তা
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={formData.require_login_message}
+                                                    onChange={e => handleChange('require_login_message', e.target.value)}
+                                                    placeholder="এই সেবাটি ব্যবহার করতে অনুগ্রহ করে ফ্রি লগইন বা নতুন অ্যাকাউন্ট তৈরি করুন।"
+                                                    className="w-full p-2.5 rounded-xl border border-emerald-200 bg-white text-xs font-semibold"
+                                                />
+                                            </div>
+                                        </div>
+
                                         <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
                                             <div>
                                                 <span className="text-xs font-bold text-gray-900 block">Allow Guest Photo Downloads</span>
