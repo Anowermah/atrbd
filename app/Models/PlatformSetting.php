@@ -82,6 +82,8 @@ class PlatformSetting extends Model
             'home_show_featured' => true,
             'home_show_editors_choice' => true,
             'home_show_community_wall' => true,
+            'home_community_limit' => 12,
+            'require_showcase_approval' => false,
             'home_deduplicate_sections' => true,
 
             // Feature Flags & Super Admin Mandatory Login Controls

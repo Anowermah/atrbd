@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Advertisement;
 use App\Models\Campaign;
+use App\Models\CampaignSupporter;
 use App\Models\DesignResource;
 use App\Models\KycVerification;
 use App\Models\PlatformSetting;
@@ -106,6 +107,9 @@ class HandleInertiaRequests extends Middleware
                     $openTickets = Schema::hasTable('support_tickets')
                         ? SupportTicket::whereIn('status', ['open', 'in_progress'])->count()
                         : 0;
+                    $pendingSupporters = Schema::hasTable('campaign_supporters')
+                        ? CampaignSupporter::where('status', 'pending')->whereNotNull('photo_url')->where('photo_url', '!=', '')->count()
+                        : 0;
 
                     return [
                         'pendingReports' => $pendingReports,
@@ -114,8 +118,9 @@ class HandleInertiaRequests extends Middleware
                         'pendingKyc' => $pendingKyc,
                         'pendingWithdrawals' => $pendingWithdrawals,
                         'openTickets' => $openTickets,
+                        'pendingSupporters' => $pendingSupporters,
                         'pendingHubTasks' => $pendingKyc + $pendingWithdrawals,
-                        'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals + $openTickets,
+                        'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals + $openTickets + $pendingSupporters,
                     ];
                 } catch (\Throwable $e) {
                     return [
@@ -125,6 +130,7 @@ class HandleInertiaRequests extends Middleware
                         'pendingKyc' => 0,
                         'pendingWithdrawals' => 0,
                         'openTickets' => 0,
+                        'pendingSupporters' => 0,
                         'pendingHubTasks' => 0,
                         'totalPending' => 0,
                     ];

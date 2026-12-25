@@ -42,7 +42,7 @@ class ProcessCampaignImage implements ShouldQueue
 
         CampaignSupporter::ensureTableExists();
 
-        $supporterName = $this->supporterName ?: 'Anonymous Supporter';
+        $supporterName = $this->supporterName ?: 'সম্মানিত ব্যবহারকারী';
         $status = $this->mode === 'approval' ? 'pending' : 'published';
 
         $supporter = $this->supporterId
@@ -51,23 +51,25 @@ class ProcessCampaignImage implements ShouldQueue
 
         // A binary upload is stored synchronously by the controller and the
         // job receives no photoData for it — keep that photo_url instead of
-        // overwriting it with null.
+        // overwriting it with null, and never reset existing likes_count.
         $photoUrl = $this->decodePhotoData() ?: $supporter?->photo_url;
 
         if ($supporter) {
-            $supporter->update([
+            $updateFields = [
                 'supporter_name' => $supporterName,
                 'photo_url' => $photoUrl,
-                'status' => $photoUrl ? $status : 'published',
-                'likes_count' => 0,
-            ]);
-        } elseif (Schema::hasTable('campaign_supporters')) {
+            ];
+            if ($supporter->status === null || $supporter->status === '') {
+                $updateFields['status'] = $photoUrl ? $status : 'published';
+            }
+            $supporter->update($updateFields);
+        } elseif (Schema::hasTable('campaign_supporters') && $photoUrl) {
             $supporter = CampaignSupporter::create([
                 'campaign_id' => $campaign->id,
                 'user_id' => $this->userId,
                 'supporter_name' => $supporterName,
                 'photo_url' => $photoUrl,
-                'status' => $photoUrl ? $status : 'published',
+                'status' => $status,
                 'likes_count' => 0,
             ]);
         }

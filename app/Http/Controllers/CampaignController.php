@@ -464,12 +464,13 @@ class CampaignController extends Controller
                 $supporterName = trim($request->input('name', ''));
             }
             if (empty($supporterName)) {
-                $supporterName = Auth::check() ? Auth::user()->name : 'Anonymous Supporter';
+                $supporterName = Auth::check() ? Auth::user()->name : 'সম্মানিত ব্যবহারকারী';
             }
 
             $photoUrl = null;
-            $mode = $campaign->showcase_mode ?: 'instant';
-            $shareToShowcase = $request->boolean('share_to_showcase', true);
+            $globalRequireApproval = (bool) PlatformSetting::get('require_showcase_approval', false);
+            $mode = $globalRequireApproval ? 'approval' : ($campaign->showcase_mode ?: 'instant');
+            $shareToShowcase = $request->boolean('share_to_showcase', true) && ($campaign->enable_showcase !== false);
 
             if ($shareToShowcase) {
                 $pubDir = public_path('storage/supporters');
@@ -483,7 +484,6 @@ class CampaignController extends Controller
                 }
 
                 // 1. Handle uploaded binary file directly in the request (FormData priority).
-                // The job does not receive uploaded files — they are temporary.
                 if ($request->hasFile('framed_photo') && $request->file('framed_photo')->isValid()) {
                     try {
                         $file = $request->file('framed_photo');
@@ -509,11 +509,40 @@ class CampaignController extends Controller
                         Log::warning('Supporter file upload error: '.$uploadErr->getMessage());
                     }
                 }
+
+                // 2. Synchronous base64 fallback (ensures reliable image saving on cPanel without queue worker)
+                if (! $photoUrl && $request->filled('framed_photo_base64')) {
+                    try {
+                        $rawB64 = (string) $request->input('framed_photo_base64');
+                        if (strlen($rawB64) <= 12 * 1024 * 1024) {
+                            $payload = str_contains($rawB64, ';base64,') ? explode(';base64,', $rawB64, 2)[1] : $rawB64;
+                            $decoded = base64_decode(str_replace(' ', '+', $payload), true);
+                            if ($decoded !== false && strlen($decoded) <= 8 * 1024 * 1024) {
+                                $imgInfo = @getimagesizefromstring($decoded);
+                                $mime = is_array($imgInfo) ? ($imgInfo['mime'] ?? '') : '';
+                                if (in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+                                    $ext = match ($mime) {
+                                        'image/png' => 'png',
+                                        'image/webp' => 'webp',
+                                        default => 'jpg',
+                                    };
+                                    $filename = time().'_'.uniqid().'.'.$ext;
+                                    @file_put_contents($storageDir.'/'.$filename, $decoded);
+                                    @file_put_contents($pubDir.'/'.$filename, $decoded);
+                                    @chmod($pubDir.'/'.$filename, 0644);
+                                    $photoUrl = '/storage/supporters/'.$filename;
+                                }
+                            }
+                        }
+                    } catch (\Throwable $b64Err) {
+                        Log::warning('Supporter base64 fallback error: '.$b64Err->getMessage());
+                    }
+                }
             }
 
             $supporter = null;
-            $initialStatus = 'published';
-            if (Schema::hasTable('campaign_supporters')) {
+            $initialStatus = $mode === 'approval' ? 'pending' : 'published';
+            if ($shareToShowcase && Schema::hasTable('campaign_supporters')) {
                 $supporter = CampaignSupporter::create([
                     'campaign_id' => $campaign->id,
                     'user_id' => Auth::id(),
@@ -524,14 +553,10 @@ class CampaignController extends Controller
                 ]);
             }
 
-            // 2. Base64 fallback is processed in the background job, which
-            // updates this supporter row once the photo has been stored.
-            // In tests (sync queue) the job runs inline and updates the row
-            // before the response below is built.
             ProcessCampaignImage::dispatch(
                 campaignId: $campaign->id,
                 supporterId: $supporter?->id,
-                photoData: $photoUrl ? null : $request->input('framed_photo_base64'),
+                photoData: null,
                 supporterName: $supporterName,
                 userId: Auth::id(),
                 mode: $mode,

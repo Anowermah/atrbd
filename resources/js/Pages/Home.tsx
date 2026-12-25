@@ -9,7 +9,7 @@ import {
     Search, Sparkles, Flame, Star, ArrowRight,
     Upload, Download, HeartHandshake, Flag, GraduationCap, Cpu,
     Trophy, Briefcase, ChevronRight, Compass, Heart,
-    Camera, User, Scissors, PlayCircle, Newspaper, PhoneCall, Mail, MessageCircle, Clock
+    Camera, User, Scissors, PlayCircle, Newspaper, PhoneCall, Mail, MessageCircle, Clock, X, Share2, Check
 } from 'lucide-react';
 
 interface CategoryData {
@@ -23,12 +23,16 @@ interface CategoryData {
 
 export interface CommunitySupporterItem {
     id: number;
+    campaign_id?: number;
     supporter_name: string;
     photo_url: string;
     likes_count: number;
+    is_featured?: boolean;
     campaign_title: string;
     campaign_slug: string;
     time_ago: string;
+    time_ago_en?: string;
+    created_ts?: number;
 }
 
 interface HomeProps {
@@ -74,6 +78,71 @@ export default function Home({
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('');
     const [latestCatFilter, setLatestCatFilter] = useState<string>('all');
+    const [communityTab, setCommunityTab] = useState<'latest' | 'popular'>('latest');
+    const [communityItems, setCommunityItems] = useState<CommunitySupporterItem[]>(communitySupporters);
+    const [likedSupporterIds, setLikedSupporterIds] = useState<Set<number>>(() => {
+        if (typeof window === 'undefined') return new Set();
+        try {
+            const raw = localStorage.getItem('atrbd_liked_supporters');
+            return raw ? new Set(JSON.parse(raw)) : new Set();
+        } catch {
+            return new Set();
+        }
+    });
+    const [brokenSupporterIds, setBrokenSupporterIds] = useState<Set<number>>(new Set());
+    const [lightboxSupporter, setLightboxSupporter] = useState<CommunitySupporterItem | null>(null);
+    const [lightboxCopied, setLightboxCopied] = useState(false);
+
+    const visibleCommunityItems = (() => {
+        const clean = communityItems.filter((s) => !brokenSupporterIds.has(s.id));
+        if (communityTab === 'popular') {
+            return [...clean].sort((a, b) => (b.likes_count || 0) - (a.likes_count || 0));
+        }
+        return clean;
+    })();
+
+    const handleLikeCommunityPhoto = async (item: CommunitySupporterItem, e?: React.MouseEvent) => {
+        if (e) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+        if (likedSupporterIds.has(item.id) || !item.campaign_id) return;
+
+        const nextLiked = new Set(likedSupporterIds);
+        nextLiked.add(item.id);
+        setLikedSupporterIds(nextLiked);
+        try {
+            localStorage.setItem('atrbd_liked_supporters', JSON.stringify(Array.from(nextLiked)));
+        } catch {}
+
+        setCommunityItems((prev) =>
+            prev.map((s) => (s.id === item.id ? { ...s, likes_count: (s.likes_count || 0) + 1 } : s))
+        );
+        if (lightboxSupporter?.id === item.id) {
+            setLightboxSupporter((prev) => (prev ? { ...prev, likes_count: (prev.likes_count || 0) + 1 } : null));
+        }
+
+        try {
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch(`/campaigns/${item.campaign_id}/supporters/${item.id}/like`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && typeof data.likes_count === 'number') {
+                setCommunityItems((prev) =>
+                    prev.map((s) => (s.id === item.id ? { ...s, likes_count: data.likes_count } : s))
+                );
+                if (lightboxSupporter?.id === item.id) {
+                    setLightboxSupporter((prev) => (prev ? { ...prev, likes_count: data.likes_count } : null));
+                }
+            }
+        } catch {}
+    };
 
     const cfg = {
         primary_section: homeConfig?.primary_section || 'latest',
@@ -600,10 +669,10 @@ export default function Home({
             )}
 
             {/* LIVE COMMUNITY SUPPORTERS SHOWCASE */}
-            {cfg.show_community_wall && communitySupporters && communitySupporters.length > 0 && (
+            {cfg.show_community_wall && visibleCommunityItems.length > 0 && (
                 <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                     <div className="p-5 sm:p-8 rounded-[24px] bg-white border border-emerald-100 shadow-card space-y-6">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div>
                                 <div className="flex items-center gap-2">
                                     <span className="p-1.5 rounded-xl bg-brand-50 text-brand-600">
@@ -615,55 +684,183 @@ export default function Home({
                                 </div>
                                 <p className="text-xs text-slate-500 mt-1">
                                     {language === 'bn'
-                                        ? 'সারা দেশের ব্যবহারকারীরা বিভিন্ন ক্যাম্পেইনে যুক্ত হয়ে নিজেদের ছবি ফ্রেম করছেন'
-                                        : 'Real-time showcase of users personalizing campaign photo frames nationwide'}
+                                        ? 'যেকোনো ছবিতে ট্যাপ করে বড় করে দেখুন, লাইক দিন এবং ১ ক্লিকে একই ফ্রেমে নিজের ছবি বানান'
+                                        : 'Tap any photo to preview in HD, like, or personalize the same frame in 1 click'}
                                 </p>
                             </div>
 
-                            <Link
-                                href="/explore"
-                                className="px-4 py-2 bg-brand-50 text-brand-700 hover:bg-brand-100 border border-emerald-200 rounded-full text-xs font-extrabold transition-all flex items-center gap-1.5 self-start sm:self-auto"
-                            >
-                                <Camera className="w-4 h-4 text-brand-600" />
-                                <span>{language === 'bn' ? 'সব ফ্রেম দেখুন' : 'Explore All Frames'}</span>
-                                <ChevronRight className="w-3.5 h-3.5" />
-                            </Link>
+                            <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                                <div className="inline-flex bg-emerald-50/80 p-1 rounded-full border border-emerald-100 text-xs font-extrabold">
+                                    <button
+                                        type="button"
+                                        onClick={() => setCommunityTab('latest')}
+                                        className={`px-3 py-1 rounded-full transition-all ${
+                                            communityTab === 'latest' ? 'emerald-gradient text-white shadow-2xs' : 'text-slate-600 hover:text-brand-700'
+                                        }`}
+                                    >
+                                        {language === 'bn' ? 'সর্বশেষ' : 'Latest'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setCommunityTab('popular')}
+                                        className={`px-3 py-1 rounded-full transition-all ${
+                                            communityTab === 'popular' ? 'emerald-gradient text-white shadow-2xs' : 'text-slate-600 hover:text-brand-700'
+                                        }`}
+                                    >
+                                        {language === 'bn' ? 'বেশি লাইক' : 'Popular'}
+                                    </button>
+                                </div>
+
+                                <Link
+                                    href="/explore"
+                                    className="px-4 py-2 bg-brand-50 text-brand-700 hover:bg-brand-100 border border-emerald-200 rounded-full text-xs font-extrabold transition-all flex items-center gap-1.5"
+                                >
+                                    <Camera className="w-4 h-4 text-brand-600" />
+                                    <span>{language === 'bn' ? 'সব ফ্রেম দেখুন' : 'Explore All'}</span>
+                                    <ChevronRight className="w-3.5 h-3.5" />
+                                </Link>
+                            </div>
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3 sm:gap-4">
-                            {communitySupporters.map((supporter) => (
-                                <Link
-                                    key={supporter.id}
-                                    href={`/campaigns/${supporter.campaign_slug}`}
-                                    className="group rounded-2xl border border-emerald-100 overflow-hidden bg-white hover:border-brand-400 hover:shadow-card-hover transition-all flex flex-col justify-between"
-                                >
-                                    <div className="w-full aspect-square overflow-hidden bg-slate-50 relative">
-                                        <img
-                                            src={supporter.photo_url}
-                                            alt={supporter.supporter_name}
-                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                            loading="lazy"
-                                        />
-                                        <div className="absolute top-1.5 right-1.5 bg-black/50 backdrop-blur-xs text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                                            <Heart className="w-2.5 h-2.5 fill-rose-400 text-rose-400" />
-                                            <span>{supporter.likes_count}</span>
+                            {visibleCommunityItems.map((supporter) => {
+                                const isLiked = likedSupporterIds.has(supporter.id);
+                                return (
+                                    <div
+                                        key={supporter.id}
+                                        onClick={() => setLightboxSupporter(supporter)}
+                                        className="group cursor-pointer rounded-2xl border border-emerald-100 overflow-hidden bg-white hover:border-brand-400 hover:shadow-card-hover transition-all flex flex-col justify-between"
+                                    >
+                                        <div className="w-full aspect-square overflow-hidden bg-slate-50 relative">
+                                            <img
+                                                src={supporter.photo_url}
+                                                alt={supporter.supporter_name}
+                                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                loading="lazy"
+                                                onError={() => {
+                                                    setBrokenSupporterIds((prev) => {
+                                                        const next = new Set(prev);
+                                                        next.add(supporter.id);
+                                                        return next;
+                                                    });
+                                                }}
+                                            />
+                                            {supporter.is_featured && (
+                                                <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[9px] font-black shadow-xs">
+                                                    ★ সেরা
+                                                </span>
+                                            )}
+                                            <button
+                                                type="button"
+                                                onClick={(e) => handleLikeCommunityPhoto(supporter, e)}
+                                                className={`absolute top-1.5 right-1.5 backdrop-blur-xs text-[10px] font-extrabold px-2 py-0.5 rounded-full flex items-center gap-1 transition-all active:scale-90 ${
+                                                    isLiked
+                                                        ? 'bg-rose-600 text-white shadow-sm'
+                                                        : 'bg-black/55 hover:bg-rose-600 text-white'
+                                                }`}
+                                                title={language === 'bn' ? 'লাইক দিন' : 'Like'}
+                                            >
+                                                <Heart className={`w-2.5 h-2.5 ${isLiked ? 'fill-white text-white' : 'fill-rose-400 text-rose-400'}`} />
+                                                <span>{supporter.likes_count}</span>
+                                            </button>
+                                        </div>
+                                        <div className="p-2 sm:p-2.5 bg-white border-t border-emerald-50 space-y-0.5">
+                                            <div className="font-bold text-[11px] sm:text-xs text-slate-800 truncate flex items-center gap-1">
+                                                <User className="w-3 h-3 text-brand-600 shrink-0" />
+                                                <span className="truncate">{supporter.supporter_name}</span>
+                                            </div>
+                                            <div className="text-[10px] text-brand-600 font-semibold truncate">
+                                                {supporter.campaign_title}
+                                            </div>
+                                            <div className="text-[9px] text-slate-400">
+                                                {language === 'bn' ? supporter.time_ago : (supporter.time_ago_en || supporter.time_ago)}
+                                            </div>
                                         </div>
                                     </div>
-                                    <div className="p-2 sm:p-2.5 bg-white border-t border-emerald-50 space-y-0.5">
-                                        <div className="font-bold text-[11px] sm:text-xs text-slate-800 truncate flex items-center gap-1">
-                                            <User className="w-3 h-3 text-brand-600 shrink-0" />
-                                            <span className="truncate">{supporter.supporter_name}</span>
-                                        </div>
-                                        <div className="text-[10px] text-brand-600 font-semibold truncate">
-                                            {supporter.campaign_title}
-                                        </div>
-                                        <div className="text-[9px] text-slate-400">{supporter.time_ago}</div>
-                                    </div>
-                                </Link>
-                            ))}
+                                );
+                            })}
                         </div>
                     </div>
                 </section>
+            )}
+
+            {/* Community Photo HD Lightbox Modal */}
+            {lightboxSupporter && (
+                <div
+                    className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+                    onClick={() => setLightboxSupporter(null)}
+                >
+                    <div
+                        className="bg-white rounded-[28px] max-w-md w-full overflow-hidden shadow-2xl border border-emerald-100 animate-in fade-in zoom-in-95 duration-200"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="px-4 py-3 emerald-gradient text-white flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                                <div className="text-xs sm:text-sm font-black truncate">{lightboxSupporter.supporter_name}</div>
+                                <div className="text-[10px] text-emerald-100 truncate">
+                                    {lightboxSupporter.campaign_title} · {language === 'bn' ? lightboxSupporter.time_ago : (lightboxSupporter.time_ago_en || lightboxSupporter.time_ago)}
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setLightboxSupporter(null)}
+                                className="p-1.5 rounded-full hover:bg-white/20 shrink-0"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="bg-slate-950 p-3 flex items-center justify-center">
+                            <img
+                                src={lightboxSupporter.photo_url}
+                                alt={lightboxSupporter.supporter_name}
+                                className="max-h-[56vh] w-auto object-contain rounded-2xl shadow-lg"
+                            />
+                        </div>
+
+                        <div className="p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => handleLikeCommunityPhoto(lightboxSupporter)}
+                                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold border transition-all active:scale-95 ${
+                                        likedSupporterIds.has(lightboxSupporter.id)
+                                            ? 'bg-rose-600 text-white border-rose-600'
+                                            : 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200'
+                                    }`}
+                                >
+                                    <Heart className={`w-4 h-4 ${likedSupporterIds.has(lightboxSupporter.id) ? 'fill-white' : ''}`} />
+                                    <span>{likedSupporterIds.has(lightboxSupporter.id) ? 'লাইক দিয়েছেন' : 'লাইক দিন'} ({lightboxSupporter.likes_count})</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const shareUrl = `${window.location.origin}/campaigns/${lightboxSupporter.campaign_slug}`;
+                                        navigator.clipboard?.writeText(shareUrl);
+                                        setLightboxCopied(true);
+                                        setTimeout(() => setLightboxCopied(false), 1800);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+                                >
+                                    {lightboxCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Share2 className="w-3.5 h-3.5" />}
+                                    <span>{lightboxCopied ? 'লিংক কপি হয়েছে' : 'শেয়ার লিংক'}</span>
+                                </button>
+                            </div>
+
+                            {lightboxSupporter.campaign_slug && (
+                                <Link
+                                    href={`/campaigns/${lightboxSupporter.campaign_slug}/editor`}
+                                    className="w-full py-2.5 px-4 rounded-full emerald-gradient hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-md"
+                                >
+                                    <Camera className="w-4 h-4" />
+                                    <span>{language === 'bn' ? 'এই ফ্রেমে আপনার ছবি বানান' : 'Use This Frame Now'}</span>
+                                    <ArrowRight className="w-4 h-4" />
+                                </Link>
+                            )}
+                        </div>
+                    </div>
+                </div>
             )}
 
             {/* DEEP EMERALD CREATOR CTA BANNER WITH GLASS HOTLINE/EMAIL PILLS */}

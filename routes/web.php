@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminAccessController;
 use App\Http\Controllers\AdminAiController;
+use App\Http\Controllers\AdminCommunityFeedController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminGrowthController;
@@ -449,6 +450,14 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/users/{id}/toggle-verification', [AdminController::class, 'toggleUserVerification'])->name('admin.users.verify');
     Route::post('/users/{id}/reset-password', [AdminController::class, 'resetUserPassword'])->name('admin.users.reset-password');
     Route::delete('/users/{id}', [AdminController::class, 'deleteUser'])->name('admin.users.delete');
+
+    // Admin Community Feed Moderation (Supporter Framed Photos)
+    Route::get('/community-feed', [AdminCommunityFeedController::class, 'index'])->name('admin.community-feed');
+    Route::post('/community-feed/settings', [AdminCommunityFeedController::class, 'updateSettings'])->name('admin.community-feed.settings');
+    Route::post('/community-feed/approve-all', [AdminCommunityFeedController::class, 'approveAllPending'])->name('admin.community-feed.approve-all');
+    Route::post('/community-feed/{id}/status', [AdminCommunityFeedController::class, 'updateStatus'])->whereNumber('id')->name('admin.community-feed.status');
+    Route::post('/community-feed/{id}/feature', [AdminCommunityFeedController::class, 'toggleFeatured'])->whereNumber('id')->name('admin.community-feed.feature');
+    Route::delete('/community-feed/{id}', [AdminCommunityFeedController::class, 'destroy'])->whereNumber('id')->name('admin.community-feed.destroy');
 
     Route::get('/campaigns', [AdminController::class, 'campaigns'])->name('admin.campaigns');
     Route::post('/campaigns/{id}/feature', [AdminController::class, 'toggleCampaignFeature'])->name('admin.campaigns.feature');

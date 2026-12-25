@@ -98,31 +98,65 @@ class HomeController extends Controller
             $heroSlides = collect([]);
         }
 
-        // Community Showcase Supporters for Homepage Live Feed
+        // Community Showcase Supporters for Homepage Live Feed (Privacy-safe, file-verified, deduplicated & Bengali-localized)
         $communitySupporters = [];
+        $communityLimit = max(4, min(24, (int) PlatformSetting::get('home_community_limit', 12)));
         if (Schema::hasTable('campaign_supporters') && (bool) PlatformSetting::get('home_show_community_wall', true)) {
             try {
-                $communitySupporters = CampaignSupporter::where('status', 'published')
+                $rawSupporters = CampaignSupporter::where('status', 'published')
                     ->whereNotNull('photo_url')
                     ->where('photo_url', '!=', '')
                     ->with(['campaign:id,title,title_bn,slug,thumbnail_url,frame_url'])
                     ->whereHas('campaign', function ($q) {
-                        $q->where('status', 'published');
+                        $q->where('status', 'published')
+                            ->where('visibility', 'public')
+                            ->where(function ($sq) {
+                                $sq->whereNull('enable_showcase')->orWhere('enable_showcase', true);
+                            });
                     })
-                    ->latest()
-                    ->take(12)
-                    ->get()
-                    ->map(function ($s) {
-                        return [
-                            'id' => $s->id,
-                            'supporter_name' => $s->supporter_name ?: 'Anonymous Supporter',
-                            'photo_url' => $s->photo_url,
-                            'likes_count' => (int) ($s->likes_count ?? 0),
-                            'campaign_title' => $s->campaign ? ($s->campaign->title_bn ?: $s->campaign->title) : 'Campaign',
-                            'campaign_slug' => $s->campaign ? $s->campaign->slug : '',
-                            'time_ago' => $s->created_at ? $s->created_at->diffForHumans() : 'Recently',
-                        ];
-                    });
+                    ->orderByDesc('is_featured')
+                    ->orderByDesc('created_at')
+                    ->orderByDesc('id')
+                    ->take(48)
+                    ->get();
+
+                $seenUserCampaign = [];
+                $cleaned = [];
+                foreach ($rawSupporters as $s) {
+                    $resolvedUrl = $this->resolveExistingSupporterPhoto((string) $s->photo_url);
+                    if ($resolvedUrl === null) {
+                        continue;
+                    }
+
+                    // Prevent same user/name flooding the homepage feed with repeat test downloads on the same frame
+                    $rawName = trim((string) ($s->supporter_name ?? ''));
+                    $isAnon = $rawName === '' || strcasecmp($rawName, 'Anonymous Supporter') === 0;
+                    $displayName = $isAnon ? 'সম্মানিত ব্যবহারকারী' : $rawName;
+                    $dedupKey = ($s->user_id ? 'u:'.$s->user_id : 'n:'.mb_strtolower($displayName)).'|c:'.$s->campaign_id;
+                    if (! $s->is_featured && isset($seenUserCampaign[$dedupKey])) {
+                        continue;
+                    }
+                    $seenUserCampaign[$dedupKey] = true;
+
+                    $cleaned[] = [
+                        'id' => $s->id,
+                        'campaign_id' => $s->campaign_id,
+                        'supporter_name' => $displayName,
+                        'photo_url' => $resolvedUrl,
+                        'likes_count' => (int) ($s->likes_count ?? 0),
+                        'is_featured' => (bool) ($s->is_featured ?? false),
+                        'campaign_title' => $s->campaign ? ($s->campaign->title_bn ?: $s->campaign->title) : 'Campaign',
+                        'campaign_slug' => $s->campaign ? $s->campaign->slug : '',
+                        'time_ago' => $this->banglaDiffForHumans($s->created_at),
+                        'time_ago_en' => $s->created_at ? $s->created_at->diffForHumans() : 'Recently',
+                        'created_ts' => $s->created_at ? $s->created_at->timestamp : 0,
+                    ];
+
+                    if (count($cleaned) >= $communityLimit) {
+                        break;
+                    }
+                }
+                $communitySupporters = $cleaned;
             } catch (\Throwable $e) {
                 $communitySupporters = [];
             }
@@ -183,5 +217,74 @@ class HomeController extends Controller
                 'totalCampaigns' => $totalCampaigns,
             ],
         ]);
+    }
+
+    /**
+     * Verify supporter photo exists on disk (auto-syncing storage/app/public -> public/storage on cPanel).
+     */
+    private function resolveExistingSupporterPhoto(string $rawUrl): ?string
+    {
+        $clean = trim($rawUrl);
+        if ($clean === '') {
+            return null;
+        }
+        if (str_starts_with($clean, 'http://') || str_starts_with($clean, 'https://')) {
+            return $clean;
+        }
+
+        $normalized = str_starts_with($clean, '/') ? $clean : '/'.$clean;
+        if (str_starts_with($normalized, '/storage/')) {
+            $rel = ltrim(substr($normalized, strlen('/storage/')), '/');
+            if ($rel === '' || str_contains($rel, '..')) {
+                return null;
+            }
+            $pubPath = public_path('storage/'.$rel);
+            $storagePath = storage_path('app/public/'.$rel);
+
+            if (is_file($pubPath)) {
+                return $normalized;
+            }
+            if (is_file($storagePath)) {
+                $pubDir = dirname($pubPath);
+                if (! is_dir($pubDir)) {
+                    @mkdir($pubDir, 0755, true);
+                }
+                @copy($storagePath, $pubPath);
+                @chmod($pubPath, 0644);
+
+                return $normalized;
+            }
+
+            return null;
+        }
+
+        return is_file(public_path(ltrim($normalized, '/'))) ? $normalized : null;
+    }
+
+    /**
+     * Friendly Bengali relative time string for homepage Live Community Feed.
+     */
+    private function banglaDiffForHumans(?\Carbon\CarbonInterface $dt): string
+    {
+        if (! $dt) {
+            return 'সম্প্রতি';
+        }
+        $diff = max(0, now()->timestamp - $dt->timestamp);
+        $toBn = fn (int $n): string => strtr((string) $n, ['0' => '০', '1' => '১', '2' => '২', '3' => '৩', '4' => '৪', '5' => '৫', '6' => '৬', '7' => '৭', '8' => '৮', '9' => '৯']);
+
+        if ($diff < 60) {
+            return 'এইমাত্র';
+        }
+        if ($diff < 3600) {
+            return $toBn((int) floor($diff / 60)).' মিনিট আগে';
+        }
+        if ($diff < 86400) {
+            return $toBn((int) floor($diff / 3600)).' ঘণ্টা আগে';
+        }
+        if ($diff < 86400 * 30) {
+            return $toBn((int) floor($diff / 86400)).' দিন আগে';
+        }
+
+        return $toBn((int) floor($diff / (86400 * 30))).' মাস আগে';
     }
 }

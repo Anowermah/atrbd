@@ -47,6 +47,7 @@ import {
     Save,
     Tag,
     LifeBuoy,
+    Camera,
 } from 'lucide-react';
 
 const FONT_OPTIONS = [
@@ -258,6 +259,13 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             badge: adminBadges?.pendingCampaigns || 0,
                             badgeColor: 'amber' as const,
                         },
+                        {
+                            href: '/admin/community-feed',
+                            label: 'কমিউনিটি ফিড',
+                            icon: Camera,
+                            badge: adminBadges?.pendingSupporters || 0,
+                            badgeColor: 'amber' as const,
+                        },
                     ]
                     : []),
                 ...(canAdmin('manage_hub_content')
@@ -412,6 +420,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 { label: 'পেন্ডিং KYC ভেরিফিকেশন', count: Number(adminBadges?.pendingKyc || 0), href: '/admin/photocard-hub?tab=finance', color: 'text-amber-700 bg-amber-50 border-amber-200' },
                 { label: 'পেন্ডিং টাকা উত্তোলন', count: Number(adminBadges?.pendingWithdrawals || 0), href: '/admin/finance?tab=payouts', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
                 { label: 'পেন্ডিং ডিজাইন রিসোর্স', count: Number(adminBadges?.pendingResources || 0), href: '/admin/photocard-hub?tab=resources', color: 'text-purple-700 bg-purple-50 border-purple-200' },
+                { label: 'পেন্ডিং কমিউনিটি ছবি', count: Number(adminBadges?.pendingSupporters || 0), href: '/admin/community-feed?status=pending', color: 'text-teal-700 bg-teal-50 border-teal-200' },
                 { label: 'পেন্ডিং ফ্রেম / ক্যাম্পেইন', count: Number(adminBadges?.pendingCampaigns || 0), href: '/admin/campaigns?status=pending', color: 'text-sky-700 bg-sky-50 border-sky-200' },
                 { label: 'খোলা সাপোর্ট টিকিট', count: Number(adminBadges?.openTickets || 0), href: '/admin/support', color: 'text-rose-700 bg-rose-50 border-rose-200' },
                 { label: 'পেন্ডিং রিপোর্ট', count: Number(adminBadges?.pendingReports || 0), href: '/admin/reports', color: 'text-rose-700 bg-rose-50 border-rose-200' },
