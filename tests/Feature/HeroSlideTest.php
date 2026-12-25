@@ -28,16 +28,15 @@ class HeroSlideTest extends TestCase
 
         $response = $this->get('/');
         $response->assertStatus(200);
-        $response->assertInertia(fn ($page) => 
-            $page->component('Home')
-                ->has('heroSlides', 1)
+        $response->assertInertia(fn ($page) => $page->component('Home')
+            ->has('heroSlides', 1)
         );
     }
 
     public function test_admin_can_view_settings_with_hero_slides(): void
     {
         $admin = User::factory()->create([
-            'role' => 'admin',
+            'role' => 'super_admin',
         ]);
 
         HeroSlide::create([
@@ -48,15 +47,14 @@ class HeroSlideTest extends TestCase
 
         $response = $this->actingAs($admin)->get('/admin/settings');
         $response->assertStatus(200);
-        $response->assertInertia(fn ($page) => 
-            $page->component('Admin/Settings')
-                ->has('heroSlides')
+        $response->assertInertia(fn ($page) => $page->component('Admin/Settings')
+            ->has('heroSlides')
         );
     }
 
     public function test_admin_can_store_hero_slide(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
 
         $response = $this->actingAs($admin)->post('/admin/hero-slides', [
             'title' => 'New Year Celebration',
@@ -82,7 +80,7 @@ class HeroSlideTest extends TestCase
 
     public function test_admin_can_store_hero_slide_with_formdata_string_boolean_and_empty_dates(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
 
         $response = $this->actingAs($admin)->post('/admin/hero-slides', [
             'title' => 'FormData Spring Fest',
@@ -109,7 +107,7 @@ class HeroSlideTest extends TestCase
 
     public function test_admin_can_update_hero_slide(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
 
         $slide = HeroSlide::create([
             'title' => 'Old Title',
@@ -134,7 +132,7 @@ class HeroSlideTest extends TestCase
 
     public function test_admin_can_toggle_hero_slide(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
 
         $slide = HeroSlide::create([
             'title' => 'Toggle Slide',
@@ -151,7 +149,7 @@ class HeroSlideTest extends TestCase
 
     public function test_admin_can_delete_hero_slide(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
 
         $slide = HeroSlide::create([
             'title' => 'Slide to delete',

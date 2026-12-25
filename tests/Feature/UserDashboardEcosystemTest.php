@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\KycVerification;
 use App\Models\PaymentTransaction;
-use App\Models\PlatformSetting;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\UserNotification;
@@ -36,9 +35,9 @@ class UserDashboardEcosystemTest extends TestCase
         $admin = User::factory()->create(['role' => 'admin']);
         $user = User::factory()->create(['wallet_balance' => 0, 'kyc_status' => 'unverified']);
 
-        // 1. Deposit ৳500 via sandbox
+        // 1. Deposit ৳1000 via sandbox (since minimum withdrawal is ৳500)
         $this->actingAs($user)->post('/dashboard/wallet/deposit', [
-            'amount' => 500,
+            'amount' => 1000,
             'gateway' => 'bkash',
         ])->assertRedirect();
 
@@ -60,11 +59,11 @@ class UserDashboardEcosystemTest extends TestCase
         ])->assertRedirect(route('dashboard'));
 
         $user->refresh();
-        $this->assertEquals(500.0, (float) $user->wallet_balance);
+        $this->assertEquals(1000.0, (float) $user->wallet_balance);
 
         // 2. Withdraw blocked before KYC verification
         $this->actingAs($user)->post('/dashboard/wallet/withdraw', [
-            'amount' => 200,
+            'amount' => 500,
             'gateway' => 'bkash',
             'account_number' => '01712345678',
         ])->assertSessionHas('error');
@@ -95,12 +94,12 @@ class UserDashboardEcosystemTest extends TestCase
 
         // 5. Withdraw succeeds after KYC verified
         $this->actingAs($user)->post('/dashboard/wallet/withdraw', [
-            'amount' => 200,
+            'amount' => 500,
             'gateway' => 'nagad',
             'account_number' => '01712345678',
         ])->assertSessionHas('success');
 
-        $this->assertEquals(300.0, (float) $user->fresh()->wallet_balance);
+        $this->assertEquals(500.0, (float) $user->fresh()->wallet_balance);
         $this->assertDatabaseHas('wallet_transactions', [
             'user_id' => $user->id,
             'type' => 'withdraw',

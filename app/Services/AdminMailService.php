@@ -61,6 +61,7 @@ class AdminMailService
         $fromName = $dbFromName !== '' ? $dbFromName : ($envFromName !== '' ? $envFromName : 'ATRBD');
 
         $configured = match ($mailer) {
+            'array' => true,
             'sendmail' => true,
             'log' => true,
             'smtp' => $host !== '' && $host !== '127.0.0.1' && $username !== '' && $password !== '',
@@ -99,10 +100,12 @@ class AdminMailService
         Config::set('mail.from.address', $cfg['from_address']);
         Config::set('mail.from.name', $cfg['from_name']);
 
-        try {
-            Mail::purge($cfg['mailer']);
-            Mail::purge('smtp');
-        } catch (\Throwable) {
+        if ($cfg['mailer'] !== 'array') {
+            try {
+                Mail::purge($cfg['mailer']);
+                Mail::purge('smtp');
+            } catch (\Throwable) {
+            }
         }
 
         return $cfg;

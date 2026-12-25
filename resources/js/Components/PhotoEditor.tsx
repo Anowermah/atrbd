@@ -687,23 +687,21 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                             setBgRemovalProgress(Math.min(96, p));
                         }
                     },
-                    model: 'small',
+                    model: 'isnet_quint8',
                     device: 'cpu',
                     output: {
                         format: 'image/png',
                         quality: 1.0,
-                        type: 'foreground',
                     },
                     rescale: true,
                 });
             } catch (initialErr) {
                 console.warn('Primary WASM SIMD attempt fallback in PhotoEditor...', initialErr);
                 outputBlob = await removeBackground(inputBlob, {
-                    model: 'small',
+                    model: 'isnet_quint8',
                     output: {
                         format: 'image/png',
                         quality: 1.0,
-                        type: 'foreground',
                     },
                     rescale: true,
                 });

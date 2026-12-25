@@ -78,7 +78,7 @@ class PhotocardFeaturesTest extends TestCase
         ]);
 
         $response->assertStatus(200);
-        $this->assertStringContainsString('framefusion-news-cards.zip', (string) $response->headers->get('content-disposition'));
+        $this->assertStringContainsString('atrbd-news-cards.zip', (string) $response->headers->get('content-disposition'));
     }
 
     public function test_daily_card_page_and_64_district_api_work(): void

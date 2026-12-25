@@ -43,35 +43,36 @@ class DailyAutoPostService
             }
         }
 
-        if (in_array('prayer', $selected, true) && ! empty($bundle['prayer'])) {
-            $p = $bundle['prayer'];
+        if (in_array('prayer', $selected, true) && ! empty($bundle['prayerTimes'])) {
+            $p = $bundle['prayerTimes'];
             $lines[] = '';
             $lines[] = "🕌 নামাজের সময়সূচি ({$districtBn}):";
-            $lines[] = "• ফজর: ".($p['fajr'] ?? '—').' | যোহর: '.($p['dhuhr'] ?? '—');
-            $lines[] = "• আসর: ".($p['asr'] ?? '—').' | মাগরিব: '.($p['maghrib'] ?? '—').' | ইশা: '.($p['isha'] ?? '—');
-            if (! empty($p['sehri']) && ! empty($p['iftar'])) {
-                $lines[] = "• সাহরি শেষ: {$p['sehri']} | ইফতার: {$p['iftar']}";
+            $lines[] = '• ফজর: '.($p['fajr'] ?? '—').' | যোহর: '.($p['dhuhr'] ?? '—');
+            $lines[] = '• আসর: '.($p['asr'] ?? '—').' | মাগরিব: '.($p['maghrib'] ?? '—').' | ইশা: '.($p['isha'] ?? '—');
+            $sehri = $p['sehri_end'] ?? $p['sehri'] ?? null;
+            if (! empty($sehri) && ! empty($p['iftar'])) {
+                $lines[] = "• সাহরি শেষ: {$sehri} | ইফতার: {$p['iftar']}";
             }
         }
 
         if (in_array('weather', $selected, true) && ! empty($bundle['weather'])) {
             $w = $bundle['weather'];
+            $tempVal = $w['temp_bn'] ?? (isset($w['temp_c']) ? $this->dailyData->toBanglaDigits((string) $w['temp_c']).'°সে' : '—');
+            $humidityVal = $w['humidity_bn'] ?? (isset($w['humidity']) ? $this->dailyData->toBanglaDigits((string) $w['humidity']).'%' : '—');
             $lines[] = '';
-            $lines[] = "🌤️ আবহাওয়া ({$districtBn}): ".($w['temp_bn'] ?? ($w['temp'].'°C')).' — '.($w['condition_bn'] ?? 'স্বাভাবিক');
-            if (! empty($w['humidity_bn']) || ! empty($w['wind_bn'])) {
-                $lines[] = '• আর্দ্রতা: '.($w['humidity_bn'] ?? '—').' | বাতাস: '.($w['wind_bn'] ?? '—');
-            }
+            $lines[] = "🌤️ আবহাওয়া ({$districtBn}): {$tempVal} — ".($w['condition_bn'] ?? 'স্বাভাবিক');
+            $lines[] = "• আর্দ্রতা: {$humidityVal}".(! empty($w['wind_bn']) ? " | বাতাস: {$w['wind_bn']}" : '');
         }
 
         if (in_array('history', $selected, true) && ! empty($bundle['history'])) {
             $hist = is_array($bundle['history']) ? $bundle['history'] : [];
-            $firstEvent = $hist[0] ?? null;
+            $firstEvent = isset($hist['text']) || isset($hist['year']) ? $hist : ($hist[0] ?? null);
             if ($firstEvent) {
                 $lines[] = '';
                 $text = is_array($firstEvent)
-                    ? trim((string) (($firstEvent['year'] ?? '').' — '.($firstEvent['event_bn'] ?? $firstEvent['event'] ?? '')))
+                    ? trim((string) (($firstEvent['year'] ?? '').' — '.($firstEvent['text'] ?? $firstEvent['event_bn'] ?? $firstEvent['event'] ?? '')))
                     : (string) $firstEvent;
-                if ($text !== '') {
+                if ($text !== '' && $text !== '—') {
                     $lines[] = "📜 ইতিহাসের আজকের দিনে: {$text}";
                 }
             }

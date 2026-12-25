@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 
 export interface SupporterShowcaseItem {
-    id: number;
+    id: number | string;
     supporter_name: string;
     photo_url: string;
     likes_count: number;
@@ -166,7 +166,7 @@ export default function Show({
         return initialList;
     });
     const [pendingList, setPendingList] = useState<any[]>(pendingSupporters);
-    const [likedIds, setLikedIds] = useState<Set<number>>(new Set());
+    const [likedIds, setLikedIds] = useState<Set<number | string>>(new Set());
     const [previewPhoto, setPreviewPhoto] = useState<SupporterShowcaseItem | null>(null);
     const [activeFilter, setActiveFilter] = useState<'all' | 'popular'>('all');
 
@@ -252,7 +252,7 @@ export default function Show({
         return () => clearTimeout(retryTimer);
     }, [showcaseSupporters, pendingSupporters, campaign.id]);
 
-    const handleLikeSupporter = async (supporterId: number) => {
+    const handleLikeSupporter = async (supporterId: number | string) => {
         if (likedIds.has(supporterId)) return;
 
         setLikedIds(prev => new Set(prev).add(supporterId));
@@ -272,7 +272,7 @@ export default function Show({
         }
     };
 
-    const handleApproveSupporter = async (supporterId: number) => {
+    const handleApproveSupporter = async (supporterId: number | string) => {
         try {
             const res = await fetch(`/campaigns/${campaign.id}/supporters/${supporterId}/status`, {
                 method: 'POST',
@@ -296,7 +296,7 @@ export default function Show({
         }
     };
 
-    const handleDeleteSupporter = async (supporterId: number) => {
+    const handleDeleteSupporter = async (supporterId: number | string) => {
         if (!confirm(language === 'bn' ? 'আপনি কি এই ছবিটি মুছে ফেলতে চান?' : 'Are you sure you want to remove this photo?')) {
             return;
         }

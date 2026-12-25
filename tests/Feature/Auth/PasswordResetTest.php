@@ -2,10 +2,10 @@
 
 namespace Tests\Feature\Auth;
 
+use App\Mail\AdminNoticeMail;
 use App\Models\User;
-use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class PasswordResetTest extends TestCase
@@ -21,26 +21,29 @@ class PasswordResetTest extends TestCase
 
     public function test_reset_password_link_can_be_requested(): void
     {
-        Notification::fake();
+        Mail::fake();
 
         $user = User::factory()->create();
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class);
+        Mail::assertSent(AdminNoticeMail::class, fn (AdminNoticeMail $mail) => $mail->hasTo($user->email) && str_contains((string) $mail->actionUrl, '/reset-password/'));
     }
 
     public function test_reset_password_screen_can_be_rendered(): void
     {
-        Notification::fake();
+        Mail::fake();
 
         $user = User::factory()->create();
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) {
-            $response = $this->get('/reset-password/'.$notification->token);
+        Mail::assertSent(AdminNoticeMail::class, function (AdminNoticeMail $mail) {
+            preg_match('#/reset-password/([^?]+)#', (string) $mail->actionUrl, $matches);
+            $token = $matches[1] ?? '';
+            $this->assertNotSame('', $token);
 
+            $response = $this->get('/reset-password/'.$token);
             $response->assertStatus(200);
 
             return true;
@@ -49,15 +52,19 @@ class PasswordResetTest extends TestCase
 
     public function test_password_can_be_reset_with_valid_token(): void
     {
-        Notification::fake();
+        Mail::fake();
 
         $user = User::factory()->create();
 
         $this->post('/forgot-password', ['email' => $user->email]);
 
-        Notification::assertSentTo($user, ResetPassword::class, function ($notification) use ($user) {
+        Mail::assertSent(AdminNoticeMail::class, function (AdminNoticeMail $mail) use ($user) {
+            preg_match('#/reset-password/([^?]+)#', (string) $mail->actionUrl, $matches);
+            $token = $matches[1] ?? '';
+            $this->assertNotSame('', $token);
+
             $response = $this->post('/reset-password', [
-                'token' => $notification->token,
+                'token' => $token,
                 'email' => $user->email,
                 'password' => 'password',
                 'password_confirmation' => 'password',

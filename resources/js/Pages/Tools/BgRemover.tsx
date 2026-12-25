@@ -379,8 +379,8 @@ export default function BgRemover({
 
             setBgRemovalProgress(40);
 
-            // AI Precision Selection: Ultra HD Pro uses 'medium' (isnet_fp16, 84MB), Fast uses 'small' (isnet_quint8, 42MB)
-            const targetModel = aiQualityMode === 'ultra' ? 'medium' : 'small';
+            // AI Precision Selection: Ultra HD Pro uses 'isnet_fp16' (84MB), Fast uses 'isnet_quint8' (42MB)
+            const targetModel = aiQualityMode === 'ultra' ? 'isnet_fp16' : 'isnet_quint8';
             let outputBlob: Blob;
             try {
                 outputBlob = await removeBackground(inputBlob, {
@@ -389,7 +389,6 @@ export default function BgRemover({
                     output: {
                         format: 'image/png',
                         quality: 1.0,
-                        type: 'foreground',
                     },
                     rescale: true,
                     progress: (key: string, current: number, total: number) => {
@@ -402,11 +401,10 @@ export default function BgRemover({
             } catch (initialErr) {
                 console.warn('Primary WASM SIMD run fallback to small model...', initialErr);
                 outputBlob = await removeBackground(inputBlob, {
-                    model: 'small',
+                    model: 'isnet_quint8',
                     output: {
                         format: 'image/png',
                         quality: 1.0,
-                        type: 'foreground',
                     },
                     rescale: true,
                 });

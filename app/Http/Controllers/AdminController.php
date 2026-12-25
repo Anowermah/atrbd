@@ -4,20 +4,23 @@ namespace App\Http\Controllers;
 
 use App\Models\Advertisement;
 use App\Models\Campaign;
+use App\Models\CampaignSupporter;
 use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\GeneratedPhoto;
 use App\Models\HeroSlide;
 use App\Models\KycVerification;
+use App\Models\LoginHistory;
 use App\Models\PlatformSetting;
 use App\Models\Report;
 use App\Models\SiteVisit;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
-use App\Models\UserLoginHistory;
 use App\Models\UserNotification;
 use App\Models\UserSubscription;
 use App\Models\WalletTransaction;
+use App\Services\AdminMailService;
+use App\Services\SmsService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -94,7 +97,7 @@ class AdminController extends Controller implements HasMiddleware
         $trendingCampaigns = Campaign::where('is_trending', true)->count();
 
         $generatedCount = Schema::hasTable('generated_photos') ? GeneratedPhoto::count() : 0;
-        $supporterRowsCount = Schema::hasTable('campaign_supporters') ? \App\Models\CampaignSupporter::count() : 0;
+        $supporterRowsCount = Schema::hasTable('campaign_supporters') ? CampaignSupporter::count() : 0;
         $totalPhotos = max($generatedCount, $supporterRowsCount);
         $pendingReports = Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0;
         $totalSupporters = (int) (Campaign::sum('supporters_count') ?? 0);
@@ -539,7 +542,7 @@ class AdminController extends Controller implements HasMiddleware
                 $campaign->status === 'published' ? '/campaigns/'.$campaign->slug : '/creator/studio'
             );
 
-            \App\Services\AdminMailService::notifyEvent(
+            AdminMailService::notifyEvent(
                 settingKey: 'auto_email_creator_updates',
                 user: (int) $campaign->creator_id,
                 subject: $campaign->status === 'published'
@@ -992,7 +995,7 @@ class AdminController extends Controller implements HasMiddleware
     {
         $nowDhaka = now('Asia/Dhaka');
         $generatedCount = Schema::hasTable('generated_photos') ? GeneratedPhoto::count() : 0;
-        $supporterRowsCount = Schema::hasTable('campaign_supporters') ? \App\Models\CampaignSupporter::count() : 0;
+        $supporterRowsCount = Schema::hasTable('campaign_supporters') ? CampaignSupporter::count() : 0;
 
         $stats = [
             'totalUsers' => User::count(),
@@ -1236,8 +1239,8 @@ class AdminController extends Controller implements HasMiddleware
                 ->get(['id', 'name', 'name_bn', 'price', 'duration_days', 'reel_limit', 'ai_voice_limit'])
             : [];
 
-        $loginHistories = Schema::hasTable('user_login_histories')
-            ? UserLoginHistory::query()
+        $loginHistories = Schema::hasTable('login_histories')
+            ? LoginHistory::query()
                 ->where('user_id', $targetUser->id)
                 ->latest('logged_in_at')
                 ->limit(8)
@@ -1280,8 +1283,8 @@ class AdminController extends Controller implements HasMiddleware
     {
         $admin = Auth::user();
 
-        $loginHistories = Schema::hasTable('user_login_histories')
-            ? UserLoginHistory::query()
+        $loginHistories = Schema::hasTable('login_histories')
+            ? LoginHistory::query()
                 ->where('user_id', $admin->id)
                 ->latest('logged_in_at')
                 ->limit(10)
@@ -1322,7 +1325,7 @@ class AdminController extends Controller implements HasMiddleware
     {
         $admin = Auth::user();
         if ($request->has('phone')) {
-            $request->merge(['phone' => \App\Services\SmsService::normalizeLocalBdPhone($request->input('phone'))]);
+            $request->merge(['phone' => SmsService::normalizeLocalBdPhone($request->input('phone'))]);
         }
 
         $validated = $request->validate([
@@ -1546,7 +1549,7 @@ class AdminController extends Controller implements HasMiddleware
         }
 
         if ($request->has('phone')) {
-            $request->merge(['phone' => \App\Services\SmsService::normalizeLocalBdPhone($request->input('phone'))]);
+            $request->merge(['phone' => SmsService::normalizeLocalBdPhone($request->input('phone'))]);
         }
 
         $validated = $request->validate([

@@ -32,9 +32,9 @@ class AdminTest extends TestCase
 
     public function test_admin_can_update_platform_settings_in_database(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
 
-        $response = $this->actingAs($admin)->post('/admin/settings', [
+        $response = $this->actingAs($superAdmin)->post('/admin/settings', [
             'site_name' => 'Custom Frame Brand',
             'contact_email' => 'admin@custombrand.com',
             'announcement_enabled' => true,
@@ -47,6 +47,13 @@ class AdminTest extends TestCase
         $this->assertEquals('admin@custombrand.com', PlatformSetting::get('contact_email'));
         $this->assertTrue(PlatformSetting::get('announcement_enabled'));
         $this->assertEquals('Special holiday announcement!', PlatformSetting::get('announcement_text'));
+    }
+
+    public function test_regular_admin_cannot_access_settings_without_manage_settings_permission(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $this->actingAs($admin)->get('/admin/settings')->assertStatus(403);
     }
 
     public function test_admin_can_create_and_update_categories(): void
@@ -67,7 +74,7 @@ class AdminTest extends TestCase
         $this->assertNotNull($category);
 
         // Update
-        $updateResponse = $this->actingAs($admin)->put('/admin/categories/' . $category->id, [
+        $updateResponse = $this->actingAs($admin)->put('/admin/categories/'.$category->id, [
             'name' => 'Sports & eSports',
             'name_bn' => 'খেলাধুলা ও ই-স্পোর্টস',
             'slug' => 'sports-gaming',
@@ -80,7 +87,7 @@ class AdminTest extends TestCase
         $this->assertEquals(10, $category->fresh()->order);
 
         // Delete
-        $deleteResponse = $this->actingAs($admin)->delete('/admin/categories/' . $category->id);
+        $deleteResponse = $this->actingAs($admin)->delete('/admin/categories/'.$category->id);
         $deleteResponse->assertSessionHas('success');
         $this->assertDatabaseMissing('categories', ['id' => $category->id]);
     }
@@ -107,18 +114,18 @@ class AdminTest extends TestCase
         ]);
 
         // Update status to published
-        $statusResp = $this->actingAs($admin)->post('/admin/campaigns/' . $campaign->id . '/status', [
+        $statusResp = $this->actingAs($admin)->post('/admin/campaigns/'.$campaign->id.'/status', [
             'status' => 'published',
         ]);
         $statusResp->assertSessionHas('success');
         $this->assertEquals('published', $campaign->fresh()->status);
 
         // Toggle feature
-        $this->actingAs($admin)->post('/admin/campaigns/' . $campaign->id . '/feature');
+        $this->actingAs($admin)->post('/admin/campaigns/'.$campaign->id.'/feature');
         $this->assertTrue($campaign->fresh()->is_featured);
 
         // Toggle trending
-        $this->actingAs($admin)->post('/admin/campaigns/' . $campaign->id . '/trending');
+        $this->actingAs($admin)->post('/admin/campaigns/'.$campaign->id.'/trending');
         $this->assertTrue($campaign->fresh()->is_trending);
     }
 
@@ -131,23 +138,23 @@ class AdminTest extends TestCase
         ]);
 
         // Update role
-        $this->actingAs($admin)->post('/admin/users/' . $targetUser->id . '/role', [
+        $this->actingAs($admin)->post('/admin/users/'.$targetUser->id.'/role', [
             'role' => 'creator',
         ]);
         $this->assertEquals('creator', $targetUser->fresh()->role);
 
         // Toggle status
-        $this->actingAs($admin)->post('/admin/users/' . $targetUser->id . '/toggle-status');
+        $this->actingAs($admin)->post('/admin/users/'.$targetUser->id.'/toggle-status');
         $this->assertEquals('suspended', $targetUser->fresh()->status);
 
         // Reset password
-        $this->actingAs($admin)->post('/admin/users/' . $targetUser->id . '/reset-password', [
+        $this->actingAs($admin)->post('/admin/users/'.$targetUser->id.'/reset-password', [
             'password' => 'NewAdminSetPassword123!',
         ]);
         $this->assertTrue(Hash::check('NewAdminSetPassword123!', $targetUser->fresh()->password));
 
         // Delete user
-        $this->actingAs($admin)->delete('/admin/users/' . $targetUser->id);
+        $this->actingAs($admin)->delete('/admin/users/'.$targetUser->id);
         $this->assertDatabaseMissing('users', ['id' => $targetUser->id]);
     }
 
@@ -158,26 +165,26 @@ class AdminTest extends TestCase
         $normalUser = User::factory()->create(['role' => 'user']);
 
         // 1. Regular admin CANNOT promote user to super_admin
-        $this->actingAs($regularAdmin)->post('/admin/users/' . $normalUser->id . '/role', [
+        $this->actingAs($regularAdmin)->post('/admin/users/'.$normalUser->id.'/role', [
             'role' => 'super_admin',
         ]);
         $this->assertEquals('user', $normalUser->fresh()->role);
 
         // 2. Regular admin CANNOT delete or suspend a super_admin
-        $this->actingAs($regularAdmin)->delete('/admin/users/' . $superAdmin->id);
+        $this->actingAs($regularAdmin)->delete('/admin/users/'.$superAdmin->id);
         $this->assertDatabaseHas('users', ['id' => $superAdmin->id]);
 
-        $this->actingAs($regularAdmin)->post('/admin/users/' . $superAdmin->id . '/toggle-status');
+        $this->actingAs($regularAdmin)->post('/admin/users/'.$superAdmin->id.'/toggle-status');
         $this->assertEquals('active', $superAdmin->fresh()->status);
 
         // 3. Super admin CAN promote user to super_admin
-        $this->actingAs($superAdmin)->post('/admin/users/' . $normalUser->id . '/role', [
+        $this->actingAs($superAdmin)->post('/admin/users/'.$normalUser->id.'/role', [
             'role' => 'super_admin',
         ]);
         $this->assertEquals('super_admin', $normalUser->fresh()->role);
 
         // 4. Super admin CAN delete another admin
-        $this->actingAs($superAdmin)->delete('/admin/users/' . $regularAdmin->id);
+        $this->actingAs($superAdmin)->delete('/admin/users/'.$regularAdmin->id);
         $this->assertDatabaseMissing('users', ['id' => $regularAdmin->id]);
     }
 

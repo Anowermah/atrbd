@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Campaign;
-use App\Models\Category;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -17,6 +16,7 @@ class FrameFusionPlatformTest extends TestCase
         parent::setUp();
         $this->seed();
     }
+
     public function test_homepage_renders_successfully(): void
     {
         $response = $this->get('/');
@@ -51,11 +51,11 @@ class FrameFusionPlatformTest extends TestCase
         $this->assertNotNull($campaign);
 
         // Details page
-        $resDetails = $this->get('/campaigns/' . $campaign->slug);
+        $resDetails = $this->get('/campaigns/'.$campaign->slug);
         $resDetails->assertStatus(200);
 
         // Photo editor page
-        $resEditor = $this->get('/campaigns/' . $campaign->slug . '/editor');
+        $resEditor = $this->get('/campaigns/'.$campaign->slug.'/editor');
         $resEditor->assertStatus(200);
     }
 
@@ -85,7 +85,7 @@ class FrameFusionPlatformTest extends TestCase
 
     public function test_admin_dashboard_access(): void
     {
-        $admin = User::where('role', 'admin')->first() ?? User::factory()->create(['role' => 'admin']);
+        $admin = User::factory()->create(['role' => 'super_admin']);
 
         $this->actingAs($admin)->get('/admin')->assertStatus(200);
         $this->actingAs($admin)->get('/admin/users')->assertStatus(200);
@@ -131,4 +131,3 @@ class FrameFusionPlatformTest extends TestCase
             ->assertStatus(403);
     }
 }
-
