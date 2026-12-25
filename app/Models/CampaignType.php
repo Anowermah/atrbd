@@ -14,11 +14,13 @@ class CampaignType extends Model
         'icon',
         'aspect_ratio',
         'default_fields',
+        'field_presets',
         'is_active',
     ];
 
     protected $casts = [
         'default_fields' => 'array',
+        'field_presets' => 'array',
         'is_active' => 'boolean',
     ];
 

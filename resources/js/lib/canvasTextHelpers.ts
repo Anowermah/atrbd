@@ -107,6 +107,133 @@ export function drawStyledTextLine(
     ctx.restore();
 }
 
+export interface DynamicFieldRenderConfig {
+    id: string;
+    x?: number;
+    y?: number;
+    fontSize?: number;
+    fontFamily?: string;
+    fontWeight?: string | number;
+    color?: string;
+    align?: 'left' | 'center' | 'right';
+    shadowEnabled?: boolean;
+    shadowColor?: string;
+    shadowBlur?: number;
+    maxWidth?: number;
+    maxLines?: number;
+    lineHeight?: number;
+}
+
+/**
+ * Wrap text into lines fitting within maxWidthPx and capped at maxLines.
+ */
+export function wrapCanvasTextLines(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    maxWidthPx: number,
+    maxLines: number = 2,
+): string[] {
+    const safeMaxWidth = Math.max(40, maxWidthPx);
+    const safeMaxLines = Math.max(1, Math.min(5, Math.round(maxLines)));
+    const paragraphs = text.split(/\r?\n/);
+    const lines: string[] = [];
+
+    for (const para of paragraphs) {
+        const trimmed = para.trim();
+        if (!trimmed) continue;
+
+        if (safeMaxLines === 1) {
+            lines.push(trimmed);
+            break;
+        }
+
+        const words = trimmed.split(/\s+/);
+        let current = '';
+
+        for (let i = 0; i < words.length; i++) {
+            const word = words[i];
+            const testLine = current ? `${current} ${word}` : word;
+            if (ctx.measureText(testLine).width <= safeMaxWidth || !current) {
+                current = testLine;
+            } else {
+                if (lines.length + 1 >= safeMaxLines) {
+                    // Keep remaining words on the last allowed line; fillText maxWidthPx will neatly fit it
+                    current = `${current} ${words.slice(i).join(' ')}`;
+                    break;
+                }
+                lines.push(current);
+                current = word;
+            }
+        }
+
+        if (current) {
+            lines.push(current);
+        }
+        if (lines.length >= safeMaxLines) {
+            break;
+        }
+    }
+
+    return lines.slice(0, safeMaxLines);
+}
+
+/**
+ * Render a dynamic campaign layout field onto a canvas with custom font,
+ * shadow color/blur, alignment, max text area width, and multi-line wrapping.
+ */
+export function drawDynamicLayoutField(
+    ctx: CanvasRenderingContext2D,
+    text: string,
+    canvasWidth: number,
+    canvasHeight: number,
+    field: DynamicFieldRenderConfig,
+): void {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+
+    const scaleFactor = canvasWidth / 1080;
+    const fontSizePx = Math.max(12, Math.round((field.fontSize || 36) * scaleFactor));
+    const fontWeight = field.fontWeight || 'bold';
+    const stack = getFontStack(field.fontFamily || 'Hind Siliguri');
+
+    ctx.save();
+    ctx.font = `${fontWeight} ${fontSizePx}px ${stack}`;
+    ctx.fillStyle = field.color || '#FFFFFF';
+    ctx.textAlign = field.align || 'center';
+    ctx.textBaseline = 'middle';
+
+    const shadowEnabled = field.shadowEnabled !== false;
+    if (shadowEnabled) {
+        const blur = Math.max(0, Math.round((field.shadowBlur ?? 6) * scaleFactor));
+        ctx.shadowColor = field.shadowColor || 'rgba(0, 0, 0, 0.55)';
+        ctx.shadowBlur = blur;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = blur > 0 ? Math.round(Math.max(1, blur * 0.35)) : 0;
+    } else {
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetX = 0;
+        ctx.shadowOffsetY = 0;
+    }
+
+    const maxWidthPct = Math.max(20, Math.min(96, Number(field.maxWidth ?? 82)));
+    const maxWidthPx = (maxWidthPct / 100) * canvasWidth;
+    const maxLines = Math.max(1, Math.min(4, Number(field.maxLines ?? 2)));
+    const lineHeightFactor = Math.max(1.0, Math.min(1.8, Number(field.lineHeight ?? 1.25)));
+    const lineHeightPx = fontSizePx * lineHeightFactor;
+
+    const lines = wrapCanvasTextLines(ctx, cleaned, maxWidthPx, maxLines);
+    const posX = ((field.x ?? 50) / 100) * canvasWidth;
+    const posY = ((field.y ?? 85) / 100) * canvasHeight;
+    const startY = posY - ((lines.length - 1) * lineHeightPx) / 2;
+
+    lines.forEach((line, idx) => {
+        ctx.fillText(line, posX, startY + idx * lineHeightPx, maxWidthPx);
+    });
+
+    ctx.restore();
+}
+
 export function drawCanvasQrBadge(
     ctx: CanvasRenderingContext2D,
     qrCanvas: HTMLCanvasElement | null,

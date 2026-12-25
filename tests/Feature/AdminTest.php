@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Campaign;
+use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\PlatformSetting;
 use App\Models\User;
@@ -253,5 +254,66 @@ class AdminTest extends TestCase
             ->assertSessionHas('error');
 
         $this->assertSame('suspended', $campaign->fresh()->status);
+    }
+
+    public function test_admin_can_create_and_update_campaign_type_with_field_presets(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $presets = [
+            'name' => [
+                'labelBn' => 'আপনার নাম',
+                'fontFamily' => 'Bornomala',
+                'fontWeight' => 'bold',
+                'fontSize' => 42,
+                'color' => '#FFFFFF',
+                'align' => 'center',
+                'shadowEnabled' => true,
+                'shadowColor' => '#1E3A8A',
+                'shadowBlur' => 8,
+                'maxWidth' => 78,
+                'maxLines' => 2,
+                'lineHeight' => 1.3,
+            ],
+        ];
+
+        $this->actingAs($admin)
+            ->post('/admin/campaign-types', [
+                'name' => 'Election Poster',
+                'name_bn' => 'নির্বাচনী পোস্টার',
+                'icon' => 'Megaphone',
+                'aspect_ratio' => '4:5',
+                'default_fields' => ['photo', 'name', 'designation'],
+                'field_presets' => $presets,
+                'is_active' => true,
+            ])
+            ->assertSessionHas('success');
+
+        $type = CampaignType::where('name', 'Election Poster')->firstOrFail();
+        $this->assertSame('4:5', $type->aspect_ratio);
+        $this->assertSame('Bornomala', $type->field_presets['name']['fontFamily']);
+        $this->assertSame('#1E3A8A', $type->field_presets['name']['shadowColor']);
+        $this->assertSame(2, $type->field_presets['name']['maxLines']);
+        $this->assertSame(78, $type->field_presets['name']['maxWidth']);
+
+        $this->actingAs($admin)
+            ->put("/admin/campaign-types/{$type->id}", [
+                'name' => 'Election Poster Pro',
+                'name_bn' => 'নির্বাচনী পোস্টার প্রো',
+                'icon' => 'Award',
+                'aspect_ratio' => '9:16',
+                'default_fields' => ['photo', 'name'],
+                'field_presets' => [
+                    'name' => array_merge($presets['name'], ['align' => 'left', 'maxLines' => 3]),
+                ],
+                'is_active' => false,
+            ])
+            ->assertSessionHas('success');
+
+        $type->refresh();
+        $this->assertSame('9:16', $type->aspect_ratio);
+        $this->assertFalse($type->is_active);
+        $this->assertSame('left', $type->field_presets['name']['align']);
+        $this->assertSame(3, $type->field_presets['name']['maxLines']);
     }
 }

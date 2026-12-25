@@ -852,6 +852,8 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
                                 layoutConfig={layoutConfig}
                                 onChangeLayout={setLayoutConfig}
                                 previewImageUrl={framePreviewUrl}
+                                aspectRatio={aspectRatio}
+                                onChangeAspectRatio={setAspectRatio}
                             />
                         </div>
                     </div>

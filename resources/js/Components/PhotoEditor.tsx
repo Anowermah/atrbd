@@ -15,7 +15,7 @@ import { Link, usePage, router } from '@inertiajs/react';
 import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotConfigurator';
 import AdSlot from './AdSlot';
 import { getStudioCutout } from '@/lib/studioStorage';
-import { BANGLA_FONT_OPTIONS, getFontStack, drawStyledTextLine, drawCanvasQrBadge } from '@/lib/canvasTextHelpers';
+import { BANGLA_FONT_OPTIONS, getFontStack, drawStyledTextLine, drawDynamicLayoutField, drawCanvasQrBadge } from '@/lib/canvasTextHelpers';
 
 interface CampaignProps {
     id: number;
@@ -1261,27 +1261,13 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         if (dynamicFields.length > 0) {
             const canvasW = targetCanvas.width;
             const canvasH = targetCanvas.height;
-            const scaleFactor = canvasW / 1080;
 
             dynamicFields.forEach((field: any) => {
                 if (!field.enabled) return;
                 const textVal = dynamicFieldValues[field.id]?.trim();
                 if (!textVal) return;
 
-                ctx.save();
-                const fontSizePx = Math.max(12, Math.round((field.fontSize || 36) * scaleFactor));
-                ctx.font = `bold ${fontSizePx}px "Hind Siliguri", "Inter", sans-serif`;
-                ctx.fillStyle = field.color || '#FFFFFF';
-                ctx.textAlign = field.align || 'center';
-                ctx.textBaseline = 'middle';
-                ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-                ctx.shadowBlur = 6 * scaleFactor;
-                ctx.shadowOffsetY = 2 * scaleFactor;
-
-                const posX = ((field.x ?? 50) / 100) * canvasW;
-                const posY = ((field.y ?? 85) / 100) * canvasH;
-                ctx.fillText(textVal, posX, posY);
-                ctx.restore();
+                drawDynamicLayoutField(ctx, textVal, canvasW, canvasH, field);
             });
         }
     }, [
@@ -1807,26 +1793,52 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                         <Type className="w-3.5 h-3.5 text-purple-600" />
                                         <span>{language === 'bn' ? 'আপনার তথ্য দিন (লাইভ প্রিভিউ)' : 'Your Info (Live Preview)'}</span>
                                     </div>
-                                    <div className="space-y-2">
-                                        {effectiveFields.map((f: any) => (
-                                            <div key={f.id}>
-                                                <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                                                    {language === 'bn' ? f.labelBn : f.label}
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    value={dynamicFieldValues[f.id] || ''}
-                                                    onChange={(e) =>
-                                                        setDynamicFieldValues((prev) => ({
-                                                            ...prev,
-                                                            [f.id]: e.target.value,
-                                                        }))
-                                                    }
-                                                    placeholder={language === 'bn' ? `${f.labelBn} লিখুন...` : `Enter ${f.label}...`}
-                                                    className="w-full rounded-xl border-purple-200 bg-white text-xs focus:ring-purple-500 focus:border-purple-500"
-                                                />
-                                            </div>
-                                        ))}
+                                    <div className="space-y-2.5">
+                                        {effectiveFields.map((f: any) => {
+                                            const maxLines = Math.max(1, Number(f.maxLines ?? 2));
+                                            const isMulti = maxLines > 1;
+                                            return (
+                                                <div key={f.id}>
+                                                    <div className="flex items-center justify-between mb-1">
+                                                        <label className="block text-[11px] font-bold text-slate-700">
+                                                            {language === 'bn' ? (f.labelBn || f.label || f.id) : (f.label || f.labelBn || f.id)}
+                                                        </label>
+                                                        {isMulti && (
+                                                            <span className="text-[9px] font-bold text-purple-700 bg-purple-100/80 px-1.5 py-0.5 rounded-full">
+                                                                {language === 'bn' ? `সর্বোচ্চ ${maxLines} লাইন` : `Up to ${maxLines} lines`}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {isMulti ? (
+                                                        <textarea
+                                                            rows={maxLines >= 3 ? 3 : 2}
+                                                            value={dynamicFieldValues[f.id] || ''}
+                                                            onChange={(e) =>
+                                                                setDynamicFieldValues((prev) => ({
+                                                                    ...prev,
+                                                                    [f.id]: e.target.value,
+                                                                }))
+                                                            }
+                                                            placeholder={language === 'bn' ? `${f.labelBn || f.label || f.id} লিখুন...` : `Enter ${f.label || f.id}...`}
+                                                            className="w-full rounded-xl border-purple-200 bg-white text-xs focus:ring-purple-500 focus:border-purple-500 resize-none"
+                                                        />
+                                                    ) : (
+                                                        <input
+                                                            type="text"
+                                                            value={dynamicFieldValues[f.id] || ''}
+                                                            onChange={(e) =>
+                                                                setDynamicFieldValues((prev) => ({
+                                                                    ...prev,
+                                                                    [f.id]: e.target.value,
+                                                                }))
+                                                            }
+                                                            placeholder={language === 'bn' ? `${f.labelBn || f.label || f.id} লিখুন...` : `Enter ${f.label || f.id}...`}
+                                                            className="w-full rounded-xl border-purple-200 bg-white text-xs focus:ring-purple-500 focus:border-purple-500"
+                                                        />
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             );

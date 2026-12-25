@@ -37,6 +37,7 @@ class DatabaseAutoHealService
             Schema::hasColumn('users', 'phone') &&
             Schema::hasColumn('users', 'permissions') &&
             Schema::hasColumn('campaigns', 'is_editors_choice') &&
+            Schema::hasColumn('campaign_types', 'field_presets') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_last_run_at')
         ) {
@@ -45,7 +46,16 @@ class DatabaseAutoHealService
             return;
         }
 
-        // 1. Campaigns Photocard columns
+        // 1. Campaigns Photocard columns & CampaignType field_presets
+        try {
+            if (Schema::hasTable('campaign_types') && ! Schema::hasColumn('campaign_types', 'field_presets')) {
+                Schema::table('campaign_types', function (Blueprint $table) {
+                    $table->json('field_presets')->nullable()->after('default_fields');
+                });
+            }
+        } catch (\Throwable) {
+        }
+
         try {
             if (Schema::hasTable('campaigns')) {
                 Schema::table('campaigns', function (Blueprint $table) {

@@ -11,17 +11,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('campaign_types', function (Blueprint $table) {
-            $table->id();
-            $table->string('name');
-            $table->string('name_bn')->nullable();
-            $table->string('slug')->unique();
-            $table->string('icon', 60)->default('Sparkles');
-            $table->string('aspect_ratio', 20)->default('1:1');
-            $table->json('default_fields')->nullable();
-            $table->boolean('is_active')->default(true);
-            $table->timestamps();
-        });
+        if (! Schema::hasTable('campaign_types')) {
+            Schema::create('campaign_types', function (Blueprint $table) {
+                $table->id();
+                $table->string('name');
+                $table->string('name_bn')->nullable();
+                $table->string('slug')->unique();
+                $table->string('icon', 60)->default('Sparkles');
+                $table->string('aspect_ratio', 20)->default('1:1');
+                $table->json('default_fields')->nullable();
+                $table->boolean('is_active')->default(true);
+                $table->timestamps();
+            });
+        }
     }
 
     /**

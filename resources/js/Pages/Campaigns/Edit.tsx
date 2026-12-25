@@ -614,6 +614,8 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
                             layoutConfig={layoutConfig}
                             onChangeLayout={setLayoutConfig}
                             previewImageUrl={previewUrl}
+                            aspectRatio={aspectRatio}
+                            onChangeAspectRatio={setAspectRatio}
                         />
                     </div>
 

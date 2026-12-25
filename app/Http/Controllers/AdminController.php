@@ -1096,8 +1096,13 @@ class AdminController extends Controller implements HasMiddleware
                 $table->string('icon', 60)->default('Sparkles');
                 $table->string('aspect_ratio', 20)->default('1:1');
                 $table->json('default_fields')->nullable();
+                $table->json('field_presets')->nullable();
                 $table->boolean('is_active')->default(true);
                 $table->timestamps();
+            });
+        } elseif (! Schema::hasColumn('campaign_types', 'field_presets')) {
+            Schema::table('campaign_types', function ($table) {
+                $table->json('field_presets')->nullable()->after('default_fields');
             });
         }
 
@@ -1134,12 +1139,15 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function storeCampaignType(Request $request)
     {
+        $this->ensureCampaignTypesSchema();
+
         $validated = $request->validate([
             'name' => 'required|string|max:100',
             'name_bn' => 'nullable|string|max:100',
             'icon' => 'nullable|string|max:60',
-            'aspect_ratio' => 'required|string|in:1:1,4:5,16:9,3:4',
+            'aspect_ratio' => 'required|string|in:1:1,4:5,16:9,3:4,9:16',
             'default_fields' => 'nullable|array',
+            'field_presets' => 'nullable|array',
             'is_active' => 'boolean',
         ]);
 
@@ -1155,10 +1163,11 @@ class AdminController extends Controller implements HasMiddleware
             'icon' => $validated['icon'] ?? 'Sparkles',
             'aspect_ratio' => $validated['aspect_ratio'],
             'default_fields' => $validated['default_fields'] ?? ['photo', 'name'],
+            'field_presets' => $validated['field_presets'] ?? null,
             'is_active' => $validated['is_active'] ?? true,
         ]);
 
-        return back()->with('success', 'Campaign type created successfully.');
+        return back()->with('success', 'ক্যাম্পেইন টাইপ সফলভাবে তৈরি হয়েছে!');
     }
 
     /**
@@ -1166,20 +1175,22 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function updateCampaignType(Request $request, $id)
     {
+        $this->ensureCampaignTypesSchema();
         $campaignType = CampaignType::findOrFail($id);
 
         $validated = $request->validate([
             'name' => 'required|string|max:100',
             'name_bn' => 'nullable|string|max:100',
             'icon' => 'nullable|string|max:60',
-            'aspect_ratio' => 'required|string|in:1:1,4:5,16:9,3:4',
+            'aspect_ratio' => 'required|string|in:1:1,4:5,16:9,3:4,9:16',
             'default_fields' => 'nullable|array',
+            'field_presets' => 'nullable|array',
             'is_active' => 'boolean',
         ]);
 
         $campaignType->update($validated);
 
-        return back()->with('success', 'Campaign type updated successfully.');
+        return back()->with('success', 'ক্যাম্পেইন টাইপ আপডেট সম্পন্ন হয়েছে!');
     }
 
     /**
