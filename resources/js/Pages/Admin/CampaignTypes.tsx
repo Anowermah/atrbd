@@ -5,7 +5,7 @@ import {
     Wand2, Plus, Trash2, Edit2, Check, X, Sparkles, UserCheck,
     Calendar, Award, Megaphone, CreditCard, Gift, Heart,
     Type, Palette, AlignLeft, AlignCenter, AlignRight, WrapText,
-    Search, Layers, CheckCircle2, Eye, Sliders, Maximize2
+    Search, Layers, CheckCircle2, Eye, Sliders, Maximize2, Copy
 } from 'lucide-react';
 import { BANGLA_FONT_OPTIONS, getFontStack } from '@/lib/canvasTextHelpers';
 import {
@@ -82,6 +82,18 @@ const DEFAULT_PRESET = (fieldId: string, idx: number = 0): Partial<TextFieldConf
         shadowEnabled: true,
         shadowColor: '#000000',
         shadowBlur: 6,
+        shadowOffsetX: 0,
+        shadowOffsetY: 2,
+        strokeEnabled: false,
+        strokeColor: '#000000',
+        strokeWidth: 2,
+        bgEnabled: false,
+        bgColor: '#064e3b',
+        bgOpacity: 0.65,
+        bgRadius: 16,
+        autoShrink: true,
+        rotation: 0,
+        letterSpacing: 0,
         maxWidth: 82,
         maxLines: 2,
         lineHeight: 1.25,
@@ -234,6 +246,68 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
         setFieldPresets(mergedPresets);
         const firstText = fields.find((f) => f !== 'photo');
         setActivePresetKey(firstText || '');
+    };
+
+    const handleClone = (ct: CampaignType) => {
+        const fields = Array.isArray(ct.default_fields) && ct.default_fields.length > 0 ? ct.default_fields : ['photo', 'name'];
+        const incomingPresets = ct.field_presets || {};
+        const mergedPresets: Record<string, Partial<TextFieldConfig>> = {};
+        fields
+            .filter((f) => f !== 'photo')
+            .forEach((f, idx) => {
+                mergedPresets[f] = {
+                    ...DEFAULT_PRESET(f, idx),
+                    ...(incomingPresets[f] || {}),
+                };
+            });
+
+        setEditingId(null);
+        setName(`${ct.name} (Copy)`);
+        setNameBn(`${ct.name_bn || ct.name} (কপি)`);
+        setIcon(ct.icon || 'Sparkles');
+        setAspectRatio(ct.aspect_ratio || '1:1');
+        setIsActive(true);
+        setDefaultFields(fields);
+        setFieldPresets(mergedPresets);
+        const firstText = fields.find((f) => f !== 'photo');
+        setActivePresetKey(firstText || '');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const handleCopyStyleToAllPresets = () => {
+        if (!activePresetKey) return;
+        const src = getPreset(activePresetKey);
+        const shared: Partial<TextFieldConfig> = {
+            fontFamily: src.fontFamily,
+            fontWeight: src.fontWeight,
+            color: src.color,
+            align: src.align,
+            shadowEnabled: src.shadowEnabled,
+            shadowColor: src.shadowColor,
+            shadowBlur: src.shadowBlur,
+            shadowOffsetX: src.shadowOffsetX,
+            shadowOffsetY: src.shadowOffsetY,
+            strokeEnabled: src.strokeEnabled,
+            strokeColor: src.strokeColor,
+            strokeWidth: src.strokeWidth,
+            bgEnabled: src.bgEnabled,
+            bgColor: src.bgColor,
+            bgOpacity: src.bgOpacity,
+            bgRadius: src.bgRadius,
+            autoShrink: src.autoShrink,
+            letterSpacing: src.letterSpacing,
+        };
+        setFieldPresets((prev) => {
+            const next = { ...prev };
+            textFields.forEach((fid, idx) => {
+                next[fid] = {
+                    ...DEFAULT_PRESET(fid, idx),
+                    ...(prev[fid] || {}),
+                    ...shared,
+                };
+            });
+            return next;
+        });
     };
 
     const handleToggleActive = (ct: CampaignType) => {
@@ -524,6 +598,16 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 {getPreset(fid).labelBn || fid}
                                             </button>
                                         ))}
+                                        {textFields.length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={handleCopyStyleToAllPresets}
+                                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold"
+                                                title="এই ফিল্ডের স্টাইল সব ফিল্ডে কপি করুন"
+                                            >
+                                                <Copy className="w-3 h-3" /> সব ফিল্ডে কপি
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
 
@@ -540,7 +624,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 </span>
                                             </div>
                                             <div
-                                                className="mx-auto border border-dashed border-amber-400/70 rounded-lg px-2 py-1.5 transition-all"
+                                                className="mx-auto border border-dashed border-amber-400/70 px-2.5 py-1.5 transition-all"
                                                 style={{
                                                     width: `${activePreset.maxWidth ?? 82}%`,
                                                     textAlign: (activePreset.align as any) || 'center',
@@ -549,9 +633,16 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                     fontSize: `${Math.max(12, Math.round((activePreset.fontSize || 30) * 0.45))}px`,
                                                     color: activePreset.color || '#FFFFFF',
                                                     lineHeight: activePreset.lineHeight ?? 1.25,
+                                                    letterSpacing: activePreset.letterSpacing ? `${(activePreset.letterSpacing * 0.4).toFixed(1)}px` : undefined,
+                                                    transform: activePreset.rotation ? `rotate(${activePreset.rotation}deg)` : undefined,
+                                                    backgroundColor: activePreset.bgEnabled ? (activePreset.bgColor || '#064e3b') : 'transparent',
+                                                    borderRadius: `${Math.round((activePreset.bgRadius ?? 16) * 0.5)}px`,
                                                     textShadow: activePreset.shadowEnabled !== false
-                                                        ? `0 2px ${Math.max(1, Math.round((activePreset.shadowBlur ?? 6) * 0.6))}px ${activePreset.shadowColor || '#000000'}`
+                                                        ? `${Math.round((activePreset.shadowOffsetX ?? 0) * 0.5)}px ${Math.round((activePreset.shadowOffsetY ?? 2) * 0.5)}px ${Math.max(1, Math.round((activePreset.shadowBlur ?? 6) * 0.6))}px ${activePreset.shadowColor || '#000000'}`
                                                         : 'none',
+                                                    WebkitTextStroke: activePreset.strokeEnabled && (activePreset.strokeWidth ?? 2) > 0
+                                                        ? `${Math.max(0.5, (activePreset.strokeWidth ?? 2) * 0.45)}px ${activePreset.strokeColor || '#000000'}`
+                                                        : undefined,
                                                     display: '-webkit-box',
                                                     WebkitLineClamp: activePreset.maxLines ?? 2,
                                                     WebkitBoxOrient: 'vertical',
@@ -747,6 +838,77 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 />
                                             </div>
                                         </div>
+
+                                        {/* Pro Preset Effects: Stroke, Background Pill & Auto-Shrink */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70">
+                                            <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-[10px] font-bold text-slate-700">আউটলাইন / স্ট্রোক ({activePreset.strokeWidth ?? 2}px)</span>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => updatePreset(activePresetKey, { strokeEnabled: !activePreset.strokeEnabled })}
+                                                        className={`px-2 py-0.5 rounded-full text-[9px] font-black ${activePreset.strokeEnabled ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-600'}`}
+                                                    >
+                                                        {activePreset.strokeEnabled ? 'ON' : 'OFF'}
+                                                    </button>
+                                                </div>
+                                                <div className={`flex items-center gap-1.5 ${!activePreset.strokeEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
+                                                    <input
+                                                        type="color"
+                                                        value={activePreset.strokeColor || '#000000'}
+                                                        onChange={(e) => updatePreset(activePresetKey, { strokeColor: e.target.value })}
+                                                        className="w-6 h-6 rounded border border-slate-200 p-0.5 cursor-pointer"
+                                                    />
+                                                    <input
+                                                        type="range"
+                                                        min="1"
+                                                        max="6"
+                                                        step="0.5"
+                                                        value={activePreset.strokeWidth ?? 2}
+                                                        onChange={(e) => updatePreset(activePresetKey, { strokeWidth: Number(e.target.value) })}
+                                                        className="flex-1 accent-slate-900 h-1"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5">
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-[10px] font-bold text-slate-700">ব্যাকগ্রাউন্ড পিল ও অটো-ফিট</span>
+                                                    <div className="flex items-center gap-1">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updatePreset(activePresetKey, { bgEnabled: !activePreset.bgEnabled })}
+                                                            className={`px-2 py-0.5 rounded-full text-[9px] font-black ${activePreset.bgEnabled ? 'bg-emerald-600 text-white' : 'bg-slate-200 text-slate-600'}`}
+                                                        >
+                                                            BG {activePreset.bgEnabled ? 'ON' : 'OFF'}
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => updatePreset(activePresetKey, { autoShrink: !(activePreset.autoShrink !== false) })}
+                                                            className={`px-2 py-0.5 rounded-full text-[9px] font-black ${activePreset.autoShrink !== false ? 'bg-amber-600 text-white' : 'bg-slate-200 text-slate-600'}`}
+                                                        >
+                                                            অটো-ফিট
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div className={`flex items-center gap-1.5 ${!activePreset.bgEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
+                                                    <input
+                                                        type="color"
+                                                        value={activePreset.bgColor || '#064e3b'}
+                                                        onChange={(e) => updatePreset(activePresetKey, { bgColor: e.target.value })}
+                                                        className="w-6 h-6 rounded border border-slate-200 p-0.5 cursor-pointer"
+                                                    />
+                                                    <input
+                                                        type="range"
+                                                        min="0"
+                                                        max="40"
+                                                        value={activePreset.bgRadius ?? 16}
+                                                        onChange={(e) => updatePreset(activePresetKey, { bgRadius: Number(e.target.value) })}
+                                                        className="flex-1 accent-emerald-600 h-1"
+                                                    />
+                                                </div>
+                                            </div>
+                                        </div>
                                     </>
                                 )}
                             </div>
@@ -847,6 +1009,14 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                         title="Toggle Active"
                                                     >
                                                         {ct.is_active ? 'সক্রিয়' : 'বন্ধ'}
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleClone(ct)}
+                                                        className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-indigo-700 hover:border-indigo-300 transition-all"
+                                                        title="ডুপ্লিকেট / ক্লোন করুন"
+                                                    >
+                                                        <Copy className="w-3.5 h-3.5" />
                                                     </button>
                                                     <button
                                                         type="button"

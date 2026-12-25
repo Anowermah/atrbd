@@ -55,6 +55,22 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         !platform_settings?.require_login_for_tools &&
         !platform_settings?.require_login_frame_editor;
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const [fontsLoadedVersion, setFontsLoadedVersion] = useState(0);
+
+    // Trigger clean canvas redraw once custom Bangla web fonts finish loading
+    useEffect(() => {
+        if (typeof document === 'undefined' || !('fonts' in document)) return;
+        let active = true;
+        const bump = () => {
+            if (active) setFontsLoadedVersion((v) => v + 1);
+        };
+        document.fonts.ready.then(bump).catch(() => {});
+        document.fonts.addEventListener?.('loadingdone', bump);
+        return () => {
+            active = false;
+            document.fonts.removeEventListener?.('loadingdone', bump);
+        };
+    }, []);
 
     // Multi-Frame Variations Support
     const allFrames = campaign.frames && campaign.frames.length > 0
@@ -1243,13 +1259,14 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             ctx.restore();
         }
 
-        // 7. Canva-Style Dynamic Layout Fields Rendering
+        // 7. Canva-Style Dynamic Layout Fields Rendering (merges CampaignType field_presets on fallback)
         const rawConfigFields = Array.isArray((campaign as any)?.layout_config?.fields)
             ? (campaign as any).layout_config.fields.filter((f: any) => f.enabled)
             : [];
         const rawTypeDefaults: string[] = Array.isArray((campaign as any)?.campaign_type?.default_fields)
             ? (campaign as any).campaign_type.default_fields.filter((df: string) => df !== 'photo')
             : [];
+        const typePresets: Record<string, any> = (campaign as any)?.campaign_type?.field_presets || {};
         const dynamicFields = rawConfigFields.length > 0
             ? rawConfigFields
             : rawTypeDefaults.map((df: string, idx: number) => ({
@@ -1260,6 +1277,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 fontSize: 34,
                 color: '#FFFFFF',
                 align: 'center',
+                ...(typePresets[df] || {}),
             }));
 
         if (dynamicFields.length > 0) {
@@ -1287,7 +1305,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         effectiveSlots,
         isBgRemoved, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage,
         processedCutout,
-        dynamicFieldValues
+        dynamicFieldValues,
+        fontsLoadedVersion
     ]);
 
     // Re-render display canvas whenever adjustments change
@@ -1775,6 +1794,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                             const typeDefaults: string[] = Array.isArray((campaign as any)?.campaign_type?.default_fields)
                                 ? (campaign as any).campaign_type.default_fields.filter((df: string) => df !== 'photo')
                                 : [];
+                            const typePresets: Record<string, any> = (campaign as any)?.campaign_type?.field_presets || {};
                             const effectiveFields = configFields.length > 0
                                 ? configFields
                                 : typeDefaults.map((df: string, idx: number) => ({
@@ -1787,6 +1807,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     fontSize: 34,
                                     color: '#FFFFFF',
                                     align: 'center',
+                                    ...(typePresets[df] || {}),
                                 }));
 
                             if (effectiveFields.length === 0) return null;

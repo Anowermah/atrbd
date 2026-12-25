@@ -119,6 +119,18 @@ export interface DynamicFieldRenderConfig {
     shadowEnabled?: boolean;
     shadowColor?: string;
     shadowBlur?: number;
+    shadowOffsetX?: number;
+    shadowOffsetY?: number;
+    strokeEnabled?: boolean;
+    strokeColor?: string;
+    strokeWidth?: number;
+    bgEnabled?: boolean;
+    bgColor?: string;
+    bgOpacity?: number;
+    bgRadius?: number;
+    autoShrink?: boolean;
+    rotation?: number;
+    letterSpacing?: number;
     maxWidth?: number;
     maxLines?: number;
     lineHeight?: number;
@@ -192,43 +204,122 @@ export function drawDynamicLayoutField(
     if (!cleaned) return;
 
     const scaleFactor = canvasWidth / 1080;
-    const fontSizePx = Math.max(12, Math.round((field.fontSize || 36) * scaleFactor));
+    const baseFontSizePx = Math.max(12, Math.round((field.fontSize || 36) * scaleFactor));
     const fontWeight = field.fontWeight || 'bold';
     const stack = getFontStack(field.fontFamily || 'Hind Siliguri');
-
-    ctx.save();
-    ctx.font = `${fontWeight} ${fontSizePx}px ${stack}`;
-    ctx.fillStyle = field.color || '#FFFFFF';
-    ctx.textAlign = field.align || 'center';
-    ctx.textBaseline = 'middle';
-
-    const shadowEnabled = field.shadowEnabled !== false;
-    if (shadowEnabled) {
-        const blur = Math.max(0, Math.round((field.shadowBlur ?? 6) * scaleFactor));
-        ctx.shadowColor = field.shadowColor || 'rgba(0, 0, 0, 0.55)';
-        ctx.shadowBlur = blur;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = blur > 0 ? Math.round(Math.max(1, blur * 0.35)) : 0;
-    } else {
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetX = 0;
-        ctx.shadowOffsetY = 0;
-    }
+    const align = field.align || 'center';
 
     const maxWidthPct = Math.max(20, Math.min(96, Number(field.maxWidth ?? 82)));
     const maxWidthPx = (maxWidthPct / 100) * canvasWidth;
     const maxLines = Math.max(1, Math.min(4, Number(field.maxLines ?? 2)));
     const lineHeightFactor = Math.max(1.0, Math.min(1.8, Number(field.lineHeight ?? 1.25)));
-    const lineHeightPx = fontSizePx * lineHeightFactor;
+    const autoShrink = field.autoShrink !== false;
+    const letterSpacingPx = Math.max(0, Math.min(12, Number(field.letterSpacing ?? 0))) * scaleFactor;
 
-    const lines = wrapCanvasTextLines(ctx, cleaned, maxWidthPx, maxLines);
+    ctx.save();
+    if (letterSpacingPx > 0 && 'letterSpacing' in ctx) {
+        (ctx as any).letterSpacing = `${letterSpacingPx.toFixed(1)}px`;
+    }
+
+    // Smart Auto-Shrink: scale font down cleanly (up to 55%) if wrapped lines still exceed maxWidthPx
+    let fontSizePx = baseFontSizePx;
+    ctx.font = `${fontWeight} ${fontSizePx}px ${stack}`;
+    let lines = wrapCanvasTextLines(ctx, cleaned, maxWidthPx, maxLines);
+
+    if (autoShrink) {
+        const minFontPx = Math.max(11, Math.round(baseFontSizePx * 0.55));
+        let longest = Math.max(...lines.map((l) => ctx.measureText(l).width), 0);
+        while (longest > maxWidthPx && fontSizePx > minFontPx) {
+            fontSizePx = Math.max(minFontPx, fontSizePx - Math.max(1, Math.round(2 * scaleFactor)));
+            ctx.font = `${fontWeight} ${fontSizePx}px ${stack}`;
+            lines = wrapCanvasTextLines(ctx, cleaned, maxWidthPx, maxLines);
+            longest = Math.max(...lines.map((l) => ctx.measureText(l).width), 0);
+        }
+    }
+
+    const lineHeightPx = fontSizePx * lineHeightFactor;
     const posX = ((field.x ?? 50) / 100) * canvasWidth;
     const posY = ((field.y ?? 85) / 100) * canvasHeight;
-    const startY = posY - ((lines.length - 1) * lineHeightPx) / 2;
+    const rotationDeg = Math.max(-35, Math.min(35, Number(field.rotation ?? 0)));
+
+    ctx.translate(posX, posY);
+    if (rotationDeg !== 0) {
+        ctx.rotate((rotationDeg * Math.PI) / 180);
+    }
+
+    ctx.textAlign = align;
+    ctx.textBaseline = 'middle';
+
+    // Optional Background Pill / Ribbon behind the text block
+    if (field.bgEnabled) {
+        const maxLineW = Math.min(maxWidthPx, Math.max(...lines.map((l) => ctx.measureText(l).width), fontSizePx));
+        const padX = Math.round(22 * scaleFactor);
+        const padY = Math.round(12 * scaleFactor);
+        const pillW = maxLineW + padX * 2;
+        const pillH = lines.length * lineHeightPx + padY * 2;
+        const pillX = align === 'left' ? -padX : align === 'right' ? -pillW + padX : -pillW / 2;
+        const pillY = -pillH / 2;
+        const radius = Math.round(Math.max(0, Math.min(48, Number(field.bgRadius ?? 16))) * scaleFactor);
+
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.1, Math.min(1, Number(field.bgOpacity ?? 0.65)));
+        ctx.fillStyle = field.bgColor || '#064e3b';
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+            ctx.roundRect(pillX, pillY, pillW, pillH, radius);
+        } else {
+            ctx.rect(pillX, pillY, pillW, pillH);
+        }
+        ctx.fill();
+        ctx.restore();
+    }
+
+    const shadowEnabled = field.shadowEnabled !== false;
+    const blur = shadowEnabled ? Math.max(0, Math.round((field.shadowBlur ?? 6) * scaleFactor)) : 0;
+    const offX = shadowEnabled ? Math.round(Number(field.shadowOffsetX ?? 0) * scaleFactor) : 0;
+    const offY = shadowEnabled
+        ? Math.round(
+            (field.shadowOffsetY !== undefined ? Number(field.shadowOffsetY) : blur > 0 ? Math.max(1, blur * 0.35 / Math.max(0.1, scaleFactor)) : 0) *
+                scaleFactor,
+        )
+        : 0;
+
+    const strokeEnabled = Boolean(field.strokeEnabled) && Number(field.strokeWidth ?? 2) > 0;
+    const strokePx = strokeEnabled ? Math.max(1, Number(field.strokeWidth ?? 2) * scaleFactor * 2) : 0;
+
+    const startY = -((lines.length - 1) * lineHeightPx) / 2;
 
     lines.forEach((line, idx) => {
-        ctx.fillText(line, posX, startY + idx * lineHeightPx, maxWidthPx);
+        const ly = startY + idx * lineHeightPx;
+
+        // Draw stroke cleanly first (without double-blurred shadow)
+        if (strokeEnabled && strokePx > 0) {
+            ctx.save();
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.lineJoin = 'round';
+            ctx.miterLimit = 2;
+            ctx.strokeStyle = field.strokeColor || '#000000';
+            ctx.lineWidth = strokePx;
+            ctx.strokeText(line, 0, ly, maxWidthPx);
+            ctx.restore();
+        }
+
+        // Fill with configured shadow
+        if (shadowEnabled) {
+            ctx.shadowColor = field.shadowColor || 'rgba(0, 0, 0, 0.55)';
+            ctx.shadowBlur = blur;
+            ctx.shadowOffsetX = offX;
+            ctx.shadowOffsetY = offY;
+        } else {
+            ctx.shadowColor = 'transparent';
+            ctx.shadowBlur = 0;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+        }
+
+        ctx.fillStyle = field.color || '#FFFFFF';
+        ctx.fillText(line, 0, ly, maxWidthPx);
     });
 
     ctx.restore();
