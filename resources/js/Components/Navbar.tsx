@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import { ThemeToggleButton } from '@/Components/ThemeToggleButton';
+import GlobalSearchModal from '@/Components/GlobalSearchModal';
 import { useLanguage } from '@/Context/LanguageContext';
 import { usePwa } from '@/lib/pwa';
 import {
@@ -22,7 +23,19 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
     const [suiteDropdownOpen, setSuiteDropdownOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
+    const [searchModalOpen, setSearchModalOpen] = useState(false);
     const notifRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        const onGlobalKeyDown = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !url.startsWith('/admin')) {
+                e.preventDefault();
+                setSearchModalOpen((prev) => !prev);
+            }
+        };
+        window.addEventListener('keydown', onGlobalKeyDown);
+        return () => window.removeEventListener('keydown', onGlobalKeyDown);
+    }, [url]);
     const [liveUnread, setLiveUnread] = useState<number>(notifications_summary?.unreadCount || 0);
     const [liveNotifs, setLiveNotifs] = useState<any[]>(notifications_summary?.items || []);
 
@@ -116,6 +129,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     };
 
     return (
+        <>
         <header className="w-full bg-white/85 backdrop-blur-xl backdrop-saturate-150 border-b border-emerald-100/90 shadow-[0_2px_14px_-2px_rgba(10,107,10,0.06)] transition-all">
             <div className="max-w-7xl 2xl:max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8">
                 <div className="flex items-center justify-between h-14 sm:h-16 gap-2 lg:gap-4">
@@ -253,27 +267,29 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
 
                     {/* Right Side Desktop Controls */}
                     <div className="hidden md:flex items-center gap-2 lg:gap-2.5 shrink-0">
-                        <Link
-                            href="/explore"
+                        <button
+                            type="button"
+                            onClick={() => setSearchModalOpen(true)}
                             className="hidden min-[1680px]:flex group items-center gap-2 pl-3 pr-2 py-1.5 rounded-full bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/70 text-xs text-slate-500 transition-all shrink-0"
                             title={t('searchPlaceholder')}
                         >
                             <Search className="w-3.5 h-3.5 text-brand-600" />
                             <span className="text-[11px] font-medium text-slate-600 group-hover:text-slate-900 transition-colors">
-                                {language === 'bn' ? 'ফ্রেম খুঁজুন...' : 'Search frames...'}
+                                {language === 'bn' ? 'যেকোনো কিছু খুঁজুন...' : 'Search anything...'}
                             </span>
                             <kbd className="text-[9px] font-mono font-bold text-slate-400 bg-white px-1.5 py-0.5 rounded-md border border-emerald-100">
                                 ⌘K
                             </kbd>
-                        </Link>
+                        </button>
 
-                        <Link
-                            href="/explore"
+                        <button
+                            type="button"
+                            onClick={() => setSearchModalOpen(true)}
                             className="hidden md:flex min-[1680px]:hidden w-8 h-8 rounded-full bg-emerald-50/80 hover:bg-emerald-100 text-brand-700 items-center justify-center border border-emerald-200/70 transition-all active:scale-95 shrink-0"
-                            title={language === 'bn' ? 'ফ্রেম খুঁজুন' : 'Search frames'}
+                            title={language === 'bn' ? 'সার্চ করুন (Ctrl+K)' : 'Search (Ctrl+K)'}
                         >
                             <Search className="w-3.5 h-3.5" />
-                        </Link>
+                        </button>
 
                         <ThemeToggleButton />
 
@@ -507,13 +523,14 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
 
                     {/* Mobile Bar Controls */}
                     <div className="flex md:hidden items-center gap-1.5 shrink-0">
-                        <Link
-                            href="/explore"
+                        <button
+                            type="button"
+                            onClick={() => setSearchModalOpen(true)}
                             className="w-8 h-8 rounded-full bg-emerald-50 hover:bg-emerald-100 active:scale-90 text-brand-700 flex items-center justify-center transition-all border border-emerald-200/70"
-                            title={language === 'bn' ? 'ফ্রেম খুঁজুন' : 'Search frames'}
+                            title={language === 'bn' ? 'সার্চ করুন' : 'Search'}
                         >
                             <Search className="w-3.5 h-3.5" />
-                        </Link>
+                        </button>
 
                         <div className="bg-emerald-50 p-0.5 rounded-full flex items-center border border-emerald-200/70 text-[10px] font-bold">
                             <button
@@ -572,5 +589,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                 </div>
             </div>
         </header>
+        <GlobalSearchModal open={searchModalOpen} onClose={() => setSearchModalOpen(false)} />
+        </>
     );
 }

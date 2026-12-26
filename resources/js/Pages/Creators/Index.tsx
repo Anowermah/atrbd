@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
-import { Head, Link } from '@inertiajs/react';
+import React, { useMemo, useState } from 'react';
+import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
-import { Award, ShieldCheck, Users, UserPlus, Check } from 'lucide-react';
+import { Award, ShieldCheck, Users, UserPlus, Check, Search } from 'lucide-react';
 
 interface CreatorItem {
     id: number;
@@ -16,8 +16,20 @@ interface CreatorItem {
     is_following: boolean;
 }
 
-export default function CreatorsIndex({ creators: initialCreators }: { creators: CreatorItem[] }) {
+export default function CreatorsIndex({ creators: initialCreators, search = '' }: { creators: CreatorItem[]; search?: string }) {
     const [creators, setCreators] = useState<CreatorItem[]>(initialCreators);
+    const [searchQuery, setSearchQuery] = useState(search);
+
+    const visibleCreators = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return creators;
+        return creators.filter(
+            (c) =>
+                (c.name || '').toLowerCase().includes(q) ||
+                (c.username || '').toLowerCase().includes(q) ||
+                (c.bio || '').toLowerCase().includes(q)
+        );
+    }, [creators, searchQuery]);
 
     const handleFollow = async (creatorId: number) => {
         const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
@@ -53,13 +65,36 @@ export default function CreatorsIndex({ creators: initialCreators }: { creators:
                         </h1>
                         <p className="text-xs text-slate-500 mt-1">জনপ্রিয় ডিজাইনারদের ফলো করুন এবং তাদের তৈরি ফ্রেম পোর্টফোলিও দেখুন।</p>
                     </div>
-                    <Link href="/campaigns/create" className="px-4 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold">
-                        + ক্রিয়েটর হিসেবে ফ্রেম দিন
-                    </Link>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                        <form
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                router.get('/creators', searchQuery.trim() ? { search: searchQuery.trim() } : {}, { preserveState: true, preserveScroll: true });
+                            }}
+                            className="relative"
+                        >
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="ক্রিয়েটর খুঁজুন (নাম / @ইউজারনেম)..."
+                                className="pl-8 pr-3 py-2 rounded-xl border-slate-200 text-xs font-semibold w-56 focus:border-brand-500 focus:ring-brand-500"
+                            />
+                        </form>
+                        <Link href="/campaigns/create" className="px-4 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold">
+                            + ক্রিয়েটর হিসেবে ফ্রেম দিন
+                        </Link>
+                    </div>
                 </div>
 
+                {visibleCreators.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs font-bold text-slate-500">
+                        কোনো ক্রিয়েটর পাওয়া যায়নি।
+                    </div>
+                ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {creators.map((c, idx) => (
+                    {visibleCreators.map((c, idx) => (
                         <div key={c.id} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 shadow-xs">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-3">
@@ -105,6 +140,7 @@ export default function CreatorsIndex({ creators: initialCreators }: { creators:
                         </div>
                     ))}
                 </div>
+                )}
             </div>
         </MainLayout>
     );

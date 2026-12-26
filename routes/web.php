@@ -24,6 +24,7 @@ use App\Http\Controllers\NewsCardController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\SearchController;
 use App\Http\Controllers\StaticPageController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\UtilityToolsController;
@@ -42,6 +43,7 @@ Route::get('/trending', [CampaignController::class, 'trending'])->name('campaign
 Route::get('/categories', [CampaignController::class, 'categories'])->name('campaigns.categories');
 Route::get('/how-it-works', [StaticPageController::class, 'howItWorks'])->name('how-it-works');
 Route::get('/ai-studio', [AiStudioController::class, 'index'])->name('ai.studio');
+Route::get('/api/search/global', [SearchController::class, 'global'])->name('api.search.global')->middleware('throttle:60,1');
 Route::post('/api/ai/search', [AiStudioController::class, 'search'])->name('api.ai.search')->middleware('throttle:60,1');
 Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.chat')->middleware('throttle:60,1');
 Route::post('/api/ai/caption', [AiStudioController::class, 'generateCaption'])->name('api.ai.caption')->middleware('throttle:30,1');
@@ -141,7 +143,15 @@ Route::get('/campaign/{slug}/edit', fn ($slug) => redirect()->route('campaigns.e
 Route::get('/campaign/{slug}/og-image', fn ($slug) => redirect()->route('campaigns.og-image', ['slug' => $slug]));
 Route::get('/category/{slug}', fn ($slug) => redirect()->route('campaigns.explore', ['category' => $slug]));
 Route::get('/categories/{slug}', fn ($slug) => redirect()->route('campaigns.explore', ['category' => $slug]));
-Route::get('/search', fn () => redirect()->route('campaigns.explore'));
+Route::get('/search', function (Request $request) {
+    $params = array_filter([
+        'search' => trim((string) ($request->query('q') ?: $request->query('search', ''))),
+        'category' => trim((string) $request->query('category', '')),
+        'tier' => trim((string) $request->query('tier', '')),
+    ], fn (string $v) => $v !== '');
+
+    return redirect()->route('campaigns.explore', $params);
+});
 
 // SEO Dynamic Sitemaps & Crawlers
 Route::get('/sitemap.xml', function () {
@@ -225,7 +235,7 @@ Route::get('/sitemap.xml', function () {
         $resources = DesignResource::where('status', 'published')->latest('updated_at')->take(200)->get();
         foreach ($resources as $res) {
             $xml .= '<url>';
-            $xml .= '<loc>'.htmlspecialchars(route('resources.index', ['q' => $res->slug])).'</loc>';
+            $xml .= '<loc>'.htmlspecialchars(route('resources.index', ['search' => $res->slug])).'</loc>';
             $xml .= '<lastmod>'.($res->updated_at ? $res->updated_at->toAtomString() : now()->toAtomString()).'</lastmod>';
             $xml .= '<changefreq>weekly</changefreq>';
             $xml .= '<priority>0.7</priority>';

@@ -1,9 +1,9 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import {
     Calculator, Banknote, Ruler, GraduationCap, HeartHandshake,
-    Clock, Moon, Calendar, Flag, Timer, MapPin, BookOpen, Scissors
+    Clock, Moon, Calendar, Flag, Timer, MapPin, BookOpen, Scissors, Search
 } from 'lucide-react';
 
 const TOOL_CARDS = [
@@ -23,17 +23,47 @@ const TOOL_CARDS = [
 ];
 
 export default function ToolsDirectory() {
+    const [searchQuery, setSearchQuery] = useState('');
+
+    const visibleTools = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        if (!q) return TOOL_CARDS;
+        return TOOL_CARDS.filter(
+            (t) =>
+                t.title.toLowerCase().includes(q) ||
+                t.desc.toLowerCase().includes(q) ||
+                t.href.toLowerCase().includes(q)
+        );
+    }, [searchQuery]);
+
     return (
         <MainLayout>
             <Head title="ফ্রি বাংলাদেশি ইউটিলিটি টুলস" />
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
-                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs">
-                    <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">বাংলাদেশি ফ্রি ইউটিলিটি টুলস</h1>
-                    <p className="text-sm text-slate-500 mt-1">দৈনন্দিন হিসাব-নিকাশ, নামাজ-রমজান সময়সূচি, ক্যালেন্ডার ও শিক্ষামূলক ১২+ ফ্রি টুল।</p>
+                <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">বাংলাদেশি ফ্রি ইউটিলিটি টুলস</h1>
+                        <p className="text-sm text-slate-500 mt-1">দৈনন্দিন হিসাব-নিকাশ, নামাজ-রমজান সময়সূচি, ক্যালেন্ডার ও শিক্ষামূলক ১২+ ফ্রি টুল।</p>
+                    </div>
+                    <div className="relative">
+                        <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                            type="text"
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            placeholder="টুল খুঁজুন (নামাজ, যাকাত, GPA...)"
+                            className="pl-9 pr-4 py-2 rounded-2xl border-slate-200 text-xs font-semibold w-64 focus:border-brand-500 focus:ring-brand-500"
+                        />
+                    </div>
                 </div>
 
+                {visibleTools.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs font-bold text-slate-500">
+                        “{searchQuery}” নামে কোনো টুল খুঁজে পাওয়া যায়নি।
+                    </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    {TOOL_CARDS.map((tool) => {
+                    {visibleTools.map((tool) => {
                         const Icon = tool.icon;
                         return (
                             <Link
@@ -52,6 +82,7 @@ export default function ToolsDirectory() {
                         );
                     })}
                 </div>
+                )}
             </div>
         </MainLayout>
     );

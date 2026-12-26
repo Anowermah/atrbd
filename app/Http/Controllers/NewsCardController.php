@@ -9,6 +9,7 @@ use App\Models\SavedNewsCard;
 use App\Models\UserNewsBrand;
 use App\Services\NewsArticleExtractorService;
 use App\Services\NewsCardTemplateSeederService;
+use App\Services\SmartSearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -38,6 +39,7 @@ class NewsCardController extends Controller
         NewsCardTemplateSeederService::ensureDefaultTemplates();
 
         $category = (string) $request->query('category', 'all');
+        $search = trim((string) $request->query('search', ''));
         $query = NewsCardTemplate::query()->where('is_active', true)->orderBy('sort_order');
 
         if ($category !== 'all' && $category !== '') {
@@ -48,6 +50,18 @@ class NewsCardController extends Controller
             }
         }
 
+        if ($search !== '') {
+            $terms = app(SmartSearchService::class)->expandQuery($search)['allTerms'];
+            $query->where(function ($q) use ($terms): void {
+                foreach ($terms as $t) {
+                    $q->orWhere('name', 'like', "%{$t}%")
+                        ->orWhere('name_bn', 'like', "%{$t}%")
+                        ->orWhere('category', 'like', "%{$t}%")
+                        ->orWhere('style_key', 'like', "%{$t}%");
+                }
+            });
+        }
+
         $templates = $query->get();
         $favoriteIds = $this->getFavoriteTemplateIds();
         $user = Auth::user();
@@ -55,6 +69,7 @@ class NewsCardController extends Controller
         return Inertia::render('NewsCard/Index', [
             'templates' => $templates,
             'activeCategory' => $category,
+            'search' => $search,
             'favoriteIds' => $favoriteIds,
             'hasActivePro' => $user ? $user->hasActiveProSubscription() : false,
         ]);

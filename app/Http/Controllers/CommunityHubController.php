@@ -13,6 +13,7 @@ use App\Models\TutorialVideo;
 use App\Models\User;
 use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
+use App\Services\SmartSearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class CommunityHubController extends Controller
 
         PlatformStarterDataService::ensureResources();
 
-        $search = trim((string) $request->query('search', ''));
+        $search = trim((string) ($request->query('search') ?: $request->query('q', '')));
         $category = (string) $request->query('category', 'all');
         $tier = (string) $request->query('tier', 'all');
         $sort = (string) $request->query('sort', 'newest');
@@ -45,10 +46,20 @@ class CommunityHubController extends Controller
             ->where('status', 'published');
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('title_bn', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%");
+            $terms = app(SmartSearchService::class)->expandQuery($search)['allTerms'];
+            $query->where(function ($q) use ($terms): void {
+                foreach ($terms as $t) {
+                    $q->orWhere('title', 'like', "%{$t}%")
+                        ->orWhere('title_bn', 'like', "%{$t}%")
+                        ->orWhere('slug', 'like', "%{$t}%")
+                        ->orWhere('category', 'like', "%{$t}%")
+                        ->orWhere('description', 'like', "%{$t}%")
+                        ->orWhere('file_format', 'like', "%{$t}%")
+                        ->orWhereHas('creator', function ($cq) use ($t): void {
+                            $cq->where('name', 'like', "%{$t}%")
+                                ->orWhere('username', 'like', "%{$t}%");
+                        });
+                }
             });
         }
 
@@ -256,15 +267,29 @@ class CommunityHubController extends Controller
     /**
      * Creators Leaderboard with follower, portfolio & supporter metrics.
      */
-    public function creators(): Response
+    public function creators(Request $request): Response
     {
+        $search = trim((string) $request->query('search', ''));
         $followedIds = Auth::check() && Schema::hasTable('creator_follows')
             ? CreatorFollow::where('follower_id', Auth::id())->pluck('creator_id')->all()
             : [];
 
-        $creators = User::query()
+        $creatorsQuery = User::query()
             ->whereIn('role', ['creator', 'admin', 'super_admin'])
-            ->where('status', 'active')
+            ->where('status', 'active');
+
+        if ($search !== '') {
+            $terms = app(SmartSearchService::class)->expandQuery($search)['allTerms'];
+            $creatorsQuery->where(function ($q) use ($terms): void {
+                foreach ($terms as $t) {
+                    $q->orWhere('name', 'like', "%{$t}%")
+                        ->orWhere('username', 'like', "%{$t}%")
+                        ->orWhere('bio', 'like', "%{$t}%");
+                }
+            });
+        }
+
+        $creators = $creatorsQuery
             ->withCount('campaigns')
             ->get()
             ->map(function (User $u) use ($followedIds) {
@@ -291,6 +316,7 @@ class CommunityHubController extends Controller
 
         return Inertia::render('Creators/Index', [
             'creators' => $creators,
+            'search' => $search,
         ]);
     }
 
@@ -328,7 +354,7 @@ class CommunityHubController extends Controller
     /**
      * Public Opinion Polls page.
      */
-    public function polls(): Response|RedirectResponse
+    public function polls(Request $request): Response|RedirectResponse
     {
         if (! (bool) PlatformSetting::get('polls_enabled', true) && ! Auth::user()?->isAdmin()) {
             return redirect()->route('home')->with('error', 'পাবলিক পোল ফিচারটি বর্তমানে বন্ধ রয়েছে।');
@@ -336,12 +362,25 @@ class CommunityHubController extends Controller
 
         PlatformStarterDataService::ensurePolls();
 
+        $search = trim((string) $request->query('search', ''));
         $voterHash = $this->resolveVoterHash();
         $votedPollMap = Schema::hasTable('poll_votes')
             ? PollVote::where('voter_hash', $voterHash)->pluck('option_index', 'poll_id')->all()
             : [];
 
-        $polls = Poll::where('is_active', true)->latest()->get()->map(function (Poll $poll) use ($votedPollMap) {
+        $pollsQuery = Poll::where('is_active', true);
+        if ($search !== '') {
+            $terms = app(SmartSearchService::class)->expandQuery($search)['allTerms'];
+            $pollsQuery->where(function ($q) use ($terms): void {
+                foreach ($terms as $t) {
+                    $q->orWhere('question', 'like', "%{$t}%")
+                        ->orWhere('question_bn', 'like', "%{$t}%")
+                        ->orWhere('category', 'like', "%{$t}%");
+                }
+            });
+        }
+
+        $polls = $pollsQuery->latest()->get()->map(function (Poll $poll) use ($votedPollMap) {
             return array_merge($poll->toArray(), [
                 'user_voted_index' => $votedPollMap[$poll->id] ?? null,
             ]);
@@ -349,6 +388,7 @@ class CommunityHubController extends Controller
 
         return Inertia::render('Polls/Index', [
             'polls' => $polls,
+            'search' => $search,
         ]);
     }
 
@@ -396,7 +436,7 @@ class CommunityHubController extends Controller
     /**
      * Tutorial Videos archive page.
      */
-    public function tutorials(): Response|RedirectResponse
+    public function tutorials(Request $request): Response|RedirectResponse
     {
         if (! (bool) PlatformSetting::get('tutorials_enabled', true) && ! Auth::user()?->isAdmin()) {
             return redirect()->route('home')->with('error', 'টিউটোরিয়াল সেকশন বর্তমানে বন্ধ রয়েছে।');
@@ -404,8 +444,23 @@ class CommunityHubController extends Controller
 
         PlatformStarterDataService::ensureTutorials();
 
+        $search = trim((string) $request->query('search', ''));
+        $query = TutorialVideo::where('is_active', true)->orderBy('sort_order');
+
+        if ($search !== '') {
+            $terms = app(SmartSearchService::class)->expandQuery($search)['allTerms'];
+            $query->where(function ($q) use ($terms): void {
+                foreach ($terms as $t) {
+                    $q->orWhere('title', 'like', "%{$t}%")
+                        ->orWhere('title_bn', 'like', "%{$t}%")
+                        ->orWhere('category', 'like', "%{$t}%");
+                }
+            });
+        }
+
         return Inertia::render('Tutorials/Index', [
-            'videos' => TutorialVideo::where('is_active', true)->orderBy('sort_order')->get(),
+            'videos' => $query->get(),
+            'search' => $search,
         ]);
     }
 

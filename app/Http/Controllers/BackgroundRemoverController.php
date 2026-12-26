@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\Category;
 use App\Models\PlatformSetting;
+use App\Services\SmartSearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -49,27 +50,11 @@ class BackgroundRemoverController extends Controller
         $query = trim((string) $request->input('query', ''));
         $categoryId = $request->input('category_id');
 
-        $campaignsQuery = Campaign::where('status', 'published')
-            ->where('visibility', 'public')
-            ->with(['category:id,name,name_bn,slug', 'creator:id,name', 'frames']);
-
-        if (! empty($categoryId)) {
-            $campaignsQuery->where('category_id', $categoryId);
-        }
-
-        if (! empty($query)) {
-            $campaignsQuery->where(function ($q) use ($query) {
-                $q->where('title', 'like', "%{$query}%")
-                    ->orWhere('title_bn', 'like', "%{$query}%")
-                    ->orWhere('description', 'like', "%{$query}%")
-                    ->orWhere('tags', 'like', "%{$query}%");
-            });
-        }
-
-        $campaigns = $campaignsQuery->orderByDesc('supporters_count')
-            ->orderByDesc('views_count')
-            ->take(24)
-            ->get();
+        $campaigns = app(SmartSearchService::class)->findMatchingCampaigns(
+            $query,
+            24,
+            ! empty($categoryId) ? (int) $categoryId : null
+        );
 
         return response()->json([
             'success' => true,

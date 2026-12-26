@@ -256,6 +256,7 @@ export default function DailyCardIndex({ districts, bundle: initialBundle }: { d
     const { language } = useLanguage();
     const [bundle, setBundle] = useState<DailyBundle>(initialBundle);
     const [districtSlug, setDistrictSlug] = useState(initialBundle.district.slug);
+    const [districtFilter, setDistrictFilter] = useState('');
     const [day, setDay] = useState<'today' | 'tomorrow'>(initialBundle.day);
     const [orgName, setOrgName] = useState('ATRBD Daily');
     const [primaryColor, setPrimaryColor] = useState('#D32F2F');
@@ -358,18 +359,38 @@ export default function DailyCardIndex({ districts, bundle: initialBundle }: { d
                                 <MapPin className="w-3.5 h-3.5 text-brand-600" />
                                 <span>জেলা (৬৪টি)</span>
                             </label>
-                            <select
-                                value={districtSlug}
-                                onChange={(e) => {
-                                    setDistrictSlug(e.target.value);
-                                    reloadData(e.target.value, day);
-                                }}
-                                className="w-full rounded-xl border-slate-200 text-xs font-bold"
-                            >
-                                {districts.map((d) => (
-                                    <option key={d.slug} value={d.slug}>{d.name_bn} ({d.name})</option>
-                                ))}
-                            </select>
+                            <div className="space-y-1.5">
+                                <input
+                                    type="text"
+                                    value={districtFilter}
+                                    onChange={(e) => setDistrictFilter(e.target.value)}
+                                    placeholder="জেলা খুঁজুন (ঢাকা, Sylhet...)"
+                                    className="w-full rounded-xl border-slate-200 text-xs px-2.5 py-1.5"
+                                />
+                                <select
+                                    value={districtSlug}
+                                    onChange={(e) => {
+                                        setDistrictSlug(e.target.value);
+                                        reloadData(e.target.value, day);
+                                    }}
+                                    className="w-full rounded-xl border-slate-200 text-xs font-bold"
+                                >
+                                    {districts
+                                        .filter((d) => {
+                                            const q = districtFilter.trim().toLowerCase();
+                                            if (!q) return true;
+                                            return (
+                                                d.name.toLowerCase().includes(q) ||
+                                                d.name_bn.toLowerCase().includes(q) ||
+                                                d.division_bn.toLowerCase().includes(q) ||
+                                                d.slug.toLowerCase().includes(q)
+                                            );
+                                        })
+                                        .map((d) => (
+                                            <option key={d.slug} value={d.slug}>{d.name_bn} ({d.name})</option>
+                                        ))}
+                                </select>
+                            </div>
                         </div>
 
                         <div>

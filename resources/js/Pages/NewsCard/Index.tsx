@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { Newspaper, Sparkles, Lock, Heart, ArrowRight, Video, CalendarDays, Palette } from 'lucide-react';
+import { Newspaper, Sparkles, Lock, Heart, ArrowRight, Video, CalendarDays, Palette, Search } from 'lucide-react';
 
 interface TemplateItem {
     id: number;
@@ -20,6 +20,7 @@ interface TemplateItem {
 interface Props {
     templates: TemplateItem[];
     activeCategory: string;
+    search?: string;
     favoriteIds: number[];
     hasActivePro?: boolean;
 }
@@ -39,8 +40,21 @@ const CATEGORIES = [
     { id: 'no_photo', label: 'No-Photo', labelBn: 'ছবি ছাড়া' },
 ];
 
-export default function NewsCardIndex({ templates, activeCategory, favoriteIds, hasActivePro = false }: Props) {
+export default function NewsCardIndex({ templates, activeCategory, search = '', favoriteIds, hasActivePro = false }: Props) {
     const { language } = useLanguage();
+    const [searchText, setSearchText] = useState(search);
+
+    const handleSearch = (e: React.FormEvent) => {
+        e.preventDefault();
+        router.get(
+            '/news-card',
+            {
+                ...(activeCategory !== 'all' ? { category: activeCategory } : {}),
+                ...(searchText.trim() ? { search: searchText.trim() } : {}),
+            },
+            { preserveScroll: true }
+        );
+    };
 
     return (
         <MainLayout>
@@ -98,25 +112,67 @@ export default function NewsCardIndex({ templates, activeCategory, favoriteIds, 
                     </div>
                 </div>
 
-                {/* Category Filter Bar */}
-                <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-                    {CATEGORIES.map((cat) => (
-                        <button
-                            key={cat.id}
-                            type="button"
-                            onClick={() => router.get('/news-card', cat.id === 'all' ? {} : { category: cat.id }, { preserveScroll: true })}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition-all ${
-                                activeCategory === cat.id
-                                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
-                        >
-                            {language === 'bn' ? cat.labelBn : cat.label}
+                {/* Search & Category Filter Bar */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                        {CATEGORIES.map((cat) => (
+                            <button
+                                key={cat.id}
+                                type="button"
+                                onClick={() =>
+                                    router.get(
+                                        '/news-card',
+                                        {
+                                            ...(cat.id !== 'all' ? { category: cat.id } : {}),
+                                            ...(searchText.trim() ? { search: searchText.trim() } : {}),
+                                        },
+                                        { preserveScroll: true }
+                                    )
+                                }
+                                className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap border transition-all ${
+                                    activeCategory === cat.id
+                                        ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                }`}
+                            >
+                                {language === 'bn' ? cat.labelBn : cat.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    <form onSubmit={handleSearch} className="flex items-center gap-1.5 shrink-0">
+                        <div className="relative">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={searchText}
+                                onChange={(e) => setSearchText(e.target.value)}
+                                placeholder={language === 'bn' ? 'টেমপ্লেট খুঁজুন...' : 'Search templates...'}
+                                className="pl-8 pr-3 py-2 rounded-xl border-slate-200 text-xs font-semibold w-48 focus:border-brand-500 focus:ring-brand-500"
+                            />
+                        </div>
+                        <button type="submit" className="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">
+                            {language === 'bn' ? 'খুঁজুন' : 'Search'}
                         </button>
-                    ))}
+                    </form>
                 </div>
 
                 {/* Templates Grid */}
+                {templates.length === 0 ? (
+                    <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">
+                        <p className="text-sm font-bold text-slate-700">কোনো নিউজ কার্ড টেমপ্লেট পাওয়া যায়নি।</p>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setSearchText('');
+                                router.get('/news-card', {}, { preserveScroll: true });
+                            }}
+                            className="text-xs font-bold text-brand-600 hover:underline"
+                        >
+                            সব টেমপ্লেট দেখুন
+                        </button>
+                    </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
                     {templates.map((tpl) => {
                         const bg = tpl.config?.bg || '#FFFFFF';
@@ -199,6 +255,7 @@ export default function NewsCardIndex({ templates, activeCategory, favoriteIds, 
                         );
                     })}
                 </div>
+                )}
             </div>
         </MainLayout>
     );

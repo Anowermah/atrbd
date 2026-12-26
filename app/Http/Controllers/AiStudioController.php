@@ -9,6 +9,7 @@ use App\Models\DesignResource;
 use App\Models\PlatformSetting;
 use App\Models\UserSubscription;
 use App\Services\AiProviderService;
+use App\Services\SmartSearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,6 +33,7 @@ class AiStudioController extends Controller
 
         $categories = Category::select('id', 'name', 'name_bn', 'slug', 'icon')->get();
         $featuredCampaigns = Campaign::where('status', 'published')
+            ->where('visibility', 'public')
             ->where('is_featured', true)
             ->with(['category:id,name,name_bn,slug', 'frames'])
             ->latest()
@@ -85,60 +87,13 @@ class AiStudioController extends Controller
     public function findMatchingCampaigns(string $query): array
     {
         try {
-            $query = trim($query);
-
-            if ($query === '') {
-                return Campaign::where('status', 'published')
-                    ->with(['category:id,name,name_bn,slug', 'frames'])
-                    ->orderByDesc('supporters_count')
-                    ->take(6)
-                    ->get()
-                    ->toArray();
-            }
-
-            $words = array_filter(explode(' ', $query), fn ($w) => mb_strlen(trim($w)) > 1);
-
-            $campaignQuery = Campaign::where('status', 'published')
-                ->with(['category:id,name,name_bn,slug', 'frames']);
-
-            $campaignQuery->where(function ($q) use ($query, $words) {
-                $q->where('title', 'like', "%{$query}%")
-                    ->orWhere('title_bn', 'like', "%{$query}%")
-                    ->orWhere('description', 'like', "%{$query}%")
-                    ->orWhere('description_bn', 'like', "%{$query}%")
-                    ->orWhere('tags', 'like', "%{$query}%")
-                    ->orWhereHas('category', function ($catQ) use ($query) {
-                        $catQ->where('name', 'like', "%{$query}%")
-                            ->orWhere('name_bn', 'like', "%{$query}%");
-                    });
-
-                foreach ($words as $word) {
-                    $q->orWhere('title', 'like', "%{$word}%")
-                        ->orWhere('title_bn', 'like', "%{$word}%")
-                        ->orWhere('tags', 'like', "%{$word}%");
-                }
-            });
-
-            $results = $campaignQuery->orderByDesc('supporters_count')
-                ->orderByDesc('views_count')
-                ->take(6)
-                ->get()
+            return app(SmartSearchService::class)
+                ->findMatchingCampaigns($query, 6)
                 ->toArray();
-
-            if (empty($results)) {
-                $results = Campaign::where('status', 'published')
-                    ->with(['category:id,name,name_bn,slug', 'frames'])
-                    ->orderByDesc('supporters_count')
-                    ->take(4)
-                    ->get()
-                    ->toArray();
-            }
-
-            return $results;
         } catch (\Throwable $e) {
             Log::warning('AI campaign search query warning: '.$e->getMessage());
 
-            return $this->getFallbackCampaigns();
+            return [];
         }
     }
 
@@ -154,21 +109,22 @@ class AiStudioController extends Controller
                 return [];
             }
 
-            $words = array_filter(explode(' ', trim($query)), fn ($w) => mb_strlen(trim($w)) > 1);
+            $terms = app(SmartSearchService::class)->expandQuery($query)['allTerms'];
 
             return DesignResource::where('status', 'published')
-                ->where(function ($q) use ($query, $words) {
-                    $q->where('title', 'like', "%{$query}%")
-                        ->orWhere('title_bn', 'like', "%{$query}%")
-                        ->orWhere('category', 'like', "%{$query}%");
-                    foreach ($words as $word) {
+                ->where(function ($q) use ($terms): void {
+                    foreach ($terms as $word) {
                         $q->orWhere('title', 'like', "%{$word}%")
-                            ->orWhere('title_bn', 'like', "%{$word}%");
+                            ->orWhere('title_bn', 'like', "%{$word}%")
+                            ->orWhere('slug', 'like', "%{$word}%")
+                            ->orWhere('category', 'like', "%{$word}%")
+                            ->orWhere('description', 'like', "%{$word}%")
+                            ->orWhere('file_format', 'like', "%{$word}%");
                     }
                 })
-                ->latest()
+                ->orderByDesc('downloads_count')
                 ->take(3)
-                ->get(['id', 'title', 'title_bn', 'category', 'preview_url', 'file_format', 'is_premium', 'price'])
+                ->get(['id', 'title', 'title_bn', 'slug', 'category', 'preview_url', 'file_format', 'is_premium', 'price'])
                 ->toArray();
         } catch (\Throwable) {
             return [];
@@ -451,7 +407,7 @@ class AiStudioController extends Controller
                 ."বিষয়: {$topic}\n"
                 ."ক্যাটাগরি: {$styleLabel}\n"
                 ."শুধু একটি বৈধ JSON অবজেক্ট রিটার্ন করো এই ফরম্যাটে:\n"
-                ."{\"badge\":\"২-৩ শব্দের ব্যাজ\",\"headline\":\"সর্বোচ্চ ৬ শব্দের আকর্ষণীয় শিরোনাম\",\"body\":\"২-৩ বাক্যের হৃদয়গ্রাহী ও সুন্দর বাংলা বার্তা (সর্বোচ্চ ১৮০ অক্ষর)\",\"footer\":\"সংক্ষিপ্ত শুভেচ্ছা বা কল-টু-অ্যাকশন (সর্বোচ্চ ৬ শব্দ)\"}";
+                .'{"badge":"২-৩ শব্দের ব্যাজ","headline":"সর্বোচ্চ ৬ শব্দের আকর্ষণীয় শিরোনাম","body":"২-৩ বাক্যের হৃদয়গ্রাহী ও সুন্দর বাংলা বার্তা (সর্বোচ্চ ১৮০ অক্ষর)","footer":"সংক্ষিপ্ত শুভেচ্ছা বা কল-টু-অ্যাকশন (সর্বোচ্চ ৬ শব্দ)"}';
 
             $gen = $aiService->generateText($prompt, 450);
             if ($gen['ok'] && ! empty($gen['text'])) {
@@ -687,8 +643,8 @@ class AiStudioController extends Controller
         }
 
         return $isBengali
-            ? 'আপনার জন্য জনপ্রিয় ফ্রেমগুলো নিচে সাজিয়ে দিলাম। যেকোনোটিতে ট্যাপ করে ছবি বসিয়ে ডাউনলোড করতে পারেন:'
-            : 'Here are popular recommended frames for you. Tap any template below to add your photo:';
+            ? 'দুঃখিত, এই বিষয়টির সাথে সরাসরি মিল রেখে কোনো ফ্রেম বা রিসোর্স পাওয়া যায়নি। অন্য কীওয়ার্ড লিখে দেখুন অথবা /explore পেজ থেকে সব ফ্রেম ব্রাউজ করুন।'
+            : 'Sorry, no frames or resources directly matched that query. Try different keywords or browse /explore.';
     }
 
     /**
@@ -778,6 +734,7 @@ class AiStudioController extends Controller
     {
         try {
             return Campaign::where('status', 'published')
+                ->where('visibility', 'public')
                 ->with(['category:id,name,name_bn,slug', 'frames'])
                 ->orderByDesc('supporters_count')
                 ->take(4)

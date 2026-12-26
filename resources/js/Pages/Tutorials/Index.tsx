@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
-import { PlayCircle } from 'lucide-react';
+import { PlayCircle, Search } from 'lucide-react';
 
 interface VideoItem {
     id: number;
@@ -21,8 +21,9 @@ const CATEGORY_LABELS: Record<string, string> = {
     general: 'সাধারণ গাইড',
 };
 
-export default function TutorialsIndex({ videos = [] }: { videos: VideoItem[] }) {
+export default function TutorialsIndex({ videos = [], search = '' }: { videos: VideoItem[]; search?: string }) {
     const [selectedCategory, setSelectedCategory] = useState<string>('all');
+    const [searchQuery, setSearchQuery] = useState(search);
 
     const availableCategories = useMemo(() => {
         const set = new Set<string>(['all']);
@@ -33,9 +34,17 @@ export default function TutorialsIndex({ videos = [] }: { videos: VideoItem[] })
     }, [videos]);
 
     const filteredVideos = useMemo(() => {
-        if (selectedCategory === 'all') return videos;
-        return videos.filter((v) => v.category === selectedCategory);
-    }, [videos, selectedCategory]);
+        const q = searchQuery.trim().toLowerCase();
+        return videos.filter((v) => {
+            if (selectedCategory !== 'all' && v.category !== selectedCategory) return false;
+            if (!q) return true;
+            return (
+                (v.title || '').toLowerCase().includes(q) ||
+                (v.title_bn || '').toLowerCase().includes(q) ||
+                (v.category || '').toLowerCase().includes(q)
+            );
+        });
+    }, [videos, selectedCategory, searchQuery]);
 
     return (
         <MainLayout>
@@ -54,24 +63,36 @@ export default function TutorialsIndex({ videos = [] }: { videos: VideoItem[] })
                         </p>
                     </div>
 
-                    {availableCategories.length > 1 && (
-                        <div className="flex flex-wrap items-center gap-1.5">
-                            {availableCategories.map((cat) => (
-                                <button
-                                    key={cat}
-                                    type="button"
-                                    onClick={() => setSelectedCategory(cat)}
-                                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all ${
-                                        selectedCategory === cat
-                                            ? 'emerald-gradient text-white shadow-sm'
-                                            : 'bg-white text-slate-600 border border-emerald-100 hover:bg-brand-50 hover:text-brand-700'
-                                    }`}
-                                >
-                                    {CATEGORY_LABELS[cat] || cat}
-                                </button>
-                            ))}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative">
+                            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="টিউটোরিয়াল খুঁজুন..."
+                                className="pl-8 pr-3 py-1.5 rounded-full border-emerald-200 text-xs font-semibold w-48 focus:border-brand-500 focus:ring-brand-500"
+                            />
                         </div>
-                    )}
+                        {availableCategories.length > 1 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                {availableCategories.map((cat) => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        onClick={() => setSelectedCategory(cat)}
+                                        className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all ${
+                                            selectedCategory === cat
+                                                ? 'emerald-gradient text-white shadow-sm'
+                                                : 'bg-white text-slate-600 border border-emerald-100 hover:bg-brand-50 hover:text-brand-700'
+                                        }`}
+                                    >
+                                        {CATEGORY_LABELS[cat] || cat}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 {filteredVideos.length === 0 ? (

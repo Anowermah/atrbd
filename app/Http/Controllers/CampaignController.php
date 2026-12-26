@@ -13,6 +13,7 @@ use App\Models\PurchasedItem;
 use App\Models\Report;
 use App\Models\SavedCampaign;
 use App\Services\PaymentGatewayManager;
+use App\Services\SmartSearchService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -28,51 +29,28 @@ class CampaignController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Campaign::with(['creator', 'category'])
-            ->where('status', 'published')
-            ->where('visibility', 'public');
+        $search = trim((string) ($request->input('search') ?: $request->input('q', '')));
+        $catSlug = trim((string) $request->input('category', ''));
+        $tier = trim((string) $request->input('tier', 'all'));
+        $sort = trim((string) $request->input('sort', 'trending'));
 
-        // Search text
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('title_bn', 'like', "%{$search}%")
-                    ->orWhere('description', 'like', "%{$search}%")
-                    ->orWhere('tags', 'like', "%{$search}%")
-                    ->orWhereHas('creator', function ($cq) use ($search) {
-                        $cq->where('name', 'like', "%{$search}%")
-                            ->orWhere('username', 'like', "%{$search}%");
-                    });
-            });
-        }
+        $campaigns = app(SmartSearchService::class)->queryCampaigns([
+            'search' => $search,
+            'category' => $catSlug,
+            'tier' => $tier,
+            'sort' => $sort,
+        ], 12);
 
-        // Category filter
-        if ($catSlug = $request->input('category')) {
-            $query->whereHas('category', function ($q) use ($catSlug) {
-                $q->where('slug', $catSlug);
-            });
-        }
-
-        // Sorting
-        $sort = $request->input('sort', 'trending');
-        match ($sort) {
-            'supported' => $query->orderByDesc('supporters_count'),
-            'newest' => $query->latest(),
-            'oldest' => $query->oldest(),
-            'featured' => $query->where('is_featured', true)->orderByDesc('supporters_count'),
-            default => $query->orderByDesc('is_trending')->orderByDesc('supporters_count'),
-        };
-
-        $campaigns = $query->paginate(12)->withQueryString();
         $categories = Category::orderBy('order')->get();
 
         return Inertia::render('Campaigns/Explore', [
             'campaigns' => $campaigns,
             'categories' => $categories,
             'filters' => [
-                'search' => (string) $request->input('search', ''),
-                'category' => (string) $request->input('category', ''),
-                'sort' => (string) $request->input('sort', 'trending'),
+                'search' => $search,
+                'category' => $catSlug,
+                'tier' => $tier,
+                'sort' => $sort,
             ],
         ]);
     }

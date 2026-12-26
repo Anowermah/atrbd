@@ -27,6 +27,7 @@ interface ExploreProps {
     filters: {
         search?: string;
         category?: string;
+        tier?: string;
         sort?: string;
     };
 }
@@ -36,19 +37,22 @@ export default function Explore({ campaigns, categories, filters }: ExploreProps
     const safeFilters = (Array.isArray(filters) || !filters) ? {} : filters;
     const [search, setSearch] = useState(typeof safeFilters.search === 'string' ? safeFilters.search : '');
     const [selectedCat, setSelectedCat] = useState(typeof safeFilters.category === 'string' ? safeFilters.category : '');
+    const [selectedTier, setSelectedTier] = useState(typeof safeFilters.tier === 'string' ? safeFilters.tier : 'all');
     const [selectedSort, setSelectedSort] = useState(typeof safeFilters.sort === 'string' ? safeFilters.sort : 'trending');
 
     const categoryList = Array.isArray(categories) ? categories : [];
     const campaignList = campaigns?.data && Array.isArray(campaigns.data) ? campaigns.data : [];
 
-    const handleApplyFilters = (newCat?: string, newSort?: string, newSearch?: string) => {
+    const handleApplyFilters = (newCat?: string, newSort?: string, newSearch?: string, newTier?: string) => {
         const cat = newCat !== undefined ? newCat : selectedCat;
         const srt = newSort !== undefined ? newSort : selectedSort;
         const q = newSearch !== undefined ? newSearch : search;
+        const tr = newTier !== undefined ? newTier : selectedTier;
 
         router.get('/explore', {
             search: q || undefined,
             category: cat || undefined,
+            tier: tr && tr !== 'all' ? tr : undefined,
             sort: srt || undefined,
         }, {
             preserveState: true,
@@ -99,10 +103,48 @@ export default function Explore({ campaigns, categories, filters }: ExploreProps
                                 placeholder={t('searchPlaceholder')}
                                 className="w-full bg-transparent border-0 text-xs sm:text-sm text-gray-800 placeholder-gray-400 focus:ring-0 p-0 font-medium"
                             />
+                            {search && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setSearch('');
+                                        handleApplyFilters(undefined, undefined, '');
+                                    }}
+                                    className="text-[11px] font-bold text-slate-400 hover:text-slate-700 shrink-0"
+                                >
+                                    Clear
+                                </button>
+                            )}
                         </div>
 
-                        {/* Controls (Sort + Submit) */}
-                        <div className="flex items-center gap-2">
+                        {/* Controls (Tier + Sort + Submit) */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <div className="inline-flex rounded-2xl bg-gray-100 p-1 text-[11px] font-extrabold">
+                                {([
+                                    { id: 'all', label: language === 'bn' ? 'সব' : 'All' },
+                                    { id: 'free', label: 'Free' },
+                                    { id: 'pro', label: 'PRO' },
+                                ] as const).map((tierBtn) => (
+                                    <button
+                                        key={tierBtn.id}
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedTier(tierBtn.id);
+                                            handleApplyFilters(undefined, undefined, undefined, tierBtn.id);
+                                        }}
+                                        className={`px-3 py-1.5 rounded-xl transition-all ${
+                                            selectedTier === tierBtn.id
+                                                ? tierBtn.id === 'pro'
+                                                    ? 'bg-amber-400 text-slate-950 shadow-2xs'
+                                                    : 'bg-white text-slate-900 shadow-2xs'
+                                                : 'text-slate-600 hover:text-slate-900'
+                                        }`}
+                                    >
+                                        {tierBtn.label}
+                                    </button>
+                                ))}
+                            </div>
+
                             <div className="relative flex items-center">
                                 <select
                                     value={selectedSort}
@@ -113,6 +155,7 @@ export default function Explore({ campaigns, categories, filters }: ExploreProps
                                     className="px-4 py-2.5 bg-gray-50 border border-gray-200/80 text-xs font-semibold text-gray-700 rounded-2xl focus:ring-0 cursor-pointer pr-8 hover:bg-gray-100 transition-colors"
                                 >
                                     <option value="trending">{t('sortTrending')}</option>
+                                    <option value="relevance">{language === 'bn' ? 'সর্বাধিক মিল' : 'Relevance'}</option>
                                     <option value="supported">{t('sortMostSupported')}</option>
                                     <option value="newest">{t('sortNewest')}</option>
                                     <option value="oldest">{t('sortOldest')}</option>
