@@ -50,11 +50,13 @@ class NewsCardController extends Controller
 
         $templates = $query->get();
         $favoriteIds = $this->getFavoriteTemplateIds();
+        $user = Auth::user();
 
         return Inertia::render('NewsCard/Index', [
             'templates' => $templates,
             'activeCategory' => $category,
             'favoriteIds' => $favoriteIds,
+            'hasActivePro' => $user ? $user->hasActiveProSubscription() : false,
         ]);
     }
 
@@ -79,15 +81,20 @@ class NewsCardController extends Controller
             : null;
 
         $guestUsed = (int) session('news_card_guest_count', 0);
+        $user = Auth::user();
+        $hasPro = $user ? $user->hasActiveProSubscription() : false;
+        $freeRemaining = $user ? (int) ($user->free_news_cards_remaining ?? 0) : max(0, 2 - $guestUsed);
 
         return Inertia::render('NewsCard/Maker', [
             'templates' => $templates,
             'selectedTemplateId' => $request->integer('tpl') ?: ($templates->first()?->id ?? 1),
             'brand' => $brand,
             'favoriteIds' => $this->getFavoriteTemplateIds(),
+            'hasActivePro' => $hasPro,
+            'freeCardsRemaining' => $freeRemaining,
             'guestQuota' => [
                 'used' => $guestUsed,
-                'limit' => Auth::check() ? 999 : 2,
+                'limit' => Auth::check() ? max(0, $freeRemaining) : 2,
                 'isAuthenticated' => Auth::check(),
             ],
         ]);
@@ -321,7 +328,22 @@ class NewsCardController extends Controller
             'rendered_base64' => 'nullable|string',
         ]);
 
-        if (! Auth::check()) {
+        $user = Auth::user();
+        $hasPro = $user ? $user->hasActiveProSubscription() : false;
+        $template = ! empty($validated['template_id'])
+            ? NewsCardTemplate::find($validated['template_id'])
+            : null;
+
+        if ($template && $template->is_premium && ! $hasPro) {
+            return response()->json([
+                'success' => false,
+                'requires_pro' => true,
+                'checkout_url' => route('pricing'),
+                'message' => 'এটি একটি PRO নিউজ কার্ড টেমপ্লেট। ব্যবহার করতে অনুগ্রহ করে প্রো প্যাকেজ কিনুন অথবা ফ্রি ট্রায়াল চালু করুন।',
+            ], 403);
+        }
+
+        if (! $user) {
             $used = (int) session('news_card_guest_count', 0);
             if ($used >= 2) {
                 return response()->json([
@@ -331,6 +353,18 @@ class NewsCardController extends Controller
                 ], 403);
             }
             session(['news_card_guest_count' => $used + 1]);
+        } elseif (! $hasPro) {
+            $remaining = (int) ($user->free_news_cards_remaining ?? 0);
+            if ($remaining <= 0) {
+                return response()->json([
+                    'success' => false,
+                    'quota_exceeded' => true,
+                    'requires_pro' => true,
+                    'checkout_url' => route('pricing'),
+                    'message' => 'আপনার ৫টি ফ্রি নিউজ কার্ড কোটা শেষ হয়ে গেছে। আনলিমিটেড কার্ড ডাউনলোডের জন্য bKash দিয়ে প্রো প্যাকেজ নিন।',
+                ], 403);
+            }
+            $user->decrement('free_news_cards_remaining');
         }
 
         $renderedUrl = null;
@@ -377,6 +411,7 @@ class NewsCardController extends Controller
             'card' => $card,
             'rendered_url' => $renderedUrl,
             'guest_used' => (int) session('news_card_guest_count', 0),
+            'free_cards_remaining' => $user ? (int) ($user->fresh()->free_news_cards_remaining ?? 0) : max(0, 2 - (int) session('news_card_guest_count', 0)),
         ]);
     }
 
@@ -389,7 +424,25 @@ class NewsCardController extends Controller
             'cards' => 'required|array|min:1|max:20',
             'cards.*.filename' => 'required|string|max:120',
             'cards.*.data_url' => 'required|string',
+            'template_ids' => 'nullable|array',
+            'template_ids.*' => 'integer',
         ]);
+
+        $user = Auth::user();
+        $hasPro = $user ? $user->hasActiveProSubscription() : false;
+        if (! empty($validated['template_ids']) && ! $hasPro) {
+            $hasPremiumTpl = NewsCardTemplate::whereIn('id', $validated['template_ids'])
+                ->where('is_premium', true)
+                ->exists();
+            if ($hasPremiumTpl) {
+                return response()->json([
+                    'success' => false,
+                    'requires_pro' => true,
+                    'checkout_url' => route('pricing'),
+                    'message' => 'PRO টেমপ্লেটসহ বাল্ক ZIP ডাউনলোড করতে প্রো প্যাকেজ কিনুন।',
+                ], 403);
+            }
+        }
 
         if (! class_exists(ZipArchive::class)) {
             return response()->json(['success' => false, 'message' => 'Zip extension not available.'], 500);

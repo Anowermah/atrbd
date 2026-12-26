@@ -21,6 +21,7 @@ interface Props {
     templates: TemplateItem[];
     activeCategory: string;
     favoriteIds: number[];
+    hasActivePro?: boolean;
 }
 
 const CATEGORIES = [
@@ -38,7 +39,7 @@ const CATEGORIES = [
     { id: 'no_photo', label: 'No-Photo', labelBn: 'ছবি ছাড়া' },
 ];
 
-export default function NewsCardIndex({ templates, activeCategory, favoriteIds }: Props) {
+export default function NewsCardIndex({ templates, activeCategory, favoriteIds, hasActivePro = false }: Props) {
     const { language } = useLanguage();
 
     return (
@@ -177,12 +178,22 @@ export default function NewsCardIndex({ templates, activeCategory, favoriteIds }
                                             {tpl.uses_count} {language === 'bn' ? 'বার ব্যবহৃত' : 'uses'}
                                         </p>
                                     </div>
-                                    <Link
-                                        href={`/news-card/maker?tpl=${tpl.id}`}
-                                        className="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-colors"
-                                    >
-                                        {language === 'bn' ? 'ব্যবহার করুন' : 'Use'}
-                                    </Link>
+                                    {tpl.is_premium && !hasActivePro ? (
+                                        <Link
+                                            href="/pricing"
+                                            className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-extrabold inline-flex items-center gap-1 transition-colors"
+                                        >
+                                            <Lock className="w-3 h-3" />
+                                            <span>{language === 'bn' ? 'PRO আনলক' : 'Unlock PRO'}</span>
+                                        </Link>
+                                    ) : (
+                                        <Link
+                                            href={`/news-card/maker?tpl=${tpl.id}`}
+                                            className="px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-bold transition-colors"
+                                        >
+                                            {language === 'bn' ? 'ব্যবহার করুন' : 'Use'}
+                                        </Link>
+                                    )}
                                 </div>
                             </div>
                         );

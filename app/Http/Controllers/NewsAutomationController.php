@@ -32,8 +32,58 @@ class NewsAutomationController extends Controller
             return redirect()->route('home')->with('error', 'নিউজ রিল স্টুডিও বর্তমানে বন্ধ রয়েছে।');
         }
 
+        $user = Auth::user();
+        $activeSub = $user?->activeSubscription();
+
         return Inertia::render('NewsCard/VideoMaker', [
             'initialHeadline' => (string) $request->query('headline', 'ব্রেকিং নিউজ: আজকের বিশেষ ফটো কার্ড রিল'),
+            'quota' => [
+                'isAuthenticated' => (bool) $user,
+                'hasActivePro' => $user ? $user->hasActiveProSubscription() : false,
+                'isAdmin' => $user ? $user->isAdmin() : false,
+                'remainingReels' => $user?->isAdmin() ? 9999 : (int) ($activeSub?->remaining_reels ?? 0),
+                'remainingVoices' => $user?->isAdmin() ? 9999 : (int) ($activeSub?->remaining_voices ?? 0),
+            ],
+        ]);
+    }
+
+    /**
+     * Consume 1 Reel Video quota before recording/exporting in Video Studio.
+     */
+    public function consumeReelQuota(Request $request): JsonResponse
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'requires_auth' => true,
+                'message' => 'রিল ভিডিও তৈরি করতে অনুগ্রহ করে লগইন করুন।',
+            ], 401);
+        }
+
+        if ($user->isAdmin()) {
+            return response()->json([
+                'success' => true,
+                'remaining_reels' => 9999,
+            ]);
+        }
+
+        $activeSub = $user->activeSubscription();
+        if (! $activeSub || (int) $activeSub->remaining_reels <= 0) {
+            return response()->json([
+                'success' => false,
+                'requires_pack' => true,
+                'buy_pack_url' => route('news-card.buy-pack', ['kind' => 'reel']),
+                'pricing_url' => route('pricing'),
+                'message' => 'আপনার রিল ভিডিও কোটা শেষ অথবা কোনো সক্রিয় প্যাক নেই। অনুগ্রহ করে bKash দিয়ে রিল প্যাক বা প্রো প্যাকেজ কিনুন।',
+            ], 403);
+        }
+
+        $activeSub->decrement('remaining_reels');
+
+        return response()->json([
+            'success' => true,
+            'remaining_reels' => (int) $activeSub->fresh()->remaining_reels,
         ]);
     }
 

@@ -28,7 +28,7 @@ class PaymentGatewayManager
             'rocket' => (bool) PlatformSetting::get('rocket_enabled', false),
             'sslcommerz' => (bool) PlatformSetting::get('sslcommerz_enabled', false),
             'wallet' => (bool) PlatformSetting::get('wallet_payment_enabled', true),
-            'sandbox' => (bool) PlatformSetting::get('payment_sandbox_mode', true),
+            'sandbox' => (bool) PlatformSetting::get('payment_sandbox_mode', false),
             default => false,
         };
     }
@@ -59,6 +59,16 @@ class PaymentGatewayManager
             'status' => 'pending',
             'metadata' => $metadata,
         ]);
+
+        if ($amount <= 0 && $payableType !== 'wallet_deposit') {
+            $this->markPaid($tx, 'COUPON-FREE-'.$txId);
+
+            return [
+                'redirect_url' => route('dashboard', ['paid' => 1]),
+                'mode' => 'free_coupon',
+                'transaction' => $tx,
+            ];
+        }
 
         if (! $this->isGatewayEnabled($gateway)) {
             $tx->update(['status' => 'failed']);
@@ -129,7 +139,7 @@ class PaymentGatewayManager
             ];
         }
 
-        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
+        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', false);
 
         if ($gateway === 'bkash') {
             $bkash = app(BkashPaymentService::class);
@@ -163,6 +173,28 @@ class PaymentGatewayManager
                     'transaction' => $tx,
                 ];
             }
+
+            if (! $isSandbox) {
+                $tx->update(['status' => 'failed']);
+
+                return [
+                    'redirect_url' => '',
+                    'mode' => 'unavailable',
+                    'error' => 'bKash মার্চেন্ট API কী সেট করা নেই। সুপার অ্যাডমিন Hub থেকে bKash App Key/Secret যুক্ত করুন।',
+                    'transaction' => $tx,
+                ];
+            }
+        }
+
+        if (in_array($gateway, ['nagad', 'rocket'], true) && ! $isSandbox) {
+            $tx->update(['status' => 'failed']);
+
+            return [
+                'redirect_url' => '',
+                'mode' => 'unavailable',
+                'error' => strtoupper($gateway).' গেটওয়ের লাইভ API এখনো যুক্ত করা হয়নি। অনুগ্রহ করে bKash বা ওয়ালেট ব্যবহার করুন।',
+                'transaction' => $tx,
+            ];
         }
 
         if ($gateway === 'sslcommerz') {
@@ -201,6 +233,17 @@ class PaymentGatewayManager
                 } catch (\Throwable) {
                 }
             }
+
+            if (! $isSandbox) {
+                $tx->update(['status' => 'failed']);
+
+                return [
+                    'redirect_url' => '',
+                    'mode' => 'unavailable',
+                    'error' => 'SSLCommerz মার্চেন্ট Store ID ও Password সেট করা নেই অথবা গেটওয়ে থেকে সংযোগ পাওয়া যায়নি। অনুগ্রহ করে bKash ব্যবহার করুন।',
+                    'transaction' => $tx,
+                ];
+            }
         }
 
         if (! $isSandbox) {
@@ -209,6 +252,7 @@ class PaymentGatewayManager
             return [
                 'redirect_url' => '',
                 'mode' => 'unavailable',
+                'error' => 'নির্বাচিত পেমেন্ট গেটওয়েটি বর্তমানে লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash বা ওয়ালেট ব্যবহার করুন।',
                 'transaction' => $tx,
             ];
         }
@@ -248,7 +292,7 @@ class PaymentGatewayManager
             return false;
         }
 
-        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
+        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', false);
         $endpoint = $isSandbox
             ? 'https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php'
             : 'https://securepay.sslcommerz.com/validator/api/validationserverAPI.php';

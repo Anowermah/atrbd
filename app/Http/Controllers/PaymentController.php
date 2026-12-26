@@ -209,12 +209,16 @@ class PaymentController extends Controller
             ]
         );
 
-        if ($init['mode'] === 'wallet') {
-            return redirect()->route('dashboard')->with('success', "{$itemName} ওয়ালেট থেকে কেনা সফল হয়েছে!");
+        if (in_array($init['mode'], ['wallet', 'free_coupon'], true)) {
+            $successText = $init['mode'] === 'free_coupon'
+                ? "{$itemName} কুপনের মাধ্যমে সক্রিয় হয়েছে!"
+                : "{$itemName} ওয়ালেট থেকে কেনা সফল হয়েছে!";
+
+            return $this->redirectAfterPaid($init['transaction'], $successText);
         }
 
         if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
-            return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash, SSLCommerz বা ওয়ালেট ব্যবহার করুন।'));
+            return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash ব্যবহার করুন।'));
         }
 
         if (in_array($init['mode'], ['bkash_live', 'bkash_sandbox', 'live_sslcommerz'], true)) {
@@ -229,7 +233,7 @@ class PaymentController extends Controller
      */
     public function sandboxCheckout(string $tx): Response|RedirectResponse
     {
-        if (! (bool) PlatformSetting::get('payment_sandbox_mode', true)) {
+        if (! (bool) PlatformSetting::get('payment_sandbox_mode', false)) {
             return redirect()->route('pricing')->with('error', 'স্যান্ডবক্স পেমেন্ট মোড বর্তমানে বন্ধ রয়েছে।');
         }
 
@@ -284,9 +288,7 @@ class PaymentController extends Controller
         }
 
         if ($tx->status === 'paid') {
-            return $tx->payable_type === 'wallet_deposit'
-                ? redirect()->route('dashboard')->with('success', 'পেমেন্ট ইতিমধ্যেই সম্পন্ন হয়েছে।')
-                : redirect()->route('pricing')->with('success', 'পেমেন্ট ইতিমধ্যেই সফল হয়েছে।');
+            return $this->redirectAfterPaid($tx, 'পেমেন্ট ইতিমধ্যেই সফল হয়েছে।');
         }
 
         // Handle real bKash Tokenized Checkout callback (query params: paymentID & status=success|failure|cancel)
@@ -298,9 +300,10 @@ class PaymentController extends Controller
                     $tx->update(['status' => $bkashStatus === 'cancel' ? 'cancelled' : 'failed']);
                 }
 
-                return redirect()
-                    ->route($tx->payable_type === 'wallet_deposit' ? 'dashboard' : 'pricing')
-                    ->with('error', $bkashStatus === 'cancel' ? 'bKash পেমেন্ট বাতিল করা হয়েছে।' : 'bKash পেমেন্ট ব্যর্থ হয়েছে। আবার চেষ্টা করুন।');
+                return $this->redirectAfterFailure(
+                    $tx,
+                    $bkashStatus === 'cancel' ? 'bKash পেমেন্ট বাতিল করা হয়েছে।' : 'bKash পেমেন্ট ব্যর্থ হয়েছে। আবার চেষ্টা করুন।'
+                );
             }
 
             $exec = app(BkashPaymentService::class)->executePayment($tx, $paymentId);
@@ -309,9 +312,7 @@ class PaymentController extends Controller
                     $tx->update(['status' => 'failed']);
                 }
 
-                return redirect()
-                    ->route($tx->payable_type === 'wallet_deposit' ? 'dashboard' : 'pricing')
-                    ->with('error', $exec['message']);
+                return $this->redirectAfterFailure($tx, $exec['message']);
             }
 
             $this->gatewayManager->markPaid($tx, $exec['trx_id']);
@@ -320,11 +321,11 @@ class PaymentController extends Controller
                 return redirect()->route('dashboard')->with('success', 'bKash দিয়ে ওয়ালেটে ৳'.number_format((float) $tx->amount, 0).' সফলভাবে যোগ হয়েছে! (TrxID: '.$exec['trx_id'].')');
             }
 
-            return redirect()->route('pricing')->with('success', 'bKash পেমেন্ট সফল হয়েছে! (TrxID: '.$exec['trx_id'].') আপনার প্যাকেজ সক্রিয় করা হয়েছে।');
+            return $this->redirectAfterPaid($tx, 'bKash পেমেন্ট সফল হয়েছে! (TrxID: '.$exec['trx_id'].')');
         }
 
         $result = (string) $request->input('result', 'fail');
-        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
+        $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', false);
 
         if ($result === 'success') {
             $verified = false;
@@ -345,7 +346,7 @@ class PaymentController extends Controller
             }
 
             if (! $verified) {
-                return redirect()->route('pricing')->with('error', 'পেমেন্ট ভেরিফিকেশন ব্যর্থ হয়েছে।');
+                return $this->redirectAfterFailure($tx, 'পেমেন্ট ভেরিফিকেশন ব্যর্থ হয়েছে।');
             }
 
             $this->gatewayManager->markPaid($tx, $gatewayRef);
@@ -354,14 +355,56 @@ class PaymentController extends Controller
                 return redirect()->route('dashboard')->with('success', 'ওয়ালেটে ৳'.number_format((float) $tx->amount, 0).' সফলভাবে যোগ হয়েছে!');
             }
 
-            return redirect()->route('pricing')->with('success', 'পেমেন্ট সফল হয়েছে! আপনার প্যাকেজ সক্রিয় করা হয়েছে।');
+            return $this->redirectAfterPaid($tx, 'পেমেন্ট সফল হয়েছে! আপনার ক্রয়কৃত সুবিধা সক্রিয় করা হয়েছে।');
         }
 
         if ($tx->status === 'pending') {
             $tx->update(['status' => $result === 'cancel' ? 'cancelled' : 'failed']);
         }
 
-        return redirect()->route('pricing')->with('error', 'পেমেন্ট সম্পন্ন হয়নি। আবার চেষ্টা করুন।');
+        return $this->redirectAfterFailure($tx, 'পেমেন্ট সম্পন্ন হয়নি। আবার চেষ্টা করুন।');
+    }
+
+    private function redirectAfterPaid(PaymentTransaction $tx, string $message): RedirectResponse
+    {
+        if ($tx->payable_type === 'wallet_deposit') {
+            return redirect()->route('dashboard')->with('success', $message);
+        }
+        if ($tx->payable_type === Campaign::class) {
+            $camp = Campaign::find($tx->payable_id);
+            if ($camp) {
+                return redirect()->route('campaigns.editor', $camp->slug)->with('success', $message);
+            }
+        }
+        if ($tx->payable_type === DesignResource::class) {
+            return redirect()->route('resources.index')->with('success', $message);
+        }
+        if (in_array($tx->payable_type, ['voice_pack', 'reel_pack'], true)) {
+            return redirect()->route('news-card.video')->with('success', $message);
+        }
+
+        return redirect()->route('pricing')->with('success', $message);
+    }
+
+    private function redirectAfterFailure(PaymentTransaction $tx, string $message): RedirectResponse
+    {
+        if ($tx->payable_type === 'wallet_deposit') {
+            return redirect()->route('dashboard')->with('error', $message);
+        }
+        if ($tx->payable_type === Campaign::class) {
+            $camp = Campaign::find($tx->payable_id);
+            if ($camp) {
+                return redirect()->route('campaigns.show', $camp->slug)->with('error', $message);
+            }
+        }
+        if ($tx->payable_type === DesignResource::class) {
+            return redirect()->route('resources.index')->with('error', $message);
+        }
+        if (in_array($tx->payable_type, ['voice_pack', 'reel_pack'], true)) {
+            return redirect()->route('news-card.buy-pack', ['kind' => $tx->payable_type === 'reel_pack' ? 'reel' : 'voice'])->with('error', $message);
+        }
+
+        return redirect()->route('pricing')->with('error', $message);
     }
 
     /**

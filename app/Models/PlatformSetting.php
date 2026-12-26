@@ -196,7 +196,7 @@ class PlatformSetting extends Model
             'tutorials_enabled' => true,
 
             // Monetization, Referral, Coupons & Watermark Controls
-            'payment_sandbox_mode' => true,
+            'payment_sandbox_mode' => false,
             'enable_referral_program' => true,
             'referral_commission_percent' => 20,
             'enable_coupons' => true,

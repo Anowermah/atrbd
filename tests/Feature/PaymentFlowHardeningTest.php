@@ -1,0 +1,358 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Campaign;
+use App\Models\Category;
+use App\Models\NewsCardTemplate;
+use App\Models\PaymentTransaction;
+use App\Models\PlatformSetting;
+use App\Models\PurchasedItem;
+use App\Models\SubscriptionPlan;
+use App\Models\User;
+use App\Models\UserSubscription;
+use App\Services\PaymentGatewayManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class PaymentFlowHardeningTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_default_gateway_settings_keep_bkash_and_wallet_running_while_others_are_off(): void
+    {
+        $manager = app(PaymentGatewayManager::class);
+
+        $this->assertTrue($manager->isGatewayEnabled('bkash'));
+        $this->assertTrue($manager->isGatewayEnabled('wallet'));
+        $this->assertFalse($manager->isGatewayEnabled('nagad'));
+        $this->assertFalse($manager->isGatewayEnabled('rocket'));
+        $this->assertFalse($manager->isGatewayEnabled('sslcommerz'));
+        $this->assertFalse($manager->isGatewayEnabled('sandbox'));
+        $this->assertFalse((bool) PlatformSetting::get('payment_sandbox_mode', false));
+
+        $user = User::factory()->create(['wallet_balance' => 0]);
+        $plan = SubscriptionPlan::where('slug', 'pro-monthly')->first() ?? SubscriptionPlan::create([
+            'name' => 'Pro Monthly',
+            'name_bn' => 'প্রো মাসিক',
+            'slug' => 'pro-monthly',
+            'billing_cycle' => 'monthly',
+            'duration_days' => 30,
+            'price' => 699,
+            'reel_limit' => 30,
+            'ai_voice_limit' => 50,
+            'features' => ['Unlimited Cards'],
+            'is_popular' => true,
+            'is_active' => true,
+        ]);
+
+        // Disabled gateway (Nagad) is rejected cleanly without sandbox fallback
+        $this->actingAs($user)->post('/checkout', [
+            'item_type' => 'plan',
+            'item_id' => $plan->id,
+            'gateway' => 'nagad',
+        ])->assertSessionHas('error');
+
+        $this->assertDatabaseHas('payment_transactions', [
+            'user_id' => $user->id,
+            'gateway' => 'nagad',
+            'status' => 'failed',
+        ]);
+
+        // Unconfigured bKash with sandbox OFF fails cleanly instead of granting free access
+        $this->actingAs($user)->post('/checkout', [
+            'item_type' => 'plan',
+            'item_id' => $plan->id,
+            'gateway' => 'bkash',
+        ])->assertSessionHas('error');
+
+        $this->assertFalse($user->fresh()->hasActiveProSubscription());
+    }
+
+    public function test_bkash_live_checkout_redirects_to_bkash_and_unlocks_campaign_on_callback(): void
+    {
+        PlatformSetting::set('bkash_enabled', true, 'boolean');
+        PlatformSetting::set('bkash_sandbox_mode', false, 'boolean');
+        PlatformSetting::set('bkash_username', 'merchant_user', 'string');
+        PlatformSetting::set('bkash_password', 'merchant_pass', 'string');
+        PlatformSetting::set('bkash_app_key', 'app_key_123', 'string');
+        PlatformSetting::set('bkash_app_secret', 'app_secret_123', 'string');
+
+        $creator = User::factory()->create(['role' => 'creator']);
+        $buyer = User::factory()->create(['role' => 'user', 'wallet_balance' => 0]);
+        $category = Category::create(['name' => 'Premium Frames', 'slug' => 'premium-frames']);
+        $campaign = Campaign::create([
+            'creator_id' => $creator->id,
+            'category_id' => $category->id,
+            'title' => 'Eid Special PRO',
+            'slug' => 'eid-special-pro',
+            'frame_url' => '/storage/frames/eid.png',
+            'status' => 'published',
+            'visibility' => 'public',
+            'is_premium' => true,
+            'price' => 50,
+        ]);
+
+        Http::fake([
+            'https://tokenized.pay.bka.sh/*/tokenized/checkout/token/grant' => Http::response([
+                'statusCode' => '0000',
+                'id_token' => 'bkash_live_token_abc',
+            ], 200),
+            'https://tokenized.pay.bka.sh/*/tokenized/checkout/create' => Http::response([
+                'statusCode' => '0000',
+                'paymentID' => 'TR0011LIVE123',
+                'bkashURL' => 'https://shop.bkash.com/pay/TR0011LIVE123',
+            ], 200),
+            'https://tokenized.pay.bka.sh/*/tokenized/checkout/execute' => function ($request) {
+                $tx = PaymentTransaction::where('gateway_ref', 'TR0011LIVE123')->firstOrFail();
+
+                return Http::response([
+                    'statusCode' => '0000',
+                    'transactionStatus' => 'Completed',
+                    'trxID' => 'BKA99887766',
+                    'merchantInvoiceNumber' => $tx->transaction_id,
+                    'amount' => '50.00',
+                ], 200);
+            },
+        ]);
+
+        $checkoutResp = $this->actingAs($buyer)->post('/checkout', [
+            'item_type' => 'campaign',
+            'item_id' => $campaign->id,
+            'gateway' => 'bkash',
+        ]);
+
+        // Inertia::location returns 409 for external redirect with X-Inertia-Location or 302 in non-Inertia tests
+        $this->assertTrue(
+            $checkoutResp->isRedirect('https://shop.bkash.com/pay/TR0011LIVE123')
+            || $checkoutResp->headers->get('X-Inertia-Location') === 'https://shop.bkash.com/pay/TR0011LIVE123'
+        );
+
+        // Execute bKash callback
+        $this->actingAs($buyer)
+            ->get('/payments/callback/bkash?paymentID=TR0011LIVE123&status=success')
+            ->assertRedirect(route('campaigns.editor', $campaign->slug));
+
+        $this->assertDatabaseHas('payment_transactions', [
+            'gateway_ref' => 'BKA99887766',
+            'status' => 'paid',
+        ]);
+
+        $this->assertTrue(PurchasedItem::where('user_id', $buyer->id)
+            ->where('purchasable_type', Campaign::class)
+            ->where('purchasable_id', $campaign->id)
+            ->exists());
+
+        $this->actingAs($buyer)->get("/campaigns/{$campaign->slug}/editor")->assertStatus(200);
+    }
+
+    public function test_wallet_checkout_deducts_balance_and_unlocks_campaign(): void
+    {
+        $creator = User::factory()->create(['role' => 'creator']);
+        $buyer = User::factory()->create(['role' => 'user', 'wallet_balance' => 120]);
+        $category = Category::create(['name' => 'Frames', 'slug' => 'frames-wallet']);
+        $campaign = Campaign::create([
+            'creator_id' => $creator->id,
+            'category_id' => $category->id,
+            'title' => 'Wallet Frame',
+            'slug' => 'wallet-frame',
+            'frame_url' => '/storage/frames/wallet.png',
+            'status' => 'published',
+            'visibility' => 'public',
+            'is_premium' => true,
+            'price' => 45,
+        ]);
+
+        $this->actingAs($buyer)
+            ->post('/checkout', [
+                'item_type' => 'campaign',
+                'item_id' => $campaign->id,
+                'gateway' => 'wallet',
+            ])
+            ->assertRedirect(route('campaigns.editor', $campaign->slug));
+
+        $this->assertEquals(75.0, (float) $buyer->fresh()->wallet_balance);
+        $this->assertTrue(PurchasedItem::where('user_id', $buyer->id)
+            ->where('purchasable_type', Campaign::class)
+            ->where('purchasable_id', $campaign->id)
+            ->exists());
+    }
+
+    public function test_premium_campaign_with_zero_price_still_blocks_unpurchased_and_admin_toggle_sets_min_price(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $creator = User::factory()->create(['role' => 'creator']);
+        $visitor = User::factory()->create(['role' => 'user']);
+        $category = Category::create(['name' => 'Pro Edge', 'slug' => 'pro-edge']);
+
+        $campaign = Campaign::create([
+            'creator_id' => $creator->id,
+            'category_id' => $category->id,
+            'title' => 'Zero Price Pro Bug Check',
+            'slug' => 'zero-price-pro-bug-check',
+            'frame_url' => '/storage/frames/pro-edge.png',
+            'status' => 'published',
+            'visibility' => 'public',
+            'is_premium' => true,
+            'price' => 0,
+        ]);
+
+        // Unpurchased visitor must still be blocked even if price is 0
+        $this->actingAs($visitor)
+            ->get("/campaigns/{$campaign->slug}/editor")
+            ->assertRedirect(route('campaigns.show', $campaign->slug));
+
+        $this->actingAs($visitor)
+            ->postJson("/campaigns/{$campaign->id}/generate")
+            ->assertStatus(403)
+            ->assertJsonPath('requires_purchase', true);
+
+        // Super admin toggling Hub PRO flag with price=0 auto-assigns default 30
+        $campaign->update(['is_premium' => false, 'price' => 0]);
+        $this->actingAs($superAdmin)
+            ->post("/admin/photocard-hub/campaigns/{$campaign->id}/flags", [
+                'is_premium' => true,
+                'price' => 0,
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertTrue((bool) $campaign->fresh()->is_premium);
+        $this->assertEquals(30.0, (float) $campaign->fresh()->price);
+
+        // Admin campaign pricing with price=0 when switching to PRO also auto-assigns default 30
+        $campaign->update(['is_premium' => false, 'price' => 0]);
+        $this->actingAs($superAdmin)
+            ->post("/admin/campaigns/{$campaign->id}/pricing", [
+                'is_premium' => true,
+                'price' => 0,
+            ])
+            ->assertSessionHas('success');
+
+        $this->assertTrue((bool) $campaign->fresh()->is_premium);
+        $this->assertEquals(30.0, (float) $campaign->fresh()->price);
+    }
+
+    public function test_news_card_pro_templates_free_quota_and_reel_quota_are_enforced(): void
+    {
+        $user = User::factory()->create(['free_news_cards_remaining' => 1]);
+
+        $freeTpl = NewsCardTemplate::where('is_premium', false)->first() ?? NewsCardTemplate::create([
+            'name' => 'Free Card',
+            'slug' => 'free-card-test',
+            'category' => 'general',
+            'style_key' => 'clean',
+            'is_premium' => false,
+            'is_active' => true,
+        ]);
+
+        $proTpl = NewsCardTemplate::where('is_premium', true)->first() ?? NewsCardTemplate::create([
+            'name' => 'Pro Card',
+            'slug' => 'pro-card-test',
+            'category' => 'tv',
+            'style_key' => 'tv_breaking',
+            'is_premium' => true,
+            'is_active' => true,
+        ]);
+
+        // 1. Non-PRO user cannot save a PRO template card
+        $this->actingAs($user)
+            ->postJson('/api/news-card/save', [
+                'template_id' => $proTpl->id,
+                'headline' => 'PRO Template Attempt',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('requires_pro', true);
+
+        // 2. Non-PRO user consumes 1 remaining free card, then second save is blocked
+        $this->actingAs($user)
+            ->postJson('/api/news-card/save', [
+                'template_id' => $freeTpl->id,
+                'headline' => 'Free Quota 1',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('free_cards_remaining', 0);
+
+        $this->actingAs($user)
+            ->postJson('/api/news-card/save', [
+                'template_id' => $freeTpl->id,
+                'headline' => 'Free Quota Exceeded',
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('quota_exceeded', true);
+
+        // 3. Bulk ZIP containing a PRO template ID is blocked for non-PRO users
+        $this->actingAs($user)
+            ->postJson('/api/news-card/download-zip', [
+                'template_ids' => [$proTpl->id],
+                'cards' => [
+                    ['filename' => 'card.png', 'data_url' => 'data:image/png;base64,'.base64_encode('img')],
+                ],
+            ])
+            ->assertStatus(403)
+            ->assertJsonPath('requires_pro', true);
+
+        // 4. Reel video quota is blocked at 0 and decremented when active
+        $this->actingAs($user)
+            ->postJson('/api/news-card/consume-reel')
+            ->assertStatus(403)
+            ->assertJsonPath('requires_pack', true);
+
+        $plan = SubscriptionPlan::where('slug', 'pro-monthly')->first() ?? SubscriptionPlan::create([
+            'name' => 'Pro Monthly',
+            'name_bn' => 'প্রো মাসিক',
+            'slug' => 'pro-monthly',
+            'billing_cycle' => 'monthly',
+            'duration_days' => 30,
+            'price' => 699,
+            'reel_limit' => 30,
+            'ai_voice_limit' => 50,
+            'features' => ['Unlimited Cards'],
+            'is_popular' => true,
+            'is_active' => true,
+        ]);
+        UserSubscription::create([
+            'user_id' => $user->id,
+            'subscription_plan_id' => $plan->id,
+            'status' => 'active',
+            'starts_at' => now()->subMinute(),
+            'ends_at' => now()->addMonth(),
+            'remaining_reels' => 1,
+            'remaining_voices' => 1,
+        ]);
+
+        // Now active PRO subscriber can use PRO news templates and 1 reel
+        $this->actingAs($user)
+            ->postJson('/api/news-card/save', [
+                'template_id' => $proTpl->id,
+                'headline' => 'PRO Active Success',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $this->actingAs($user)
+            ->postJson('/api/news-card/consume-reel')
+            ->assertStatus(200)
+            ->assertJsonPath('remaining_reels', 0);
+
+        $this->actingAs($user)
+            ->postJson('/api/news-card/consume-reel')
+            ->assertStatus(403);
+    }
+
+    public function test_login_redirect_and_checkout_get_fallback(): void
+    {
+        $this->get('/login?redirect=/pricing')->assertStatus(200);
+        $this->assertSame('/pricing', session('url.intended'));
+
+        // Protocol-relative external redirect is ignored
+        session()->forget('url.intended');
+        $this->get('/login?redirect=//evil.example.com/phish')->assertStatus(200);
+        $this->assertNull(session('url.intended'));
+
+        $user = User::factory()->create();
+        $this->actingAs($user)
+            ->get('/checkout')
+            ->assertRedirect(route('pricing'));
+    }
+}

@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { Search, Download, Lock, Layers, Upload, ShoppingCart, CheckCircle2, X, Wallet, CreditCard } from 'lucide-react';
+import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
+import { Search, Download, Lock, Layers, Upload, ShoppingCart, CheckCircle2, X } from 'lucide-react';
 
 interface ResourceItem {
     id: number;
@@ -33,17 +34,21 @@ export default function ResourcesIndex({
     canSellPaid?: boolean;
     filters: { search: string; category: string; tier: string; sort: string };
 }) {
-    const { auth, flash } = usePage().props as any;
+    const { auth, flash, platform_settings } = usePage().props as any;
     const { language } = useLanguage();
+    const currentUser = auth?.user;
+    const gatewayOptions = buildGatewayOptions({
+        platformSettings: platform_settings,
+        enabledOverrides: enabledGateways,
+        includeWallet: Boolean(currentUser),
+        walletBalance: Number(currentUser?.wallet_balance || 0),
+    });
     const [search, setSearch] = useState(filters.search || '');
     const [buyingItem, setBuyingItem] = useState<ResourceItem | null>(null);
-    const [selectedGateway, setSelectedGateway] = useState<string>(
-        enabledGateways?.bkash ? 'bkash' : enabledGateways?.wallet ? 'wallet' : 'bkash'
-    );
+    const [selectedGateway, setSelectedGateway] = useState<GatewayId>(() => resolveDefaultGateway(gatewayOptions));
     const [checkingOut, setCheckingOut] = useState(false);
 
     const items = resources?.data || [];
-    const currentUser = auth?.user;
     const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
 
     const applyFilter = (patch: Record<string, string>) => {
@@ -67,20 +72,15 @@ export default function ResourcesIndex({
         return purchasedResourceIds.includes(item.id);
     };
 
-    const availableGateways = [
-        { id: 'bkash', label: 'bKash পেমেন্ট', enabled: Boolean(enabledGateways?.bkash) },
-        { id: 'wallet', label: `ওয়ালেট ব্যালেন্স (৳${Math.round(Number(currentUser?.wallet_balance || 0))})`, enabled: Boolean(enabledGateways?.wallet) },
-        { id: 'nagad', label: 'Nagad', enabled: Boolean(enabledGateways?.nagad) },
-        { id: 'rocket', label: 'Rocket', enabled: Boolean(enabledGateways?.rocket) },
-        { id: 'sslcommerz', label: 'SSLCommerz (কার্ড/ব্যাংক)', enabled: Boolean(enabledGateways?.sslcommerz) },
-    ].filter((g) => g.enabled);
+    const enabledGatewaysList = gatewayOptions.filter((g) => g.enabled);
 
     const handlePurchase = () => {
         if (!buyingItem) return;
         if (!currentUser) {
-            router.visit('/login');
+            router.visit('/login?redirect=/design-resources');
             return;
         }
+        if (enabledGatewaysList.length === 0) return;
         setCheckingOut(true);
         router.post(
             '/checkout',
@@ -259,7 +259,7 @@ export default function ResourcesIndex({
                                             type="button"
                                             onClick={() => {
                                                 if (!currentUser) {
-                                                    router.visit('/login');
+                                                    router.visit('/login?redirect=/design-resources');
                                                     return;
                                                 }
                                                 setBuyingItem(item);
@@ -302,24 +302,12 @@ export default function ResourcesIndex({
 
                         <div className="space-y-2">
                             <label className="block text-xs font-extrabold text-slate-700">পেমেন্ট মাধ্যম নির্বাচন করুন:</label>
-                            {availableGateways.map((g) => (
-                                <button
-                                    key={g.id}
-                                    type="button"
-                                    onClick={() => setSelectedGateway(g.id)}
-                                    className={`w-full px-4 py-3 rounded-2xl border text-left text-xs font-extrabold flex items-center justify-between transition-all ${
-                                        selectedGateway === g.id
-                                            ? 'bg-brand-50 border-brand-600 text-brand-900'
-                                            : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                    }`}
-                                >
-                                    <span className="flex items-center gap-2">
-                                        {g.id === 'wallet' ? <Wallet className="w-4 h-4 text-brand-600" /> : <CreditCard className="w-4 h-4 text-pink-600" />}
-                                        <span>{g.label}</span>
-                                    </span>
-                                    {selectedGateway === g.id && <CheckCircle2 className="w-4 h-4 text-brand-600" />}
-                                </button>
-                            ))}
+                            <PaymentGatewaySelector
+                                options={gatewayOptions}
+                                value={selectedGateway}
+                                onChange={setSelectedGateway}
+                                variant="list"
+                            />
                         </div>
 
                         <div className="flex items-center justify-end gap-2 pt-2">
@@ -332,7 +320,7 @@ export default function ResourcesIndex({
                             </button>
                             <button
                                 type="button"
-                                disabled={checkingOut}
+                                disabled={checkingOut || enabledGatewaysList.length === 0}
                                 onClick={handlePurchase}
                                 className="px-5 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-sm disabled:opacity-60"
                             >

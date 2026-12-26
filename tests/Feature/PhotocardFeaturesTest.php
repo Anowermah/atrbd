@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\NewsCardTemplate;
 use App\Models\PaymentTransaction;
+use App\Models\PlatformSetting;
 use App\Models\Poll;
 use App\Models\PortalAutomation;
 use App\Models\SubscriptionPlan;
@@ -102,6 +103,8 @@ class PhotocardFeaturesTest extends TestCase
 
     public function test_pricing_sandbox_payment_activates_subscription(): void
     {
+        PlatformSetting::set('payment_sandbox_mode', true, 'boolean');
+
         $user = User::factory()->create();
         $this->get('/pricing')->assertStatus(200);
 

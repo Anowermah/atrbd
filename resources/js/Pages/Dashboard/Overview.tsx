@@ -3,6 +3,7 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import DashboardNav from '@/Components/DashboardNav';
 import { useLanguage } from '@/Context/LanguageContext';
+import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
 import { usePwa } from '@/lib/pwa';
 import {
     Layers, Eye, PlusCircle, ArrowRight, Wallet, ArrowUpRight, ArrowDownLeft,
@@ -76,19 +77,11 @@ export default function Overview({
     const { language } = useLanguage();
     const { canInstall, isStandalone, installing, triggerInstall } = usePwa();
 
-    const depositGateways: { id: string; label: string }[] = [];
-    if (platform_settings?.bkash_enabled !== false) {
-        depositGateways.push({ id: 'bkash', label: 'bKash' });
-    }
-    if (Boolean(platform_settings?.nagad_enabled)) {
-        depositGateways.push({ id: 'nagad', label: 'Nagad' });
-    }
-    if (Boolean(platform_settings?.rocket_enabled)) {
-        depositGateways.push({ id: 'rocket', label: 'Rocket' });
-    }
-    if (Boolean(platform_settings?.sslcommerz_enabled)) {
-        depositGateways.push({ id: 'sslcommerz', label: 'Card / SSLCommerz' });
-    }
+    const depositGatewayOptions = buildGatewayOptions({
+        platformSettings: platform_settings,
+        includeWallet: false,
+    });
+    const depositGateways = depositGatewayOptions.filter((g) => g.enabled);
 
     const [activeSectionTab, setActiveSectionTab] = useState<'frames' | 'purchased'>('frames');
     const [frameFilter, setFrameFilter] = useState<'all' | 'published' | 'pending' | 'draft'>('all');
@@ -121,7 +114,7 @@ export default function Overview({
     const withdrawalFeePct = Number(wallet.withdrawalFeePercent ?? 0);
 
     // Forms
-    const depositForm = useForm({ amount: 100, gateway: depositGateways[0]?.id || 'bkash' });
+    const depositForm = useForm({ amount: 100, gateway: resolveDefaultGateway(depositGatewayOptions) });
     const withdrawForm = useForm({ amount: minWithdrawal, gateway: 'bkash', account_number: user?.phone || '' });
     const kycForm = useForm({
         document_type: 'nid',
@@ -683,15 +676,16 @@ export default function Overview({
                             className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-bold"
                         />
                         {depositForm.errors.amount && <p className="text-xs font-bold text-rose-600">{depositForm.errors.amount}</p>}
-                        {depositGateways.length === 0 ? (
-                            <p className="text-xs font-bold text-rose-600">বর্তমানে কোনো ডিপোজিট গেটওয়ে চালু নেই।</p>
-                        ) : (
-                            <select value={depositForm.data.gateway} onChange={(e) => depositForm.setData('gateway', e.target.value)} className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-xs font-bold">
-                                {depositGateways.map((g) => (
-                                    <option key={g.id} value={g.id}>{g.label}</option>
-                                ))}
-                            </select>
-                        )}
+                        {depositForm.errors.gateway && <p className="text-xs font-bold text-rose-600">{depositForm.errors.gateway}</p>}
+                        <div className="space-y-2">
+                            <label className="text-xs font-extrabold text-slate-700 block">পেমেন্ট মাধ্যম নির্বাচন করুন</label>
+                            <PaymentGatewaySelector
+                                options={depositGatewayOptions}
+                                value={(depositForm.data.gateway as GatewayId) || 'bkash'}
+                                onChange={(id) => depositForm.setData('gateway', id)}
+                                variant="list"
+                            />
+                        </div>
                         <button type="submit" disabled={depositForm.processing || depositGateways.length === 0} className="w-full py-3 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50 shadow-md">
                             {depositForm.processing ? 'প্রসেস হচ্ছে...' : 'টাকা যোগ করুন'}
                         </button>

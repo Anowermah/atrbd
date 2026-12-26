@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Head } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { getFontStack } from '@/lib/canvasTextHelpers';
-import { Video, Upload, Play, Download, Volume2, Loader2, Sparkles, Mic, Square } from 'lucide-react';
+import { Video, Upload, Play, Download, Volume2, Loader2, Sparkles, Mic, Square, Lock, Crown } from 'lucide-react';
 
 const REEL_STYLES = [
     { id: 'news_card', label: 'নিউজ কার্ড', bg: '#09090B', header: '#DC2626' },
@@ -32,8 +32,24 @@ const VOICE_PRESETS = [
     'নারী ৫ — সাদিয়া (ফিচার)',
 ];
 
-export default function VideoMaker({ initialHeadline }: { initialHeadline: string }) {
+interface ReelQuotaProps {
+    isAuthenticated?: boolean;
+    hasActivePro?: boolean;
+    isAdmin?: boolean;
+    remainingReels?: number;
+    remainingVoices?: number;
+}
+
+export default function VideoMaker({
+    initialHeadline,
+    quota = {},
+}: {
+    initialHeadline: string;
+    quota?: ReelQuotaProps;
+}) {
     const { language } = useLanguage();
+    const [reelsLeft, setReelsLeft] = useState<number>(quota.remainingReels ?? 0);
+    const [quotaError, setQuotaError] = useState<string>('');
     const [headline, setHeadline] = useState(initialHeadline);
     const [voiceScript, setVoiceScript] = useState(initialHeadline);
     const [orgName, setOrgName] = useState('ATRBD News');
@@ -216,11 +232,50 @@ export default function VideoMaker({ initialHeadline }: { initialHeadline: strin
     };
 
     const handleGenerateReel = async () => {
+        setQuotaError('');
+        if (!quota.isAuthenticated) {
+            router.visit('/login?redirect=/news-card/video');
+            return;
+        }
+        if (!quota.isAdmin && reelsLeft <= 0) {
+            setQuotaError('আপনার রিল ভিডিও তৈরির ক্রেডিট শেষ হয়ে গেছে! নতুন রিল প্যাক কিনুন অথবা PRO প্ল্যান নিন।');
+            return;
+        }
+
         const canvas = canvasRef.current;
         if (!canvas || typeof MediaRecorder === 'undefined') {
             alert('Your browser does not support client-side video recording.');
             return;
         }
+
+        try {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const consumeResp = await fetch('/api/news-card/consume-reel', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({}),
+            });
+            const consumeData = await consumeResp.json().catch(() => ({}));
+            if (!consumeResp.ok || !consumeData?.success) {
+                if (consumeResp.status === 401) {
+                    router.visit('/login?redirect=/news-card/video');
+                    return;
+                }
+                setQuotaError(consumeData?.message || 'আপনার রিল ভিডিও ক্রেডিট শেষ হয়ে গেছে। নতুন রিল প্যাক কিনুন।');
+                return;
+            }
+            if (typeof consumeData.remaining_reels === 'number') {
+                setReelsLeft(consumeData.remaining_reels);
+            }
+        } catch {
+            setQuotaError('সার্ভারের সাথে সংযোগ করা যায়নি। আবার চেষ্টা করুন।');
+            return;
+        }
+
         setIsRecording(true);
         setProgress(0);
         setVideoUrl(null);
@@ -275,15 +330,57 @@ export default function VideoMaker({ initialHeadline }: { initialHeadline: strin
             <Head title={language === 'bn' ? 'ভিডিও নিউজ ও রিল স্টুডিও' : 'Video News & Reel Studio'} />
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 p-6 space-y-5 shadow-xs">
-                    <div className="flex items-center gap-3">
-                        <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
-                            <Video className="w-5 h-5" />
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                            <div className="w-11 h-11 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
+                                <Video className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <h1 className="text-xl font-extrabold text-slate-900">ভিডিও নিউজ ও রিল স্টুডিও</h1>
+                                <p className="text-xs text-slate-500">৯টি রিল স্টাইল, AI কণ্ঠ/ভয়েস রেকর্ড ও AI স্ক্রিপ্ট জেনারেটর</p>
+                            </div>
                         </div>
-                        <div>
-                            <h1 className="text-xl font-extrabold text-slate-900">ভিডিও নিউজ ও রিল স্টুডিও</h1>
-                            <p className="text-xs text-slate-500">৯টি রিল স্টাইল, AI কণ্ঠ/ভয়েস রেকর্ড ও AI স্ক্রিপ্ট জেনারেটর</p>
+                        <div className="flex items-center gap-2 text-xs">
+                            {quota.isAdmin ? (
+                                <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold inline-flex items-center gap-1">
+                                    <Crown className="w-3.5 h-3.5" /> অ্যাডমিন আনলিমিটেড
+                                </span>
+                            ) : quota.isAuthenticated ? (
+                                <>
+                                    <span className={`px-3 py-1.5 rounded-xl border font-bold ${reelsLeft > 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
+                                        বাকি রিল: {reelsLeft}টি
+                                    </span>
+                                    <Link
+                                        href="/news-card/buy-pack?kind=reel"
+                                        className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black"
+                                    >
+                                        + রিল কিনুন
+                                    </Link>
+                                </>
+                            ) : (
+                                <Link
+                                    href="/login?redirect=/news-card/video"
+                                    className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black inline-flex items-center gap-1"
+                                >
+                                    <Lock className="w-3.5 h-3.5" /> লগইন করুন
+                                </Link>
+                            )}
                         </div>
                     </div>
+
+                    {quotaError && (
+                        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
+                            <span>{quotaError}</span>
+                            <div className="flex items-center gap-2">
+                                <Link href="/news-card/buy-pack?kind=reel" className="px-3 py-1 rounded-xl bg-rose-600 text-white font-extrabold">
+                                    রিল প্যাক কিনুন
+                                </Link>
+                                <Link href="/pricing" className="px-3 py-1 rounded-xl bg-amber-400 text-slate-950 font-extrabold">
+                                    PRO প্ল্যান দেখুন
+                                </Link>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Voice Mode Selector */}
                     <div className="space-y-2">

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { Link, usePage } from '@inertiajs/react';
 import { 
     ZoomIn, ZoomOut, RotateCw, FlipHorizontal, 
     ChevronUp, ChevronDown, ChevronLeft, ChevronRight, 
     RotateCcw, Download, Sparkles, ExternalLink, RefreshCw, 
-    CheckCircle2, Camera, Move, Sliders
+    CheckCircle2, Camera, Move, Sliders, Lock, ShoppingCart
 } from 'lucide-react';
 
 interface AiFrameMiniStudioProps {
@@ -24,6 +25,14 @@ export default function AiFrameMiniStudio({
     language = 'bn',
     compact = false,
 }: AiFrameMiniStudioProps) {
+    const { auth } = (usePage().props as any) || {};
+    const currentUser = auth?.user;
+    const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
+    const isCreator = Boolean(currentUser && Number(currentUser.id) === Number(campaign?.creator_id));
+    const purchasedIds: number[] = Array.isArray(currentUser?.purchased_campaign_ids) ? currentUser.purchased_campaign_ids : [];
+    const isPaidFrame = Boolean(campaign?.is_premium) || Number(campaign?.price || 0) > 0;
+    const hasUnlockedFrame = !isPaidFrame || isAdmin || isCreator || purchasedIds.includes(Number(campaign?.id));
+
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -303,6 +312,10 @@ export default function AiFrameMiniStudio({
 
     // Download High-Resolution Composite
     const handleDownload = () => {
+        if (!hasUnlockedFrame) {
+            window.location.href = `/campaigns/${campaign.slug}`;
+            return;
+        }
         setIsExporting(true);
         setTimeout(() => {
             try {
@@ -369,6 +382,10 @@ export default function AiFrameMiniStudio({
 
     // Open in Full Professional Studio Editor
     const handleOpenFullStudio = () => {
+        if (!hasUnlockedFrame) {
+            window.location.href = `/campaigns/${campaign.slug}`;
+            return;
+        }
         try {
             if (userImg?.src) {
                 sessionStorage.setItem('framefusion_preloaded_photo', userImg.src);
@@ -644,28 +661,45 @@ export default function AiFrameMiniStudio({
 
                 {/* Primary Action Buttons: Direct Download + Open in Full Studio */}
                 <div className="pt-1 space-y-2">
-                    <button
-                        type="button"
-                        onClick={handleDownload}
-                        disabled={isExporting}
-                        className="w-full py-3 px-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-green-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-98 disabled:opacity-50"
-                    >
-                        <Download className="w-4 h-4" />
-                        <span>
-                            {isExporting 
-                                ? (language === 'bn' ? 'এইচডি ছবি প্রস্তুত হচ্ছে...' : 'Preparing HD Frame...')
-                                : (language === 'bn' ? '📥 ফ্রেম ডাউনলোড করুন (Full HD)' : '📥 Download Framed Photo (HD)')}
-                        </span>
-                    </button>
+                    {!hasUnlockedFrame ? (
+                        <Link
+                            href={`/campaigns/${campaign.slug}`}
+                            className="w-full py-3 px-4 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2 transition-all"
+                        >
+                            <Lock className="w-4 h-4" />
+                            <span>
+                                {language === 'bn'
+                                    ? `প্রিমিয়াম ফ্রেম আনলক করুন (৳${Math.round(Number(campaign?.price || 30))})`
+                                    : `Unlock Premium Frame (৳${Math.round(Number(campaign?.price || 30))})`}
+                            </span>
+                            <ShoppingCart className="w-4 h-4" />
+                        </Link>
+                    ) : (
+                        <>
+                            <button
+                                type="button"
+                                onClick={handleDownload}
+                                disabled={isExporting}
+                                className="w-full py-3 px-4 bg-gradient-to-r from-emerald-600 via-teal-600 to-green-600 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-xs sm:text-sm rounded-2xl shadow-lg shadow-emerald-600/30 flex items-center justify-center gap-2 transition-all active:scale-98 disabled:opacity-50"
+                            >
+                                <Download className="w-4 h-4" />
+                                <span>
+                                    {isExporting 
+                                        ? (language === 'bn' ? 'এইচডি ছবি প্রস্তুত হচ্ছে...' : 'Preparing HD Frame...')
+                                        : (language === 'bn' ? '📥 ফ্রেম ডাউনলোড করুন (Full HD)' : '📥 Download Framed Photo (HD)')}
+                                </span>
+                            </button>
 
-                    <button
-                        type="button"
-                        onClick={handleOpenFullStudio}
-                        className="w-full py-2.5 px-3 bg-slate-100 hover:bg-violet-50 text-slate-700 hover:text-violet-800 font-bold text-xs rounded-xl border border-slate-200/90 hover:border-violet-300 flex items-center justify-center gap-1.5 transition-all active:scale-98"
-                    >
-                        <ExternalLink className="w-3.5 h-3.5 text-violet-600" />
-                        <span>{language === 'bn' ? '🎨 ফুল স্টুডিও এডিটরে ওপেন করুন (Advanced Tools)' : '🎨 Open in Full Studio Editor'}</span>
-                    </button>
+                            <button
+                                type="button"
+                                onClick={handleOpenFullStudio}
+                                className="w-full py-2.5 px-3 bg-slate-100 hover:bg-violet-50 text-slate-700 hover:text-violet-800 font-bold text-xs rounded-xl border border-slate-200/90 hover:border-violet-300 flex items-center justify-center gap-1.5 transition-all active:scale-98"
+                            >
+                                <ExternalLink className="w-3.5 h-3.5 text-violet-600" />
+                                <span>{language === 'bn' ? '🎨 ফুল স্টুডিও এডিটরে ওপেন করুন (Advanced Tools)' : '🎨 Open in Full Studio Editor'}</span>
+                            </button>
+                        </>
+                    )}
                 </div>
             </div>
         </div>

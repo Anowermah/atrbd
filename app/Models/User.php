@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class User extends Authenticatable implements MustVerifyEmail
@@ -95,6 +96,32 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isCreator(): bool
     {
         return in_array($this->role, ['creator', 'admin', 'super_admin']);
+    }
+
+    public function activeSubscription(): ?UserSubscription
+    {
+        if (! Schema::hasTable('user_subscriptions')) {
+            return null;
+        }
+
+        return UserSubscription::query()
+            ->with('plan')
+            ->where('user_id', $this->id)
+            ->where('status', 'active')
+            ->where(function ($q): void {
+                $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
+            })
+            ->latest()
+            ->first();
+    }
+
+    public function hasActiveProSubscription(): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+
+        return $this->activeSubscription() !== null;
     }
 
     public function hasAdminPermission(string $permission): bool

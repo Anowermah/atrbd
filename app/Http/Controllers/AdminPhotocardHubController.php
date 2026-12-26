@@ -150,7 +150,7 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
             'gatewayConfig' => [
                 'openweather_api_key' => $isSuperAdmin ? (string) PlatformSetting::get('openweather_api_key', '') : '',
                 'sslcommerz_store_id' => $isSuperAdmin ? (string) PlatformSetting::get('sslcommerz_store_id', '') : '',
-                'payment_sandbox_mode' => (bool) PlatformSetting::get('payment_sandbox_mode', true),
+                'payment_sandbox_mode' => (bool) PlatformSetting::get('payment_sandbox_mode', false),
                 'bkash_enabled' => (bool) PlatformSetting::get('bkash_enabled', true),
                 'nagad_enabled' => (bool) PlatformSetting::get('nagad_enabled', false),
                 'rocket_enabled' => (bool) PlatformSetting::get('rocket_enabled', false),
@@ -742,6 +742,8 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         }
         if (! $isPremium) {
             $price = 0.0;
+        } elseif ($price <= 0) {
+            $price = 30.0;
         }
 
         $campaign->update([
@@ -771,6 +773,9 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
 
         PlatformSetting::set('payment_sandbox_mode', $request->boolean('payment_sandbox_mode'), 'boolean');
 
+        if ($request->has('bkash_enabled')) {
+            PlatformSetting::set('bkash_enabled', $request->boolean('bkash_enabled'), 'boolean');
+        }
         if ($request->has('nagad_enabled')) {
             PlatformSetting::set('nagad_enabled', $request->boolean('nagad_enabled'), 'boolean');
         }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Campaign;
+use App\Models\DesignResource;
 use App\Models\GeneratedPhoto;
 use App\Models\KycVerification;
 use App\Models\LoginHistory;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\UserSubscription;
 use App\Models\WalletTransaction;
+use App\Services\AdminMailService;
 use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
 use Illuminate\Http\JsonResponse;
@@ -117,7 +119,7 @@ class DashboardController extends Controller
             ],
             'quotas' => [
                 'freeCards' => (int) ($user->free_news_cards_remaining ?? 5),
-                'reels' => (int) ($activeSub?->remaining_reels ?? 2),
+                'reels' => (int) ($activeSub?->remaining_reels ?? 0),
                 'voices' => (int) ($activeSub?->remaining_voices ?? 0),
                 'planName' => $activeSub?->plan?->name_bn ?: $activeSub?->plan?->name,
                 'planEndsAt' => $activeSub?->ends_at?->format('d M Y'),
@@ -245,16 +247,16 @@ class DashboardController extends Controller
             '/admin/finance?tab=payouts'
         );
 
-        \App\Services\AdminMailService::notifyEvent(
+        AdminMailService::notifyEvent(
             settingKey: 'auto_email_withdrawals',
             user: $user,
             subject: 'ATRBD — টাকা উত্তোলনের আবেদন গৃহীত হয়েছে (৳'.number_format($amount, 0).')',
-            body: "আপনার ৳".number_format($amount, 2)." উত্তোলনের আবেদন গৃহীত হয়েছে।\n\nমাধ্যম: ".strtoupper($validated['gateway'])."\nঅ্যাকাউন্ট নম্বর: {$validated['account_number']}\nস্ট্যাটাস: পেন্ডিং (অ্যাডমিন অনুমোদনের পর পাঠানো হবে)",
+            body: 'আপনার ৳'.number_format($amount, 2)." উত্তোলনের আবেদন গৃহীত হয়েছে।\n\nমাধ্যম: ".strtoupper($validated['gateway'])."\nঅ্যাকাউন্ট নম্বর: {$validated['account_number']}\nস্ট্যাটাস: পেন্ডিং (অ্যাডমিন অনুমোদনের পর পাঠানো হবে)",
             actionText: 'লেনদেন ইতিহাস দেখুন',
             actionUrl: url('/dashboard/transactions'),
         );
 
-        \App\Services\AdminMailService::notifyAdminAlert(
+        AdminMailService::notifyAdminAlert(
             subject: "নতুন উইথড্র আবেদন — {$user->name} (৳".number_format($amount, 0).')',
             body: "{$user->name} ({$user->email}) ৳".number_format($amount, 2)." টাকা উত্তোলনের আবেদন করেছেন।\n\nমাধ্যম: ".strtoupper($validated['gateway'])."\nনম্বর: {$validated['account_number']}",
             actionText: 'ফিন্যান্স প্যানেলে রিভিউ করুন',
@@ -311,7 +313,7 @@ class DashboardController extends Controller
             '/admin/photocard-hub?tab=finance'
         );
 
-        \App\Services\AdminMailService::notifyEvent(
+        AdminMailService::notifyEvent(
             settingKey: 'auto_email_kyc',
             user: $user,
             subject: 'ATRBD — আপনার KYC ডকুমেন্ট জমা হয়েছে',
@@ -320,7 +322,7 @@ class DashboardController extends Controller
             actionUrl: url('/dashboard'),
         );
 
-        \App\Services\AdminMailService::notifyAdminAlert(
+        AdminMailService::notifyAdminAlert(
             subject: "নতুন KYC ভেরিফিকেশন আবেদন — {$user->name}",
             body: "{$user->name} ({$user->email}) নতুন KYC ডকুমেন্ট ({$validated['document_type']}) জমা দিয়েছেন। অনুগ্রহ করে অ্যাডমিন প্যানেল থেকে রিভিউ করুন।",
             actionText: 'KYC রিভিউ করুন',
@@ -419,7 +421,7 @@ class DashboardController extends Controller
                 $actionLabel = null;
                 $kindLabel = 'আইটেম';
 
-                if ($item->purchasable_type === \App\Models\DesignResource::class && $item->purchasable_id) {
+                if ($item->purchasable_type === DesignResource::class && $item->purchasable_id) {
                     $actionUrl = '/design-resources/'.$item->purchasable_id.'/download';
                     $actionLabel = 'ফাইল ডাউনলোড';
                     $kindLabel = 'ডিজাইন রিসোর্স';

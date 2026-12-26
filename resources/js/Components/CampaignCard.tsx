@@ -129,7 +129,7 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
                     {(campaign.is_premium || Number(campaign.price || 0) > 0) && (
                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-sm">
                             <Crown className="w-3 h-3 fill-white" />
-                            <span>Premium</span>
+                            <span>PRO · ৳{Math.round(Number(campaign.price || 30))}</span>
                         </span>
                     )}
                     {campaign.is_trending && (

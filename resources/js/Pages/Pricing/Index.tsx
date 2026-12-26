@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { CheckCircle2, Sparkles, CreditCard, ShieldCheck, Wallet, ArrowRight, Tag, X } from 'lucide-react';
+import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
+import { CheckCircle2, Sparkles, CreditCard, ShieldCheck, ArrowRight, Tag, X } from 'lucide-react';
 
 interface PlanItem {
     id: number;
@@ -31,29 +32,18 @@ export default function PricingIndex({
     const { auth, flash, platform_settings } = usePage().props as any;
     const isLoggedIn = Boolean(auth?.user);
 
-    const availableGateways = useMemo(() => {
-        const list: { id: 'bkash' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet'; label: string }[] = [];
-        if (platform_settings?.bkash_enabled !== false) {
-            list.push({ id: 'bkash', label: 'bKash' });
-        }
-        if (Boolean(platform_settings?.nagad_enabled)) {
-            list.push({ id: 'nagad', label: 'Nagad' });
-        }
-        if (Boolean(platform_settings?.rocket_enabled)) {
-            list.push({ id: 'rocket', label: 'Rocket' });
-        }
-        if (Boolean(platform_settings?.sslcommerz_enabled)) {
-            list.push({ id: 'sslcommerz', label: 'Card / SSLCommerz' });
-        }
-        if (isLoggedIn && platform_settings?.wallet_payment_enabled !== false) {
-            list.push({ id: 'wallet', label: `ওয়ালেট (৳${Math.round(walletBalance)})` });
-        }
-        return list;
-    }, [platform_settings, isLoggedIn, walletBalance]);
-
-    const [gateway, setGateway] = useState<'bkash' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet'>(
-        () => availableGateways[0]?.id || 'bkash'
+    const gatewayOptions = useMemo(
+        () =>
+            buildGatewayOptions({
+                platformSettings: platform_settings,
+                includeWallet: isLoggedIn,
+                walletBalance,
+            }),
+        [platform_settings, isLoggedIn, walletBalance]
     );
+    const availableGateways = useMemo(() => gatewayOptions.filter((g) => g.enabled), [gatewayOptions]);
+
+    const [gateway, setGateway] = useState<GatewayId>(() => resolveDefaultGateway(gatewayOptions));
     const [processingPlanId, setProcessingPlanId] = useState<number | null>(null);
     const [couponInput, setCouponInput] = useState('');
     const [couponChecking, setCouponChecking] = useState(false);
@@ -130,7 +120,7 @@ export default function PricingIndex({
 
     const handleSubscribe = (planId: number) => {
         if (!isLoggedIn) {
-            router.visit('/login');
+            router.visit('/login?redirect=/pricing');
             return;
         }
         if (availableGateways.length === 0) return;
@@ -189,29 +179,16 @@ export default function PricingIndex({
                 )}
 
                 {/* Unified Emerald Gateway Selector */}
-                <div className="max-w-2xl mx-auto bg-white rounded-[22px] border border-emerald-100 p-4 flex flex-wrap items-center justify-center gap-2 shadow-card">
-                    <span className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5 mr-2">
+                <div className="max-w-3xl mx-auto bg-white rounded-[22px] border border-emerald-100 p-4 flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 shadow-card">
+                    <span className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5 shrink-0">
                         <CreditCard className="w-4 h-4 text-brand-600" /> পেমেন্ট মাধ্যম:
                     </span>
-                    {availableGateways.length === 0 ? (
-                        <span className="text-xs font-bold text-rose-600">বর্তমানে কোনো অনলাইন পেমেন্ট গেটওয়ে চালু নেই।</span>
-                    ) : (
-                        availableGateways.map((g) => (
-                            <button
-                                key={g.id}
-                                type="button"
-                                onClick={() => setGateway(g.id)}
-                                className={`px-4 py-1.5 rounded-full text-xs font-extrabold border inline-flex items-center gap-1.5 transition-all ${
-                                    gateway === g.id
-                                        ? 'emerald-gradient text-white border-brand-600 shadow-xs'
-                                        : 'bg-brand-50/40 text-slate-700 border-emerald-100 hover:bg-brand-50'
-                                }`}
-                            >
-                                {g.id === 'wallet' && <Wallet className="w-3.5 h-3.5" />}
-                                <span>{g.label}</span>
-                            </button>
-                        ))
-                    )}
+                    <PaymentGatewaySelector
+                        options={gatewayOptions}
+                        value={gateway}
+                        onChange={setGateway}
+                        variant="pills"
+                    />
                 </div>
 
                 {/* Promo / Coupon Code Bar */}

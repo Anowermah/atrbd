@@ -4,6 +4,7 @@ import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
 import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
+import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
 import { QRCodeCanvas } from 'qrcode.react';
 import {
     Users, Eye, Calendar, Share2, Copy,
@@ -95,11 +96,17 @@ export default function Show({
     const [selectedFrameIndex, setSelectedFrameIndex] = useState(0);
     const activeFrame = allFrames[selectedFrameIndex] || allFrames[0];
 
+    const gatewayOptions = buildGatewayOptions({
+        platformSettings: platform_settings,
+        enabledOverrides: enabledGateways,
+        includeWallet: Boolean(auth?.user),
+        walletBalance: Number(auth?.user?.wallet_balance || 0),
+    });
+    const enabledGatewayCount = gatewayOptions.filter((g) => g.enabled).length;
+
     const [qrModalOpen, setQrModalOpen] = useState(false);
     const [buyModalOpen, setBuyModalOpen] = useState(false);
-    const [selectedGateway, setSelectedGateway] = useState<string>(
-        enabledGateways?.bkash ? 'bkash' : enabledGateways?.wallet ? 'wallet' : 'bkash'
-    );
+    const [selectedGateway, setSelectedGateway] = useState<GatewayId>(() => resolveDefaultGateway(gatewayOptions));
     const [checkingOut, setCheckingOut] = useState(false);
     const [captionCopied, setCaptionCopied] = useState(false);
     const [aiCaptions, setAiCaptions] = useState<string[]>([]);
@@ -601,12 +608,12 @@ export default function Show({
                                 </div>
                             )}
                             <div className="pt-2 flex flex-col sm:flex-row gap-3">
-                                {campaign.is_premium && Number(campaign.price || 0) > 0 && !hasPurchased ? (
+                                {campaign.is_premium && !hasPurchased ? (
                                     <button
                                         type="button"
                                         onClick={() => {
                                             if (!auth?.user) {
-                                                router.visit('/login');
+                                                router.visit(`/login?redirect=${encodeURIComponent(`/campaigns/${campaign.slug}`)}`);
                                                 return;
                                             }
                                             setBuyModalOpen(true);
@@ -1250,38 +1257,17 @@ export default function Show({
 
                         <div className="space-y-2">
                             <label className="text-xs font-extrabold text-slate-700 block">পেমেন্ট মাধ্যম নির্বাচন করুন</label>
-                            {[
-                                { id: 'bkash', label: 'bKash পেমেন্ট', enabled: Boolean(enabledGateways?.bkash) },
-                                { id: 'wallet', label: `ওয়ালেট ব্যালেন্স (৳${Math.round(Number(auth?.user?.wallet_balance || 0))})`, enabled: Boolean(enabledGateways?.wallet) },
-                                { id: 'nagad', label: 'Nagad', enabled: Boolean(enabledGateways?.nagad) },
-                                { id: 'rocket', label: 'Rocket', enabled: Boolean(enabledGateways?.rocket) },
-                                { id: 'sslcommerz', label: 'SSLCommerz (কার্ড/ব্যাংক)', enabled: Boolean(enabledGateways?.sslcommerz) },
-                            ]
-                                .filter((g) => g.enabled)
-                                .map((gw) => (
-                                    <label
-                                        key={gw.id}
-                                        className={`flex items-center gap-3 p-3 rounded-2xl border cursor-pointer text-xs font-bold ${
-                                            selectedGateway === gw.id
-                                                ? 'border-brand-600 bg-brand-50 text-brand-900'
-                                                : 'border-slate-200 text-slate-700 hover:bg-slate-50'
-                                        }`}
-                                    >
-                                        <input
-                                            type="radio"
-                                            name="campaign_gateway"
-                                            value={gw.id}
-                                            checked={selectedGateway === gw.id}
-                                            onChange={() => setSelectedGateway(gw.id)}
-                                        />
-                                        <span>{gw.label}</span>
-                                    </label>
-                                ))}
+                            <PaymentGatewaySelector
+                                options={gatewayOptions}
+                                value={selectedGateway}
+                                onChange={setSelectedGateway}
+                                variant="list"
+                            />
                         </div>
 
                         <button
                             type="button"
-                            disabled={checkingOut}
+                            disabled={checkingOut || enabledGatewayCount === 0}
                             onClick={() => {
                                 setCheckingOut(true);
                                 router.post(

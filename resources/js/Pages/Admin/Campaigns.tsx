@@ -525,11 +525,18 @@ export default function AdminCampaigns({
                                                         type="button"
                                                         disabled={busyId === c.id}
                                                         onClick={() => {
+                                                            const nextPrice =
+                                                                priceDrafts[c.id] && Number(priceDrafts[c.id]) > 0
+                                                                    ? priceDrafts[c.id]
+                                                                    : String(Math.max(1, Math.round(Number(c.price || 30))));
                                                             if (!c.is_premium) {
                                                                 setPriceDrafts((prev) => ({
                                                                     ...prev,
-                                                                    [c.id]: prev[c.id] && Number(prev[c.id]) > 0 ? prev[c.id] : String(Math.max(1, Math.round(Number(c.price || 30)))),
+                                                                    [c.id]: nextPrice,
                                                                 }));
+                                                                handleSavePricing(c, true, nextPrice);
+                                                            } else {
+                                                                setPriceDrafts((prev) => ({ ...prev, [c.id]: nextPrice }));
                                                                 setEditingPriceId(c.id);
                                                             }
                                                         }}
@@ -715,14 +722,18 @@ export default function AdminCampaigns({
                                                                     type="button"
                                                                     disabled={busyId === c.id}
                                                                     onClick={() => {
+                                                                        const nextPrice =
+                                                                            priceDrafts[c.id] && Number(priceDrafts[c.id]) > 0
+                                                                                ? priceDrafts[c.id]
+                                                                                : String(Math.max(1, Math.round(Number(c.price || 30))));
                                                                         if (!c.is_premium) {
                                                                             setPriceDrafts((prev) => ({
                                                                                 ...prev,
-                                                                                [c.id]:
-                                                                                    prev[c.id] && Number(prev[c.id]) > 0
-                                                                                        ? prev[c.id]
-                                                                                        : String(Math.max(1, Math.round(Number(c.price || 30)))),
+                                                                                [c.id]: nextPrice,
                                                                             }));
+                                                                            handleSavePricing(c, true, nextPrice);
+                                                                        } else {
+                                                                            setPriceDrafts((prev) => ({ ...prev, [c.id]: nextPrice }));
                                                                             setEditingPriceId(c.id);
                                                                         }
                                                                     }}

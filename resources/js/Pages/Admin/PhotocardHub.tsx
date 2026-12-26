@@ -325,7 +325,7 @@ export default function PhotocardHub({
         openweather_api_key: gatewayConfig.openweather_api_key || '',
         sslcommerz_store_id: gatewayConfig.sslcommerz_store_id || '',
         sslcommerz_store_password: '',
-        payment_sandbox_mode: gatewayConfig.payment_sandbox_mode ?? true,
+        payment_sandbox_mode: gatewayConfig.payment_sandbox_mode ?? false,
         referral_commission_percent: gatewayConfig.referral_commission_percent ?? 20,
         trial_days_default: gatewayConfig.trial_days_default ?? 5,
         trial_days_referred: gatewayConfig.trial_days_referred ?? 7,
@@ -1035,7 +1035,7 @@ export default function PhotocardHub({
                             <div>
                                 <h2 className="text-sm font-extrabold text-slate-900">পেমেন্ট গেটওয়ে চালু / বন্ধ কন্ট্রোল (সাইটে দৃশ্যমানতা)</h2>
                                 <p className="text-xs text-slate-500 mt-0.5">
-                                    যেই গেটওয়েগুলো বন্ধ (OFF) থাকবে, সেগুলো প্রাইসিং, প্যাক ক্রয় ও ওয়ালেট ডিপোজিট পেজে দেখাবে না।
+                                    যেই গেটওয়েগুলো চালু (ON) থাকবে, সেগুলো দিয়ে ইউজার পেমেন্ট করতে পারবেন (বর্তমানে bKash রানিং)। বন্ধ গেটওয়েগুলো চেকআউটে &quot;বন্ধ (API নেই)&quot; হিসেবে দেখাবে।
                                 </p>
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">

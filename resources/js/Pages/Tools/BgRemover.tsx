@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { removeBackground } from '@imgly/background-removal';
@@ -17,6 +17,9 @@ interface Campaign {
     title: string;
     title_bn?: string;
     slug: string;
+    creator_id?: number;
+    is_premium?: boolean;
+    price?: number | string;
     category?: { id: number; name: string; name_bn?: string; slug: string };
     creator?: { id: number; name: string };
     primary_frame_url?: string;
@@ -44,6 +47,18 @@ export default function BgRemover({
     enableAiBgRemoval = true,
 }: BgRemoverProps) {
     const { language, t } = useLanguage();
+    const { auth } = usePage().props as any;
+    const currentUser = auth?.user;
+    const isAdminUser = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
+    const purchasedCampaignIds: number[] = Array.isArray(currentUser?.purchased_campaign_ids) ? currentUser.purchased_campaign_ids : [];
+
+    const hasCampaignAccess = (camp: Campaign): boolean => {
+        const isPaid = Boolean(camp.is_premium) || Number(camp.price || 0) > 0;
+        if (!isPaid) return true;
+        if (!currentUser) return false;
+        if (isAdminUser || Number(currentUser.id) === Number(camp.creator_id || camp.creator?.id)) return true;
+        return purchasedCampaignIds.includes(camp.id);
+    };
 
     // Image & Processing States
     const [userImage, setUserImage] = useState<HTMLImageElement | null>(null);
@@ -654,6 +669,11 @@ export default function BgRemover({
                 cutoutDataUrl,
                 originalDataUrl,
             });
+
+            if (!hasCampaignAccess(campaign)) {
+                router.visit(`/campaigns/${campaign.slug}`);
+                return;
+            }
 
             // Redirect to Campaign Editor with studio flag
             router.visit(`/campaigns/${campaign.slug}/editor?from_studio=1`);
@@ -1444,6 +1464,11 @@ export default function BgRemover({
                                                             {language === 'bn' ? (camp.category.name_bn || camp.category.name) : camp.category.name}
                                                         </span>
                                                     )}
+                                                    {(camp.is_premium || Number(camp.price || 0) > 0) && !hasCampaignAccess(camp) && (
+                                                        <span className="absolute top-2 right-2 bg-amber-400 text-slate-950 px-2 py-0.5 rounded-md text-[9px] font-black shadow-2xs inline-flex items-center gap-0.5">
+                                                            <Lock className="w-2.5 h-2.5" /> PRO · ৳{Math.round(Number(camp.price || 30))}
+                                                        </span>
+                                                    )}
                                                 </div>
 
                                                 {/* Details */}
@@ -1456,7 +1481,11 @@ export default function BgRemover({
                                                             {camp.creator?.name || 'ATRBD'}
                                                         </span>
                                                         <span className="font-bold text-purple-600 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform">
-                                                            <span>{language === 'bn' ? 'বসান' : 'Apply'}</span>
+                                                            <span>
+                                                                {(camp.is_premium || Number(camp.price || 0) > 0) && !hasCampaignAccess(camp)
+                                                                    ? (language === 'bn' ? 'কিনে ব্যবহার করুন' : 'Unlock PRO')
+                                                                    : (language === 'bn' ? 'বসান' : 'Apply')}
+                                                            </span>
                                                             <ArrowRight className="w-3 h-3" />
                                                         </span>
                                                     </div>

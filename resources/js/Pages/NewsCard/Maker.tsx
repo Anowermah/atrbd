@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { BANGLA_FONT_OPTIONS } from '@/lib/canvasTextHelpers';
@@ -7,7 +7,7 @@ import { NewsCardPayload, NewsCardTemplateConfig, renderNewsCardToCanvas } from 
 import { QRCodeCanvas } from 'qrcode.react';
 import {
     Link2, Upload, Sparkles, Type, Heart, Download, Package, Video,
-    X, ChevronLeft, ChevronRight, QrCode, Palette, Layers, Loader2, Trash2, Check
+    X, ChevronLeft, ChevronRight, QrCode, Palette, Layers, Loader2, Trash2, Check, Lock, Crown
 } from 'lucide-react';
 
 interface BrandProps {
@@ -26,22 +26,27 @@ interface MakerProps {
     brand: BrandProps | null;
     favoriteIds: number[];
     guestQuota: { used: number; limit: number; isAuthenticated: boolean };
+    hasActivePro?: boolean;
+    freeCardsRemaining?: number | null;
 }
 
 function TemplatePreviewCard({
     template,
     payload,
     isFavorite,
+    canUsePro,
     onToggleFavorite,
     onSelect,
 }: {
     template: NewsCardTemplateConfig;
     payload: NewsCardPayload;
     isFavorite: boolean;
+    canUsePro: boolean;
     onToggleFavorite: (id: number) => void;
     onSelect: () => void;
 }) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
+    const isLocked = Boolean(template.is_premium) && !canUsePro;
 
     useEffect(() => {
         if (canvasRef.current) {
@@ -53,16 +58,23 @@ function TemplatePreviewCard({
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col">
             <div onClick={onSelect} className="cursor-pointer bg-slate-100 relative group">
                 <canvas ref={canvasRef} className="w-full h-auto block" />
+                {template.is_premium && (
+                    <span className="absolute top-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shadow-sm">
+                        <Lock className="w-2.5 h-2.5" /> PRO
+                    </span>
+                )}
                 <div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/20 transition-colors flex items-center justify-center">
                     <span className="opacity-0 group-hover:opacity-100 transition-opacity px-3 py-1.5 rounded-xl bg-white text-slate-900 text-xs font-extrabold shadow-md">
-                        বড় করে দেখুন / ডাউনলোড
+                        {isLocked ? 'প্রিভিউ / PRO আনলক' : 'বড় করে দেখুন / ডাউনলোড'}
                     </span>
                 </div>
             </div>
             <div className="p-3 flex items-center justify-between gap-2 border-t border-slate-100">
                 <div className="min-w-0">
                     <p className="text-xs font-bold text-slate-900 truncate">{template.name_bn || template.name}</p>
-                    <p className="text-[10px] text-slate-500 uppercase">{template.category}</p>
+                    <p className="text-[10px] text-slate-500 uppercase">
+                        {template.category}{template.is_premium ? ' · PRO' : ''}
+                    </p>
                 </div>
                 <button
                     type="button"
@@ -83,10 +95,17 @@ function getCsrfToken(): string {
     return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 }
 
-export default function NewsCardMaker({ templates, brand, favoriteIds: initialFavs, guestQuota }: MakerProps) {
+export default function NewsCardMaker({
+    templates,
+    brand,
+    favoriteIds: initialFavs,
+    guestQuota,
+    hasActivePro = false,
+    freeCardsRemaining = null,
+}: MakerProps) {
     const { language } = useLanguage();
     const { auth, platform_settings } = usePage().props as any;
-    const isProOrAdmin = Boolean(auth?.user?.is_pro || auth?.user?.role === 'admin' || auth?.user?.role === 'super_admin');
+    const isProOrAdmin = Boolean(hasActivePro || auth?.user?.is_pro || auth?.user?.role === 'admin' || auth?.user?.role === 'super_admin');
     const freeWatermarkEnabled = platform_settings?.enable_free_watermark !== false;
     const freeWatermarkText = (platform_settings?.free_watermark_text || 'atrbd.com') as string;
 
@@ -132,6 +151,7 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
     const [designFilter, setDesignFilter] = useState<'all' | 'favorites' | 'no_photo'>('all');
     const [modalIndex, setModalIndex] = useState<number | null>(null);
     const [guestUsed, setGuestUsed] = useState(guestQuota.used);
+    const [freeCardsLeft, setFreeCardsLeft] = useState<number | null>(freeCardsRemaining ?? null);
     const [isZipDownloading, setIsZipDownloading] = useState(false);
     const [statusMsg, setStatusMsg] = useState('');
 
@@ -319,8 +339,16 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
     }, [modalIndex, filteredTemplates, payload]);
 
     const handleDownloadSingle = async (tpl: NewsCardTemplateConfig) => {
+        if (tpl.is_premium && !isProOrAdmin) {
+            setStatusMsg(language === 'bn' ? 'এই PRO ডিজাইনটি ব্যবহার করতে আপনার প্রিমিয়াম (PRO) প্ল্যান প্রয়োজন।' : 'PRO plan required for this template.');
+            return;
+        }
         if (!guestQuota.isAuthenticated && guestUsed >= guestQuota.limit) {
             setStatusMsg(language === 'bn' ? 'গেস্ট হিসেবে ২টি ফ্রি কার্ড শেষ হয়েছে। আনলিমিটেড ডাউনলোডের জন্য লগইন করুন।' : 'Guest limit reached (2 cards). Please log in.');
+            return;
+        }
+        if (guestQuota.isAuthenticated && !isProOrAdmin && freeCardsLeft !== null && freeCardsLeft <= 0) {
+            setStatusMsg(language === 'bn' ? 'আপনার ফ্রি নিউজ কার্ড কোটা শেষ হয়ে গেছে। আনলিমিটেড কার্ড তৈরি করতে PRO প্ল্যান নিন।' : 'Free news card quota exhausted. Upgrade to PRO.');
             return;
         }
 
@@ -332,6 +360,7 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                Accept: 'application/json',
                 'X-CSRF-TOKEN': getCsrfToken(),
             },
             body: JSON.stringify({
@@ -345,12 +374,13 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                 rendered_base64: dataUrl,
             }),
         });
-        const res = await resp.json();
+        const res = await resp.json().catch(() => ({}));
         if (!resp.ok || !res.success) {
             setStatusMsg(res.message || 'ডাউনলোডে সমস্যা হয়েছে');
             return;
         }
         if (typeof res.guest_used === 'number') setGuestUsed(res.guest_used);
+        if (typeof res.free_cards_remaining === 'number') setFreeCardsLeft(res.free_cards_remaining);
 
         const a = document.createElement('a');
         a.href = dataUrl;
@@ -360,12 +390,22 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
 
     const handleBulkZipDownload = async () => {
         if (!guestQuota.isAuthenticated) {
-            alert(language === 'bn' ? 'বাল্ক ZIP ডাউনলোডের জন্য ফ্রি লগইন করুন।' : 'Please log in for bulk ZIP download.');
+            router.visit('/login?redirect=/news-card/maker');
+            return;
+        }
+        const eligibleTemplates = isProOrAdmin ? filteredTemplates : filteredTemplates.filter((t) => !t.is_premium);
+        if (eligibleTemplates.length === 0) {
+            setStatusMsg('বাল্ক ZIP ডাউনলোডের জন্য কোনো ফ্রি টেমপ্লেট নেই — PRO প্ল্যান আনলক করুন।');
+            return;
+        }
+        if (!isProOrAdmin && freeCardsLeft !== null && freeCardsLeft <= 0) {
+            setStatusMsg('আপনার ফ্রি নিউজ কার্ড কোটা শেষ হয়ে গেছে। আনলিমিটেড ডাউনলোডের জন্য PRO প্ল্যান নিন।');
             return;
         }
         setIsZipDownloading(true);
         try {
-            const batch = filteredTemplates.slice(0, 8).map((tpl) => {
+            const chosen = eligibleTemplates.slice(0, 8);
+            const batch = chosen.map((tpl) => {
                 const c = document.createElement('canvas');
                 renderNewsCardToCanvas(c, tpl, payload);
                 return {
@@ -378,11 +418,19 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
+                    Accept: 'application/json',
                     'X-CSRF-TOKEN': getCsrfToken(),
                 },
-                body: JSON.stringify({ cards: batch }),
+                body: JSON.stringify({
+                    cards: batch,
+                    template_ids: chosen.map((t) => t.id),
+                }),
             });
-            if (!resp.ok) throw new Error('ZIP failed');
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => ({}));
+                setStatusMsg(err?.message || 'ZIP ডাউনলোড করা যায়নি।');
+                return;
+            }
             const blob = await resp.blob();
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -425,8 +473,19 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                         </button>
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs">
-                        {!guestQuota.isAuthenticated && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {isProOrAdmin ? (
+                            <span className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 font-extrabold inline-flex items-center gap-1">
+                                <Crown className="w-3.5 h-3.5" /> PRO আনলিমিটেড
+                            </span>
+                        ) : guestQuota.isAuthenticated && freeCardsLeft !== null ? (
+                            <Link
+                                href="/pricing"
+                                className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-bold hover:bg-amber-100"
+                            >
+                                ফ্রি কার্ড বাকি: {freeCardsLeft}টি · PRO নিন
+                            </Link>
+                        ) : (
                             <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-bold">
                                 {language === 'bn' ? `ফ্রি কোটা: ${guestUsed}/${guestQuota.limit}` : `Guest: ${guestUsed}/${guestQuota.limit}`}
                             </span>
@@ -442,9 +501,16 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                 </div>
 
                 {statusMsg && (
-                    <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-bold flex items-center justify-between">
+                    <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
                         <span>{statusMsg}</span>
-                        <button type="button" onClick={() => setStatusMsg('')}><X className="w-4 h-4" /></button>
+                        <div className="flex items-center gap-2">
+                            {(statusMsg.includes('PRO') || statusMsg.includes('কোটা') || statusMsg.includes('প্রিমিয়াম')) && (
+                                <Link href="/pricing" className="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 font-black">
+                                    PRO প্ল্যান দেখুন
+                                </Link>
+                            )}
+                            <button type="button" onClick={() => setStatusMsg('')}><X className="w-4 h-4" /></button>
+                        </div>
                     </div>
                 )}
 
@@ -712,6 +778,7 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                                         template={templates[0]}
                                         payload={payload}
                                         isFavorite={favoriteIds.includes(templates[0].id)}
+                                        canUsePro={isProOrAdmin}
                                         onToggleFavorite={handleToggleFavorite}
                                         onSelect={() => setStep(2)}
                                     />
@@ -769,6 +836,7 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                                     template={tpl}
                                     payload={payload}
                                     isFavorite={favoriteIds.includes(tpl.id)}
+                                    canUsePro={isProOrAdmin}
                                     onToggleFavorite={handleToggleFavorite}
                                     onSelect={() => setModalIndex(idx)}
                                 />
@@ -814,14 +882,24 @@ export default function NewsCardMaker({ templates, brand, favoriteIds: initialFa
                                 </button>
                             </div>
                             <div className="p-4 flex items-center gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => handleDownloadSingle(activeModalTemplate)}
-                                    className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                                >
-                                    <Download className="w-4 h-4" />
-                                    <span>ডাউনলোড (PNG)</span>
-                                </button>
+                                {activeModalTemplate.is_premium && !isProOrAdmin ? (
+                                    <Link
+                                        href="/pricing"
+                                        className="flex-1 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-black flex items-center justify-center gap-1.5"
+                                    >
+                                        <Lock className="w-4 h-4" />
+                                        <span>PRO প্ল্যান দিয়ে আনলক করুন</span>
+                                    </Link>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDownloadSingle(activeModalTemplate)}
+                                        className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                                    >
+                                        <Download className="w-4 h-4" />
+                                        <span>ডাউনলোড (PNG)</span>
+                                    </button>
+                                )}
                                 <Link
                                     href={`/news-card/video?headline=${encodeURIComponent(headline)}`}
                                     className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5"

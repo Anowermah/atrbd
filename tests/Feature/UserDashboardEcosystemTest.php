@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\KycVerification;
 use App\Models\PaymentTransaction;
+use App\Models\PlatformSetting;
 use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\UserNotification;
@@ -32,6 +33,8 @@ class UserDashboardEcosystemTest extends TestCase
 
     public function test_wallet_deposit_kyc_verification_and_withdrawal_flow(): void
     {
+        PlatformSetting::set('payment_sandbox_mode', true, 'boolean');
+
         $admin = User::factory()->create(['role' => 'admin']);
         $user = User::factory()->create(['wallet_balance' => 0, 'kyc_status' => 'unverified']);
 
@@ -48,7 +51,7 @@ class UserDashboardEcosystemTest extends TestCase
         $this->actingAs($user)->post('/payments/callback/bkash', [
             'tx' => $tx->transaction_id,
             'result' => 'success',
-        ])->assertRedirect(route('pricing'));
+        ])->assertRedirect(route('dashboard'));
         $this->assertEquals(0.0, (float) $user->fresh()->wallet_balance);
 
         // Callback with valid sandbox token succeeds in sandbox mode
@@ -109,6 +112,8 @@ class UserDashboardEcosystemTest extends TestCase
 
     public function test_referral_registration_and_twenty_percent_commission_on_purchase(): void
     {
+        PlatformSetting::set('payment_sandbox_mode', true, 'boolean');
+
         $referrer = User::factory()->create(['wallet_balance' => 0]);
         $code = $referrer->ensureReferralCode();
 

@@ -18,8 +18,13 @@ class AuthenticatedSessionController extends Controller
     /**
      * Display the login view.
      */
-    public function create(): Response
+    public function create(Request $request): Response
     {
+        $intended = trim((string) $request->query('redirect', ''));
+        if ($intended !== '' && str_starts_with($intended, '/') && ! str_starts_with($intended, '//')) {
+            redirect()->setIntendedUrl($intended);
+        }
+
         return Inertia::render('Auth/Login', [
             'canResetPassword' => Route::has('password.request'),
             'status' => session('status'),

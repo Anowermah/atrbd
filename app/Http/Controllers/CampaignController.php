@@ -1121,7 +1121,7 @@ class CampaignController extends Controller
      */
     private function userCanUseCampaign(Campaign $campaign): bool
     {
-        if (! $campaign->is_premium || (float) $campaign->price <= 0) {
+        if (! $campaign->is_premium && (float) $campaign->price <= 0) {
             return true;
         }
 

@@ -8,10 +8,10 @@ use App\Models\CampaignSupporter;
 use App\Models\DesignResource;
 use App\Models\KycVerification;
 use App\Models\PlatformSetting;
+use App\Models\PurchasedItem;
 use App\Models\Report;
 use App\Models\SupportTicket;
 use App\Models\UserNotification;
-use App\Models\UserSubscription;
 use App\Models\WalletTransaction;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -51,19 +51,27 @@ class HandleInertiaRequests extends Middleware
                         return null;
                     }
                     $arr = $u->toArray();
-                    $isPro = $u->isAdmin();
-                    if (! $isPro && Schema::hasTable('user_subscriptions')) {
+                    $isPro = false;
+                    $purchasedCampaignIds = [];
+
+                    try {
+                        $isPro = $u->hasActiveProSubscription();
+                    } catch (\Throwable) {
+                    }
+
+                    if (Schema::hasTable('purchased_items')) {
                         try {
-                            $isPro = UserSubscription::where('user_id', $u->id)
-                                ->where('status', 'active')
-                                ->where(function ($q) {
-                                    $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
-                                })
-                                ->exists();
+                            $purchasedCampaignIds = PurchasedItem::where('user_id', $u->id)
+                                ->where('purchasable_type', Campaign::class)
+                                ->pluck('purchasable_id')
+                                ->map(fn ($id) => (int) $id)
+                                ->all();
                         } catch (\Throwable) {
                         }
                     }
+
                     $arr['is_pro'] = $isPro;
+                    $arr['purchased_campaign_ids'] = $purchasedCampaignIds;
 
                     return $arr;
                 },

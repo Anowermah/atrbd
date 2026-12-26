@@ -651,7 +651,9 @@ class AdminController extends Controller implements HasMiddleware
 
         $campaign = Campaign::findOrFail($id);
         $isPremium = (bool) $validated['is_premium'];
-        $price = $isPremium ? max(1, (float) ($validated['price'] ?? $campaign->price ?: 30)) : 0.0;
+        $requestedPrice = (float) ($validated['price'] ?? 0);
+        $fallbackPrice = (float) $campaign->price > 0 ? (float) $campaign->price : 30.0;
+        $price = $isPremium ? max(1, $requestedPrice > 0 ? $requestedPrice : $fallbackPrice) : 0.0;
 
         $campaign->update([
             'is_premium' => $isPremium,

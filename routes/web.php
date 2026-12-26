@@ -65,6 +65,7 @@ Route::post('/api/news-card/favorite', [NewsCardController::class, 'toggleFavori
 Route::post('/api/news-card/save', [NewsCardController::class, 'storeCard'])->name('api.news-card.save')->middleware('throttle:40,1');
 Route::post('/api/news-card/download-zip', [NewsCardController::class, 'downloadZip'])->name('api.news-card.download-zip')->middleware('throttle:20,1');
 Route::post('/api/news-card/ai-script', [NewsAutomationController::class, 'generateAiScript'])->name('api.news-card.ai-script')->middleware('throttle:30,1');
+Route::post('/api/news-card/consume-reel', [NewsAutomationController::class, 'consumeReelQuota'])->middleware(['auth', 'throttle:30,1'])->name('api.news-card.consume-reel');
 Route::post('/api/v1/news-card/webhook', [NewsAutomationController::class, 'webhookGenerate'])->name('api.news-card.webhook')->middleware('throttle:60,1');
 
 Route::middleware(['auth'])->group(function () {
@@ -93,6 +94,7 @@ Route::post('/api/coupons/validate', [PaymentController::class, 'validateCoupon'
 Route::get('/news-card/pricing', fn () => redirect()->route('pricing'));
 Route::get('/news-card/buy-pack', [PaymentController::class, 'buyPack'])->name('news-card.buy-pack');
 Route::middleware(['auth'])->group(function () {
+    Route::get('/checkout', fn () => redirect()->route('pricing'));
     Route::post('/checkout', [PaymentController::class, 'checkout'])->name('checkout');
     Route::get('/payments/sandbox/{tx}', [PaymentController::class, 'sandboxCheckout'])->name('payments.sandbox');
 });
