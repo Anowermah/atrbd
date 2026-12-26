@@ -23,7 +23,22 @@
     --ui-font-scale: 100;
     --brand-primary: #0a6b0a;
     --brand-secondary: #047857;
+    --brand-hover: #064e06;
+    --brand-50: #f0fdf4;
+    --brand-100: #dcfce7;
+    --brand-200: #bbf7d0;
+    --brand-300: #86efac;
     --ui-text-color: #0f172a;
+}
+
+@supports (color: color-mix(in srgb, red 50%, white)) {
+    :root {
+        --brand-hover: color-mix(in srgb, var(--brand-primary, #0a6b0a) 82%, #000000);
+        --brand-50: color-mix(in srgb, var(--brand-primary, #0a6b0a) 8%, #ffffff);
+        --brand-100: color-mix(in srgb, var(--brand-primary, #0a6b0a) 15%, #ffffff);
+        --brand-200: color-mix(in srgb, var(--brand-primary, #0a6b0a) 26%, #ffffff);
+        --brand-300: color-mix(in srgb, var(--brand-primary, #0a6b0a) 42%, #ffffff);
+    }
 }
 
 html {
@@ -66,6 +81,11 @@ body {
     color: var(--ui-text-color, #0f172a);
 }
 
+button:disabled,
+[role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+}
+
 @layer utilities {
     .bg-mint-dots {
         background-color: #f0fdf4;
@@ -74,41 +94,150 @@ body {
     }
 
     .emerald-gradient {
-        background: linear-gradient(135deg, var(--brand-primary, #0a6b0a) 0%, var(--brand-secondary, #047857) 100%) !important;
+        background: linear-gradient(135deg, var(--brand-primary, #0a6b0a) 0%, var(--brand-secondary, #047857) 100%);
     }
 }
 
-/* Dynamic Theme Color Overrides across the entire UI (light mode) */
-html:not(.dark) .text-brand-600,
-html:not(.dark) .text-brand-700 {
-    color: var(--brand-primary, #0a6b0a) !important;
+/* Tactile hover/active states for primary gradient buttons and links */
+a.emerald-gradient,
+button.emerald-gradient,
+label.emerald-gradient {
+    transition: filter 160ms ease, transform 160ms ease, box-shadow 160ms ease, opacity 160ms ease;
 }
 
-html:not(.dark) .bg-brand-600,
-html:not(.dark) .bg-brand-500 {
-    background-color: var(--brand-primary, #0a6b0a) !important;
+a.emerald-gradient:hover:not(:disabled),
+button.emerald-gradient:hover:not(:disabled),
+label.emerald-gradient:hover {
+    filter: brightness(1.08);
+    box-shadow: 0 8px 22px -6px rgba(10, 107, 10, 0.35);
 }
 
-html:not(.dark) .border-brand-600 {
-    border-color: var(--brand-primary, #0a6b0a) !important;
+@supports (color: color-mix(in srgb, red 50%, white)) {
+    a.emerald-gradient:hover:not(:disabled),
+    button.emerald-gradient:hover:not(:disabled),
+    label.emerald-gradient:hover {
+        box-shadow: 0 8px 22px -6px color-mix(in srgb, var(--brand-primary, #0a6b0a) 48%, transparent);
+    }
 }
 
-html:not(.dark) .text-slate-900,
-html:not(.dark) .text-gray-900 {
-    color: var(--ui-text-color, #0f172a) !important;
+a.emerald-gradient:active:not(:disabled),
+button.emerald-gradient:active:not(:disabled),
+label.emerald-gradient:active {
+    filter: brightness(0.95);
 }
 
-html:not(.dark) .text-slate-800,
-html:not(.dark) .text-gray-800,
-html:not(.dark) .text-slate-700,
-html:not(.dark) .text-gray-700 {
-    color: color-mix(in srgb, var(--ui-text-color, #0f172a) 88%, transparent) !important;
+/* ==========================================================================
+   Dynamic Theme Color Overrides (Light Mode)
+   Uses :where() with NO !important so specificity matches Tailwind (0,1,0).
+   This guarantees hover:text-white, group-hover:text-white, hover:bg-*,
+   and focus:* utilities ALWAYS win cleanly on every button and link.
+   ========================================================================== */
+
+:where(html:not(.dark)) .text-brand-600,
+:where(html:not(.dark)) .text-brand-700,
+:where(html:not(.dark)) .text-brand-800 {
+    color: var(--brand-primary, #0a6b0a);
 }
 
-html:not(.dark) .text-slate-600,
-html:not(.dark) .text-gray-600 {
-    color: color-mix(in srgb, var(--ui-text-color, #0f172a) 72%, transparent) !important;
+:where(html:not(.dark)) .hover\:text-brand-600:hover,
+:where(html:not(.dark)) .hover\:text-brand-700:hover,
+:where(html:not(.dark)) .hover\:text-brand-800:hover,
+:where(html:not(.dark)) .group:hover .group-hover\:text-brand-600,
+:where(html:not(.dark)) .group:hover .group-hover\:text-brand-700 {
+    color: var(--brand-primary, #0a6b0a);
 }
+
+:where(html:not(.dark)) .bg-brand-50 {
+    background-color: var(--brand-50, #f0fdf4);
+}
+
+:where(html:not(.dark)) .bg-brand-100 {
+    background-color: var(--brand-100, #dcfce7);
+}
+
+:where(html:not(.dark)) .bg-brand-500,
+:where(html:not(.dark)) .bg-brand-600 {
+    background-color: var(--brand-primary, #0a6b0a);
+}
+
+:where(html:not(.dark)) .bg-brand-700 {
+    background-color: var(--brand-hover, #064e06);
+}
+
+:where(html:not(.dark)) .hover\:bg-brand-50:hover,
+:where(html:not(.dark)) .group:hover .group-hover\:bg-brand-50 {
+    background-color: var(--brand-50, #f0fdf4);
+}
+
+:where(html:not(.dark)) .hover\:bg-brand-100:hover,
+:where(html:not(.dark)) .group:hover .group-hover\:bg-brand-100 {
+    background-color: var(--brand-100, #dcfce7);
+}
+
+:where(html:not(.dark)) .hover\:bg-brand-600:hover,
+:where(html:not(.dark)) .group:hover .group-hover\:bg-brand-600 {
+    background-color: var(--brand-primary, #0a6b0a);
+}
+
+:where(html:not(.dark)) .hover\:bg-brand-700:hover,
+:where(html:not(.dark)) .group:hover .group-hover\:bg-brand-700,
+:where(html:not(.dark)) .bg-brand-500.hover\:bg-brand-600:hover,
+:where(html:not(.dark)) .bg-brand-600.hover\:bg-brand-700:hover {
+    background-color: var(--brand-hover, #064e06);
+}
+
+:where(html:not(.dark)) .border-brand-300,
+:where(html:not(.dark)) .hover\:border-brand-300:hover {
+    border-color: var(--brand-300, #86efac);
+}
+
+:where(html:not(.dark)) .border-brand-400,
+:where(html:not(.dark)) .hover\:border-brand-400:hover,
+:where(html:not(.dark)) .border-brand-500,
+:where(html:not(.dark)) .hover\:border-brand-500:hover,
+:where(html:not(.dark)) .border-brand-600,
+:where(html:not(.dark)) .group:hover .group-hover\:border-brand-600,
+:where(html:not(.dark)) .focus\:border-brand-500:focus {
+    border-color: var(--brand-primary, #0a6b0a);
+}
+
+:where(html:not(.dark)) .focus\:ring-brand-500:focus {
+    --tw-ring-color: var(--brand-primary, #0a6b0a);
+}
+
+/* Dynamic Light-Mode Text Color (zero extra specificity so hover:text-* always works) */
+:where(html:not(.dark)) .text-slate-900,
+:where(html:not(.dark)) .text-gray-900 {
+    color: var(--ui-text-color, #0f172a);
+}
+
+@supports (color: color-mix(in srgb, red 50%, white)) {
+    :where(html:not(.dark)) .bg-brand-50\/70,
+    :where(html:not(.dark)) .hover\:bg-brand-50\/70:hover {
+        background-color: color-mix(in srgb, var(--brand-primary, #0a6b0a) 6%, #ffffff);
+    }
+
+    :where(html:not(.dark)) .bg-brand-50\/80,
+    :where(html:not(.dark)) .hover\:bg-brand-50\/80:hover {
+        background-color: color-mix(in srgb, var(--brand-primary, #0a6b0a) 8%, #ffffff);
+    }
+
+    :where(html:not(.dark)) .text-slate-800,
+    :where(html:not(.dark)) .text-gray-800,
+    :where(html:not(.dark)) .text-slate-700,
+    :where(html:not(.dark)) .text-gray-700 {
+        color: color-mix(in srgb, var(--ui-text-color, #0f172a) 88%, transparent);
+    }
+
+    :where(html:not(.dark)) .text-slate-600,
+    :where(html:not(.dark)) .text-gray-600 {
+        color: color-mix(in srgb, var(--ui-text-color, #0f172a) 72%, transparent);
+    }
+}
+
+/* ==========================================================================
+   Dark Mode Overrides (Uses :where() so button hover states work cleanly)
+   ========================================================================== */
 
 html.dark body {
     background-color: #020617;
@@ -116,41 +245,68 @@ html.dark body {
 }
 
 html.dark .bg-mint-dots {
-    background-color: #020617 !important;
-    background-image: radial-gradient(rgba(16, 185, 129, 0.09) 1px, transparent 1px) !important;
+    background-color: #020617;
+    background-image: radial-gradient(rgba(16, 185, 129, 0.09) 1px, transparent 1px);
 }
 
-html.dark header,
-html.dark .bg-white {
-    background-color: #111827 !important;
+:where(html.dark) header,
+:where(html.dark) .bg-white {
+    background-color: #111827;
     color: #e2e8f0;
-    border-color: #1f2937 !important;
+    border-color: #1f2937;
 }
 
-html.dark .bg-\[\#F8F9FC\],
-html.dark .bg-\[\#f0fdf4\],
-html.dark .bg-slate-50,
-html.dark .bg-gray-50 {
-    background-color: #0f172a !important;
+:where(html.dark) .bg-\[\#F8F9FC\],
+:where(html.dark) .bg-\[\#f0fdf4\],
+:where(html.dark) .bg-slate-50,
+:where(html.dark) .bg-gray-50 {
+    background-color: #0f172a;
 }
 
-html.dark .bg-slate-100,
-html.dark .bg-gray-100 {
-    background-color: #1e293b !important;
+:where(html.dark) .bg-slate-100,
+:where(html.dark) .bg-gray-100 {
+    background-color: #1e293b;
 }
 
-html.dark .text-slate-900,
-html.dark .text-gray-900,
-html.dark .text-slate-800,
-html.dark .text-gray-800 {
-    color: #f1f5f9 !important;
+:where(html.dark button.bg-white:not(:disabled)):hover,
+:where(html.dark a.bg-white):hover {
+    background-color: #1e293b;
 }
 
-html.dark .text-slate-600,
-html.dark .text-slate-500,
-html.dark .text-gray-600,
-html.dark .text-gray-500 {
-    color: #94a3b8 !important;
+:where(html.dark) .hover\:bg-white:hover,
+:where(html.dark) .hover\:bg-slate-50:hover,
+:where(html.dark) .hover\:bg-slate-100:hover,
+:where(html.dark) .hover\:bg-gray-50:hover,
+:where(html.dark) .hover\:bg-gray-100:hover {
+    background-color: #1e293b;
+}
+
+:where(html.dark) .hover\:bg-brand-50:hover,
+:where(html.dark) .hover\:bg-brand-100:hover,
+:where(html.dark) .hover\:bg-emerald-50:hover,
+:where(html.dark) .hover\:bg-emerald-100:hover {
+    background-color: rgba(16, 185, 129, 0.16);
+}
+
+:where(html.dark) .text-brand-600,
+:where(html.dark) .text-brand-700 {
+    color: #4ade80;
+}
+
+:where(html.dark) .text-slate-900,
+:where(html.dark) .text-gray-900,
+:where(html.dark) .text-slate-800,
+:where(html.dark) .text-gray-800,
+:where(html.dark) .text-slate-700,
+:where(html.dark) .text-gray-700 {
+    color: #f1f5f9;
+}
+
+:where(html.dark) .text-slate-600,
+:where(html.dark) .text-slate-500,
+:where(html.dark) .text-gray-600,
+:where(html.dark) .text-gray-500 {
+    color: #94a3b8;
 }
 
 html.dark input:not([type="color"]),

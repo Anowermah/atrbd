@@ -3685,16 +3685,16 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                             <button
                                                 type="button"
                                                 onClick={() => setRotation((prev) => (prev + 90) % 360)}
-                                                className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200/80 rounded-xl transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap"
+                                                className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-brand-50 hover:text-brand-700 border border-slate-200/80 rounded-xl transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap"
                                                 title={t('rotateControls')}
                                             >
-                                                <RotateCw className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                                <RotateCw className="w-3.5 h-3.5 text-brand-600 shrink-0" />
                                                 <span>৯০°</span>
                                             </button>
 
                                             {/* Change Photo */}
-                                            <label className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200/80 rounded-xl cursor-pointer transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap">
-                                                <Upload className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                                            <label className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-brand-50 hover:text-brand-700 border border-slate-200/80 rounded-xl cursor-pointer transition-all active:scale-95 shadow-2xs shrink-0 whitespace-nowrap">
+                                                <Upload className="w-3.5 h-3.5 text-brand-600 shrink-0" />
                                                 <span>{language === 'bn' ? 'ছবি পরিবর্তন' : 'Change Photo'}</span>
                                                 <input
                                                     type="file"
@@ -3752,7 +3752,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     </>
                                 ) : (
                                     <div className="flex items-center justify-center pt-1">
-                                        <label className="flex items-center gap-2 px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs rounded-xl cursor-pointer transition-all active:scale-95 shadow-md shadow-purple-600/20">
+                                        <label className="flex items-center gap-2 px-5 py-2.5 emerald-gradient text-white font-extrabold text-xs rounded-xl cursor-pointer transition-all active:scale-95 shadow-md">
                                             <Upload className="w-4 h-4" />
                                             <span>{language === 'bn' ? '📷 আপনার ছবি নির্বাচন করুন' : '📷 Select Your Photo'}</span>
                                             <input

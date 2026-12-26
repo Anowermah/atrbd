@@ -61,70 +61,70 @@ export default function MobileBottomNav() {
                             <Link
                                 href="/admin"
                                 className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 min-w-0 ${
-                                    isActive('/admin', true) ? 'text-purple-700' : 'text-slate-500 hover:text-slate-800'
+                                    isActive('/admin', true) ? 'text-brand-700' : 'text-slate-500 hover:text-brand-700'
                                 }`}
                             >
-                                <div className={`p-1 rounded-xl transition-all ${isActive('/admin', true) ? 'bg-purple-100 text-purple-700' : ''}`}>
+                                <div className={`p-1 rounded-xl transition-all ${isActive('/admin', true) ? 'bg-brand-100 text-brand-700' : ''}`}>
                                     <LayoutDashboard className={`w-5 h-5 ${isActive('/admin', true) ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                 </div>
                                 <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
-                                    isActive('/admin', true) ? 'text-purple-700 font-black' : 'text-slate-500'
+                                    isActive('/admin', true) ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
-                                    Overview
+                                    ওভারভিউ
                                 </span>
                             </Link>
 
                             <Link
                                 href="/admin/users"
                                 className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 min-w-0 ${
-                                    isActive('/admin/users') ? 'text-purple-700' : 'text-slate-500 hover:text-slate-800'
+                                    isActive('/admin/users') ? 'text-brand-700' : 'text-slate-500 hover:text-brand-700'
                                 }`}
                             >
-                                <div className={`p-1 rounded-xl transition-all ${isActive('/admin/users') ? 'bg-purple-100 text-purple-700' : ''}`}>
+                                <div className={`p-1 rounded-xl transition-all ${isActive('/admin/users') ? 'bg-brand-100 text-brand-700' : ''}`}>
                                     <Users className={`w-5 h-5 ${isActive('/admin/users') ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                 </div>
                                 <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
-                                    isActive('/admin/users') ? 'text-purple-700 font-black' : 'text-slate-500'
+                                    isActive('/admin/users') ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
-                                    Users
+                                    ইউজার
                                 </span>
                             </Link>
 
                             <Link
                                 href="/admin/campaigns"
                                 className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 min-w-0 ${
-                                    isActive('/admin/campaigns') ? 'text-purple-700' : 'text-slate-500 hover:text-slate-800'
+                                    isActive('/admin/campaigns') ? 'text-brand-700' : 'text-slate-500 hover:text-brand-700'
                                 }`}
                             >
-                                <div className={`p-1 rounded-xl transition-all ${isActive('/admin/campaigns') ? 'bg-purple-100 text-purple-700' : ''}`}>
+                                <div className={`p-1 rounded-xl transition-all ${isActive('/admin/campaigns') ? 'bg-brand-100 text-brand-700' : ''}`}>
                                     <Layers className={`w-5 h-5 ${isActive('/admin/campaigns') ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                 </div>
                                 <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
-                                    isActive('/admin/campaigns') ? 'text-purple-700 font-black' : 'text-slate-500'
+                                    isActive('/admin/campaigns') ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
-                                    Campaigns
+                                    ফ্রেম
                                 </span>
                             </Link>
 
                             <Link
                                 href="/admin/settings"
                                 className={`flex flex-col items-center justify-center py-1 transition-all active:scale-90 min-w-0 ${
-                                    isActive('/admin/settings') ? 'text-purple-700' : 'text-slate-500 hover:text-slate-800'
+                                    isActive('/admin/settings') ? 'text-brand-700' : 'text-slate-500 hover:text-brand-700'
                                 }`}
                             >
-                                <div className={`p-1 rounded-xl transition-all ${isActive('/admin/settings') ? 'bg-purple-100 text-purple-700' : ''}`}>
+                                <div className={`p-1 rounded-xl transition-all ${isActive('/admin/settings') ? 'bg-brand-100 text-brand-700' : ''}`}>
                                     <Settings className={`w-5 h-5 ${isActive('/admin/settings') ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                 </div>
                                 <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
-                                    isActive('/admin/settings') ? 'text-purple-700 font-black' : 'text-slate-500'
+                                    isActive('/admin/settings') ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
-                                    Settings
+                                    সেটিংস
                                 </span>
                             </Link>
 
                             <Link
                                 href="/"
-                                className="flex flex-col items-center justify-center py-1 text-slate-500 hover:text-violet-600 transition-all active:scale-90 min-w-0"
+                                className="flex flex-col items-center justify-center py-1 text-slate-500 hover:text-brand-700 transition-all active:scale-90 min-w-0"
                             >
                                 <div className="p-1 rounded-xl">
                                     <ExternalLink className="w-5 h-5 text-slate-400 stroke-[1.8]" />
