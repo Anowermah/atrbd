@@ -35,12 +35,22 @@ Route::middleware('guest')->group(function () {
     Route::post('reset-password', [NewPasswordController::class, 'store'])
         ->name('password.store');
 
-    // Social Authentication (Google)
+    // Social Authentication (Google, Google One Tap & Facebook)
     Route::get('auth/google', [SocialAuthController::class, 'redirectToGoogle'])
         ->name('auth.google');
 
     Route::get('auth/google/callback', [SocialAuthController::class, 'handleGoogleCallback'])
         ->name('auth.google.callback');
+
+    Route::post('auth/google/one-tap', [SocialAuthController::class, 'handleGoogleOneTap'])
+        ->middleware('throttle:20,1')
+        ->name('auth.google.one-tap');
+
+    Route::get('auth/facebook', [SocialAuthController::class, 'redirectToFacebook'])
+        ->name('auth.facebook');
+
+    Route::get('auth/facebook/callback', [SocialAuthController::class, 'handleFacebookCallback'])
+        ->name('auth.facebook.callback');
 });
 
 Route::middleware('auth')->group(function () {

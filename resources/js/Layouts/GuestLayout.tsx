@@ -1,4 +1,5 @@
 import ApplicationLogo from '@/Components/ApplicationLogo';
+import GoogleOneTap from '@/Components/GoogleOneTap';
 import { Link } from '@inertiajs/react';
 import { PropsWithChildren } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -22,6 +23,7 @@ export default function Guest({ children }: PropsWithChildren) {
                     <span>Return to Home</span>
                 </Link>
             </div>
+            <GoogleOneTap isAuthPage />
         </div>
     );
 }

@@ -38,9 +38,19 @@ return [
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID') ? trim(env('GOOGLE_CLIENT_ID'), " \t\n\r\0\x0B\"'") : null,
         'client_secret' => env('GOOGLE_CLIENT_SECRET') ? trim(env('GOOGLE_CLIENT_SECRET'), " \t\n\r\0\x0B\"'") : null,
+        'explicit_redirect' => env('GOOGLE_REDIRECT_URI') ? trim(env('GOOGLE_REDIRECT_URI'), " \t\n\r\0\x0B\"'") : '',
         'redirect' => env('GOOGLE_REDIRECT_URI')
             ? trim(env('GOOGLE_REDIRECT_URI'), " \t\n\r\0\x0B\"'")
             : (env('APP_URL') ? rtrim(trim(env('APP_URL'), " \t\n\r\0\x0B\"'"), '/').'/auth/google/callback' : '/auth/google/callback'),
+    ],
+
+    'facebook' => [
+        'client_id' => env('FACEBOOK_CLIENT_ID') ? trim(env('FACEBOOK_CLIENT_ID'), " \t\n\r\0\x0B\"'") : null,
+        'client_secret' => env('FACEBOOK_CLIENT_SECRET') ? trim(env('FACEBOOK_CLIENT_SECRET'), " \t\n\r\0\x0B\"'") : null,
+        'explicit_redirect' => env('FACEBOOK_REDIRECT_URI') ? trim(env('FACEBOOK_REDIRECT_URI'), " \t\n\r\0\x0B\"'") : '',
+        'redirect' => env('FACEBOOK_REDIRECT_URI')
+            ? trim(env('FACEBOOK_REDIRECT_URI'), " \t\n\r\0\x0B\"'")
+            : (env('APP_URL') ? rtrim(trim(env('APP_URL'), " \t\n\r\0\x0B\"'"), '/').'/auth/facebook/callback' : '/auth/facebook/callback'),
     ],
 
     'bulksmsbd' => [

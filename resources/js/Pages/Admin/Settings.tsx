@@ -6,15 +6,27 @@ import {
     Sliders, Search, FileText, Sparkles, CheckCircle2,
     Plus, Trash2, Edit2, Image as ImageIcon, ExternalLink,
     Eye, EyeOff, ArrowUp, ArrowDown, Upload, X, Calendar,
-    Flame, Palette, RefreshCw, ShieldCheck, Layers, Filter
+    Flame, Palette, RefreshCw, ShieldCheck, Layers, Filter, Copy
 } from 'lucide-react';
+
+interface SocialAuthStatusProps {
+    is_super_admin?: boolean;
+    google_configured?: boolean;
+    has_google_secret?: boolean;
+    google_callback_url?: string;
+    facebook_configured?: boolean;
+    has_facebook_secret?: boolean;
+    facebook_callback_url?: string;
+}
 
 export default function AdminSettings({ 
     settings, 
+    socialAuthStatus = {},
     heroSlides = [], 
     publishedCampaigns = [] 
 }: { 
     settings: Record<string, any>; 
+    socialAuthStatus?: SocialAuthStatusProps;
     heroSlides?: any[]; 
     publishedCampaigns?: any[]; 
 }) {
@@ -75,6 +87,12 @@ export default function AdminSettings({
         require_login_message: settings.require_login_message || 'এই সেবাটি ব্যবহার করতে অনুগ্রহ করে ফ্রি লগইন বা নতুন অ্যাকাউন্ট তৈরি করুন।',
         require_campaign_approval: !!settings.require_campaign_approval,
         google_login_enabled: settings.google_login_enabled !== false,
+        google_one_tap_enabled: settings.google_one_tap_enabled !== false,
+        google_client_id: settings.google_client_id || '',
+        google_client_secret: '',
+        facebook_login_enabled: settings.facebook_login_enabled !== false,
+        facebook_app_id: settings.facebook_app_id || '',
+        facebook_app_secret: '',
         maintenance_mode: !!settings.maintenance_mode,
         enable_dark_mode: !!settings.enable_dark_mode,
 
@@ -183,7 +201,7 @@ export default function AdminSettings({
         { label: 'মেইনটেন্যান্স মোড (সাইট সাময়িক বন্ধ)', keywords: 'maintenance mode offline down মেইনটেন্যান্স বন্ধ', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
         { label: 'ফ্রেম অ্যাপ্রুভাল ও গেস্ট ডাউনলোড', keywords: 'approval guest download campaign ফ্রেম অ্যাপ্রুভাল ডাউনলোড', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
         { label: 'ওয়াটারমার্ক, QR ও শেয়ার সেটিংস', keywords: 'watermark qr share quality export ওয়াটারমার্ক', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
-        { label: 'Google লগইন ও সাইন-ইন', keywords: 'google login oauth sign in গুগল লগইন', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
+        { label: 'Google, One Tap ও Facebook অটো-লগইন', keywords: 'google facebook one tap oauth auto login গুগল ফেসবুক অটো লগইন', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
         { label: 'AI স্টুডিও, চ্যাটবট ও Gemini API', keywords: 'ai gemini chatbot studio assistant এআই জেমিনি চ্যাটবট', tab: 'ai', hint: 'AI ও SMS OTP' },
         { label: 'অটো ব্যাকগ্রাউন্ড রিমুভার', keywords: 'bg remove background remover ব্যাকগ্রাউন্ড', tab: 'ai', hint: 'AI ও SMS OTP' },
         { label: 'SMS OTP ভেরিফিকেশন চালু/বন্ধ', keywords: 'sms otp phone verification ওটিপি মোবাইল', tab: 'ai', hint: 'AI ও SMS OTP' },
@@ -1248,20 +1266,148 @@ export default function AdminSettings({
                                             </label>
                                         </div>
 
-                                        <div className="flex items-center justify-between p-4 rounded-2xl bg-gray-50 border border-gray-200/70">
-                                            <div>
-                                                <span className="text-xs font-bold text-gray-900 block">Enable Google Social Login</span>
-                                                <span className="text-[11px] text-gray-500">Show Google Sign-in on login and registration pages</span>
+                                        {/* Google & Facebook Social / Auto-Login Controls */}
+                                        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-50/60 via-white to-sky-50/60 border border-emerald-200/80 space-y-4">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <span className="text-sm font-extrabold text-gray-900 block">
+                                                        Google, One Tap ও Facebook অটো-লগইন (Social Auth)
+                                                    </span>
+                                                    <span className="text-[11px] text-gray-500">
+                                                        লগইন ও রেজিস্ট্রেশন পেজে Google, Facebook বাটন এবং ব্রাউজার Google One Tap অটো-লগইন নিয়ন্ত্রণ করুন
+                                                    </span>
+                                                </div>
                                             </div>
-                                            <label className="relative inline-flex items-center cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formData.google_login_enabled}
-                                                    onChange={e => handleChange('google_login_enabled', e.target.checked)}
-                                                    className="sr-only peer"
-                                                />
-                                                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-600"></div>
-                                            </label>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                                {/* Google Auth Box */}
+                                                <div className="p-4 rounded-2xl bg-white border border-gray-200/80 space-y-3">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div>
+                                                            <span className="text-xs font-extrabold text-gray-900 block">Google Social Login</span>
+                                                            <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${socialAuthStatus?.google_configured ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                                {socialAuthStatus?.google_configured ? 'কনফিগার করা আছে' : 'Client ID / Secret প্রয়োজন'}
+                                                            </span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.google_login_enabled}
+                                                                onChange={e => handleChange('google_login_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+                                                        </label>
+                                                    </div>
+
+                                                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-emerald-50/50 border border-emerald-100">
+                                                        <div>
+                                                            <span className="text-[11px] font-bold text-gray-800 block">Google One Tap (অটো-লগইন)</span>
+                                                            <span className="text-[10px] text-gray-500">গেস্ট ব্রাউজারে সাইন-ইন থাকলে অটো প্রম্পট</span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.google_one_tap_enabled}
+                                                                onChange={e => handleChange('google_one_tap_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
+                                                        </label>
+                                                    </div>
+
+                                                    {socialAuthStatus?.is_super_admin && (
+                                                        <div className="space-y-2 pt-1">
+                                                            <input
+                                                                type="text"
+                                                                value={formData.google_client_id}
+                                                                onChange={e => handleChange('google_client_id', e.target.value)}
+                                                                placeholder="Google Client ID (অপশনাল, .env না থাকলে)"
+                                                                className="w-full rounded-xl border-gray-200 text-xs"
+                                                            />
+                                                            <input
+                                                                type="password"
+                                                                value={formData.google_client_secret}
+                                                                onChange={e => handleChange('google_client_secret', e.target.value)}
+                                                                placeholder={socialAuthStatus?.has_google_secret ? 'Secret সংরক্ষিত আছে (বদলাতে চাইলে নতুন দিন)' : 'Google Client Secret'}
+                                                                className="w-full rounded-xl border-gray-200 text-xs"
+                                                            />
+                                                        </div>
+                                                    )}
+
+                                                    {socialAuthStatus?.google_callback_url && (
+                                                        <div className="flex items-center gap-1.5 text-[10px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
+                                                            <span className="truncate flex-1 font-mono">{socialAuthStatus.google_callback_url}</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => navigator.clipboard?.writeText(socialAuthStatus.google_callback_url || '')}
+                                                                className="p-1 rounded-lg hover:bg-slate-200 text-slate-700 shrink-0"
+                                                                title="Redirect URI কপি করুন"
+                                                            >
+                                                                <Copy className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Facebook Auth Box */}
+                                                <div className="p-4 rounded-2xl bg-white border border-gray-200/80 space-y-3">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div>
+                                                            <span className="text-xs font-extrabold text-gray-900 block">Facebook Login (Meta OAuth)</span>
+                                                            <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${socialAuthStatus?.facebook_configured ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                                {socialAuthStatus?.facebook_configured ? 'কনফিগার করা আছে' : 'App ID / Secret প্রয়োজন'}
+                                                            </span>
+                                                        </div>
+                                                        <label className="relative inline-flex items-center cursor-pointer">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={formData.facebook_login_enabled}
+                                                                onChange={e => handleChange('facebook_login_enabled', e.target.checked)}
+                                                                className="sr-only peer"
+                                                            />
+                                                            <div className="w-9 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                                                        </label>
+                                                    </div>
+
+                                                    <p className="text-[10px] text-slate-500 bg-blue-50/60 border border-blue-100 rounded-xl px-2.5 py-2">
+                                                        ফাঁকা রাখলে সোশ্যাল অটোমেশনে সেট করা Meta App ID ও Secret স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।
+                                                    </p>
+
+                                                    {socialAuthStatus?.is_super_admin && (
+                                                        <div className="space-y-2 pt-1">
+                                                            <input
+                                                                type="text"
+                                                                value={formData.facebook_app_id}
+                                                                onChange={e => handleChange('facebook_app_id', e.target.value)}
+                                                                placeholder="Facebook App ID (অপশনাল)"
+                                                                className="w-full rounded-xl border-gray-200 text-xs"
+                                                            />
+                                                            <input
+                                                                type="password"
+                                                                value={formData.facebook_app_secret}
+                                                                onChange={e => handleChange('facebook_app_secret', e.target.value)}
+                                                                placeholder={socialAuthStatus?.has_facebook_secret ? 'Secret সংরক্ষিত আছে (বদলাতে চাইলে নতুন দিন)' : 'Facebook App Secret'}
+                                                                className="w-full rounded-xl border-gray-200 text-xs"
+                                                            />
+                                                        </div>
+                                                    )}
+
+                                                    {socialAuthStatus?.facebook_callback_url && (
+                                                        <div className="flex items-center gap-1.5 text-[10px] text-slate-600 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
+                                                            <span className="truncate flex-1 font-mono">{socialAuthStatus.facebook_callback_url}</span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => navigator.clipboard?.writeText(socialAuthStatus.facebook_callback_url || '')}
+                                                                className="p-1 rounded-lg hover:bg-slate-200 text-slate-700 shrink-0"
+                                                                title="Redirect URI কপি করুন"
+                                                            >
+                                                                <Copy className="w-3.5 h-3.5" />
+                                                            </button>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
                                         </div>
 
                                         <div className="flex items-center justify-between p-4 rounded-2xl bg-red-50/60 border border-red-100">

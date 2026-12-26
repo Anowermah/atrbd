@@ -44,7 +44,9 @@ class AuthenticatedSessionController extends Controller
             LoginHistory::recordForUser((int) Auth::id(), $request->ip(), $request->userAgent());
         }
 
-        return redirect()->intended(route('dashboard', absolute: false));
+        return redirect()
+            ->intended(route('dashboard', absolute: false))
+            ->withCookie(cookie()->forget('atrbd_onetap_cooldown'));
     }
 
     /**
@@ -58,6 +60,8 @@ class AuthenticatedSessionController extends Controller
 
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return redirect('/')->withCookie(
+            cookie('atrbd_onetap_cooldown', '1', 15, '/', null, $request->isSecure(), false)
+        );
     }
 }

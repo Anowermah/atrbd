@@ -162,6 +162,8 @@ class AdminController extends Controller implements HasMiddleware
             'enable_ai_bg_removal' => (bool) ($allSettings['enable_ai_bg_removal'] ?? true),
             'hero_slider_enabled' => (bool) ($allSettings['hero_slider_enabled'] ?? true),
             'google_login_enabled' => (bool) ($allSettings['google_login_enabled'] ?? true),
+            'google_one_tap_enabled' => (bool) ($allSettings['google_one_tap_enabled'] ?? true),
+            'facebook_login_enabled' => (bool) ($allSettings['facebook_login_enabled'] ?? true),
             'announcement_enabled' => (bool) ($allSettings['announcement_enabled'] ?? false),
             'announcement_text' => (string) ($allSettings['announcement_text'] ?? ''),
         ];
@@ -233,6 +235,8 @@ class AdminController extends Controller implements HasMiddleware
             'enable_ai_bg_removal',
             'hero_slider_enabled',
             'google_login_enabled',
+            'google_one_tap_enabled',
+            'facebook_login_enabled',
             'enable_dark_mode',
             'badges_enabled',
             'points_system_enabled',
@@ -789,8 +793,29 @@ class AdminController extends Controller implements HasMiddleware
             }
         }
 
+        $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
+        $hasGoogleSecret = trim((string) PlatformSetting::get('google_client_secret', '')) !== ''
+            || trim((string) config('services.google.client_secret', '')) !== '';
+        $hasGoogleId = trim((string) PlatformSetting::get('google_client_id', '')) !== ''
+            || trim((string) config('services.google.client_id', '')) !== '';
+        $hasFbSecret = trim((string) PlatformSetting::get('facebook_app_secret', '')) !== ''
+            || trim((string) PlatformSetting::get('meta_app_secret', '')) !== ''
+            || trim((string) config('services.facebook.client_secret', '')) !== '';
+        $hasFbId = trim((string) PlatformSetting::get('facebook_app_id', '')) !== ''
+            || trim((string) PlatformSetting::get('meta_app_id', '')) !== ''
+            || trim((string) config('services.facebook.client_id', '')) !== '';
+
         return Inertia::render('Admin/Settings', [
             'settings' => $allSettings,
+            'socialAuthStatus' => [
+                'is_super_admin' => $isSuperAdmin,
+                'google_configured' => $hasGoogleId && $hasGoogleSecret,
+                'has_google_secret' => $hasGoogleSecret,
+                'google_callback_url' => route('auth.google.callback'),
+                'facebook_configured' => $hasFbId && $hasFbSecret,
+                'has_facebook_secret' => $hasFbSecret,
+                'facebook_callback_url' => route('auth.facebook.callback'),
+            ],
             'heroSlides' => $heroSlides,
             'publishedCampaigns' => Campaign::where('status', 'published')
                 ->with(['frames:id,campaign_id,frame_url', 'category:id,name,name_bn'])
@@ -814,6 +839,10 @@ class AdminController extends Controller implements HasMiddleware
             }
 
             if (! $isSuperAdmin && (in_array($key, PlatformSetting::SENSITIVE_KEYS, true) || str_starts_with($key, 'require_login_'))) {
+                continue;
+            }
+
+            if (in_array($key, ['google_client_secret', 'facebook_app_secret'], true) && trim((string) $val) === '') {
                 continue;
             }
 

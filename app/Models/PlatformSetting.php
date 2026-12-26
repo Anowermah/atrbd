@@ -35,6 +35,8 @@ class PlatformSetting extends Model
         'bkash_app_key',
         'bkash_app_secret',
         'mail_password',
+        'google_client_secret',
+        'facebook_app_secret',
         'custom_header_scripts',
         'custom_footer_scripts',
         'meta_app_secret',
@@ -125,6 +127,12 @@ class PlatformSetting extends Model
                 'manage_settings' => false,
             ],
             'google_login_enabled' => true,
+            'google_one_tap_enabled' => true,
+            'google_client_id' => '',
+            'google_client_secret' => '',
+            'facebook_login_enabled' => true,
+            'facebook_app_id' => '',
+            'facebook_app_secret' => '',
             'maintenance_mode' => false,
             'enable_dark_mode' => false,
 
@@ -428,6 +436,15 @@ class PlatformSetting extends Model
             ) {
                 unset($settings[$key]);
             }
+        }
+
+        if (trim((string) ($settings['google_client_id'] ?? '')) === '') {
+            $settings['google_client_id'] = trim((string) config('services.google.client_id', ''));
+        }
+
+        if (trim((string) ($settings['facebook_app_id'] ?? '')) === '') {
+            $settings['facebook_app_id'] = trim((string) ($settings['meta_app_id'] ?? ''))
+                ?: trim((string) config('services.facebook.client_id', ''));
         }
 
         return $settings;

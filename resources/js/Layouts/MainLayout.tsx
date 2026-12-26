@@ -8,6 +8,7 @@ import AdSlot from '@/Components/AdSlot';
 import AdPopupModal from '@/Components/AdPopupModal';
 import StickyFooterAd from '@/Components/StickyFooterAd';
 import PwaInstallBanner from '@/Components/PwaInstallBanner';
+import GoogleOneTap from '@/Components/GoogleOneTap';
 import { Megaphone, X } from 'lucide-react';
 
 interface MainLayoutProps {
@@ -81,6 +82,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
 
             {/* PWA Install & Offline Banner */}
             <PwaInstallBanner />
+            <GoogleOneTap />
         </div>
     );
 }

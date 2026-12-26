@@ -493,6 +493,12 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                                 href="/logout"
                                                 method="post"
                                                 as="button"
+                                                onClick={() => {
+                                                    try {
+                                                        sessionStorage.setItem('atrbd_logged_out', '1');
+                                                        (window as any).google?.accounts?.id?.disableAutoSelect?.();
+                                                    } catch {}
+                                                }}
                                                 className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
                                             >
                                                 <div className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
