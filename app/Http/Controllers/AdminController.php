@@ -496,7 +496,14 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function campaigns(Request $request)
     {
-        $query = Campaign::with(['creator', 'category'])->latest();
+        $hasPinnedColumn = Schema::hasColumn('campaigns', 'is_pinned');
+        $query = Campaign::with(['creator', 'category']);
+
+        if ($hasPinnedColumn) {
+            $query->orderByDesc('is_pinned');
+        }
+
+        $query->latest();
 
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
@@ -513,13 +520,40 @@ class AdminController extends Controller implements HasMiddleware
             $query->where('category_id', $catId);
         }
 
+        $pricing = $request->input('pricing');
+        if ($pricing === 'pro') {
+            $query->where('is_premium', true);
+        } elseif ($pricing === 'free') {
+            $query->where(function ($q) {
+                $q->where('is_premium', false)->orWhereNull('is_premium');
+            });
+        }
+
+        $curate = $request->input('curate');
+        if ($curate === 'pinned' && $hasPinnedColumn) {
+            $query->where('is_pinned', true);
+        } elseif ($curate === 'featured') {
+            $query->where('is_featured', true);
+        } elseif ($curate === 'trending') {
+            $query->where('is_trending', true);
+        }
+
         $campaigns = $query->paginate(15)->withQueryString();
         $categories = Category::orderBy('name')->get();
+
+        $stats = [
+            'total' => Campaign::count(),
+            'published' => Campaign::where('status', 'published')->count(),
+            'pending' => Campaign::where('status', 'pending')->count(),
+            'pro' => Campaign::where('is_premium', true)->count(),
+            'pinned' => $hasPinnedColumn ? Campaign::where('is_pinned', true)->count() : 0,
+        ];
 
         return Inertia::render('Admin/Campaigns', [
             'campaigns' => $campaigns,
             'categories' => $categories,
-            'filters' => $request->only(['search', 'status', 'category_id']),
+            'stats' => $stats,
+            'filters' => $request->only(['search', 'status', 'category_id', 'pricing', 'curate']),
         ]);
     }
 
@@ -529,7 +563,7 @@ class AdminController extends Controller implements HasMiddleware
         $campaign->is_featured = ! $campaign->is_featured;
         $campaign->save();
 
-        return back()->with('success', 'Campaign feature status updated.');
+        return back()->with('success', $campaign->is_featured ? 'ফ্রেমটি Featured তালিকায় যুক্ত হয়েছে!' : 'ফ্রেমটি Featured তালিকা থেকে সরানো হয়েছে।');
     }
 
     public function toggleCampaignTrending(int $id)
@@ -538,7 +572,7 @@ class AdminController extends Controller implements HasMiddleware
         $campaign->is_trending = ! $campaign->is_trending;
         $campaign->save();
 
-        return back()->with('success', 'Campaign trending status updated.');
+        return back()->with('success', $campaign->is_trending ? 'ফ্রেমটি Trending তালিকায় যুক্ত হয়েছে!' : 'ফ্রেমটি Trending তালিকা থেকে সরানো হয়েছে।');
     }
 
     public function toggleCampaignPin(int $id)
@@ -590,7 +624,16 @@ class AdminController extends Controller implements HasMiddleware
             );
         }
 
-        return back()->with('success', 'Campaign status updated to '.$request->status.'.');
+        $statusLabels = [
+            'published' => 'লাইভ (Published)',
+            'pending' => 'পেন্ডিং (Pending)',
+            'draft' => 'খসড়া (Draft)',
+            'rejected' => 'বাতিল (Rejected)',
+            'suspended' => 'সাসপেন্ডেড (Suspended)',
+        ];
+        $statusLabel = $statusLabels[$request->status] ?? $request->status;
+
+        return back()->with('success', 'ফ্রেমের স্ট্যাটাস '.$statusLabel.'-এ আপডেট হয়েছে।');
     }
 
     public function updateCampaignPricing(Request $request, int $id)
@@ -619,7 +662,7 @@ class AdminController extends Controller implements HasMiddleware
         $campaign = Campaign::findOrFail($id);
         $campaign->delete();
 
-        return back()->with('success', 'Campaign removed by admin.');
+        return back()->with('success', 'ফ্রেমটি সফলভাবে ডিলিট করা হয়েছে।');
     }
 
     /**
