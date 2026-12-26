@@ -1,8 +1,8 @@
 {
     "id": "/",
-    "name": "ATRBD - Photo Frame & News Card Studio",
+    "name": "ATRBD - ফটো ফ্রেম ও নিউজ কার্ড স্টুডিও",
     "short_name": "ATRBD",
-    "description": "Create, customize, and share visual photo frames, campaigns, and news photo cards on atrbd.com.",
+    "description": "বাংলাদেশের সেরা ফটো ফ্রেম, টুইবন, নিউজ কার্ড ও AI ডিজাইন স্টুডিও — atrbd.com",
     "start_url": "/?source=pwa",
     "scope": "/",
     "display": "standalone",
@@ -11,6 +11,7 @@
     "background_color": "#f0fdf4",
     "theme_color": "#0a6b0a",
     "lang": "bn",
+    "dir": "ltr",
     "categories": ["photo", "graphics", "social", "utilities"],
     "icons": [
         {
@@ -24,6 +25,12 @@
             "sizes": "512x512",
             "type": "image/png",
             "purpose": "any"
+        },
+        {
+            "src": "/icons/icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
         },
         {
             "src": "/icons/icon-maskable-512.png",
@@ -40,28 +47,28 @@
     ],
     "shortcuts": [
         {
-            "name": "ফ্রেম খুঁজুন (Explore)",
-            "short_name": "Explore",
+            "name": "ফ্রেম খুঁজুন",
+            "short_name": "ফ্রেম",
             "url": "/explore",
-            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
         },
         {
-            "name": "নতুন ফ্রেম (Create)",
-            "short_name": "Create",
+            "name": "নতুন ফ্রেম তৈরি",
+            "short_name": "নতুন ফ্রেম",
             "url": "/campaigns/create",
-            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
         },
         {
-            "name": "AI ব্যাকগ্রাউন্ড রিমুভার",
-            "short_name": "BG Remover",
-            "url": "/remove-bg",
-            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+            "name": "নিউজ ফটো কার্ড",
+            "short_name": "নিউজ কার্ড",
+            "url": "/news-card",
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
         },
         {
-            "name": "AI Studio",
-            "short_name": "AI Studio",
+            "name": "AI স্টুডিও",
+            "short_name": "AI স্টুডিও",
             "url": "/ai-studio",
-            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+            "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
         }
     ]
 }

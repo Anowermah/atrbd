@@ -8,11 +8,13 @@ use App\Models\User;
 use App\Models\WalletTransaction;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -32,7 +34,7 @@ class AdminGrowthController extends Controller implements HasMiddleware
                 }
 
                 return $next($request);
-            }),
+            }, except: ['manifest']),
         ];
     }
 
@@ -152,6 +154,17 @@ class AdminGrowthController extends Controller implements HasMiddleware
                 'free_watermark_text' => (string) PlatformSetting::get('free_watermark_text', 'atrbd.com'),
                 'enable_pwa_install_prompt' => (bool) PlatformSetting::get('enable_pwa_install_prompt', true),
             ],
+            'pwaSettings' => [
+                'enable_pwa_install_prompt' => (bool) PlatformSetting::get('enable_pwa_install_prompt', true),
+                'pwa_app_name' => (string) PlatformSetting::get('pwa_app_name', 'ATRBD - ফটো ফ্রেম ও নিউজ কার্ড স্টুডিও'),
+                'pwa_short_name' => (string) PlatformSetting::get('pwa_short_name', 'ATRBD'),
+                'pwa_description' => (string) PlatformSetting::get('pwa_description', 'বাংলাদেশের সেরা ফটো ফ্রেম, টুইবন, নিউজ কার্ড ও AI ডিজাইন স্টুডিও — atrbd.com'),
+                'pwa_banner_title' => (string) PlatformSetting::get('pwa_banner_title', 'ATRBD অ্যাপ ইনস্টল করুন'),
+                'pwa_banner_subtitle' => (string) PlatformSetting::get('pwa_banner_subtitle', '১ ট্যাপে হোম স্ক্রিনে রাখুন, অ্যাপের মতো দ্রুত ওপেন হবে'),
+                'pwa_background_color' => (string) PlatformSetting::get('pwa_background_color', '#f0fdf4'),
+                'pwa_custom_icon' => (string) PlatformSetting::get('pwa_custom_icon', ''),
+                'theme_color' => (string) PlatformSetting::get('primary_color', '#0a6b0a'),
+            ],
             'backupSummary' => [
                 'driver' => (string) config('database.default'),
                 'tableCount' => count($dbTables),
@@ -244,6 +257,192 @@ class AdminGrowthController extends Controller implements HasMiddleware
         PlatformSetting::clearCache();
 
         return back()->with('success', 'গ্রোথ, রেফারেল, ওয়াটারমার্ক ও PWA সেটিংস সফলভাবে সংরক্ষিত হয়েছে!');
+    }
+
+    /**
+     * Public dynamic PWA Web App Manifest synced with Super Admin settings (/pwa/manifest.webmanifest).
+     */
+    public function manifest(): HttpResponse
+    {
+        $payload = $this->buildManifestPayload();
+
+        return response(
+            json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+            200,
+            [
+                'Content-Type' => 'application/manifest+json; charset=utf-8',
+                'Cache-Control' => 'no-cache, must-revalidate',
+            ]
+        );
+    }
+
+    /**
+     * Save Super Admin PWA App Identity, Install Banner & Custom Icon settings.
+     */
+    public function savePwaSettings(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'enable_pwa_install_prompt' => ['required', 'boolean'],
+            'pwa_app_name' => ['required', 'string', 'max:80'],
+            'pwa_short_name' => ['required', 'string', 'max:24'],
+            'pwa_description' => ['required', 'string', 'max:220'],
+            'pwa_banner_title' => ['required', 'string', 'max:60'],
+            'pwa_banner_subtitle' => ['required', 'string', 'max:140'],
+            'pwa_background_color' => ['required', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'pwa_icon_file' => ['nullable', 'image', 'mimes:png,webp,jpg,jpeg', 'max:2048'],
+            'remove_custom_icon' => ['nullable', 'boolean'],
+        ]);
+
+        PlatformSetting::set('enable_pwa_install_prompt', (bool) $validated['enable_pwa_install_prompt'], 'boolean');
+        PlatformSetting::set('pwa_app_name', trim($validated['pwa_app_name']), 'string');
+        PlatformSetting::set('pwa_short_name', trim($validated['pwa_short_name']), 'string');
+        PlatformSetting::set('pwa_description', trim($validated['pwa_description']), 'string');
+        PlatformSetting::set('pwa_banner_title', trim($validated['pwa_banner_title']), 'string');
+        PlatformSetting::set('pwa_banner_subtitle', trim($validated['pwa_banner_subtitle']), 'string');
+        PlatformSetting::set('pwa_background_color', $validated['pwa_background_color'], 'string');
+
+        if (! empty($validated['remove_custom_icon'])) {
+            $oldIcon = (string) PlatformSetting::get('pwa_custom_icon', '');
+            if (str_starts_with($oldIcon, '/storage/pwa/')) {
+                Storage::disk('public')->delete(str_replace('/storage/', '', $oldIcon));
+            }
+            PlatformSetting::set('pwa_custom_icon', '', 'string');
+        } elseif ($request->hasFile('pwa_icon_file')) {
+            $file = $request->file('pwa_icon_file');
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+            $filename = 'app-icon-'.time().'.'.$ext;
+            $storedPath = $file->storeAs('pwa', $filename, 'public');
+            PlatformSetting::set('pwa_custom_icon', '/storage/'.$storedPath, 'string');
+        }
+
+        PlatformSetting::clearCache();
+
+        // Also keep static fallback manifest.webmanifest synced if writable
+        try {
+            $staticPath = public_path('manifest.webmanifest');
+            if (is_writable($staticPath) || is_writable(public_path())) {
+                file_put_contents(
+                    $staticPath,
+                    json_encode($this->buildManifestPayload(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)
+                );
+            }
+        } catch (\Throwable) {
+            // Non-fatal on read-only public paths; dynamic route always serves fresh JSON
+        }
+
+        return back()->with('success', 'মোবাইল অ্যাপ (PWA) সেটিংস ও ম্যানিফেস্ট সফলভাবে আপডেট হয়েছে!');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildManifestPayload(): array
+    {
+        $siteName = (string) PlatformSetting::get('site_name', 'ATRBD');
+        $appName = trim((string) PlatformSetting::get('pwa_app_name', '')) ?: "{$siteName} - ফটো ফ্রেম ও নিউজ কার্ড স্টুডিও";
+        $shortName = trim((string) PlatformSetting::get('pwa_short_name', '')) ?: $siteName;
+        $description = trim((string) PlatformSetting::get('pwa_description', '')) ?: 'বাংলাদেশের সেরা ফটো ফ্রেম, টুইবন, নিউজ কার্ড ও AI ডিজাইন স্টুডিও — atrbd.com';
+        $themeColor = (string) PlatformSetting::get('primary_color', '#0a6b0a');
+        $bgColor = (string) PlatformSetting::get('pwa_background_color', '#f0fdf4');
+        $customIcon = trim((string) PlatformSetting::get('pwa_custom_icon', ''));
+
+        $icons = [];
+        if ($customIcon !== '') {
+            $mime = str_ends_with(strtolower($customIcon), '.webp')
+                ? 'image/webp'
+                : (str_ends_with(strtolower($customIcon), '.jpg') || str_ends_with(strtolower($customIcon), '.jpeg') ? 'image/jpeg' : 'image/png');
+            $icons[] = [
+                'src' => $customIcon,
+                'sizes' => '512x512',
+                'type' => $mime,
+                'purpose' => 'any',
+            ];
+            $icons[] = [
+                'src' => $customIcon,
+                'sizes' => '192x192',
+                'type' => $mime,
+                'purpose' => 'any',
+            ];
+        }
+
+        $icons = array_merge($icons, [
+            [
+                'src' => '/icons/icon-192.png',
+                'sizes' => '192x192',
+                'type' => 'image/png',
+                'purpose' => 'any',
+            ],
+            [
+                'src' => '/icons/icon-512.png',
+                'sizes' => '512x512',
+                'type' => 'image/png',
+                'purpose' => 'any',
+            ],
+            [
+                'src' => '/icons/icon-maskable-192.png',
+                'sizes' => '192x192',
+                'type' => 'image/png',
+                'purpose' => 'maskable',
+            ],
+            [
+                'src' => '/icons/icon-maskable-512.png',
+                'sizes' => '512x512',
+                'type' => 'image/png',
+                'purpose' => 'maskable',
+            ],
+            [
+                'src' => '/favicon.svg',
+                'sizes' => 'any',
+                'type' => 'image/svg+xml',
+                'purpose' => 'any',
+            ],
+        ]);
+
+        $shortcutIcon = $customIcon !== '' ? $customIcon : '/icons/icon-192.png';
+
+        return [
+            'id' => '/',
+            'name' => $appName,
+            'short_name' => $shortName,
+            'description' => $description,
+            'start_url' => '/?source=pwa',
+            'scope' => '/',
+            'display' => 'standalone',
+            'display_override' => ['window-controls-overlay', 'standalone', 'minimal-ui'],
+            'orientation' => 'portrait-primary',
+            'background_color' => $bgColor,
+            'theme_color' => $themeColor,
+            'lang' => 'bn',
+            'dir' => 'ltr',
+            'categories' => ['photo', 'graphics', 'social', 'utilities'],
+            'icons' => $icons,
+            'shortcuts' => [
+                [
+                    'name' => 'ফ্রেম খুঁজুন',
+                    'short_name' => 'ফ্রেম',
+                    'url' => '/explore',
+                    'icons' => [['src' => $shortcutIcon, 'sizes' => '192x192', 'type' => 'image/png']],
+                ],
+                [
+                    'name' => 'নতুন ফ্রেম তৈরি',
+                    'short_name' => 'নতুন ফ্রেম',
+                    'url' => '/campaigns/create',
+                    'icons' => [['src' => $shortcutIcon, 'sizes' => '192x192', 'type' => 'image/png']],
+                ],
+                [
+                    'name' => 'নিউজ ফটো কার্ড',
+                    'short_name' => 'নিউজ কার্ড',
+                    'url' => '/news-card',
+                    'icons' => [['src' => $shortcutIcon, 'sizes' => '192x192', 'type' => 'image/png']],
+                ],
+                [
+                    'name' => 'AI স্টুডিও',
+                    'short_name' => 'AI স্টুডিও',
+                    'url' => '/ai-studio',
+                    'icons' => [['src' => $shortcutIcon, 'sizes' => '192x192', 'type' => 'image/png']],
+                ],
+            ],
+        ];
     }
 
     /**

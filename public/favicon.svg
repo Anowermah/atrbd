@@ -1,30 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="ff-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#635BFF"/>
-      <stop offset="100%" stop-color="#8B5CF6"/>
+    <linearGradient id="atrbd-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0d8a14"/>
+      <stop offset="55%" stop-color="#0a6b0a"/>
+      <stop offset="100%" stop-color="#04593e"/>
     </linearGradient>
-    <linearGradient id="ff-sparkle" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FF6B8A"/>
-      <stop offset="100%" stop-color="#FFA07A"/>
+    <linearGradient id="atrbd-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
     </linearGradient>
-    <filter id="ff-glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000000" flood-opacity="0.15"/>
-    </filter>
   </defs>
-  <!-- Background with smooth squircle rounded corners -->
-  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#ff-grad)"/>
-  
-  <!-- Outer Photo Frame Border (semi-transparent white) -->
-  <rect x="11" y="11" width="42" height="42" rx="10" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-opacity="0.35"/>
-  
-  <!-- Frame Corner Accents (twibbon markers) -->
-  <path d="M16 11 H24 M11 16 V24" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-  <path d="M48 11 H40 M53 16 V24" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-  <path d="M16 53 H24 M11 48 V40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-  <path d="M48 53 H40 M53 48 V40" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-  
-  <!-- Center Celebration Sparkle / Star (FrameFusion mark) -->
-  <path d="M32 19 C32 26 37 32 45 32 C37 32 32 38 32 45 C32 38 27 32 19 32 C27 32 32 26 32 19 Z" fill="#FFFFFF" filter="url(#ff-glow)"/>
-  <circle cx="32" cy="32" r="4.5" fill="url(#ff-sparkle)"/>
+  <!-- Rounded Squircle Background -->
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#atrbd-bg)"/>
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="none" stroke="#ffffff" stroke-opacity="0.16" stroke-width="6"/>
+
+  <!-- Subtle Photo Frame Border -->
+  <rect x="82" y="82" width="348" height="348" rx="64" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="10"/>
+
+  <!-- Bold White Photo-Frame Corner Brackets -->
+  <path d="M132 82 H194 M82 132 V194" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+  <path d="M380 82 H318 M430 132 V194" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+  <path d="M132 430 H194 M82 380 V318" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+  <path d="M380 430 H318 M430 380 V318" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+
+  <!-- Center Geometric "A" Photo-Frame Monogram -->
+  <path d="M256 138 L342 346 H298 L279 296 H233 L214 346 H170 Z M256 196 L241 258 H271 Z" fill="#ffffff" fill-rule="evenodd"/>
+
+  <!-- Top-Right Celebration Spark -->
+  <path d="M352 132 C352 152 364 164 384 164 C364 164 352 176 352 196 C352 176 340 164 320 164 C340 164 352 152 352 132 Z" fill="url(#atrbd-gold)"/>
+
+  <!-- Subtle BD accent bar -->
+  <rect x="216" y="366" width="80" height="14" rx="7" fill="url(#atrbd-gold)"/>
 </svg>

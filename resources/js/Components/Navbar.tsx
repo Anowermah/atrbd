@@ -3,9 +3,10 @@ import { Link, router, usePage } from '@inertiajs/react';
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import { ThemeToggleButton } from '@/Components/ThemeToggleButton';
 import { useLanguage } from '@/Context/LanguageContext';
+import { usePwa } from '@/lib/pwa';
 import {
     Search, Sparkles, LayoutDashboard, Image, Bookmark, Settings,
-    ShieldCheck, LogOut, ChevronDown, Plus, Scissors, Newspaper, Bell, UserCog, CheckCheck
+    ShieldCheck, LogOut, ChevronDown, Plus, Scissors, Newspaper, Bell, UserCog, CheckCheck, Smartphone
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -17,6 +18,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     const { url } = usePage();
     const user = auth?.user;
     const { language, setLanguage, t } = useLanguage();
+    const { canInstall, isStandalone, installing, triggerInstall } = usePwa();
     const [userDropdownOpen, setUserDropdownOpen] = useState(false);
     const [suiteDropdownOpen, setSuiteDropdownOpen] = useState(false);
     const [notifOpen, setNotifOpen] = useState(false);
@@ -194,6 +196,20 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                         {isTutorialsEnabled && <Link href="/tutorials" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">টিউটোরিয়াল ভিডিও</Link>}
                                         {isUtilityToolsEnabled && <Link href="/tools" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">১২+ ফ্রি টুলস</Link>}
                                         <Link href="/pricing" className="block px-3 py-2 rounded-xl bg-brand-50 text-brand-700 hover:bg-brand-100 mt-1">প্রাইসিং ও প্যাকেজ</Link>
+                                        {canInstall && !isStandalone && (
+                                            <button
+                                                type="button"
+                                                disabled={installing}
+                                                onClick={() => {
+                                                    setSuiteDropdownOpen(false);
+                                                    triggerInstall();
+                                                }}
+                                                className="w-full text-left flex items-center gap-2 px-3 py-2 rounded-xl emerald-gradient text-white font-extrabold mt-1 shadow-xs"
+                                            >
+                                                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                                                <span>{installing ? 'ইনস্টল হচ্ছে...' : 'অ্যাপ ইনস্টল করুন'}</span>
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                             </div>

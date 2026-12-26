@@ -195,6 +195,13 @@ class PlatformSetting extends Model
             'enable_free_watermark' => true,
             'free_watermark_text' => 'atrbd.com',
             'enable_pwa_install_prompt' => true,
+            'pwa_app_name' => 'ATRBD - ফটো ফ্রেম ও নিউজ কার্ড স্টুডিও',
+            'pwa_short_name' => 'ATRBD',
+            'pwa_description' => 'বাংলাদেশের সেরা ফটো ফ্রেম, টুইবন, নিউজ কার্ড ও AI ডিজাইন স্টুডিও — atrbd.com',
+            'pwa_banner_title' => 'ATRBD অ্যাপ ইনস্টল করুন',
+            'pwa_banner_subtitle' => '১ ট্যাপে হোম স্ক্রিনে রাখুন, অ্যাপের মতো দ্রুত ওপেন হবে',
+            'pwa_background_color' => '#f0fdf4',
+            'pwa_custom_icon' => '',
             'min_withdrawal_amount' => 500,
             'withdrawal_fee_percent' => 0,
             'creator_commission_tiers' => [

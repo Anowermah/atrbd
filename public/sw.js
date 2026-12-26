@@ -1,21 +1,34 @@
 /* ATRBD PWA Service Worker (Laravel + Inertia.js Safe) */
-const STATIC_CACHE = 'atrbd-static-v3';
-const MEDIA_CACHE = 'atrbd-media-v3';
+const SW_VERSION = 'v4';
+const STATIC_CACHE = `atrbd-static-${SW_VERSION}`;
+const MEDIA_CACHE = `atrbd-media-${SW_VERSION}`;
+const MAX_MEDIA_ENTRIES = 60;
 const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [
     OFFLINE_URL,
-    '/manifest.webmanifest',
     '/favicon.svg',
     '/icons/icon-192.png',
     '/icons/icon-512.png',
+    '/icons/icon-maskable-192.png',
+    '/icons/icon-maskable-512.png',
     '/apple-touch-icon.png',
+    '/fonts/bornomala/bornomala-regular.woff2',
+    '/fonts/bornomala/bornomala-bold.woff2',
 ];
 
 const BYPASS_PREFIXES = [
     '/admin',
     '/dashboard',
     '/profile',
+    '/creator',
+    '/notifications',
+    '/payment',
+    '/payments',
+    '/bkash',
+    '/checkout',
+    '/invoices',
+    '/support',
     '/login',
     '/register',
     '/logout',
@@ -29,13 +42,31 @@ const BYPASS_PREFIXES = [
     '/ads/',
 ];
 
+async function trimCache(cacheName, maxEntries) {
+    try {
+        const cache = await caches.open(cacheName);
+        const keys = await cache.keys();
+        if (keys.length > maxEntries) {
+            const excess = keys.length - maxEntries;
+            await Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+        }
+    } catch {
+        // Ignore quota or trim errors
+    }
+}
+
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches
             .open(STATIC_CACHE)
-            .then((cache) => cache.addAll(PRECACHE_URLS))
-            .then(() => self.skipWaiting())
-            .catch(() => self.skipWaiting())
+            .then((cache) =>
+                Promise.all(
+                    PRECACHE_URLS.map((url) =>
+                        cache.add(new Request(url, { cache: 'reload' })).catch(() => Promise.resolve())
+                    )
+                )
+            )
+            .catch(() => Promise.resolve())
     );
 });
 
@@ -54,8 +85,19 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'SKIP_WAITING') {
+    if (!event.data) {
+        return;
+    }
+    if (event.data.type === 'SKIP_WAITING') {
         self.skipWaiting();
+    }
+    if (event.data.type === 'GET_VERSION' && event.ports && event.ports[0]) {
+        event.ports[0].postMessage({ version: SW_VERSION });
+    }
+    if (event.data.type === 'CLEAR_CACHES') {
+        event.waitUntil(
+            caches.keys().then((names) => Promise.all(names.map((n) => caches.delete(n))))
+        );
     }
 });
 
@@ -64,6 +106,9 @@ function shouldBypass(request, url) {
         return true;
     }
     if (url.origin !== self.location.origin) {
+        return true;
+    }
+    if (url.pathname === '/sw.js') {
         return true;
     }
     // Never intercept Inertia XHR requests (preserves CSRF & live auth state)
@@ -84,14 +129,30 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 1. Immutable hashed Vite assets & static icons -> Cache-First
+    // 1. Dynamic / Static Web App Manifest -> Network-First (always reflects latest Admin branding)
+    if (url.pathname === '/manifest.webmanifest' || url.pathname === '/pwa/manifest.webmanifest') {
+        event.respondWith(
+            fetch(request)
+                .then((response) => {
+                    if (response && response.ok) {
+                        const clone = response.clone();
+                        caches.open(STATIC_CACHE).then((cache) => cache.put(request, clone));
+                    }
+                    return response;
+                })
+                .catch(() => caches.match(request))
+        );
+        return;
+    }
+
+    // 2. Immutable hashed Vite assets, self-hosted fonts & static icons -> Cache-First
     if (
         url.pathname.startsWith('/build/assets/') ||
+        url.pathname.startsWith('/fonts/') ||
         url.pathname.startsWith('/icons/') ||
         url.pathname === '/favicon.svg' ||
         url.pathname === '/favicon.ico' ||
-        url.pathname === '/apple-touch-icon.png' ||
-        url.pathname === '/manifest.webmanifest'
+        url.pathname === '/apple-touch-icon.png'
     ) {
         event.respondWith(
             caches.match(request).then((cached) => {
@@ -110,7 +171,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 2. Public campaign frame images -> Stale-While-Revalidate
+    // 3. Public campaign frame images -> Stale-While-Revalidate with bounded cache size
     if (url.pathname.startsWith('/storage/frames/')) {
         event.respondWith(
             caches.open(MEDIA_CACHE).then((cache) =>
@@ -118,7 +179,7 @@ self.addEventListener('fetch', (event) => {
                     const networkFetch = fetch(request)
                         .then((response) => {
                             if (response && response.ok) {
-                                cache.put(request, response.clone());
+                                cache.put(request, response.clone()).then(() => trimCache(MEDIA_CACHE, MAX_MEDIA_ENTRIES));
                             }
                             return response;
                         })
@@ -131,7 +192,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 3. Top-level HTML page navigations -> Network-First with offline fallback
+    // 4. Top-level HTML page navigations -> Network-First with branded offline fallback
     if (request.mode === 'navigate') {
         event.respondWith(
             fetch(request).catch(() =>

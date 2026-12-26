@@ -3,11 +3,12 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import DashboardNav from '@/Components/DashboardNav';
 import { useLanguage } from '@/Context/LanguageContext';
+import { usePwa } from '@/lib/pwa';
 import {
     Layers, Eye, PlusCircle, ArrowRight, Wallet, ArrowUpRight, ArrowDownLeft,
     ShieldCheck, ShieldAlert, Gift, Sparkles, Newspaper, Video, CalendarDays,
     Palette, MessageCircle, Send, History, ShoppingBag, Receipt, X, CheckCircle2,
-    Crown, Settings, LogOut, Copy, Check, Headphones, Clock, Mail, Phone
+    Crown, Settings, LogOut, Copy, Check, Headphones, Clock, Mail, Phone, Smartphone
 } from 'lucide-react';
 
 interface OverviewProps {
@@ -73,6 +74,7 @@ export default function Overview({
     const { auth, flash, platform_settings } = usePage().props as any;
     const user = auth?.user;
     const { language } = useLanguage();
+    const { canInstall, isStandalone, installing, triggerInstall } = usePwa();
 
     const depositGateways: { id: string; label: string }[] = [];
     if (platform_settings?.bkash_enabled !== false) {
@@ -301,6 +303,17 @@ export default function Overview({
                         >
                             <PlusCircle className="w-3.5 h-3.5" /> ফ্রেম যুক্ত করুন
                         </Link>
+                        {canInstall && !isStandalone && (
+                            <button
+                                type="button"
+                                disabled={installing}
+                                onClick={() => triggerInstall()}
+                                className="px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center gap-1.5 transition-all shadow-xs disabled:opacity-60"
+                            >
+                                <Smartphone className="w-3.5 h-3.5 text-amber-300" />
+                                <span>{installing ? 'ইনস্টল হচ্ছে...' : 'অ্যাপ ইনস্টল'}</span>
+                            </button>
+                        )}
                         <Link
                             href="/logout"
                             method="post"

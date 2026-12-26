@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import { usePwa } from '@/lib/pwa';
 import {
     Tag,
     Users,
@@ -17,6 +18,12 @@ import {
     Award,
     CheckCircle2,
     Smartphone,
+    RefreshCw,
+    ExternalLink,
+    Upload,
+    AlertTriangle,
+    RotateCcw,
+    WifiOff,
 } from 'lucide-react';
 
 interface CouponItem {
@@ -54,6 +61,17 @@ interface Props {
         free_watermark_text: string;
         enable_pwa_install_prompt: boolean;
     };
+    pwaSettings?: {
+        enable_pwa_install_prompt: boolean;
+        pwa_app_name: string;
+        pwa_short_name: string;
+        pwa_description: string;
+        pwa_banner_title: string;
+        pwa_banner_subtitle: string;
+        pwa_background_color: string;
+        pwa_custom_icon: string;
+        theme_color: string;
+    };
     backupSummary: {
         driver: string;
         tableCount: number;
@@ -62,16 +80,161 @@ interface Props {
     };
 }
 
-export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats, growthSettings, backupSummary }: Props) {
+interface PwaCheckItem {
+    label: string;
+    ok: boolean;
+    detail: string;
+}
+
+export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats, growthSettings, pwaSettings, backupSummary }: Props) {
     const initialTab = (() => {
         if (typeof window !== 'undefined') {
             const t = new URLSearchParams(window.location.search).get('tab');
-            if (t === 'referral' || t === 'backup') return t;
+            if (t === 'referral' || t === 'pwa' || t === 'backup') return t;
         }
         return 'coupons';
     })();
 
-    const [activeTab, setActiveTab] = useState<'coupons' | 'referral' | 'backup'>(initialTab);
+    const [activeTab, setActiveTab] = useState<'coupons' | 'referral' | 'pwa' | 'backup'>(initialTab);
+    const { canInstall, isStandalone, updateAvailable, triggerInstall, applyUpdate, checkForUpdates } = usePwa();
+    const [pwaChecks, setPwaChecks] = useState<PwaCheckItem[]>([]);
+    const [checkingPwa, setCheckingPwa] = useState(false);
+    const [swUpdateMsg, setSwUpdateMsg] = useState<string | null>(null);
+    const [iconPreview, setIconPreview] = useState<string>(pwaSettings?.pwa_custom_icon || '/icons/icon-192.png');
+
+    const pwaForm = useForm<{
+        enable_pwa_install_prompt: boolean;
+        pwa_app_name: string;
+        pwa_short_name: string;
+        pwa_description: string;
+        pwa_banner_title: string;
+        pwa_banner_subtitle: string;
+        pwa_background_color: string;
+        pwa_icon_file: File | null;
+        remove_custom_icon: boolean;
+    }>({
+        enable_pwa_install_prompt: pwaSettings?.enable_pwa_install_prompt ?? growthSettings.enable_pwa_install_prompt,
+        pwa_app_name: pwaSettings?.pwa_app_name || 'ATRBD - ফটো ফ্রেম ও নিউজ কার্ড স্টুডিও',
+        pwa_short_name: pwaSettings?.pwa_short_name || 'ATRBD',
+        pwa_description: pwaSettings?.pwa_description || 'বাংলাদেশের সেরা ফটো ফ্রেম, টুইবন, নিউজ কার্ড ও AI ডিজাইন স্টুডিও — atrbd.com',
+        pwa_banner_title: pwaSettings?.pwa_banner_title || 'ATRBD অ্যাপ ইনস্টল করুন',
+        pwa_banner_subtitle: pwaSettings?.pwa_banner_subtitle || '১ ট্যাপে হোম স্ক্রিনে রাখুন, অ্যাপের মতো দ্রুত ওপেন হবে',
+        pwa_background_color: pwaSettings?.pwa_background_color || '#f0fdf4',
+        pwa_icon_file: null,
+        remove_custom_icon: false,
+    });
+
+    const runPwaDiagnostics = useCallback(async () => {
+        if (typeof window === 'undefined') return;
+        setCheckingPwa(true);
+        const results: PwaCheckItem[] = [];
+
+        // 1. HTTPS / Secure context
+        const isSecure = window.isSecureContext || window.location.hostname === 'localhost';
+        results.push({
+            label: 'HTTPS সিকিউর কানেকশন',
+            ok: isSecure,
+            detail: isSecure ? window.location.protocol.replace(':', '').toUpperCase() + ' সক্রিয়' : 'HTTPS ছাড়া PWA ইনস্টল কাজ করবে না',
+        });
+
+        // 2. Dynamic Manifest check
+        try {
+            const res = await fetch('/pwa/manifest.webmanifest', { cache: 'no-store' });
+            const ct = res.headers.get('content-type') || '';
+            const json = res.ok ? await res.json() : null;
+            const valid = Boolean(res.ok && json?.name && json?.short_name && Array.isArray(json?.icons) && json.icons.length >= 2);
+            results.push({
+                label: 'ডাইনামিক Web App Manifest',
+                ok: valid,
+                detail: valid
+                    ? `"${json.short_name}" · ${json.icons.length}টি আইকন · ${ct.split(';')[0]}`
+                    : `স্ট্যাটাস ${res.status} — ম্যানিফেস্ট পাওয়া যায়নি`,
+            });
+        } catch {
+            results.push({ label: 'ডাইনামিক Web App Manifest', ok: false, detail: 'ম্যানিফেস্ট লোড ব্যর্থ' });
+        }
+
+        // 3. Service Worker check
+        if ('serviceWorker' in navigator) {
+            try {
+                const reg = await navigator.serviceWorker.getRegistration('/');
+                const active = Boolean(reg?.active);
+                let version = '';
+                if (reg?.active) {
+                    version = await new Promise<string>((resolve) => {
+                        const ch = new MessageChannel();
+                        const timeout = window.setTimeout(() => resolve(''), 800);
+                        ch.port1.onmessage = (ev) => {
+                            window.clearTimeout(timeout);
+                            resolve(ev.data?.version || '');
+                        };
+                        reg.active?.postMessage({ type: 'GET_VERSION' }, [ch.port2]);
+                    });
+                }
+                results.push({
+                    label: 'Service Worker (অফলাইন ও ক্যাশ)',
+                    ok: active,
+                    detail: active ? `সক্রিয়${version ? ` (${version})` : ''} · scope: /` : 'রেজিস্টার্ড নয় বা HTTP-তে চলছে',
+                });
+            } catch {
+                results.push({ label: 'Service Worker (অফলাইন ও ক্যাশ)', ok: false, detail: 'চেক করা যায়নি' });
+            }
+        } else {
+            results.push({ label: 'Service Worker (অফলাইন ও ক্যাশ)', ok: false, detail: 'এই ব্রাউজারে সাপোর্ট নেই' });
+        }
+
+        // 4. Required Icons check
+        try {
+            const iconChecks = await Promise.all(
+                ['/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/apple-touch-icon.png'].map(async (u) => {
+                    const r = await fetch(u, { method: 'HEAD', cache: 'no-store' });
+                    return r.ok;
+                })
+            );
+            const passed = iconChecks.filter(Boolean).length;
+            results.push({
+                label: 'HD অ্যাপ আইকন সেট (192 / 512 / Maskable / iOS)',
+                ok: passed === 4,
+                detail: `${passed}/4 টি আইকন ফাইল সঠিক আছে`,
+            });
+        } catch {
+            results.push({ label: 'HD অ্যাপ আইকন সেট', ok: false, detail: 'আইকন যাচাই ব্যর্থ' });
+        }
+
+        // 5. Offline fallback page check
+        try {
+            const offRes = await fetch('/offline.html', { method: 'HEAD', cache: 'no-store' });
+            results.push({
+                label: 'ব্র্যান্ডেড অফলাইন পেজ (/offline.html)',
+                ok: offRes.ok,
+                detail: offRes.ok ? 'প্রস্তুত আছে (ATRBD বাংলা ডিজাইন)' : 'পাওয়া যায়নি',
+            });
+        } catch {
+            results.push({ label: 'ব্র্যান্ডেড অফলাইন পেজ', ok: false, detail: 'লোড ব্যর্থ' });
+        }
+
+        setPwaChecks(results);
+        setCheckingPwa(false);
+    }, []);
+
+    useEffect(() => {
+        if (activeTab === 'pwa' && pwaChecks.length === 0) {
+            runPwaDiagnostics();
+        }
+    }, [activeTab, pwaChecks.length, runPwaDiagnostics]);
+
+    const handleSavePwa = (e: React.FormEvent) => {
+        e.preventDefault();
+        pwaForm.post('/admin/growth/pwa', {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                pwaForm.setData('pwa_icon_file', null);
+                pwaForm.setData('remove_custom_icon', false);
+                runPwaDiagnostics();
+            },
+        });
+    };
 
     const couponForm = useForm({
         code: '',
@@ -156,7 +319,8 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
                 <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-2 flex flex-wrap gap-1">
                     {([
                         { id: 'coupons', label: `কুপন ও প্রোমো কোড (${coupons.length})`, icon: Tag },
-                        { id: 'referral', label: 'রেফারেল, ওয়াটারমার্ক ও PWA', icon: Gift },
+                        { id: 'referral', label: 'রেফারেল ও ওয়াটারমার্ক', icon: Gift },
+                        { id: 'pwa', label: 'মোবাইল অ্যাপ (PWA)', icon: Smartphone },
                         { id: 'backup', label: `ডাটাবেজ ব্যাকআপ (${backupSummary.tableCount} টেবিল)`, icon: Database },
                     ] as const).map((t) => {
                         const Icon = t.icon;
@@ -553,7 +717,293 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
                     </div>
                 )}
 
-                {/* TAB 3: 1-CLICK DATABASE BACKUP */}
+                {/* TAB 3: MOBILE APP (PWA) CONTROL & LIVE HEALTH CHECK */}
+                {activeTab === 'pwa' && (
+                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                        {/* Left: Settings Form */}
+                        <form
+                            onSubmit={handleSavePwa}
+                            className="lg:col-span-7 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4 text-xs"
+                        >
+                            <div className="flex items-center justify-between gap-3 pb-3 border-b border-emerald-50">
+                                <div>
+                                    <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                        <Smartphone className="w-4 h-4 text-brand-600" /> মোবাইল অ্যাপ (PWA) ব্র্যান্ডিং ও কন্ট্রোল
+                                    </h3>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                        এখানে যা পরিবর্তন করবেন তা সরাসরি ডাইনামিক ম্যানিফেস্ট ও ইনস্টল ব্যানারে আপডেট হবে।
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => pwaForm.setData('enable_pwa_install_prompt', !pwaForm.data.enable_pwa_install_prompt)}
+                                    className={`px-3.5 py-1.5 rounded-full text-[11px] font-extrabold shrink-0 transition-colors ${
+                                        pwaForm.data.enable_pwa_install_prompt ? 'bg-brand-600 text-white' : 'bg-slate-200 text-slate-600'
+                                    }`}
+                                >
+                                    {pwaForm.data.enable_pwa_install_prompt ? 'ব্যানার চালু' : 'ব্যানার বন্ধ'}
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">অ্যাপের পূর্ণ নাম</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        maxLength={80}
+                                        value={pwaForm.data.pwa_app_name}
+                                        onChange={(e) => pwaForm.setData('pwa_app_name', e.target.value)}
+                                        className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">হোম স্ক্রিন শর্ট নেম (সর্বোচ্চ ১২ অক্ষর ভালো)</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        maxLength={24}
+                                        value={pwaForm.data.pwa_short_name}
+                                        onChange={(e) => pwaForm.setData('pwa_short_name', e.target.value)}
+                                        className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block font-extrabold text-slate-700 mb-1">অ্যাপের সংক্ষিপ্ত বিবরণ</label>
+                                <textarea
+                                    rows={2}
+                                    required
+                                    maxLength={220}
+                                    value={pwaForm.data.pwa_description}
+                                    onChange={(e) => pwaForm.setData('pwa_description', e.target.value)}
+                                    className="w-full rounded-2xl border-slate-200 text-xs"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">ইনস্টল ব্যানার শিরোনাম</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        maxLength={60}
+                                        value={pwaForm.data.pwa_banner_title}
+                                        onChange={(e) => pwaForm.setData('pwa_banner_title', e.target.value)}
+                                        className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">ইনস্টল ব্যানার সাবটাইটেল</label>
+                                    <input
+                                        type="text"
+                                        required
+                                        maxLength={140}
+                                        value={pwaForm.data.pwa_banner_subtitle}
+                                        onChange={(e) => pwaForm.setData('pwa_banner_subtitle', e.target.value)}
+                                        className="w-full rounded-2xl border-slate-200 text-xs"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">স্প্ল্যাশ স্ক্রিন ব্যাকগ্রাউন্ড কালার</label>
+                                    <div className="flex items-center gap-2">
+                                        <input
+                                            type="color"
+                                            value={pwaForm.data.pwa_background_color}
+                                            onChange={(e) => pwaForm.setData('pwa_background_color', e.target.value)}
+                                            className="w-10 h-10 rounded-xl border border-slate-200 cursor-pointer p-0.5 bg-white"
+                                        />
+                                        <input
+                                            type="text"
+                                            value={pwaForm.data.pwa_background_color}
+                                            onChange={(e) => pwaForm.setData('pwa_background_color', e.target.value)}
+                                            className="flex-1 rounded-2xl border-slate-200 font-mono text-xs font-bold"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">কাস্টম অ্যাপ আইকন (৫১২×৫১২ PNG)</label>
+                                    <div className="flex items-center gap-2.5">
+                                        <img
+                                            src={iconPreview}
+                                            alt="PWA Icon"
+                                            className="w-11 h-11 rounded-xl border border-slate-200 object-cover bg-slate-50 shrink-0"
+                                        />
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <label className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-[11px] font-extrabold cursor-pointer">
+                                                <Upload className="w-3.5 h-3.5" />
+                                                <span>আপলোড</span>
+                                                <input
+                                                    type="file"
+                                                    accept="image/png,image/webp,image/jpeg"
+                                                    className="hidden"
+                                                    onChange={(e) => {
+                                                        const file = e.target.files?.[0];
+                                                        if (file) {
+                                                            pwaForm.setData('pwa_icon_file', file);
+                                                            pwaForm.setData('remove_custom_icon', false);
+                                                            setIconPreview(URL.createObjectURL(file));
+                                                        }
+                                                    }}
+                                                />
+                                            </label>
+                                            {(pwaSettings?.pwa_custom_icon || pwaForm.data.pwa_icon_file) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        pwaForm.setData('pwa_icon_file', null);
+                                                        pwaForm.setData('remove_custom_icon', true);
+                                                        setIconPreview('/icons/icon-192.png');
+                                                    }}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold"
+                                                >
+                                                    <RotateCcw className="w-3 h-3" /> ডিফল্ট
+                                                </button>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Live Mobile Banner Preview */}
+                            <div className="pt-2 border-t border-emerald-50 space-y-2">
+                                <span className="text-[11px] font-extrabold text-slate-500 block">লাইভ ইনস্টল ব্যানার প্রিভিউ:</span>
+                                <div className="bg-slate-900 text-white rounded-2xl border border-slate-800 p-3.5 flex items-center gap-3 max-w-md shadow-md">
+                                    <img src={iconPreview} alt="" className="w-11 h-11 rounded-xl shrink-0 object-cover bg-white/10" />
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-1.5">
+                                            <Smartphone className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                            <span className="text-xs font-black truncate">{pwaForm.data.pwa_banner_title || 'ATRBD অ্যাপ ইনস্টল করুন'}</span>
+                                        </div>
+                                        <p className="text-[11px] text-slate-300 mt-0.5 line-clamp-2">{pwaForm.data.pwa_banner_subtitle}</p>
+                                    </div>
+                                    <span className="px-3 py-2 rounded-xl emerald-gradient text-white text-xs font-extrabold inline-flex items-center gap-1 shrink-0">
+                                        <Download className="w-3.5 h-3.5" /> ইনস্টল
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end pt-2">
+                                <button
+                                    type="submit"
+                                    disabled={pwaForm.processing}
+                                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md disabled:opacity-60"
+                                >
+                                    <Save className="w-4 h-4" />
+                                    <span>{pwaForm.processing ? 'সংরক্ষণ হচ্ছে...' : 'PWA সেটিংস সংরক্ষণ করুন'}</span>
+                                </button>
+                            </div>
+                        </form>
+
+                        {/* Right: Live PWA Health Check & Tools */}
+                        <div className="lg:col-span-5 space-y-4">
+                            <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3.5 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                    <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                        <ShieldCheck className="w-4 h-4 text-brand-600" /> লাইভ PWA হেলথ চেক
+                                    </h3>
+                                    <button
+                                        type="button"
+                                        disabled={checkingPwa}
+                                        onClick={runPwaDiagnostics}
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-[11px] font-extrabold"
+                                    >
+                                        <RefreshCw className={`w-3.5 h-3.5 ${checkingPwa ? 'animate-spin' : ''}`} />
+                                        <span>রি-চেক</span>
+                                    </button>
+                                </div>
+
+                                <div className="space-y-2">
+                                    {pwaChecks.map((chk, idx) => (
+                                        <div
+                                            key={idx}
+                                            className={`p-3 rounded-2xl border flex items-start gap-2.5 ${
+                                                chk.ok
+                                                    ? 'bg-emerald-50/60 border-emerald-200/80'
+                                                    : 'bg-amber-50/70 border-amber-200'
+                                            }`}
+                                        >
+                                            {chk.ok ? (
+                                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                            ) : (
+                                                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                                            )}
+                                            <div className="min-w-0">
+                                                <div className="font-extrabold text-slate-900">{chk.label}</div>
+                                                <div className="text-[11px] text-slate-600 mt-0.5 break-all">{chk.detail}</div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="pt-2 border-t border-slate-100 flex flex-wrap gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={async () => {
+                                            setSwUpdateMsg(null);
+                                            const found = await checkForUpdates();
+                                            setSwUpdateMsg(found ? 'নতুন ভার্সন পাওয়া গেছে! এখনই আপডেট করতে পারেন।' : 'আপনার ব্রাউজারে সর্বশেষ ভার্সনই চালু আছে।');
+                                            runPwaDiagnostics();
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px]"
+                                    >
+                                        <RefreshCw className="w-3.5 h-3.5" /> SW আপডেট চেক
+                                    </button>
+                                    {updateAvailable && (
+                                        <button
+                                            type="button"
+                                            onClick={applyUpdate}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl emerald-gradient text-white font-extrabold text-[11px]"
+                                        >
+                                            এখনই আপডেট নিন
+                                        </button>
+                                    )}
+                                    {canInstall && !isStandalone && (
+                                        <button
+                                            type="button"
+                                            onClick={() => triggerInstall()}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl emerald-gradient text-white font-extrabold text-[11px]"
+                                        >
+                                            <Download className="w-3.5 h-3.5" /> টেস্ট ইনস্টল
+                                        </button>
+                                    )}
+                                </div>
+
+                                {swUpdateMsg && (
+                                    <p className="text-[11px] font-bold text-brand-700 bg-brand-50 border border-emerald-200 rounded-xl px-3 py-2">
+                                        {swUpdateMsg}
+                                    </p>
+                                )}
+
+                                <div className="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2">
+                                    <a
+                                        href="/pwa/manifest.webmanifest"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-brand-400 hover:text-brand-700 text-slate-700 font-bold text-[11px]"
+                                    >
+                                        <ExternalLink className="w-3.5 h-3.5" /> ম্যানিফেস্ট JSON
+                                    </a>
+                                    <a
+                                        href="/offline.html"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-brand-400 hover:text-brand-700 text-slate-700 font-bold text-[11px]"
+                                    >
+                                        <WifiOff className="w-3.5 h-3.5" /> অফলাইন প্রিভিউ
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB 4: 1-CLICK DATABASE BACKUP */}
                 {activeTab === 'backup' && (
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-5">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-emerald-50">

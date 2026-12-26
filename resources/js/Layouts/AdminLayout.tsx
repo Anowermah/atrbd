@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
+import PwaInstallBanner from '@/Components/PwaInstallBanner';
 import {
     LayoutDashboard,
     Users,
@@ -1137,6 +1138,9 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     </div>
                 </div>
             )}
+
+            {/* Offline Indicator & Live PWA Update Toast for Admins */}
+            <PwaInstallBanner hideInstallBanner />
         </div>
     );
 }

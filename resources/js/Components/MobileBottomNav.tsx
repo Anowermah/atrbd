@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import { useLanguage } from '@/Context/LanguageContext';
+import { usePwa } from '@/lib/pwa';
 import { 
     Home, Compass, Plus, Flame, User, 
     ShieldCheck, LayoutDashboard, Users, Layers, 
     Settings, LogOut, Sparkles, Image,
     Bookmark, Globe, ArrowRight, X, ExternalLink, Scissors,
-    Newspaper, CalendarDays, Video, Calculator, Award, BarChart3, CreditCard, LifeBuoy
+    Newspaper, CalendarDays, Video, Calculator, Award, BarChart3, CreditCard, LifeBuoy,
+    Smartphone, Download, Share
 } from 'lucide-react';
 
 export default function MobileBottomNav() {
@@ -14,6 +16,7 @@ export default function MobileBottomNav() {
     const { url } = usePage();
     const user = auth?.user;
     const { language, setLanguage, t } = useLanguage();
+    const { canInstall, isStandalone, isIosSafari, installing, triggerInstall } = usePwa();
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const isAiEnabled = (platform_settings?.ai_assistant_enabled !== false) && 
@@ -340,6 +343,46 @@ export default function MobileBottomNav() {
                                             {t('register')}
                                         </Link>
                                     </div>
+                                </div>
+                            )}
+
+                            {/* Manual 1-Tap Mobile App (PWA) Install Card */}
+                            {!isStandalone && (canInstall || isIosSafari) && (
+                                <div className="p-3.5 rounded-2xl bg-slate-900 text-white border border-slate-800 flex items-center justify-between gap-3 shadow-sm">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                        <img
+                                            src={platform_settings?.pwa_custom_icon || '/icons/icon-192.png'}
+                                            alt="ATRBD App"
+                                            className="w-10 h-10 rounded-xl shrink-0 object-cover bg-white/10"
+                                        />
+                                        <div className="min-w-0">
+                                            <div className="text-xs font-black flex items-center gap-1 truncate">
+                                                <Smartphone className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                                                <span className="truncate">{platform_settings?.pwa_banner_title || 'ATRBD অ্যাপ ইনস্টল করুন'}</span>
+                                            </div>
+                                            {canInstall ? (
+                                                <p className="text-[11px] text-slate-300 truncate mt-0.5">হোম স্ক্রিনে রাখুন, দ্রুত ওপেন হবে</p>
+                                            ) : (
+                                                <p className="text-[11px] text-slate-300 mt-0.5 leading-snug">
+                                                    <Share className="w-3 h-3 inline text-sky-300 mx-0.5" /> Share → Add to Home Screen
+                                                </p>
+                                            )}
+                                        </div>
+                                    </div>
+                                    {canInstall && (
+                                        <button
+                                            type="button"
+                                            disabled={installing}
+                                            onClick={async () => {
+                                                const res = await triggerInstall();
+                                                if (res === 'accepted') setSheetOpen(false);
+                                            }}
+                                            className="px-3 py-2 rounded-xl emerald-gradient text-white text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 active:scale-95 disabled:opacity-60"
+                                        >
+                                            <Download className="w-3.5 h-3.5" />
+                                            <span>{installing ? '...' : 'ইনস্টল'}</span>
+                                        </button>
+                                    )}
                                 </div>
                             )}
 

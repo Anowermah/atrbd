@@ -249,6 +249,9 @@ Route::get('/robots.txt', function () {
     ]);
 })->name('robots');
 
+// Dynamic PWA Web App Manifest synced with Super Admin branding & theme
+Route::get('/pwa/manifest.webmanifest', [AdminGrowthController::class, 'manifest'])->name('pwa.manifest');
+
 // Direct Storage & Uploaded Frames Handler (CPanel, LiteSpeed & Shared Hosting compatibility)
 Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
     // Reject path traversal, null bytes, hidden files, private KYC docs, and executable extensions
@@ -411,6 +414,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/growth/coupons/{id}/toggle', [AdminGrowthController::class, 'toggleCoupon'])->whereNumber('id')->name('admin.growth.coupons.toggle');
     Route::delete('/growth/coupons/{id}', [AdminGrowthController::class, 'destroyCoupon'])->whereNumber('id')->name('admin.growth.coupons.destroy');
     Route::post('/growth/settings', [AdminGrowthController::class, 'saveSettings'])->name('admin.growth.settings');
+    Route::post('/growth/pwa', [AdminGrowthController::class, 'savePwaSettings'])->name('admin.growth.pwa');
     Route::get('/backup/sql', [AdminGrowthController::class, 'downloadSqlBackup'])->name('admin.backup.sql');
     Route::get('/backup/settings-json', [AdminGrowthController::class, 'downloadSettingsBackup'])->name('admin.backup.settings-json');
 

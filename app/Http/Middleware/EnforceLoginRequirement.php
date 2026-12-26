@@ -93,6 +93,8 @@ class EnforceLoginRequirement
             'up',
             'sitemap.xml',
             'robots.txt',
+            'manifest.webmanifest',
+            'pwa/manifest.webmanifest',
             'campaigns/*/og-image',
             'campaign/*/og-image',
             'ads/*',

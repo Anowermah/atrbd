@@ -104,19 +104,26 @@
             <meta name="twitter:creator" content="{{ $twitterHandle }}">
         @endif
 
-        <!-- Favicon & PWA Manifest -->
-        <link rel="manifest" href="/manifest.webmanifest">
+        @php
+            $pwaCustomIcon = trim((string) \App\Models\PlatformSetting::get('pwa_custom_icon', ''));
+            $pwaIcon192 = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/icons/icon-192.png';
+            $pwaAppleIcon = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/apple-touch-icon.png';
+            $pwaShortName = trim((string) \App\Models\PlatformSetting::get('pwa_short_name', $siteName)) ?: $siteName;
+            $pwaThemeColor = (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a');
+        @endphp
+        <!-- Favicon & Dynamic PWA Manifest -->
+        <link rel="manifest" href="/pwa/manifest.webmanifest">
         <meta name="mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-        <meta name="apple-mobile-web-app-title" content="{{ $siteName }}">
+        <meta name="apple-mobile-web-app-title" content="{{ $pwaShortName }}">
         <link rel="icon" type="image/x-icon" href="{{ $faviconUrl }}">
         <link rel="icon" type="image/svg+xml" href="/favicon.svg">
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
-        <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
-        <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+        <link rel="icon" type="image/png" sizes="192x192" href="{{ $pwaIcon192 }}">
+        <link rel="apple-touch-icon" sizes="180x180" href="{{ $pwaAppleIcon }}">
         <link rel="shortcut icon" href="{{ $faviconUrl }}">
-        <meta name="theme-color" content="{{ \App\Models\PlatformSetting::get('primary_color', '#0a6b0a') }}">
+        <meta name="theme-color" content="{{ $pwaThemeColor }}">
 
         <!-- Structured Data (JSON-LD) for Search Engines -->
         @if($isCampaignPage)
@@ -235,19 +242,19 @@
             <!-- End Google Tag Manager (noscript) -->
         @endif
         <!-- Initial Instant Loader (Smoothly fades out once React mounts) -->
-        <div id="initial-page-loader" style="position:fixed;inset:0;z-index:99999;background:#f0fdf4;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Hind Siliguri',system-ui,-apple-system,sans-serif;transition:opacity 0.25s ease-out;">
-            <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#0a6b0a,#047857);display:flex;align-items:center;justify-content:center;box-shadow:0 12px 28px -6px rgba(10,107,10,0.38);margin-bottom:16px;">
+        <div id="initial-page-loader" style="position:fixed;inset:0;z-index:99999;background:#f0fdf4;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Bornomala','Hind Siliguri',system-ui,-apple-system,sans-serif;transition:opacity 0.25s ease-out;">
+            <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,{{ e($uiPrimaryColor) }},{{ e($uiSecondaryColor) }});display:flex;align-items:center;justify-content:center;box-shadow:0 12px 28px -6px rgba(10,107,10,0.32);margin-bottom:16px;">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
                     <circle cx="9" cy="9" r="2"/>
                     <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
                 </svg>
             </div>
-            <div style="width:24px;height:24px;border:3px solid #dcfce7;border-top-color:#0a6b0a;border-radius:50%;animation:ffSpin 0.75s linear infinite;"></div>
+            <div style="width:24px;height:24px;border:3px solid #dcfce7;border-top-color:{{ e($uiPrimaryColor) }};border-radius:50%;animation:ffSpin 0.75s linear infinite;"></div>
             <style>@keyframes ffSpin{to{transform:rotate(360deg)}}</style>
             <div id="loader-fallback-prompt" style="display:none;margin-top:16px;text-align:center;">
                 <p style="font-size:12px;color:#64748B;margin:0 0 8px 0;">লোড হতে কিছুটা সময় নিচ্ছে?</p>
-                <button onclick="window.location.reload(true)" style="padding:6px 14px;font-size:11px;font-weight:700;color:#0a6b0a;background:#dcfce7;border:1px solid #86efac;border-radius:8px;cursor:pointer;">রিফ্রেশ করুন</button>
+                <button onclick="window.location.reload()" style="padding:6px 14px;font-size:11px;font-weight:700;color:{{ e($uiPrimaryColor) }};background:#dcfce7;border:1px solid #86efac;border-radius:8px;cursor:pointer;">রিফ্রেশ করুন</button>
             </div>
             <script>
                 setTimeout(function(){
@@ -262,11 +269,31 @@
         <!-- Custom Footer Scripts (Admin Database) -->
         {!! \App\Models\PlatformSetting::get('custom_footer_scripts', '') !!}
 
-        <!-- PWA Service Worker Registration -->
+        <!-- PWA Early Install Capture & Service Worker Registration -->
         <script>
+            window.__atrbdDeferredPrompt = null;
+            window.addEventListener('beforeinstallprompt', function (e) {
+                e.preventDefault();
+                window.__atrbdDeferredPrompt = e;
+                window.dispatchEvent(new CustomEvent('atrbd:pwa-installable'));
+            });
             if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
                 window.addEventListener('load', function () {
-                    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+                    navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then(function (reg) {
+                        window.__atrbdSwReg = reg;
+                        if (reg.waiting) {
+                            window.dispatchEvent(new CustomEvent('atrbd:pwa-update-ready'));
+                        }
+                        reg.addEventListener('updatefound', function () {
+                            var newWorker = reg.installing;
+                            if (!newWorker) return;
+                            newWorker.addEventListener('statechange', function () {
+                                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                                    window.dispatchEvent(new CustomEvent('atrbd:pwa-update-ready'));
+                                }
+                            });
+                        });
+                    }).catch(function () {});
                 });
             }
         </script>
