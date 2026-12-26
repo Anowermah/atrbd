@@ -216,5 +216,19 @@ class SocialAuthTest extends TestCase
         $this->assertSame('top-secret-fb', PlatformSetting::get('facebook_app_secret'));
         $this->assertFalse((bool) PlatformSetting::get('google_one_tap_enabled'));
         $this->assertFalse((bool) PlatformSetting::get('facebook_login_enabled'));
+
+        // Settings page reports source telemetry and site origin cleanly for Super Admin
+        $this->actingAs($superAdmin)
+            ->get('/admin/settings?tab=social')
+            ->assertStatus(200)
+            ->assertInertia(fn ($page) => $page
+                ->where('socialAuthStatus.google_source', 'database')
+                ->where('socialAuthStatus.facebook_source', 'database')
+                ->where('socialAuthStatus.google_configured', true)
+                ->where('socialAuthStatus.facebook_configured', true)
+                ->has('socialAuthStatus.site_origin')
+                ->has('socialAuthStatus.google_callback_url')
+                ->has('socialAuthStatus.facebook_callback_url')
+            );
     }
 }

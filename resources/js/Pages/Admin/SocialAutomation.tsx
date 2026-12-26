@@ -124,9 +124,31 @@ export default function AdminSocialAutomation({
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                     {/* Left: Meta OAuth & Master Switches */}
                     <form onSubmit={handleSave} className="lg:col-span-6 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4 text-xs">
-                        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                            <Share2 className="w-4 h-4 text-brand-600" /> Meta (Facebook / Instagram) App সেটিংস
-                        </h3>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                <Share2 className="w-4 h-4 text-brand-600" /> Meta (Facebook / Instagram) App সেটিংস
+                            </h3>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <a
+                                    href="https://developers.facebook.com/apps/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#1877F2] hover:bg-[#166FE5] text-white text-[11px] font-bold"
+                                >
+                                    <span>Meta Developers</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                </a>
+                                <a
+                                    href="https://developers.facebook.com/apps/create/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-[11px] font-bold"
+                                >
+                                    <span>নতুন App</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                </a>
+                            </div>
+                        </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <div className="p-3.5 rounded-2xl bg-[#f9fdfb] border border-emerald-100 flex items-center justify-between gap-2">

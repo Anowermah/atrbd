@@ -794,26 +794,37 @@ class AdminController extends Controller implements HasMiddleware
         }
 
         $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
-        $hasGoogleSecret = trim((string) PlatformSetting::get('google_client_secret', '')) !== ''
-            || trim((string) config('services.google.client_secret', '')) !== '';
-        $hasGoogleId = trim((string) PlatformSetting::get('google_client_id', '')) !== ''
-            || trim((string) config('services.google.client_id', '')) !== '';
-        $hasFbSecret = trim((string) PlatformSetting::get('facebook_app_secret', '')) !== ''
-            || trim((string) PlatformSetting::get('meta_app_secret', '')) !== ''
-            || trim((string) config('services.facebook.client_secret', '')) !== '';
-        $hasFbId = trim((string) PlatformSetting::get('facebook_app_id', '')) !== ''
-            || trim((string) PlatformSetting::get('meta_app_id', '')) !== ''
-            || trim((string) config('services.facebook.client_id', '')) !== '';
+        $dbGoogleId = trim((string) PlatformSetting::get('google_client_id', ''));
+        $envGoogleId = trim((string) config('services.google.client_id', ''));
+        $dbGoogleSecret = trim((string) PlatformSetting::get('google_client_secret', ''));
+        $envGoogleSecret = trim((string) config('services.google.client_secret', ''));
+
+        $dbFbId = trim((string) PlatformSetting::get('facebook_app_id', ''));
+        $metaFbId = trim((string) PlatformSetting::get('meta_app_id', ''));
+        $envFbId = trim((string) config('services.facebook.client_id', ''));
+        $dbFbSecret = trim((string) PlatformSetting::get('facebook_app_secret', ''));
+        $metaFbSecret = trim((string) PlatformSetting::get('meta_app_secret', ''));
+        $envFbSecret = trim((string) config('services.facebook.client_secret', ''));
+
+        $hasGoogleSecret = $dbGoogleSecret !== '' || $envGoogleSecret !== '';
+        $hasGoogleId = $dbGoogleId !== '' || $envGoogleId !== '';
+        $hasFbSecret = $dbFbSecret !== '' || $metaFbSecret !== '' || $envFbSecret !== '';
+        $hasFbId = $dbFbId !== '' || $metaFbId !== '' || $envFbId !== '';
 
         return Inertia::render('Admin/Settings', [
             'settings' => $allSettings,
             'socialAuthStatus' => [
                 'is_super_admin' => $isSuperAdmin,
+                'site_origin' => request()->getSchemeAndHttpHost(),
                 'google_configured' => $hasGoogleId && $hasGoogleSecret,
                 'has_google_secret' => $hasGoogleSecret,
+                'google_source' => $dbGoogleId !== '' ? 'database' : ($envGoogleId !== '' ? 'env' : 'none'),
+                'effective_google_client_id' => $dbGoogleId !== '' ? $dbGoogleId : $envGoogleId,
                 'google_callback_url' => route('auth.google.callback'),
                 'facebook_configured' => $hasFbId && $hasFbSecret,
                 'has_facebook_secret' => $hasFbSecret,
+                'facebook_source' => $dbFbId !== '' ? 'database' : ($metaFbId !== '' ? 'social_automation' : ($envFbId !== '' ? 'env' : 'none')),
+                'effective_facebook_app_id' => $dbFbId !== '' ? $dbFbId : ($metaFbId !== '' ? $metaFbId : $envFbId),
                 'facebook_callback_url' => route('auth.facebook.callback'),
             ],
             'heroSlides' => $heroSlides,

@@ -11,12 +11,17 @@ import {
 
 interface SocialAuthStatusProps {
     is_super_admin?: boolean;
+    site_origin?: string;
     google_configured?: boolean;
     has_google_secret?: boolean;
     google_callback_url?: string;
+    google_source?: 'database' | 'env' | 'none';
+    effective_google_client_id?: string;
     facebook_configured?: boolean;
     has_facebook_secret?: boolean;
     facebook_callback_url?: string;
+    facebook_source?: 'database' | 'social_automation' | 'env' | 'none';
+    effective_facebook_app_id?: string;
 }
 
 export default function AdminSettings({ 
@@ -190,6 +195,22 @@ export default function AdminSettings({
     const [settingsQuery, setSettingsQuery] = useState('');
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
+    const [copiedSocialKey, setCopiedSocialKey] = useState<string | null>(null);
+
+    const handleCopySocialValue = async (key: string, value?: string) => {
+        if (!value || typeof navigator === 'undefined' || !navigator.clipboard) {
+            return;
+        }
+        try {
+            await navigator.clipboard.writeText(value);
+            setCopiedSocialKey(key);
+            window.setTimeout(() => {
+                setCopiedSocialKey((prev) => (prev === key ? null : prev));
+            }, 2200);
+        } catch {
+            // Clipboard access may be blocked on insecure origins
+        }
+    };
 
     const settingsIndex: { label: string; keywords: string; tab?: SettingsTab; href?: string; hint: string }[] = [
         { label: 'সাইটের নাম, লোগো ও ফ্যাভিকন', keywords: 'site name logo favicon color brand লোগো নাম ব্র্যান্ডিং', tab: 'branding', hint: 'ব্র্যান্ডিং ও লোগো' },
@@ -1741,26 +1762,64 @@ export default function AdminSettings({
                             )}
                             {activeTab === 'social' && (
                                 <div className="space-y-5">
-                                    <div className="border-b border-gray-100 pb-3">
-                                        <h3 className="text-base font-extrabold text-gray-900">
-                                            Google, One Tap অটো-লগইন ও Facebook Login সেটআপ
-                                        </h3>
-                                        <p className="text-xs text-gray-500 mt-0.5">
-                                            লগইন/রেজিস্ট্রেশন বাটন চালু রাখুন এবং Client ID ও App Secret বসিয়ে নিচের &quot;Save Settings&quot; বাটনে ক্লিক করুন
-                                        </p>
+                                    <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                        <div>
+                                            <h3 className="text-base font-extrabold text-gray-900">
+                                                Google, One Tap অটো-লগইন ও Facebook Login সেটআপ
+                                            </h3>
+                                            <p className="text-xs text-gray-500 mt-0.5">
+                                                নিচের ডিরেক্ট লিঙ্ক থেকে ১ ক্লিকেই Google/Meta কনসোলে ঢুকে Client ID ও Secret নিয়ে আসুন, তারপর &quot;Save Settings&quot; চাপুন
+                                            </p>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                            <a
+                                                href="https://console.cloud.google.com/apis/credentials"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold transition shadow-sm"
+                                            >
+                                                Google Console
+                                                <ExternalLink className="w-3.5 h-3.5" />
+                                            </a>
+                                            <a
+                                                href="https://developers.facebook.com/apps/"
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-bold transition shadow-sm"
+                                            >
+                                                Meta Developers
+                                                <ExternalLink className="w-3.5 h-3.5" />
+                                            </a>
+                                        </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-start gap-2.5 text-[11px] text-slate-600 leading-relaxed">
+                                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                                        <div>
+                                            <strong className="text-slate-800">সিকিউরিটি নোট:</strong> Google এবং Meta নিরাপত্তার কারণে বাইরের কোনো ওয়েবসাইটকে অটোমেটিক Client ID/Secret টানতে দেয় না। তাই আপনার সুবিধার জন্য নিচে প্রতিটি কার্ডে <strong className="text-slate-800">অফিসিয়াল ডিরেক্ট লিঙ্ক</strong> ও <strong className="text-slate-800">১-ক্লিক কপি URL</strong> দেওয়া হয়েছে।
+                                        </div>
+                                    </div>
+
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                                         {/* Google Auth Box */}
                                         <div className="p-4 rounded-2xl bg-emerald-50/40 border border-emerald-200/80 space-y-3">
-                                            <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-start justify-between gap-2">
                                                 <div>
                                                     <span className="text-xs font-extrabold text-gray-900 block">Google Social Login</span>
-                                                    <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${socialAuthStatus?.google_configured ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
-                                                        {socialAuthStatus?.google_configured ? 'কনফিগার করা আছে (সক্রিয়)' : 'Client ID / Secret প্রয়োজন'}
-                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                        <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${socialAuthStatus?.google_configured ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                            {socialAuthStatus?.google_configured ? 'কনফিগার করা আছে (সক্রিয়)' : 'Client ID / Secret প্রয়োজন'}
+                                                        </span>
+                                                        <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white border border-emerald-200 text-slate-600">
+                                                            {socialAuthStatus?.google_source === 'database'
+                                                                ? 'উৎস: Settings (DB)'
+                                                                : socialAuthStatus?.google_source === 'env'
+                                                                    ? 'উৎস: সার্ভার .env'
+                                                                    : 'উৎস: সেট করা নেই'}
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                                <label className="relative inline-flex items-center cursor-pointer">
+                                                <label className="relative inline-flex items-center cursor-pointer shrink-0">
                                                     <input
                                                         type="checkbox"
                                                         checked={formData.google_login_enabled}
@@ -1776,7 +1835,7 @@ export default function AdminSettings({
                                                     <span className="text-[11px] font-bold text-gray-800 block">Google One Tap (অটো-লগইন)</span>
                                                     <span className="text-[10px] text-gray-500">ভিজিটরের ব্রাউজারে Google লগইন থাকলে অটো পপআপ</span>
                                                 </div>
-                                                <label className="relative inline-flex items-center cursor-pointer">
+                                                <label className="relative inline-flex items-center cursor-pointer shrink-0">
                                                     <input
                                                         type="checkbox"
                                                         checked={formData.google_one_tap_enabled}
@@ -1787,23 +1846,46 @@ export default function AdminSettings({
                                                 </label>
                                             </div>
 
+                                            {socialAuthStatus?.effective_google_client_id && (
+                                                <div className="text-[10px] text-emerald-800 bg-white border border-emerald-100 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                                                    <span className="font-bold shrink-0">সক্রিয় Client ID:</span>
+                                                    <span className="font-mono truncate">{socialAuthStatus.effective_google_client_id}</span>
+                                                </div>
+                                            )}
+
                                             {socialAuthStatus?.is_super_admin ? (
                                                 <div className="space-y-2 pt-1">
-                                                    <label className="text-[11px] font-bold text-slate-700 block">Google Client ID</label>
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <label className="text-[11px] font-bold text-slate-700">Google Client ID</label>
+                                                        <a
+                                                            href="https://console.cloud.google.com/apis/credentials/oauthclient"
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 hover:text-emerald-800 underline"
+                                                        >
+                                                            Client ID তৈরি/খুঁজুন
+                                                            <ExternalLink className="w-3 h-3" />
+                                                        </a>
+                                                    </div>
                                                     <input
                                                         type="text"
                                                         value={formData.google_client_id}
                                                         onChange={e => handleChange('google_client_id', e.target.value)}
                                                         placeholder="xxxx-yyyy.apps.googleusercontent.com"
-                                                        className="w-full rounded-xl border-gray-200 text-xs bg-white"
+                                                        className="w-full rounded-xl border-gray-200 text-xs bg-white font-mono"
                                                     />
-                                                    <label className="text-[11px] font-bold text-slate-700 block">Google Client Secret</label>
+                                                    {formData.google_client_id.trim() !== '' && !formData.google_client_id.trim().endsWith('.apps.googleusercontent.com') && (
+                                                        <p className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                                                            টিপস: Google Client ID সাধারণত <span className="font-mono">.apps.googleusercontent.com</span> দিয়ে শেষ হয়।
+                                                        </p>
+                                                    )}
+                                                    <label className="text-[11px] font-bold text-slate-700 block pt-1">Google Client Secret</label>
                                                     <input
                                                         type="password"
                                                         value={formData.google_client_secret}
                                                         onChange={e => handleChange('google_client_secret', e.target.value)}
                                                         placeholder={socialAuthStatus?.has_google_secret ? 'Secret সংরক্ষিত আছে (বদলাতে চাইলে নতুন দিন)' : 'GOCSPX-...'}
-                                                        className="w-full rounded-xl border-gray-200 text-xs bg-white"
+                                                        className="w-full rounded-xl border-gray-200 text-xs bg-white font-mono"
                                                     />
                                                 </div>
                                             ) : (
@@ -1812,34 +1894,106 @@ export default function AdminSettings({
                                                 </p>
                                             )}
 
-                                            {socialAuthStatus?.google_callback_url && (
+                                            {socialAuthStatus?.site_origin && (
                                                 <div className="space-y-1 pt-1">
-                                                    <span className="text-[10px] font-bold text-slate-600 block">Authorized Redirect URI (Google Cloud Console-এ দিন):</span>
+                                                    <span className="text-[10px] font-bold text-slate-600 block">
+                                                        Authorized JavaScript Origin (One Tap ও OAuth-এর জন্য):
+                                                    </span>
                                                     <div className="flex items-center gap-1.5 text-[10px] text-slate-700 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
-                                                        <span className="truncate flex-1 font-mono">{socialAuthStatus.google_callback_url}</span>
+                                                        <span className="truncate flex-1 font-mono">{socialAuthStatus.site_origin}</span>
                                                         <button
                                                             type="button"
-                                                            onClick={() => navigator.clipboard?.writeText(socialAuthStatus.google_callback_url || '')}
-                                                            className="p-1 rounded-lg hover:bg-slate-100 text-slate-700 shrink-0"
-                                                            title="Redirect URI কপি করুন"
+                                                            onClick={() => handleCopySocialValue('site_origin', socialAuthStatus.site_origin)}
+                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 font-bold shrink-0 transition"
+                                                            title="JavaScript Origin কপি করুন"
                                                         >
-                                                            <Copy className="w-3.5 h-3.5" />
+                                                            {copiedSocialKey === 'site_origin' ? (
+                                                                <>
+                                                                    <Check className="w-3 h-3 text-emerald-600" />
+                                                                    <span className="text-emerald-700">কপি হয়েছে</span>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Copy className="w-3 h-3" />
+                                                                    <span>কপি</span>
+                                                                </>
+                                                            )}
                                                         </button>
                                                     </div>
                                                 </div>
                                             )}
+
+                                            {socialAuthStatus?.google_callback_url && (
+                                                <div className="space-y-1">
+                                                    <span className="text-[10px] font-bold text-slate-600 block">
+                                                        Authorized Redirect URI (Google Cloud Console-এ দিন):
+                                                    </span>
+                                                    <div className="flex items-center gap-1.5 text-[10px] text-slate-700 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
+                                                        <span className="truncate flex-1 font-mono">{socialAuthStatus.google_callback_url}</span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleCopySocialValue('google_callback', socialAuthStatus.google_callback_url)}
+                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-emerald-100 text-slate-700 hover:text-emerald-800 font-bold shrink-0 transition"
+                                                            title="Redirect URI কপি করুন"
+                                                        >
+                                                            {copiedSocialKey === 'google_callback' ? (
+                                                                <>
+                                                                    <Check className="w-3 h-3 text-emerald-600" />
+                                                                    <span className="text-emerald-700">কপি হয়েছে</span>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Copy className="w-3 h-3" />
+                                                                    <span>কপি</span>
+                                                                </>
+                                                            )}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
+
+                                            <div className="p-3 rounded-xl bg-white border border-emerald-100 space-y-1.5 text-[10px] text-slate-600">
+                                                <div className="font-extrabold text-slate-800 flex items-center justify-between gap-2">
+                                                    <span>দ্রুত গাইড (৩ ধাপ):</span>
+                                                    <a
+                                                        href="https://console.cloud.google.com/apis/credentials/consent"
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1 text-emerald-700 hover:underline font-bold"
+                                                    >
+                                                        Consent Screen
+                                                        <ExternalLink className="w-2.5 h-2.5" />
+                                                    </a>
+                                                </div>
+                                                <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                                                    <li>উপরের লিঙ্কে গিয়ে <strong>Web application</strong> টাইপের OAuth Client ID তৈরি করুন (প্রথমবার হলে আগে Consent Screen-এ External দিন)।</li>
+                                                    <li><strong>Authorized JavaScript origins</strong>-এ উপরের Origin এবং <strong>Authorized redirect URIs</strong>-এ Redirect URI পেস্ট করুন।</li>
+                                                    <li>পাওয়া <strong>Client ID</strong> ও <strong>Client Secret</strong> উপরে বসিয়ে নিচের <strong>Save Settings</strong> চাপুন।</li>
+                                                </ol>
+                                            </div>
                                         </div>
 
                                         {/* Facebook Auth Box */}
                                         <div className="p-4 rounded-2xl bg-sky-50/40 border border-sky-200/80 space-y-3">
-                                            <div className="flex items-center justify-between gap-2">
+                                            <div className="flex items-start justify-between gap-2">
                                                 <div>
                                                     <span className="text-xs font-extrabold text-gray-900 block">Facebook Login (Meta OAuth)</span>
-                                                    <span className={`inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full ${socialAuthStatus?.facebook_configured ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
-                                                        {socialAuthStatus?.facebook_configured ? 'কনফিগার করা আছে (সক্রিয়)' : 'App ID / Secret প্রয়োজন'}
-                                                    </span>
+                                                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                                                        <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${socialAuthStatus?.facebook_configured ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                                                            {socialAuthStatus?.facebook_configured ? 'কনফিগার করা আছে (সক্রিয়)' : 'App ID / Secret প্রয়োজন'}
+                                                        </span>
+                                                        <span className="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white border border-sky-200 text-slate-600">
+                                                            {socialAuthStatus?.facebook_source === 'database'
+                                                                ? 'উৎস: Settings (DB)'
+                                                                : socialAuthStatus?.facebook_source === 'social_automation'
+                                                                    ? 'উৎস: সোশ্যাল অটোমেশন'
+                                                                    : socialAuthStatus?.facebook_source === 'env'
+                                                                        ? 'উৎস: সার্ভার .env'
+                                                                        : 'উৎস: সেট করা নেই'}
+                                                        </span>
+                                                    </div>
                                                 </div>
-                                                <label className="relative inline-flex items-center cursor-pointer">
+                                                <label className="relative inline-flex items-center cursor-pointer shrink-0">
                                                     <input
                                                         type="checkbox"
                                                         checked={formData.facebook_login_enabled}
@@ -1850,47 +2004,110 @@ export default function AdminSettings({
                                                 </label>
                                             </div>
 
-                                            <p className="text-[11px] text-slate-600 bg-white border border-sky-100 rounded-xl px-3 py-2">
-                                                ফাঁকা রাখলে <strong className="text-slate-800">সোশ্যাল অটোমেশন</strong>-এ সেভ করা Meta App ID ও Secret স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।
-                                            </p>
+                                            <div className="text-[11px] text-slate-600 bg-white border border-sky-100 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                                                <span>
+                                                    ফাঁকা রাখলে <strong className="text-slate-800">সোশ্যাল অটোমেশন</strong>-এ সেভ করা Meta App ID ও Secret স্বয়ংক্রিয়ভাবে ব্যবহৃত হবে।
+                                                </span>
+                                                <a
+                                                    href="/admin/social-automation"
+                                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:underline shrink-0"
+                                                >
+                                                    সোশ্যাল অটোমেশন খুলুন →
+                                                </a>
+                                            </div>
+
+                                            {socialAuthStatus?.effective_facebook_app_id && (
+                                                <div className="text-[10px] text-blue-800 bg-white border border-sky-100 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                                                    <span className="font-bold shrink-0">সক্রিয় App ID:</span>
+                                                    <span className="font-mono truncate">{socialAuthStatus.effective_facebook_app_id}</span>
+                                                </div>
+                                            )}
 
                                             {socialAuthStatus?.is_super_admin && (
                                                 <div className="space-y-2 pt-1">
-                                                    <label className="text-[11px] font-bold text-slate-700 block">Facebook App ID (ঐচ্ছিক)</label>
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <label className="text-[11px] font-bold text-slate-700">Facebook App ID (ঐচ্ছিক)</label>
+                                                        <a
+                                                            href="https://developers.facebook.com/apps/"
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-700 hover:text-blue-800 underline"
+                                                        >
+                                                            App ID দেখুন
+                                                            <ExternalLink className="w-3 h-3" />
+                                                        </a>
+                                                    </div>
                                                     <input
                                                         type="text"
                                                         value={formData.facebook_app_id}
                                                         onChange={e => handleChange('facebook_app_id', e.target.value)}
-                                                        placeholder="Meta App ID লিখুন"
-                                                        className="w-full rounded-xl border-gray-200 text-xs bg-white"
+                                                        placeholder="Meta App ID লিখুন (সংখ্যা)"
+                                                        className="w-full rounded-xl border-gray-200 text-xs bg-white font-mono"
                                                     />
-                                                    <label className="text-[11px] font-bold text-slate-700 block">Facebook App Secret (ঐচ্ছিক)</label>
+                                                    {formData.facebook_app_id.trim() !== '' && !/^\d{8,24}$/.test(formData.facebook_app_id.trim()) && (
+                                                        <p className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
+                                                            টিপস: Facebook App ID সাধারণত শুধুমাত্র সংখ্যা (যেমন <span className="font-mono">123456789012345</span>) হয়ে থাকে।
+                                                        </p>
+                                                    )}
+                                                    <label className="text-[11px] font-bold text-slate-700 block pt-1">Facebook App Secret (ঐচ্ছিক)</label>
                                                     <input
                                                         type="password"
                                                         value={formData.facebook_app_secret}
                                                         onChange={e => handleChange('facebook_app_secret', e.target.value)}
                                                         placeholder={socialAuthStatus?.has_facebook_secret ? 'Secret সংরক্ষিত আছে (বদলাতে চাইলে নতুন দিন)' : 'Meta App Secret লিখুন'}
-                                                        className="w-full rounded-xl border-gray-200 text-xs bg-white"
+                                                        className="w-full rounded-xl border-gray-200 text-xs bg-white font-mono"
                                                     />
                                                 </div>
                                             )}
 
                                             {socialAuthStatus?.facebook_callback_url && (
                                                 <div className="space-y-1 pt-1">
-                                                    <span className="text-[10px] font-bold text-slate-600 block">Valid OAuth Redirect URI (Meta App-এ দিন):</span>
+                                                    <span className="text-[10px] font-bold text-slate-600 block">
+                                                        Valid OAuth Redirect URI (Meta App-এ দিন):
+                                                    </span>
                                                     <div className="flex items-center gap-1.5 text-[10px] text-slate-700 bg-white px-2.5 py-1.5 rounded-xl border border-slate-200">
                                                         <span className="truncate flex-1 font-mono">{socialAuthStatus.facebook_callback_url}</span>
                                                         <button
                                                             type="button"
-                                                            onClick={() => navigator.clipboard?.writeText(socialAuthStatus.facebook_callback_url || '')}
-                                                            className="p-1 rounded-lg hover:bg-slate-100 text-slate-700 shrink-0"
+                                                            onClick={() => handleCopySocialValue('facebook_callback', socialAuthStatus.facebook_callback_url)}
+                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 hover:bg-sky-100 text-slate-700 hover:text-blue-800 font-bold shrink-0 transition"
                                                             title="Redirect URI কপি করুন"
                                                         >
-                                                            <Copy className="w-3.5 h-3.5" />
+                                                            {copiedSocialKey === 'facebook_callback' ? (
+                                                                <>
+                                                                    <Check className="w-3 h-3 text-emerald-600" />
+                                                                    <span className="text-emerald-700">কপি হয়েছে</span>
+                                                                </>
+                                                            ) : (
+                                                                <>
+                                                                    <Copy className="w-3 h-3" />
+                                                                    <span>কপি</span>
+                                                                </>
+                                                            )}
                                                         </button>
                                                     </div>
                                                 </div>
                                             )}
+
+                                            <div className="p-3 rounded-xl bg-white border border-sky-100 space-y-1.5 text-[10px] text-slate-600">
+                                                <div className="font-extrabold text-slate-800 flex items-center justify-between gap-2">
+                                                    <span>দ্রুত গাইড (৩ ধাপ):</span>
+                                                    <a
+                                                        href="https://developers.facebook.com/apps/create/"
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="inline-flex items-center gap-1 text-blue-700 hover:underline font-bold"
+                                                    >
+                                                        নতুন Meta App তৈরি
+                                                        <ExternalLink className="w-2.5 h-2.5" />
+                                                    </a>
+                                                </div>
+                                                <ol className="list-decimal list-inside space-y-1 leading-relaxed">
+                                                    <li>Meta Developers থেকে আপনার App-এ যান অথবা <strong>Facebook Login</strong> ইউজ-কেস দিয়ে নতুন App খুলুন।</li>
+                                                    <li>বাম মেনু থেকে <strong>App settings &rarr; Basic</strong>-এ গিয়ে <strong>App ID</strong> ও <strong>App secret</strong> কপি করে এখানে (অথবা সোশ্যাল অটোমেশনে) বসান।</li>
+                                                    <li><strong>Facebook Login &rarr; Settings</strong>-এ উপরের Redirect URI বসিয়ে Save করুন এবং App-টি <strong>Live</strong> মোডে নিন।</li>
+                                                </ol>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
