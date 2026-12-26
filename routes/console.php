@@ -8,4 +8,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('daily-card:autopost')->everyFifteenMinutes();
+// Automated Social Media, Daily Cards & News Pilot Schedulers
+Schedule::command('social:autopost')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('daily-card:autopost')->everyFifteenMinutes()->withoutOverlapping();
+Schedule::command('news-pilot:sync')->everyThirtyMinutes()->withoutOverlapping();

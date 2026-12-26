@@ -37,6 +37,8 @@ class PlatformSetting extends Model
         'mail_password',
         'custom_header_scripts',
         'custom_footer_scripts',
+        'meta_app_secret',
+        'cron_secret_token',
     ];
 
     protected $fillable = [
@@ -178,6 +180,14 @@ class PlatformSetting extends Model
             'daily_card_enabled' => true,
             'daily_autopost_enabled' => true,
             'daily_autopost_require_pro' => true,
+            'social_automation_enabled' => true,
+            'social_automation_require_pro' => true,
+            'meta_app_id' => '',
+            'meta_app_secret' => '',
+            'meta_graph_version' => 'v21.0',
+            'cron_secret_token' => '',
+            'cron_last_run_at' => '',
+            'cron_last_summary' => '',
             'pack_pricing' => [
                 'voice_10' => 50,
                 'voice_20' => 95,

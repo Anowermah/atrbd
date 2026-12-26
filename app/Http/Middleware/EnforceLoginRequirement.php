@@ -95,6 +95,7 @@ class EnforceLoginRequirement
             'robots.txt',
             'manifest.webmanifest',
             'pwa/manifest.webmanifest',
+            'cron/social-autopost',
             'campaigns/*/og-image',
             'campaign/*/og-image',
             'ads/*',

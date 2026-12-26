@@ -6,6 +6,8 @@ use App\Http\Controllers\AdminCommunityFeedController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminGrowthController;
+use App\Http\Controllers\AdminSocialAutomationController;
+use App\Http\Controllers\SocialAutomationController;
 use App\Http\Controllers\AdminMailController;
 use App\Http\Controllers\AdminPhotocardHubController;
 use App\Http\Controllers\AdminSmsController;
@@ -254,6 +256,28 @@ Route::get('/robots.txt', function () {
 // Dynamic PWA Web App Manifest synced with Super Admin branding & theme
 Route::get('/pwa/manifest.webmanifest', [AdminGrowthController::class, 'manifest'])->name('pwa.manifest');
 
+// Secure Token-Protected Web-Cron for Social Media & Daily Auto-Posting
+Route::get('/cron/social-autopost', [SocialAutomationController::class, 'cronRun'])->name('cron.social-autopost');
+
+// Social Media Automation Studio (Facebook Pages, Instagram Business, Auto-Cards & Reels)
+Route::get('/social-automation', [SocialAutomationController::class, 'index'])->name('social.automation');
+Route::middleware('auth')->group(function () {
+    Route::get('/social-automation/meta/connect', [SocialAutomationController::class, 'redirectToMeta'])->name('social.meta.connect');
+    Route::get('/social-automation/meta/callback', [SocialAutomationController::class, 'handleMetaCallback'])->name('social.meta.callback');
+    Route::post('/social-automation/accounts/manual', [SocialAutomationController::class, 'connectManual'])->name('social.accounts.manual');
+    Route::post('/social-automation/accounts/{id}/default', [SocialAutomationController::class, 'setDefaultAccount'])->whereNumber('id')->name('social.accounts.default');
+    Route::delete('/social-automation/accounts/{id}', [SocialAutomationController::class, 'destroyAccount'])->whereNumber('id')->name('social.accounts.destroy');
+    Route::post('/social-automation/rules', [SocialAutomationController::class, 'storeRule'])->name('social.rules.store');
+    Route::post('/social-automation/rules/{id}/toggle', [SocialAutomationController::class, 'toggleRule'])->whereNumber('id')->name('social.rules.toggle');
+    Route::post('/social-automation/rules/{id}/run-now', [SocialAutomationController::class, 'runRuleNow'])->whereNumber('id')->name('social.rules.run');
+    Route::delete('/social-automation/rules/{id}', [SocialAutomationController::class, 'destroyRule'])->whereNumber('id')->name('social.rules.destroy');
+    Route::post('/social-automation/posts', [SocialAutomationController::class, 'storePost'])->name('social.posts.store');
+    Route::post('/social-automation/posts/{id}/publish-now', [SocialAutomationController::class, 'publishPostNow'])->whereNumber('id')->name('social.posts.publish');
+    Route::delete('/social-automation/posts/{id}', [SocialAutomationController::class, 'destroyPost'])->whereNumber('id')->name('social.posts.destroy');
+    Route::post('/social-automation/ai-caption', [SocialAutomationController::class, 'generateAiCaption'])->name('social.ai-caption');
+    Route::post('/social-automation/preview-card', [SocialAutomationController::class, 'previewCard'])->name('social.preview-card');
+});
+
 // Direct Storage & Uploaded Frames Handler (CPanel, LiteSpeed & Shared Hosting compatibility)
 Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
     // Reject path traversal, null bytes, hidden files, private KYC docs, and executable extensions
@@ -425,6 +449,10 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::delete('/growth/coupons/{id}', [AdminGrowthController::class, 'destroyCoupon'])->whereNumber('id')->name('admin.growth.coupons.destroy');
     Route::post('/growth/settings', [AdminGrowthController::class, 'saveSettings'])->name('admin.growth.settings');
     Route::post('/growth/pwa', [AdminGrowthController::class, 'savePwaSettings'])->name('admin.growth.pwa');
+    Route::get('/social-automation', [AdminSocialAutomationController::class, 'index'])->name('admin.social-automation');
+    Route::post('/social-automation/settings', [AdminSocialAutomationController::class, 'saveSettings'])->name('admin.social-automation.settings');
+    Route::post('/social-automation/cron-token', [AdminSocialAutomationController::class, 'regenerateCronToken'])->name('admin.social-automation.cron-token');
+    Route::post('/social-automation/run-now', [AdminSocialAutomationController::class, 'runCronNow'])->name('admin.social-automation.run-now');
     Route::get('/backup/sql', [AdminGrowthController::class, 'downloadSqlBackup'])->name('admin.backup.sql');
     Route::get('/backup/settings-json', [AdminGrowthController::class, 'downloadSettingsBackup'])->name('admin.backup.settings-json');
 

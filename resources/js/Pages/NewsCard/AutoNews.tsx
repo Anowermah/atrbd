@@ -1,7 +1,7 @@
 import React from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
-import { Sparkles, Rss, ShieldAlert, Check, X, RefreshCw } from 'lucide-react';
+import { Sparkles, Rss, ShieldAlert, Check, X, RefreshCw, Share2 } from 'lucide-react';
 
 interface SourceItem {
     id: number;
@@ -100,7 +100,13 @@ export default function AutoNews({ sources, drafts }: { sources: SourceItem[]; d
                                                 </span>
                                             )}
                                         </div>
-                                        <div className="flex items-center gap-1.5">
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <Link
+                                                href={`/social-automation?tab=compose&title=${encodeURIComponent(d.title)}&caption=${encodeURIComponent(`${d.title}\n\n${d.body}`)}&first_comment=${encodeURIComponent(d.source_urls?.[0] ? `বিস্তারিত: ${d.source_urls[0]}` : '')}`}
+                                                className="px-3 py-1 rounded-lg emerald-gradient text-white text-[11px] font-bold flex items-center gap-1"
+                                            >
+                                                <Share2 className="w-3 h-3" /> ফেসবুকে শিডিউল
+                                            </Link>
                                             <button
                                                 type="button"
                                                 onClick={() => router.post(`/news-card/auto-news/drafts/${d.id}/status`, { status: 'published' })}

@@ -186,6 +186,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                         onMouseLeave={() => setSuiteDropdownOpen(false)}
                                         className="absolute left-0 top-10 w-60 bg-white rounded-2xl border border-emerald-100 shadow-2xl p-2 z-50 space-y-0.5 text-xs font-bold text-slate-700"
                                     >
+                                        <Link href="/social-automation" className="block px-3 py-2 rounded-xl bg-emerald-50/80 text-brand-700 hover:bg-brand-100 font-extrabold">সোশ্যাল অটো-পোস্ট (FB / Reels)</Link>
                                         {isDailyCardEnabled && <Link href="/daily-card" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">ডেইলি রেডি কার্ড (৬৪ জেলা)</Link>}
                                         {isNewsCardEnabled && <Link href="/news-card/video" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">রিল ভিডিও ও AI ভয়েস</Link>}
                                         {isNewsCardEnabled && <Link href="/news-card/automation" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">নিউজ পাইলট (অটোমেশন)</Link>}

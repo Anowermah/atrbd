@@ -3,7 +3,7 @@ import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { getFontStack } from '@/lib/canvasTextHelpers';
-import { Video, Upload, Play, Download, Volume2, Loader2, Sparkles, Mic, Square, Lock, Crown } from 'lucide-react';
+import { Video, Upload, Play, Download, Volume2, Loader2, Sparkles, Mic, Square, Lock, Crown, Share2 } from 'lucide-react';
 
 const REEL_STYLES = [
     { id: 'news_card', label: 'নিউজ কার্ড', bg: '#09090B', header: '#DC2626' },
@@ -512,10 +512,19 @@ export default function VideoMaker({
                     {videoUrl && (
                         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3">
                             <video src={videoUrl} controls className="w-full max-h-80 rounded-xl bg-black" />
-                            <a href={videoUrl} download="atrbd-news-reel.webm" className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5">
-                                <Download className="w-4 h-4" />
-                                <span>রিল ভিডিও ডাউনলোড করুন (WEBM)</span>
-                            </a>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <a href={videoUrl} download="atrbd-news-reel.webm" className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                                    <Download className="w-4 h-4" />
+                                    <span>রিল ডাউনলোড (WEBM)</span>
+                                </a>
+                                <Link
+                                    href={`/social-automation?tab=compose&media_type=reel&title=${encodeURIComponent(headline)}&caption=${encodeURIComponent(voiceScript || headline)}`}
+                                    className="py-2.5 px-3 rounded-xl emerald-gradient text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm"
+                                >
+                                    <Share2 className="w-4 h-4" />
+                                    <span>ফেসবুক রিলে পোস্ট / শিডিউল</span>
+                                </Link>
+                            </div>
                         </div>
                     )}
                 </div>

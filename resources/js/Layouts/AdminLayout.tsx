@@ -44,6 +44,7 @@ import {
     Crown,
     Palette,
     Type,
+    Share2,
     RotateCcw,
     Save,
     Tag,
@@ -366,6 +367,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 ...(canAdmin('manage_settings')
                     ? [
                         { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
+                        { href: '/admin/social-automation', label: 'সোশ্যাল অটোমেশন ও ক্রন', icon: Share2 },
                         { href: '/admin/growth', label: 'গ্রোথ, কুপন ও ব্যাকআপ', icon: Tag },
                         { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },
                     ]
