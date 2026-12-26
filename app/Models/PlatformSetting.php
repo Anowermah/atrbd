@@ -19,6 +19,12 @@ class PlatformSetting extends Model
     /** @var list<string> */
     public const SENSITIVE_KEYS = [
         'gemini_api_key',
+        'openai_api_key',
+        'groq_api_key',
+        'openrouter_api_key',
+        'deepseek_api_key',
+        'claude_api_key',
+        'ai_custom_api_key',
         'bulksms_api_key',
         'bulksms_sender_id',
         'openweather_api_key',
@@ -29,6 +35,8 @@ class PlatformSetting extends Model
         'bkash_app_key',
         'bkash_app_secret',
         'mail_password',
+        'custom_header_scripts',
+        'custom_footer_scripts',
     ];
 
     protected $fillable = [

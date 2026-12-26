@@ -14,7 +14,6 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -151,11 +150,14 @@ class NewsCardController extends Controller
         }
 
         try {
-            $resp = Http::withHeaders([
-                'User-Agent' => 'Mozilla/5.0 (compatible; ATRBDBot/1.0)',
-            ])->timeout(8)->get($url);
+            $resp = $this->extractor->fetchPublicUrl(
+                $url,
+                ['User-Agent' => 'Mozilla/5.0 (compatible; ATRBDBot/1.0)'],
+                timeoutSeconds: 8,
+                maxBytes: 8 * 1024 * 1024,
+            );
 
-            if (! $resp->successful()) {
+            if (! $resp || ! $resp->successful()) {
                 abort(404);
             }
 
@@ -176,6 +178,8 @@ class NewsCardController extends Controller
                 'Content-Type' => $matched,
                 'Cache-Control' => 'public, max-age=3600',
                 'Access-Control-Allow-Origin' => '*',
+                'X-Content-Type-Options' => 'nosniff',
+                'Content-Security-Policy' => "default-src 'none'; sandbox",
             ]);
         } catch (\Throwable $e) {
             abort(404);

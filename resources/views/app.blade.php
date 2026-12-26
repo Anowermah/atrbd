@@ -148,7 +148,7 @@
                 ];
             @endphp
             <script type="application/ld+json">
-            {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
+            {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
             </script>
         @else
             @php
@@ -166,7 +166,7 @@
                 ];
             @endphp
             <script type="application/ld+json">
-            {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) !!}
+            {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
             </script>
         @endif
         <!-- Self-hosted Bornomala (বর্ণমালা) Premium Bangla Font -->
@@ -183,7 +183,8 @@
 
         <!-- Google Tag Manager / Google Analytics -->
         @php
-            $gaId = trim((string) \App\Models\PlatformSetting::get('google_analytics_id', ''));
+            $rawGaId = trim((string) \App\Models\PlatformSetting::get('google_analytics_id', ''));
+            $gaId = preg_match('/^(G|GT|GTM|AW|UA)-[A-Za-z0-9-]+$/i', $rawGaId) ? $rawGaId : '';
         @endphp
         @if(!empty($gaId))
             @if(str_starts_with($gaId, 'GTM-'))

@@ -9,8 +9,10 @@ use App\Models\CampaignSupporter;
 use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\PlatformSetting;
+use App\Models\PurchasedItem;
 use App\Models\Report;
 use App\Models\SavedCampaign;
+use App\Services\PaymentGatewayManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -204,6 +206,17 @@ class CampaignController extends Controller
         $ogImageUrl = route('campaigns.og-image', $campaign->slug);
         $directFrameUrl = ! empty($campaign->frame_url) ? url($campaign->frame_url) : (! empty($campaign->thumbnail_url) ? url($campaign->thumbnail_url) : null);
 
+        $gw = app(PaymentGatewayManager::class);
+        $enabledGateways = [
+            'bkash' => $gw->isGatewayEnabled('bkash'),
+            'nagad' => $gw->isGatewayEnabled('nagad'),
+            'rocket' => $gw->isGatewayEnabled('rocket'),
+            'sslcommerz' => $gw->isGatewayEnabled('sslcommerz'),
+            'wallet' => $gw->isGatewayEnabled('wallet'),
+        ];
+
+        $hasPurchased = $this->userCanUseCampaign($campaign);
+
         return Inertia::render('Campaigns/Show', [
             'campaign' => array_merge($campaign->toArray(), [
                 'is_saved' => $isSaved,
@@ -211,6 +224,8 @@ class CampaignController extends Controller
                 'direct_frame_url' => $directFrameUrl,
                 'canonical_url' => route('campaigns.show', $campaign->slug),
             ]),
+            'hasPurchased' => $hasPurchased,
+            'enabledGateways' => $enabledGateways,
             'showcaseSupporters' => $showcaseSupporters,
             'pendingSupporters' => $pendingSupporters,
             'canManageShowcase' => Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin()),
@@ -236,6 +251,14 @@ class CampaignController extends Controller
             abort(404);
         }
 
+        if (! $this->userCanUseCampaign($campaign)) {
+            $price = number_format((float) ($campaign->price ?: 30), 0);
+
+            return redirect()
+                ->route('campaigns.show', $campaign->slug)
+                ->with('error', "এটি একটি প্রিমিয়াম ফ্রেম (৳{$price})। ফটো এডিটর ব্যবহার করতে অনুগ্রহ করে আগে আনলক করুন।");
+        }
+
         return Inertia::render('Campaigns/Editor', [
             'campaign' => $campaign,
         ]);
@@ -248,6 +271,11 @@ class CampaignController extends Controller
     {
         $campaign = Campaign::with('category')->where('slug', $slug)->first();
         if (! $campaign) {
+            return redirect(asset('/apple-touch-icon.png'));
+        }
+
+        $isOwnerOrAdmin = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
+        if (($campaign->status !== 'published' || $campaign->visibility === 'private') && ! $isOwnerOrAdmin) {
             return redirect(asset('/apple-touch-icon.png'));
         }
 
@@ -400,6 +428,12 @@ class CampaignController extends Controller
      */
     public function getSupporters(int $id)
     {
+        $campaign = Campaign::findOrFail($id);
+        $isOwnerOrAdmin = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
+        if (($campaign->status !== 'published' || $campaign->visibility === 'private') && ! $isOwnerOrAdmin) {
+            abort(404);
+        }
+
         CampaignSupporter::ensureTableExists();
 
         if (! Schema::hasTable('campaign_supporters')) {
@@ -453,10 +487,26 @@ class CampaignController extends Controller
             ], 401);
         }
 
+        $campaign = Campaign::findOrFail($id);
+        $isOwnerOrAdmin = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
+        if (($campaign->status !== 'published' || $campaign->visibility === 'private') && ! $isOwnerOrAdmin) {
+            return response()->json([
+                'success' => false,
+                'message' => 'এই ফ্রেমটি বর্তমানে পাবলিক নয়।',
+            ], 404);
+        }
+
+        if (! $this->userCanUseCampaign($campaign)) {
+            return response()->json([
+                'success' => false,
+                'requires_purchase' => true,
+                'message' => 'এই প্রিমিয়াম ফ্রেমটি ব্যবহার করতে অনুগ্রহ করে আগে কিনুন।',
+            ], 403);
+        }
+
         try {
             CampaignSupporter::ensureTableExists();
 
-            $campaign = Campaign::findOrFail($id);
             $campaign->increment('supporters_count');
 
             $supporterName = trim($request->input('supporter_name', ''));
@@ -1064,6 +1114,35 @@ class CampaignController extends Controller
 
         return redirect()->route('campaigns.show', $campaign->slug)
             ->with('success', 'Campaign updated successfully!');
+    }
+
+    /**
+     * Determine whether the current visitor is allowed to customize/generate a frame.
+     */
+    private function userCanUseCampaign(Campaign $campaign): bool
+    {
+        if (! $campaign->is_premium || (float) $campaign->price <= 0) {
+            return true;
+        }
+
+        $user = Auth::user();
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->isAdmin() || (int) $user->id === (int) $campaign->creator_id) {
+            return true;
+        }
+
+        if (! Schema::hasTable('purchased_items')) {
+            return false;
+        }
+
+        return PurchasedItem::query()
+            ->where('user_id', $user->id)
+            ->where('purchasable_type', Campaign::class)
+            ->where('purchasable_id', $campaign->id)
+            ->exists();
     }
 
     /**

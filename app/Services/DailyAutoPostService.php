@@ -158,9 +158,9 @@ class DailyAutoPostService
 
         // 3. Custom Webhook (Zapier / Make / n8n / News Portal)
         $webhookUrl = trim((string) ($brand->autopost_webhook_url ?? ''));
-        if ($webhookUrl !== '' && filter_var($webhookUrl, FILTER_VALIDATE_URL)) {
+        if ($webhookUrl !== '' && app(NewsArticleExtractorService::class)->isPublicHttpUrl($webhookUrl)) {
             try {
-                $res = Http::withOptions(['force_ip_resolve' => 'v4'])
+                $res = Http::withOptions(['force_ip_resolve' => 'v4', 'allow_redirects' => false])
                     ->timeout(15)
                     ->post($webhookUrl, [
                         'source' => 'atrbd_daily_card',

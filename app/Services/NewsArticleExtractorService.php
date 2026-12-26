@@ -4,6 +4,7 @@ namespace App\Services;
 
 use DOMDocument;
 use DOMXPath;
+use Illuminate\Http\Client\Response as HttpClientResponse;
 use Illuminate\Support\Facades\Http;
 
 class NewsArticleExtractorService
@@ -27,19 +28,24 @@ class NewsArticleExtractorService
         }
 
         try {
-            $response = Http::withHeaders([
-                'User-Agent' => 'Mozilla/5.0 (compatible; ATRBDBot/1.0)',
-                'Accept' => 'text/html,application/xhtml+xml',
-            ])->timeout(10)->get($url);
+            $response = $this->fetchPublicUrl(
+                $url,
+                [
+                    'User-Agent' => 'Mozilla/5.0 (compatible; ATRBDBot/1.0)',
+                    'Accept' => 'text/html,application/xhtml+xml',
+                ],
+                timeoutSeconds: 10,
+                maxBytes: 4 * 1024 * 1024,
+            );
 
-            if (! $response->successful()) {
+            if (! $response || ! $response->successful()) {
                 return [
                     'success' => false,
                     'title' => '',
                     'subtitle' => '',
                     'site_name' => '',
                     'images' => [],
-                    'error' => 'Unable to fetch article (HTTP '.$response->status().').',
+                    'error' => 'Unable to fetch article'.($response ? ' (HTTP '.$response->status().')' : '').'.',
                 ];
             }
 
@@ -132,34 +138,118 @@ class NewsArticleExtractorService
     }
 
     /**
+     * Fetch a public HTTP/HTTPS URL safely with redirect re-validation and response size limit.
+     *
+     * @param  array<string, string>  $headers
+     */
+    public function fetchPublicUrl(
+        string $url,
+        array $headers = [],
+        int $timeoutSeconds = 10,
+        int $maxBytes = 4194304
+    ): ?HttpClientResponse {
+        $currentUrl = $url;
+
+        for ($hop = 0; $hop <= 3; $hop++) {
+            if (! $this->isPublicHttpUrl($currentUrl)) {
+                return null;
+            }
+
+            $response = Http::withHeaders($headers)
+                ->withOptions(['allow_redirects' => false])
+                ->timeout($timeoutSeconds)
+                ->get($currentUrl);
+
+            if (in_array($response->status(), [301, 302, 303, 307, 308], true)) {
+                $location = trim((string) $response->header('Location'));
+                if ($location === '') {
+                    return null;
+                }
+                $currentUrl = $this->resolveUrl($location, $currentUrl);
+
+                continue;
+            }
+
+            $contentLength = (int) $response->header('Content-Length', '0');
+            if ($contentLength > $maxBytes || strlen($response->body()) > $maxBytes) {
+                return null;
+            }
+
+            return $response;
+        }
+
+        return null;
+    }
+
+    /**
      * Validate that URL is public HTTP/HTTPS and does not point to localhost or private IP ranges.
      */
     public function isPublicHttpUrl(string $url): bool
     {
-        $parts = parse_url($url);
+        $parts = parse_url(trim($url));
         if (! is_array($parts)) {
             return false;
         }
+
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
-        $host = strtolower((string) ($parts['host'] ?? ''));
+        $host = trim(strtolower((string) ($parts['host'] ?? '')), '[]');
 
         if (! in_array($scheme, ['http', 'https'], true) || $host === '') {
             return false;
         }
-        if (in_array($host, ['localhost', '127.0.0.1', '::1', '0.0.0.0'], true)) {
+
+        if (in_array($host, ['localhost', '127.0.0.1', '::1', '0.0.0.0', '::'], true)) {
+            return false;
+        }
+
+        if (str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+            return false;
+        }
+
+        // Reject decimal/hex integer IP representations such as 2130706433 or 0x7f000001
+        if (ctype_digit($host) || preg_match('/^0x[0-9a-f]+$/i', $host)) {
             return false;
         }
 
         if (filter_var($host, FILTER_VALIDATE_IP)) {
-            return (bool) filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+            if (preg_match('/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i', $host, $m)) {
+                return $this->isPublicIp($m[1]);
+            }
+
+            return $this->isPublicIp($host);
         }
 
-        $resolved = @gethostbyname($host);
-        if ($resolved !== $host && filter_var($resolved, FILTER_VALIDATE_IP)) {
-            return (bool) filter_var($resolved, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+        $ipv4List = @gethostbynamel($host);
+        if (is_array($ipv4List)) {
+            foreach ($ipv4List as $ip) {
+                if (! $this->isPublicIp($ip)) {
+                    return false;
+                }
+            }
+        }
+
+        if (function_exists('dns_get_record')) {
+            $records = @dns_get_record($host, DNS_A + DNS_AAAA);
+            if (is_array($records)) {
+                foreach ($records as $record) {
+                    $ip = (string) ($record['ip'] ?? $record['ipv6'] ?? '');
+                    if ($ip !== '' && ! $this->isPublicIp($ip)) {
+                        return false;
+                    }
+                }
+            }
         }
 
         return true;
+    }
+
+    private function isPublicIp(string $ip): bool
+    {
+        return filter_var(
+            $ip,
+            FILTER_VALIDATE_IP,
+            FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+        ) !== false;
     }
 
     /**

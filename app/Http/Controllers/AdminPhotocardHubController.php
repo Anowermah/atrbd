@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Models\UserNewsBrand;
 use App\Models\UserNotification;
 use App\Models\WalletTransaction;
+use App\Services\AdminMailService;
 use App\Services\BkashPaymentService;
 use App\Services\DailyAutoPostService;
 use App\Services\FinanceAccountingService;
@@ -504,7 +505,7 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                     $updates['status'] === 'published' ? '/design-resources' : '/creator/studio'
                 );
 
-                \App\Services\AdminMailService::notifyEvent(
+                AdminMailService::notifyEvent(
                     settingKey: 'auto_email_creator_updates',
                     user: (int) $resource->user_id,
                     subject: $updates['status'] === 'published'
@@ -754,18 +755,18 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
 
     public function updateGatewaySettings(Request $request): RedirectResponse
     {
-        $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
+        if (! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'শুধুমাত্র সুপার অ্যাডমিন পেমেন্ট গেটওয়ে ও API সেটিংস পরিবর্তন করতে পারবেন।');
+        }
 
-        if ($isSuperAdmin) {
-            if ($request->has('openweather_api_key')) {
-                PlatformSetting::set('openweather_api_key', (string) $request->input('openweather_api_key', ''));
-            }
-            if ($request->has('sslcommerz_store_id')) {
-                PlatformSetting::set('sslcommerz_store_id', (string) $request->input('sslcommerz_store_id', ''));
-            }
-            if ($request->filled('sslcommerz_store_password')) {
-                PlatformSetting::set('sslcommerz_store_password', (string) $request->input('sslcommerz_store_password'));
-            }
+        if ($request->has('openweather_api_key')) {
+            PlatformSetting::set('openweather_api_key', (string) $request->input('openweather_api_key', ''));
+        }
+        if ($request->has('sslcommerz_store_id')) {
+            PlatformSetting::set('sslcommerz_store_id', (string) $request->input('sslcommerz_store_id', ''));
+        }
+        if ($request->filled('sslcommerz_store_password')) {
+            PlatformSetting::set('sslcommerz_store_password', (string) $request->input('sslcommerz_store_password'));
         }
 
         PlatformSetting::set('payment_sandbox_mode', $request->boolean('payment_sandbox_mode'), 'boolean');
@@ -967,7 +968,7 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                 ? "\n\nঅ্যাডমিন নোট: ".trim((string) $request->input('admin_note'))
                 : '';
 
-            \App\Services\AdminMailService::notifyEvent(
+            AdminMailService::notifyEvent(
                 settingKey: 'auto_email_kyc',
                 user: $user,
                 subject: $decision === 'approved'
@@ -1034,15 +1035,15 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
             '/dashboard/transactions'
         );
 
-        \App\Services\AdminMailService::notifyEvent(
+        AdminMailService::notifyEvent(
             settingKey: 'auto_email_withdrawals',
             user: (int) $tx->user_id,
             subject: $decision === 'completed'
                 ? 'ATRBD — টাকা উত্তোলন সম্পন্ন হয়েছে (৳'.number_format((float) $tx->amount, 0).')'
                 : 'ATRBD — টাকা উত্তোলনের আবেদন বাতিল ও রিফান্ড',
             body: $decision === 'completed'
-                ? "আপনার ৳".number_format((float) $tx->amount, 2)." টাকা উত্তোলন সফলভাবে সম্পন্ন হয়েছে।\n\nনম্বর: {$tx->account_number}".($payoutRef !== '' ? "\nট্রানজেকশন রেফারেন্স: {$payoutRef}" : '').($adminNote !== '' ? "\nনোট: {$adminNote}" : '')
-                : "আপনার ৳".number_format((float) $tx->amount, 2)." টাকা উত্তোলনের আবেদন বাতিল করা হয়েছে এবং সম্পূর্ণ টাকা আপনার ATRBD ওয়ালেটে ফেরত দেওয়া হয়েছে।".($adminNote !== '' ? "\nকারণ: {$adminNote}" : ''),
+                ? 'আপনার ৳'.number_format((float) $tx->amount, 2)." টাকা উত্তোলন সফলভাবে সম্পন্ন হয়েছে।\n\nনম্বর: {$tx->account_number}".($payoutRef !== '' ? "\nট্রানজেকশন রেফারেন্স: {$payoutRef}" : '').($adminNote !== '' ? "\nনোট: {$adminNote}" : '')
+                : 'আপনার ৳'.number_format((float) $tx->amount, 2).' টাকা উত্তোলনের আবেদন বাতিল করা হয়েছে এবং সম্পূর্ণ টাকা আপনার ATRBD ওয়ালেটে ফেরত দেওয়া হয়েছে।'.($adminNote !== '' ? "\nকারণ: {$adminNote}" : ''),
             actionText: 'লেনদেন দেখুন',
             actionUrl: url('/dashboard/transactions'),
         );

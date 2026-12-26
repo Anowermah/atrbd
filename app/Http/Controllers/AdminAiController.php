@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AiChatLog;
 use App\Models\PlatformSetting;
 use App\Services\AiProviderService;
+use App\Services\NewsArticleExtractorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -193,6 +194,13 @@ class AdminAiController extends Controller implements HasMiddleware
             'ai_knowledge_base' => ['nullable', 'string', 'max:5000'],
         ]);
 
+        $customUrl = trim((string) ($validated['ai_custom_base_url'] ?? ''));
+        if ($customUrl !== '' && ! app(NewsArticleExtractorService::class)->isPublicHttpUrl($customUrl)) {
+            return back()->withErrors(['ai_custom_base_url' => 'কাস্টম AI বেস URL অবশ্যই পাবলিক HTTP/HTTPS হতে হবে।']);
+        }
+
+        $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
+
         PlatformSetting::set('ai_provider', (string) $validated['ai_provider'], 'string');
         PlatformSetting::set('ai_fallback_provider', (string) ($validated['ai_fallback_provider'] ?? 'none'), 'string');
 
@@ -220,12 +228,14 @@ class AdminAiController extends Controller implements HasMiddleware
         ];
         $activeProvider = (string) $validated['ai_provider'];
 
-        if ($request->boolean('clear_active_key') && isset($apiKeys[$activeProvider])) {
-            PlatformSetting::set($apiKeys[$activeProvider], '', 'string');
-        } else {
-            foreach ($apiKeys as $settingKey) {
-                if (! empty($validated[$settingKey])) {
-                    PlatformSetting::set($settingKey, trim((string) $validated[$settingKey]), 'string');
+        if ($isSuperAdmin) {
+            if ($request->boolean('clear_active_key') && isset($apiKeys[$activeProvider])) {
+                PlatformSetting::set($apiKeys[$activeProvider], '', 'string');
+            } else {
+                foreach ($apiKeys as $settingKey) {
+                    if (! empty($validated[$settingKey])) {
+                        PlatformSetting::set($settingKey, trim((string) $validated[$settingKey]), 'string');
+                    }
                 }
             }
         }
@@ -237,9 +247,11 @@ class AdminAiController extends Controller implements HasMiddleware
             'openrouter_model',
             'deepseek_model',
             'claude_model',
-            'ai_custom_base_url',
             'ai_custom_model',
         ];
+        if ($isSuperAdmin) {
+            $modelFields[] = 'ai_custom_base_url';
+        }
         foreach ($modelFields as $mf) {
             if (array_key_exists($mf, $validated)) {
                 PlatformSetting::set($mf, trim((string) ($validated[$mf] ?? '')), 'string');
@@ -267,24 +279,32 @@ class AdminAiController extends Controller implements HasMiddleware
      */
     public function testConnection(Request $request, AiProviderService $aiService): RedirectResponse
     {
-        $override = $request->only([
-            'ai_provider',
-            'gemini_api_key',
-            'openai_api_key',
-            'groq_api_key',
-            'openrouter_api_key',
-            'deepseek_api_key',
-            'claude_api_key',
-            'ai_custom_api_key',
-            'gemini_model',
-            'openai_model',
-            'groq_model',
-            'openrouter_model',
-            'deepseek_model',
-            'claude_model',
-            'ai_custom_base_url',
-            'ai_custom_model',
-        ]);
+        $isSuperAdmin = (bool) Auth::user()?->isSuperAdmin();
+        $override = $isSuperAdmin
+            ? $request->only([
+                'ai_provider',
+                'gemini_api_key',
+                'openai_api_key',
+                'groq_api_key',
+                'openrouter_api_key',
+                'deepseek_api_key',
+                'claude_api_key',
+                'ai_custom_api_key',
+                'gemini_model',
+                'openai_model',
+                'groq_model',
+                'openrouter_model',
+                'deepseek_model',
+                'claude_model',
+                'ai_custom_base_url',
+                'ai_custom_model',
+            ])
+            : $request->only(['ai_provider']);
+
+        $overrideCustomUrl = trim((string) ($override['ai_custom_base_url'] ?? ''));
+        if ($overrideCustomUrl !== '' && ! app(NewsArticleExtractorService::class)->isPublicHttpUrl($overrideCustomUrl)) {
+            return back()->with('error', '❌ কাস্টম AI বেস URL অবশ্যই পাবলিক HTTP/HTTPS হতে হবে।');
+        }
 
         $res = $aiService->testConnection($override);
         $nowStr = now('Asia/Dhaka')->format('d M Y, h:i A');

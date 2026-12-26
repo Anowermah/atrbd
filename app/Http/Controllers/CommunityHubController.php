@@ -134,12 +134,25 @@ class CommunityHubController extends Controller
 
         $safeSlug = Str::slug($validated['title']) ?: 'design';
         $filename = time().'_res_'.$safeSlug.'.'.$ext;
-        $file->storeAs('resources', $filename, 'public');
+
+        $dir = storage_path('app/public/resources');
         $pubDir = public_path('storage/resources');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
         if (! is_dir($pubDir)) {
             @mkdir($pubDir, 0755, true);
         }
-        $stored = storage_path('app/public/resources/'.$filename);
+
+        if ($ext === 'svg') {
+            $rawSvg = (string) file_get_contents($file->getRealPath());
+            $sanitizedSvg = self::sanitizeSvgContent($rawSvg);
+            file_put_contents($dir.'/'.$filename, $sanitizedSvg);
+        } else {
+            $file->storeAs('resources', $filename, 'public');
+        }
+
+        $stored = $dir.'/'.$filename;
         if (file_exists($stored)) {
             @copy($stored, $pubDir.'/'.$filename);
             @chmod($pubDir.'/'.$filename, 0644);
@@ -152,7 +165,7 @@ class CommunityHubController extends Controller
 
         if ($request->hasFile('preview_file') && $request->file('preview_file')->isValid()) {
             $previewFile = $request->file('preview_file');
-            $prevExt = strtolower((string) ($previewFile->getClientOriginalExtension() ?: 'png'));
+            $prevExt = strtolower((string) ($previewFile->guessExtension() ?: $previewFile->getClientOriginalExtension() ?: 'png'));
             $prevName = time().'_prev_'.$safeSlug.'.'.$prevExt;
             $previewFile->storeAs('resources', $prevName, 'public');
             $storedPrev = storage_path('app/public/resources/'.$prevName);
@@ -221,7 +234,7 @@ class CommunityHubController extends Controller
 
             if (! $isOwnerOrAdmin && ! $hasPurchased) {
                 return redirect()->route('resources.index')
-                    ->with('error', "এটি একটি প্রিমিয়াম ডিজাইন (৳".number_format((float) $resource->price, 0).")। ডাউনলোড করতে আগে কিনুন বাটনে ক্লিক করে পেমেন্ট সম্পন্ন করুন।");
+                    ->with('error', 'এটি একটি প্রিমিয়াম ডিজাইন (৳'.number_format((float) $resource->price, 0).')। ডাউনলোড করতে আগে কিনুন বাটনে ক্লিক করে পেমেন্ট সম্পন্ন করুন।');
             }
         }
 
@@ -403,5 +416,19 @@ class CommunityHubController extends Controller
         }
 
         return hash('sha256', 'ip_'.request()->ip().'_'.(string) request()->userAgent());
+    }
+
+    /**
+     * Strip dangerous active elements and event handlers from uploaded SVG files.
+     */
+    private static function sanitizeSvgContent(string $svg): string
+    {
+        $cleaned = preg_replace('/<\?xml-stylesheet[^>]*\?>/i', '', $svg) ?? $svg;
+        $cleaned = preg_replace('/<(script|foreignObject|iframe|object|embed|applet)\b[^>]*>.*?<\/\1>/is', '', $cleaned) ?? $cleaned;
+        $cleaned = preg_replace('/<(script|foreignObject|iframe|object|embed|applet)\b[^>]*\/?>/is', '', $cleaned) ?? $cleaned;
+        $cleaned = preg_replace('/\son[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/is', '', $cleaned) ?? $cleaned;
+        $cleaned = preg_replace('/(href|xlink:href|src)\s*=\s*(["\'])\s*(?:javascript|vbscript|data:text\/html)[^"\']*\2/is', '$1=""', $cleaned) ?? $cleaned;
+
+        return $cleaned;
     }
 }

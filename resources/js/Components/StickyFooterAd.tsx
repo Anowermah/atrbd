@@ -81,7 +81,7 @@ export default function StickyFooterAd() {
                 {/* Banner Content */}
                 <div className="w-full flex items-center justify-center">
                     {ad.type === 'image' && ad.image_url ? (
-                        ad.target_url ? (
+                        ad.target_url && (ad.target_url.startsWith('/') || /^https?:\/\//i.test(ad.target_url.trim())) ? (
                             <a
                                 href={ad.target_url}
                                 target={ad.open_in_new_tab ? '_blank' : '_self'}

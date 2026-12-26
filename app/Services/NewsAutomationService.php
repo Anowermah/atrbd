@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\AutomationLog;
 use App\Models\AutoNewsDraft;
 use App\Models\AutoNewsSource;
-use App\Models\PlatformSetting;
 use App\Models\PortalAutomation;
 use Illuminate\Support\Facades\Http;
 
@@ -27,8 +26,13 @@ class NewsAutomationService
         }
 
         try {
-            $resp = Http::withHeaders(['User-Agent' => 'ATRBDBot/1.0'])->timeout(8)->get($feedUrl);
-            if (! $resp->successful()) {
+            $resp = $this->extractor->fetchPublicUrl(
+                $feedUrl,
+                ['User-Agent' => 'ATRBDBot/1.0'],
+                timeoutSeconds: 8,
+                maxBytes: 2 * 1024 * 1024,
+            );
+            if (! $resp || ! $resp->successful()) {
                 return [];
             }
 

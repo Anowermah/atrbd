@@ -41,7 +41,7 @@ class AdvertisementController extends Controller implements HasMiddleware
         $statusFilter = $request->query('status');
         $audienceFilter = $request->query('audience');
 
-        if (!Schema::hasTable('advertisements')) {
+        if (! Schema::hasTable('advertisements')) {
             $ads = collect([]);
             $allAds = collect([]);
             $totalImpressions = 0;
@@ -79,43 +79,43 @@ class AdvertisementController extends Controller implements HasMiddleware
                 'id' => Advertisement::SLOT_POPUP_MODAL,
                 'name' => 'পপআপ অফার মোডাল (Popup / Interstitial Modal)',
                 'desc' => 'সাইটে প্রবেশের কয়েক সেকেন্ড পর স্ক্রিনের মাঝে পপআপ আকারে প্রদর্শিত হবে (যেমন ওয়াফিলাইফ অফার)',
-                'recommended_variants' => ['popup_square', 'popup_portrait', 'popup_landscape']
+                'recommended_variants' => ['popup_square', 'popup_portrait', 'popup_landscape'],
             ],
             [
                 'id' => Advertisement::SLOT_HEADER_TOP,
                 'name' => 'টপ হেডার ব্যানার (Top Header Leaderboard)',
                 'desc' => 'সাইটের একদম শীর্ষে নেভবারের উপরে বা নিচে সম্পূর্ণ ওয়াইড ব্যানার',
-                'recommended_variants' => ['leaderboard_super', 'leaderboard_standard', 'mobile_leaderboard']
+                'recommended_variants' => ['leaderboard_super', 'leaderboard_standard', 'mobile_leaderboard'],
             ],
             [
                 'id' => Advertisement::SLOT_HOME_BETWEEN,
                 'name' => 'হোম সেকশন ব্যানার (Home Section Mega Billboard)',
                 'desc' => 'হোমপেজে হিরো স্লাইডার ও ট্রেন্ডিং সেকশনের মাঝে বড় আকর্ষণীয় মেগা ব্যানার (যেমন দারাজ ১১.১১)',
-                'recommended_variants' => ['billboard_panoramic', 'billboard_mega']
+                'recommended_variants' => ['billboard_panoramic', 'billboard_mega'],
             ],
             [
                 'id' => Advertisement::SLOT_EXPLORE_IN_FEED,
                 'name' => 'এক্সপ্লোর ইন-ফিড কার্ড (Explore In-Feed Grid Ad)',
                 'desc' => 'এক্সপ্লোর পেজে ক্যাম্পেইন গ্রিডের মাঝে স্বাভাবিক ক্যাম্পেইন কার্ডের মতো মিলেমিশে থাকা কার্ড',
-                'recommended_variants' => ['rect_large', 'rect_medium', 'square_small']
+                'recommended_variants' => ['rect_large', 'rect_medium', 'square_small'],
             ],
             [
                 'id' => Advertisement::SLOT_CAMPAIGN_SIDEBAR,
                 'name' => 'ক্যাম্পেইন সাইডবার ব্যানার (Campaign Sidebar Ad)',
                 'desc' => 'ক্যাম্পেইন বিস্তারিত পাতায় ফ্রেম ও শেয়ার অপশনের ডানপাশে সাইডবার ব্যানার',
-                'recommended_variants' => ['half_page', 'skyscraper_wide', 'rect_medium']
+                'recommended_variants' => ['half_page', 'skyscraper_wide', 'rect_medium'],
             ],
             [
                 'id' => Advertisement::SLOT_DOWNLOAD_MODAL,
                 'name' => 'ডাউনলোড সম্পন্ন স্পন্সর ব্যানার (Download Modal Ad)',
                 'desc' => 'ব্যবহারকারী ছবি ডাউনলোড করার পর যে সাফল্য পপআপ আসে সেখানে স্পন্সর বিজ্ঞাপন',
-                'recommended_variants' => ['download_dialog_banner', 'rect_medium']
+                'recommended_variants' => ['download_dialog_banner', 'rect_medium'],
             ],
             [
                 'id' => Advertisement::SLOT_FOOTER_STICKY,
                 'name' => 'স্টিকি ফুটার ফ্লটিং বার (Sticky Floating Bottom Bar)',
                 'desc' => 'ব্রাউজার স্ক্রিনের একদম নিচে ফিক্সড ভাসমান ব্যানার যাতে ক্লোজ করার সুবিধাও থাকবে',
-                'recommended_variants' => ['sticky_bottom_bar', 'leaderboard_super', 'mobile_large_banner']
+                'recommended_variants' => ['sticky_bottom_bar', 'leaderboard_super', 'mobile_large_banner'],
             ],
         ];
 
@@ -128,13 +128,13 @@ class AdvertisementController extends Controller implements HasMiddleware
                 'active' => $allAds->where('is_active', true)->count(),
                 'impressions' => $totalImpressions,
                 'clicks' => $totalClicks,
-                'ctr' => $ctr . '%',
+                'ctr' => $ctr.'%',
             ],
             'filters' => [
                 'slot' => $slotFilter ?? '',
                 'status' => $statusFilter ?? '',
                 'audience' => $audienceFilter ?? '',
-            ]
+            ],
         ]);
     }
 
@@ -161,7 +161,17 @@ class AdvertisementController extends Controller implements HasMiddleware
             'image_url' => 'nullable|string|max:1000',
             'image_fit' => 'nullable|in:contain,cover',
             'image_file' => 'nullable|file|image|max:8192',
-            'target_url' => 'nullable|string|max:1000',
+            'target_url' => [
+                'nullable',
+                'string',
+                'max:1000',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $trimmed = trim((string) $value);
+                    if ($trimmed !== '' && ! self::isSafeRedirectOrLinkUrl($trimmed)) {
+                        $fail('বিজ্ঞাপনের টার্গেট লিংক অবশ্যই বৈধ http(s):// বা সাইটের / পাথ হতে হবে।');
+                    }
+                },
+            ],
             'code_snippet' => 'nullable|string',
             'device_target' => 'required|in:all,desktop,mobile',
             'audience_target' => 'nullable|in:all,guests_only,users_only,creators_only',
@@ -181,8 +191,12 @@ class AdvertisementController extends Controller implements HasMiddleware
             'open_in_new_tab', 'code_snippet', 'device_target', 'audience_target',
             'can_skip', 'skip_timer_seconds',
             'popup_delay_seconds', 'popup_frequency', 'order',
-            'is_active', 'start_date', 'end_date'
+            'is_active', 'start_date', 'end_date',
         ]);
+
+        if ($data['type'] === 'code' && ! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'শুধুমাত্র সুপার অ্যাডমিন কাস্টম HTML/JS কোড বিজ্ঞাপন যুক্ত করতে পারবেন।');
+        }
 
         if ($request->filled('image_url')) {
             $data['image_url'] = $request->image_url;
@@ -190,18 +204,19 @@ class AdvertisementController extends Controller implements HasMiddleware
 
         if ($request->hasFile('image_file')) {
             $file = $request->file('image_file');
-            $fileName = time() . '_ad_' . Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $ext = strtolower((string) ($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'png'));
+            $fileName = time().'_ad_'.Str::slug($request->title).'.'.$ext;
             $file->storeAs('advertisements', $fileName, 'public');
 
-            $storedPath = storage_path('app/public/advertisements/' . $fileName);
+            $storedPath = storage_path('app/public/advertisements/'.$fileName);
             $publicDir = public_path('storage/advertisements');
-            if (!file_exists($publicDir)) {
+            if (! file_exists($publicDir)) {
                 @mkdir($publicDir, 0755, true);
             }
             if (file_exists($storedPath)) {
-                @copy($storedPath, $publicDir . '/' . $fileName);
+                @copy($storedPath, $publicDir.'/'.$fileName);
             }
-            $data['image_url'] = '/storage/advertisements/' . $fileName;
+            $data['image_url'] = '/storage/advertisements/'.$fileName;
         }
 
         Advertisement::create($data);
@@ -238,7 +253,17 @@ class AdvertisementController extends Controller implements HasMiddleware
             'image_url' => 'nullable|string|max:1000',
             'image_fit' => 'nullable|in:contain,cover',
             'image_file' => 'nullable|file|image|max:8192',
-            'target_url' => 'nullable|string|max:1000',
+            'target_url' => [
+                'nullable',
+                'string',
+                'max:1000',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $trimmed = trim((string) $value);
+                    if ($trimmed !== '' && ! self::isSafeRedirectOrLinkUrl($trimmed)) {
+                        $fail('বিজ্ঞাপনের টার্গেট লিংক অবশ্যই বৈধ http(s):// বা সাইটের / পাথ হতে হবে।');
+                    }
+                },
+            ],
             'code_snippet' => 'nullable|string',
             'device_target' => 'required|in:all,desktop,mobile',
             'audience_target' => 'nullable|in:all,guests_only,users_only,creators_only',
@@ -258,8 +283,13 @@ class AdvertisementController extends Controller implements HasMiddleware
             'open_in_new_tab', 'code_snippet', 'device_target', 'audience_target',
             'can_skip', 'skip_timer_seconds',
             'popup_delay_seconds', 'popup_frequency', 'order',
-            'start_date', 'end_date'
+            'start_date', 'end_date',
         ]);
+
+        $wantsCodeChange = ($data['type'] ?? $ad->type) === 'code' || ($request->filled('code_snippet') && $request->input('code_snippet') !== $ad->code_snippet);
+        if ($wantsCodeChange && ! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'শুধুমাত্র সুপার অ্যাডমিন কাস্টম HTML/JS কোড বিজ্ঞাপন পরিবর্তন করতে পারবেন।');
+        }
 
         if ($request->has('is_active')) {
             $data['is_active'] = $request->boolean('is_active');
@@ -271,18 +301,19 @@ class AdvertisementController extends Controller implements HasMiddleware
 
         if ($request->hasFile('image_file')) {
             $file = $request->file('image_file');
-            $fileName = time() . '_ad_' . Str::slug($request->title) . '.' . $file->getClientOriginalExtension();
+            $ext = strtolower((string) ($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'png'));
+            $fileName = time().'_ad_'.Str::slug($request->title).'.'.$ext;
             $file->storeAs('advertisements', $fileName, 'public');
 
-            $storedPath = storage_path('app/public/advertisements/' . $fileName);
+            $storedPath = storage_path('app/public/advertisements/'.$fileName);
             $publicDir = public_path('storage/advertisements');
-            if (!file_exists($publicDir)) {
+            if (! file_exists($publicDir)) {
                 @mkdir($publicDir, 0755, true);
             }
             if (file_exists($storedPath)) {
-                @copy($storedPath, $publicDir . '/' . $fileName);
+                @copy($storedPath, $publicDir.'/'.$fileName);
             }
-            $data['image_url'] = '/storage/advertisements/' . $fileName;
+            $data['image_url'] = '/storage/advertisements/'.$fileName;
         }
 
         $ad->update($data);
@@ -298,7 +329,7 @@ class AdvertisementController extends Controller implements HasMiddleware
     public function toggle(int $id)
     {
         $ad = Advertisement::findOrFail($id);
-        $ad->is_active = !$ad->is_active;
+        $ad->is_active = ! $ad->is_active;
         $ad->save();
 
         Cache::forget('active_ads_by_slot');
@@ -325,13 +356,14 @@ class AdvertisementController extends Controller implements HasMiddleware
     public function recordImpression(int $id)
     {
         try {
-            if (!Schema::hasTable('advertisements')) {
+            if (! Schema::hasTable('advertisements')) {
                 return response()->json(['status' => 'not_available']);
             }
             $ad = Advertisement::find($id);
             if ($ad && $ad->is_active) {
                 $ad->recordImpression();
             }
+
             return response()->json(['status' => 'ok']);
         } catch (\Throwable $e) {
             return response()->json(['status' => 'error'], 500);
@@ -344,18 +376,20 @@ class AdvertisementController extends Controller implements HasMiddleware
     public function recordClick(int $id)
     {
         try {
-            if (!Schema::hasTable('advertisements')) {
+            if (! Schema::hasTable('advertisements')) {
                 return response()->json(['status' => 'not_available'], 404);
             }
             $ad = Advertisement::find($id);
             if ($ad) {
                 $ad->recordClick();
+
                 return response()->json([
                     'status' => 'ok',
                     'target_url' => $ad->target_url,
                     'open_in_new_tab' => $ad->open_in_new_tab,
                 ]);
             }
+
             return response()->json(['status' => 'not_found'], 404);
         } catch (\Throwable $e) {
             return response()->json(['status' => 'error'], 500);
@@ -370,10 +404,26 @@ class AdvertisementController extends Controller implements HasMiddleware
         $ad = Advertisement::findOrFail($id);
         $ad->recordClick();
 
-        if (!empty($ad->target_url)) {
-            return redirect()->away($ad->target_url);
+        if (! empty($ad->target_url) && self::isSafeRedirectOrLinkUrl((string) $ad->target_url)) {
+            $target = trim((string) $ad->target_url);
+
+            return str_starts_with($target, '/') ? redirect($target) : redirect()->away($target);
         }
 
         return redirect('/');
+    }
+
+    private static function isSafeRedirectOrLinkUrl(string $url): bool
+    {
+        $trimmed = trim($url);
+        if ($trimmed === '') {
+            return true;
+        }
+        if (str_starts_with($trimmed, '/') && ! str_starts_with($trimmed, '//')) {
+            return true;
+        }
+        $scheme = strtolower((string) parse_url($trimmed, PHP_URL_SCHEME));
+
+        return in_array($scheme, ['http', 'https'], true) && filter_var($trimmed, FILTER_VALIDATE_URL) !== false;
     }
 }

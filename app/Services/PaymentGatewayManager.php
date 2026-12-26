@@ -72,10 +72,27 @@ class PaymentGatewayManager
         }
 
         if ($gateway === 'wallet') {
-            $user = User::find($userId);
-            if ($user && (float) $user->wallet_balance >= $amount && $payableType !== 'wallet_deposit') {
-                $newBalance = round((float) $user->wallet_balance - $amount, 2);
-                $user->update(['wallet_balance' => $newBalance]);
+            if ($payableType === 'wallet_deposit') {
+                $tx->update(['status' => 'failed']);
+
+                return [
+                    'redirect_url' => '',
+                    'mode' => 'unavailable',
+                    'error' => 'ওয়ালেট দিয়ে ওয়ালেট ডিপোজিট করা যাবে না।',
+                    'transaction' => $tx,
+                ];
+            }
+
+            $walletPaid = false;
+
+            DB::transaction(function () use ($userId, $amount, $tx, $txId, $metadata, &$walletPaid): void {
+                $lockedUser = User::query()->whereKey($userId)->lockForUpdate()->first();
+                if (! $lockedUser || (float) $lockedUser->wallet_balance < $amount) {
+                    return;
+                }
+
+                $newBalance = round((float) $lockedUser->wallet_balance - $amount, 2);
+                $lockedUser->update(['wallet_balance' => $newBalance]);
 
                 if (Schema::hasTable('wallet_transactions')) {
                     WalletTransaction::create([
@@ -91,13 +108,25 @@ class PaymentGatewayManager
                 }
 
                 $this->markPaid($tx, 'WALLET-'.$txId);
+                $walletPaid = true;
+            });
+
+            if (! $walletPaid) {
+                $tx->update(['status' => 'failed']);
 
                 return [
-                    'redirect_url' => route('dashboard', ['paid' => 1]),
-                    'mode' => 'wallet',
+                    'redirect_url' => '',
+                    'mode' => 'unavailable',
+                    'error' => 'আপনার ওয়ালেটে পর্যাপ্ত ব্যালেন্স নেই। অনুগ্রহ করে bKash ব্যবহার করুন অথবা ওয়ালেটে টাকা যোগ করুন।',
                     'transaction' => $tx,
                 ];
             }
+
+            return [
+                'redirect_url' => route('dashboard', ['paid' => 1]),
+                'mode' => 'wallet',
+                'transaction' => $tx,
+            ];
         }
 
         $isSandbox = (bool) PlatformSetting::get('payment_sandbox_mode', true);
@@ -317,11 +346,11 @@ class PaymentGatewayManager
                 '/dashboard/transactions'
             );
 
-            \App\Services\AdminMailService::notifyEvent(
+            AdminMailService::notifyEvent(
                 settingKey: 'auto_email_payments',
                 user: $user,
                 subject: 'ATRBD — ওয়ালেট ডিপোজিট সফল হয়েছে (৳'.number_format((float) $tx->amount, 0).')',
-                body: "আপনার ATRBD ওয়ালেটে ৳".number_format((float) $tx->amount, 2)." সফলভাবে যোগ করা হয়েছে।\n\nপেমেন্ট মাধ্যম: ".strtoupper((string) $tx->gateway)."\nট্রানজেকশন আইডি: {$tx->transaction_id}\nবর্তমান ব্যালেন্স: ৳".number_format($newBalance, 2),
+                body: 'আপনার ATRBD ওয়ালেটে ৳'.number_format((float) $tx->amount, 2)." সফলভাবে যোগ করা হয়েছে।\n\nপেমেন্ট মাধ্যম: ".strtoupper((string) $tx->gateway)."\nট্রানজেকশন আইডি: {$tx->transaction_id}\nবর্তমান ব্যালেন্স: ৳".number_format($newBalance, 2),
                 actionText: 'ওয়ালেট ও লেনদেন দেখুন',
                 actionUrl: url('/dashboard/transactions'),
             );
@@ -432,7 +461,7 @@ class PaymentGatewayManager
             '/dashboard/purchased'
         );
 
-        \App\Services\AdminMailService::notifyEvent(
+        AdminMailService::notifyEvent(
             settingKey: 'auto_email_payments',
             user: $userId,
             subject: "ATRBD পেমেন্ট রিসিট — {$title}",
@@ -496,7 +525,7 @@ class PaymentGatewayManager
             '/refer'
         );
 
-        \App\Services\AdminMailService::notifyEvent(
+        AdminMailService::notifyEvent(
             settingKey: 'auto_email_payments',
             user: $referrer,
             subject: 'ATRBD — আপনি ৳'.number_format($commission, 0).' রেফারেল বোনাস পেয়েছেন!',

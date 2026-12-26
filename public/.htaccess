@@ -16,6 +16,11 @@ DirectoryIndex index.php
     # Block hidden dotfiles except .well-known (SSL verification)
     RewriteRule (^|/)\.(?!well-known) - [F,L]
 
+    # Block direct static access to KYC documents or dangerous files under storage/
+    RewriteRule ^storage/kyc(/|$) - [F,L,NC]
+    RewriteRule ^storage/.*\.(php|phtml|phar|pl|py|cgi|sh|env|sql|sqlite|db|log|ini|html|htm|xhtml|js|mjs|swf)$ - [F,L,NC]
+    RewriteRule ^storage/.*\.(svg|xml|pdf|psd|ai|eps|zip)$ - [E=STORAGE_SANDBOX:1]
+
     # Force HTTPS (Cloudflare / reverse-proxy safe, skips local dev)
     RewriteCond %{HTTPS} !=on
     RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
@@ -65,4 +70,9 @@ DirectoryIndex index.php
         Header set Pragma "no-cache"
         Header set Expires 0
     </FilesMatch>
+
+    # Prevent script execution in user-uploaded SVG/document files under storage/
+    Header always set X-Content-Type-Options "nosniff" env=STORAGE_SANDBOX
+    Header always set Content-Security-Policy "default-src 'none'; sandbox" env=STORAGE_SANDBOX
+    Header always set Content-Disposition "attachment" env=STORAGE_SANDBOX
 </IfModule>

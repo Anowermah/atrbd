@@ -7,6 +7,7 @@ use App\Models\UserNewsBrand;
 use App\Models\UserSubscription;
 use App\Services\BangladeshDailyDataService;
 use App\Services\DailyAutoPostService;
+use App\Services\NewsArticleExtractorService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -128,7 +129,17 @@ class DailyCardController extends Controller
             'fb_page_access_token' => ['nullable', 'string', 'max:1000'],
             'telegram_channel_id' => ['nullable', 'string', 'max:120'],
             'telegram_bot_token' => ['nullable', 'string', 'max:255'],
-            'autopost_webhook_url' => ['nullable', 'url', 'max:500'],
+            'autopost_webhook_url' => [
+                'nullable',
+                'url',
+                'max:500',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $trimmed = trim((string) $value);
+                    if ($trimmed !== '' && ! app(NewsArticleExtractorService::class)->isPublicHttpUrl($trimmed)) {
+                        $fail('ওয়েবহুক URL অবশ্যই বৈধ পাবলিক HTTP/HTTPS ঠিকানা হতে হবে।');
+                    }
+                },
+            ],
         ]);
 
         $brand = UserNewsBrand::firstOrNew(['user_id' => $user->id]);

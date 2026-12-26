@@ -20,6 +20,7 @@ use App\Models\UserNotification;
 use App\Models\UserSubscription;
 use App\Models\WalletTransaction;
 use App\Services\AdminMailService;
+use App\Services\DatabaseAutoHealService;
 use App\Services\SmsService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -60,6 +61,7 @@ class AdminController extends Controller implements HasMiddleware
                         'admin/appearance' => 'manage_settings',
                         'admin/quick-toggle' => 'manage_settings',
                         'admin/announcement' => 'manage_settings',
+                        'admin/clear-cache' => 'manage_settings',
                         'admin/hero-slides*' => 'manage_settings',
                     ];
 
@@ -398,13 +400,17 @@ class AdminController extends Controller implements HasMiddleware
         $currentUser = Auth::user();
         $targetUser = User::findOrFail($id);
 
-        // Only super_admin can create or modify super_admin roles
-        if ($targetUser->role === 'super_admin' && ! $currentUser->isSuperAdmin()) {
-            return back()->with('error', 'Only Super Admin can modify another Super Admin account.');
+        if ($targetUser->id === $currentUser->id && ! $currentUser->isSuperAdmin()) {
+            return back()->with('error', 'You cannot modify your own role.');
         }
 
-        if ($request->role === 'super_admin' && ! $currentUser->isSuperAdmin()) {
-            return back()->with('error', 'Only Super Admin can promote someone to Super Admin.');
+        // Only super_admin can modify existing admins/super_admins or promote anyone to admin/super_admin
+        if ($targetUser->isAdmin() && ! $currentUser->isSuperAdmin()) {
+            return back()->with('error', 'Only Super Admin can modify Admin or Super Admin accounts.');
+        }
+
+        if (in_array($request->role, ['admin', 'super_admin'], true) && ! $currentUser->isSuperAdmin()) {
+            return back()->with('error', 'Only Super Admin can promote someone to Admin or Super Admin.');
         }
 
         $targetUser->role = $request->role;
@@ -422,8 +428,8 @@ class AdminController extends Controller implements HasMiddleware
             return back()->with('error', 'You cannot suspend your own account.');
         }
 
-        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
-            return back()->with('error', 'Only Super Admin can suspend a Super Admin.');
+        if ($targetUser->isAdmin() && ! $currentUser->isSuperAdmin()) {
+            return back()->with('error', 'Only Super Admin can suspend an Admin or Super Admin.');
         }
 
         $targetUser->status = $targetUser->status === 'active' ? 'suspended' : 'active';
@@ -463,8 +469,8 @@ class AdminController extends Controller implements HasMiddleware
         $currentUser = Auth::user();
         $targetUser = User::findOrFail($id);
 
-        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
-            return back()->with('error', 'Only Super Admin can reset a Super Admin password.');
+        if ($targetUser->isAdmin() && ! $currentUser->isSuperAdmin()) {
+            return back()->with('error', 'Only Super Admin can reset an Admin or Super Admin password.');
         }
 
         $targetUser->password = Hash::make($request->password);
@@ -482,8 +488,8 @@ class AdminController extends Controller implements HasMiddleware
             return back()->with('error', 'You cannot delete your own account.');
         }
 
-        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
-            return back()->with('error', 'Only Super Admin can delete a Super Admin account.');
+        if ($targetUser->isAdmin() && ! $currentUser->isSuperAdmin()) {
+            return back()->with('error', 'Only Super Admin can delete an Admin or Super Admin account.');
         }
 
         $targetUser->delete();
@@ -578,7 +584,7 @@ class AdminController extends Controller implements HasMiddleware
     public function toggleCampaignPin(int $id)
     {
         if (! Schema::hasColumn('campaigns', 'is_pinned')) {
-            \App\Services\DatabaseAutoHealService::ensure();
+            DatabaseAutoHealService::ensure();
         }
         $campaign = Campaign::findOrFail($id);
         $campaign->is_pinned = ! (bool) $campaign->is_pinned;
@@ -1502,12 +1508,12 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function adjustUserWallet(Request $request, int $id): RedirectResponse
     {
-        $targetUser = User::findOrFail($id);
         $currentUser = Auth::user();
-
-        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
-            abort(403, 'Only Super Admin can adjust a Super Admin wallet.');
+        if (! $currentUser->isSuperAdmin()) {
+            abort(403, 'শুধুমাত্র সুপার অ্যাডমিন ইউজারের ওয়ালেট ব্যালেন্স পরিবর্তন করতে পারবেন।');
         }
+
+        $targetUser = User::findOrFail($id);
 
         $validated = $request->validate([
             'direction' => ['required', 'in:credit,debit'],
@@ -1572,6 +1578,10 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function assignUserSubscription(Request $request, int $id): RedirectResponse
     {
+        if (! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'শুধুমাত্র সুপার অ্যাডমিন ম্যানুয়ালি সাবস্ক্রিপশন সক্রিয় করতে পারবেন।');
+        }
+
         $targetUser = User::findOrFail($id);
 
         if (! Schema::hasTable('user_subscriptions') || ! Schema::hasTable('subscription_plans')) {
@@ -1644,8 +1654,8 @@ class AdminController extends Controller implements HasMiddleware
         $targetUser = User::findOrFail($id);
         $currentUser = Auth::user();
 
-        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
-            abort(403, 'Only Super Admin can edit a Super Admin profile.');
+        if ($targetUser->isAdmin() && $targetUser->id !== $currentUser->id && ! $currentUser->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can edit another Admin or Super Admin profile.');
         }
 
         if ($request->has('phone')) {
@@ -1679,8 +1689,8 @@ class AdminController extends Controller implements HasMiddleware
         $targetUser = User::findOrFail($id);
         $currentUser = Auth::user();
 
-        if ($targetUser->isSuperAdmin() && ! $currentUser->isSuperAdmin()) {
-            abort(403, 'Only Super Admin can modify a Super Admin phone verification.');
+        if ($targetUser->isAdmin() && ! $currentUser->isSuperAdmin()) {
+            abort(403, 'Only Super Admin can modify an Admin or Super Admin phone verification.');
         }
 
         $targetUser->update([

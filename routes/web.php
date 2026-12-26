@@ -266,10 +266,26 @@ Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
     }
 
     $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-    $blockedExtensions = ['php', 'phtml', 'phar', 'sh', 'env', 'sql', 'ini', 'htaccess', 'log', 'sqlite', 'db'];
+    $blockedExtensions = ['php', 'phtml', 'phar', 'sh', 'env', 'sql', 'ini', 'htaccess', 'log', 'sqlite', 'db', 'html', 'htm', 'xhtml', 'js', 'mjs', 'swf', 'cgi', 'pl'];
     if ($ext === '' || in_array($ext, $blockedExtensions, true)) {
         abort(403);
     }
+
+    $attachmentExts = ['svg', 'xml', 'pdf', 'psd', 'ai', 'eps', 'zip'];
+    $buildHeaders = static function () use ($ext, $attachmentExts): array {
+        $headers = [
+            'Access-Control-Allow-Origin' => '*',
+            'Access-Control-Allow-Methods' => 'GET, HEAD, OPTIONS',
+            'Cache-Control' => 'public, max-age=604800',
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Security-Policy' => "default-src 'none'; sandbox",
+        ];
+        if (in_array($ext, $attachmentExts, true)) {
+            $headers['Content-Disposition'] = 'attachment';
+        }
+
+        return $headers;
+    };
 
     // 1. Check storage/app/public safely using realpath boundary check
     $appPublicBase = realpath(storage_path('app/public'));
@@ -292,11 +308,7 @@ Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
                 @chmod($pubFile, 0644);
             }
 
-            return response()->file($appPublicFile, [
-                'Access-Control-Allow-Origin' => '*',
-                'Access-Control-Allow-Methods' => 'GET, HEAD, OPTIONS',
-                'Cache-Control' => 'public, max-age=604800',
-            ]);
+            return response()->file($appPublicFile, $buildHeaders());
         }
     }
 
@@ -309,11 +321,7 @@ Route::match(['get', 'head'], '/storage/{path}', function (string $path) {
             str_starts_with($publicStorageFile, $publicStorageBase.DIRECTORY_SEPARATOR) &&
             is_file($publicStorageFile)
         ) {
-            return response()->file($publicStorageFile, [
-                'Access-Control-Allow-Origin' => '*',
-                'Access-Control-Allow-Methods' => 'GET, HEAD, OPTIONS',
-                'Cache-Control' => 'public, max-age=604800',
-            ]);
+            return response()->file($publicStorageFile, $buildHeaders());
         }
     }
 

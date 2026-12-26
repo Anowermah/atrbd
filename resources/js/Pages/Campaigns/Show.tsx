@@ -11,7 +11,7 @@ import {
     Check, Sparkles, MessageSquare, ThumbsUp,
     ShieldAlert, X, Heart, Edit, QrCode, Download,
     ExternalLink, BadgeCheck, CheckCircle2, MessageCircle,
-    Trash2, CheckCheck, ZoomIn, Clock, User
+    Trash2, CheckCheck, ZoomIn, Clock, User, Lock, ShoppingCart
 } from 'lucide-react';
 
 export interface SupporterShowcaseItem {
@@ -56,6 +56,8 @@ interface CampaignShowProps {
         }[];
     };
     relatedCampaigns: CampaignData[];
+    hasPurchased?: boolean;
+    enabledGateways?: Record<string, boolean>;
     showcaseSupporters?: SupporterShowcaseItem[];
     pendingSupporters?: { id: number; supporter_name: string; photo_url: string; time_ago: string }[];
     canManageShowcase?: boolean;
@@ -64,12 +66,14 @@ interface CampaignShowProps {
 export default function Show({ 
     campaign, 
     relatedCampaigns = [], 
+    hasPurchased = true,
+    enabledGateways = { bkash: true, wallet: true },
     showcaseSupporters = [], 
     pendingSupporters = [],
     canManageShowcase = false 
 }: CampaignShowProps) {
     const { language, t } = useLanguage();
-    const { auth, platform_settings } = usePage().props as any;
+    const { auth, flash, platform_settings } = usePage().props as any;
 
     const enableExternalActionLinks = platform_settings?.enable_external_action_links !== false;
     const enableQrCodeSharing = platform_settings?.enable_qr_code_sharing !== false;
@@ -92,6 +96,11 @@ export default function Show({
     const activeFrame = allFrames[selectedFrameIndex] || allFrames[0];
 
     const [qrModalOpen, setQrModalOpen] = useState(false);
+    const [buyModalOpen, setBuyModalOpen] = useState(false);
+    const [selectedGateway, setSelectedGateway] = useState<string>(
+        enabledGateways?.bkash ? 'bkash' : enabledGateways?.wallet ? 'wallet' : 'bkash'
+    );
+    const [checkingOut, setCheckingOut] = useState(false);
     const [captionCopied, setCaptionCopied] = useState(false);
     const [aiCaptions, setAiCaptions] = useState<string[]>([]);
     const [aiCaptionLoading, setAiCaptionLoading] = useState(false);
@@ -585,16 +594,43 @@ export default function Show({
                                 </div>
                             </div>
 
-                            {/* MAIN CTA BUTTON: CHOOSE YOUR PHOTO */}
+                            {/* MAIN CTA BUTTON: CHOOSE YOUR PHOTO OR UNLOCK PRO */}
+                            {flash?.error && (
+                                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                                    {flash.error}
+                                </div>
+                            )}
                             <div className="pt-2 flex flex-col sm:flex-row gap-3">
-                                <Link
-                                    href={`/campaigns/${campaign.slug}/editor${selectedFrameIndex > 0 ? `?frame=${selectedFrameIndex}` : ''}`}
-                                    className="flex-1 py-4 px-6 bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-600 hover:to-brand-700 text-white font-black text-sm rounded-2xl shadow-lg shadow-brand-500/25 active:scale-95 transition-all text-center flex items-center justify-center gap-2.5"
-                                >
-                                    <Camera className="w-5 h-5" />
-                                    <span>{t('chooseYourPhoto')}</span>
-                                    <ArrowRight className="w-4 h-4 ml-1" />
-                                </Link>
+                                {campaign.is_premium && Number(campaign.price || 0) > 0 && !hasPurchased ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            if (!auth?.user) {
+                                                router.visit('/login');
+                                                return;
+                                            }
+                                            setBuyModalOpen(true);
+                                        }}
+                                        className="flex-1 py-4 px-6 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white font-black text-sm rounded-2xl shadow-lg shadow-amber-500/25 active:scale-95 transition-all text-center flex items-center justify-center gap-2.5"
+                                    >
+                                        <Lock className="w-4 h-4" />
+                                        <span>
+                                            {language === 'bn'
+                                                ? `প্রিমিয়াম ফ্রেম আনলক করুন (৳${Math.round(Number(campaign.price || 30))})`
+                                                : `Unlock Premium Frame (৳${Math.round(Number(campaign.price || 30))})`}
+                                        </span>
+                                        <ShoppingCart className="w-4 h-4 ml-1" />
+                                    </button>
+                                ) : (
+                                    <Link
+                                        href={`/campaigns/${campaign.slug}/editor${selectedFrameIndex > 0 ? `?frame=${selectedFrameIndex}` : ''}`}
+                                        className="flex-1 py-4 px-6 bg-gradient-to-r from-brand-500 to-brand-600 hover:from-brand-600 hover:to-brand-700 text-white font-black text-sm rounded-2xl shadow-lg shadow-brand-500/25 active:scale-95 transition-all text-center flex items-center justify-center gap-2.5"
+                                    >
+                                        <Camera className="w-5 h-5" />
+                                        <span>{t('chooseYourPhoto')}</span>
+                                        <ArrowRight className="w-4 h-4 ml-1" />
+                                    </Link>
+                                )}
 
                                 {enableExternalActionLinks && campaign.action_link_url && (
                                     <a
@@ -1191,6 +1227,77 @@ export default function Show({
                                 <span>{copied ? 'Link Copied!' : 'Copy Campaign Link'}</span>
                             </button>
                         </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Premium Campaign Unlock / Checkout Modal */}
+            {buyModalOpen && (
+                <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-white rounded-3xl max-w-md w-full p-6 space-y-5 shadow-2xl">
+                        <div className="flex items-center justify-between">
+                            <h3 className="text-base font-black text-slate-900">প্রিমিয়াম ফ্রেম আনলক করুন</h3>
+                            <button type="button" onClick={() => setBuyModalOpen(false)} className="text-slate-400 hover:text-slate-700 p-1">
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 space-y-1">
+                            <div className="text-xs font-extrabold text-slate-900">{title}</div>
+                            <div className="text-lg font-black text-amber-700">৳{Math.round(Number(campaign.price || 30))}</div>
+                            <p className="text-[11px] text-slate-600">একবার পেমেন্ট করলে আজীবন HD ডাউনলোড করতে পারবেন।</p>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="text-xs font-extrabold text-slate-700 block">পেমেন্ট মাধ্যম নির্বাচন করুন</label>
+                            {[
+                                { id: 'bkash', label: 'bKash পেমেন্ট', enabled: Boolean(enabledGateways?.bkash) },
+                                { id: 'wallet', label: `ওয়ালেট ব্যালেন্স (৳${Math.round(Number(auth?.user?.wallet_balance || 0))})`, enabled: Boolean(enabledGateways?.wallet) },
+                                { id: 'nagad', label: 'Nagad', enabled: Boolean(enabledGateways?.nagad) },
+                                { id: 'rocket', label: 'Rocket', enabled: Boolean(enabledGateways?.rocket) },
+                                { id: 'sslcommerz', label: 'SSLCommerz (কার্ড/ব্যাংক)', enabled: Boolean(enabledGateways?.sslcommerz) },
+                            ]
+                                .filter((g) => g.enabled)
+                                .map((gw) => (
+                                    <label
+                                        key={gw.id}
+                                        className={`flex items-center gap-3 p-3 rounded-2xl border cursor-pointer text-xs font-bold ${
+                                            selectedGateway === gw.id
+                                                ? 'border-brand-600 bg-brand-50 text-brand-900'
+                                                : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="campaign_gateway"
+                                            value={gw.id}
+                                            checked={selectedGateway === gw.id}
+                                            onChange={() => setSelectedGateway(gw.id)}
+                                        />
+                                        <span>{gw.label}</span>
+                                    </label>
+                                ))}
+                        </div>
+
+                        <button
+                            type="button"
+                            disabled={checkingOut}
+                            onClick={() => {
+                                setCheckingOut(true);
+                                router.post(
+                                    '/checkout',
+                                    {
+                                        item_type: 'campaign',
+                                        item_id: campaign.id,
+                                        gateway: selectedGateway,
+                                    },
+                                    { onFinish: () => setCheckingOut(false) }
+                                );
+                            }}
+                            className="w-full py-3.5 rounded-2xl emerald-gradient text-white text-sm font-black shadow-md disabled:opacity-50"
+                        >
+                            {checkingOut ? 'প্রসেস হচ্ছে...' : `পেমেন্ট সম্পন্ন করুন (৳${Math.round(Number(campaign.price || 30))})`}
+                        </button>
                     </div>
                 </div>
             )}

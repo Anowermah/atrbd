@@ -441,8 +441,13 @@ class AiProviderService
         }
 
         $endpoint = rtrim($cfg['base_url'], '/');
-        if ($cfg['provider'] === 'custom' && ! str_ends_with($endpoint, '/chat/completions')) {
-            $endpoint .= '/chat/completions';
+        if ($cfg['provider'] === 'custom') {
+            if (! app(NewsArticleExtractorService::class)->isPublicHttpUrl($endpoint)) {
+                return ['ok' => false, 'text' => null, 'provider' => 'custom', 'model' => $cfg['model'], 'error' => 'Invalid non-public custom AI endpoint URL.'];
+            }
+            if (! str_ends_with($endpoint, '/chat/completions')) {
+                $endpoint .= '/chat/completions';
+            }
         }
 
         $headers = [
@@ -454,7 +459,7 @@ class AiProviderService
             $headers['X-Title'] = (string) PlatformSetting::get('site_name', 'ATRBD');
         }
 
-        $response = Http::withOptions(['force_ip_resolve' => 'v4'])
+        $response = Http::withOptions(['force_ip_resolve' => 'v4', 'allow_redirects' => false])
             ->timeout(14)
             ->withHeaders($headers)
             ->post($endpoint, [
