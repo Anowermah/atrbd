@@ -49,9 +49,14 @@ DirectoryIndex index.php
         Header set Expires 0
     </FilesMatch>
 
-    # Long-term cache for hashed Vite build assets, images, and fonts
-    <FilesMatch "\.(js|css|mjs|wasm|svg|png|jpg|jpeg|webp|woff2?)$">
+    # Long-term cache for hashed Vite build assets and fonts
+    <FilesMatch "\.(js|css|mjs|wasm|woff2?)$">
         Header set Cache-Control "public, max-age=2592000"
+    </FilesMatch>
+
+    # Shorter revalidated cache for images & icons so branding updates appear quickly
+    <FilesMatch "\.(svg|png|jpg|jpeg|webp|ico)$">
+        Header set Cache-Control "public, max-age=86400, must-revalidate"
     </FilesMatch>
 
     # CRITICAL: Never long-cache Service Worker or Web App Manifest so PWA updates apply immediately

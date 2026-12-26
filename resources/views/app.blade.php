@@ -106,8 +106,8 @@
 
         @php
             $pwaCustomIcon = trim((string) \App\Models\PlatformSetting::get('pwa_custom_icon', ''));
-            $pwaIcon192 = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/icons/icon-192.png';
-            $pwaAppleIcon = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/apple-touch-icon.png';
+            $pwaIcon192 = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/icons/icon-192.png?v=4';
+            $pwaAppleIcon = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/apple-touch-icon.png?v=4';
             $pwaShortName = trim((string) \App\Models\PlatformSetting::get('pwa_short_name', $siteName)) ?: $siteName;
             $pwaThemeColor = (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a');
         @endphp
@@ -117,12 +117,12 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
         <meta name="apple-mobile-web-app-title" content="{{ $pwaShortName }}">
-        <link rel="icon" type="image/x-icon" href="{{ $faviconUrl }}">
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+        <link rel="icon" type="image/x-icon" href="{{ $faviconUrl === '/favicon.ico' ? '/favicon.ico?v=4' : $faviconUrl }}">
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4">
+        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=4">
         <link rel="icon" type="image/png" sizes="192x192" href="{{ $pwaIcon192 }}">
         <link rel="apple-touch-icon" sizes="180x180" href="{{ $pwaAppleIcon }}">
-        <link rel="shortcut icon" href="{{ $faviconUrl }}">
+        <link rel="shortcut icon" href="{{ $faviconUrl === '/favicon.ico' ? '/favicon.ico?v=4' : $faviconUrl }}">
         <meta name="theme-color" content="{{ $pwaThemeColor }}">
 
         <!-- Structured Data (JSON-LD) for Search Engines -->

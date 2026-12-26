@@ -5,8 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#0a6b0a">
     <title>অফলাইন - ATRBD</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4">
     <style>
+        @font-face {
+            font-family: 'Bornomala';
+            src: url('/fonts/bornomala/bornomala-regular.woff2') format('woff2');
+            font-weight: 400 500;
+            font-display: swap;
+        }
+        @font-face {
+            font-family: 'Bornomala';
+            src: url('/fonts/bornomala/bornomala-bold.woff2') format('woff2');
+            font-weight: 600 900;
+            font-display: swap;
+        }
         * { box-sizing: border-box; }
         body {
             margin: 0;
@@ -32,9 +44,10 @@
         .logo {
             width: 72px;
             height: 72px;
-            border-radius: 20px;
+            border-radius: 18px;
             margin: 0 auto 18px;
             display: block;
+            object-fit: cover;
             box-shadow: 0 12px 24px -6px rgba(10, 107, 10, 0.32);
         }
         .pill {
@@ -91,7 +104,7 @@
 </head>
 <body>
     <div class="card">
-        <img src="/icons/icon-192.png" alt="ATRBD" class="logo">
+        <img src="/icons/icon-192.png?v=4" alt="ATRBD" class="logo">
         <span class="pill">● ইন্টারনেট সংযোগ বিচ্ছিন্ন</span>
         <h1>আপনি এখন অফলাইনে আছেন</h1>
         <p>ইন্টারনেট সংযোগ বিচ্ছিন্ন রয়েছে। নেটওয়ার্ক ফিরে এলে স্বয়ংক্রিয়ভাবে ATRBD আবার চালু হবে, অথবা নিচের বাটনে ট্যাপ করুন।</p>

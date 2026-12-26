@@ -1,5 +1,5 @@
 /* ATRBD PWA Service Worker (Laravel + Inertia.js Safe) */
-const SW_VERSION = 'v4';
+const SW_VERSION = 'v5';
 const STATIC_CACHE = `atrbd-static-${SW_VERSION}`;
 const MEDIA_CACHE = `atrbd-media-${SW_VERSION}`;
 const MAX_MEDIA_ENTRIES = 60;
@@ -7,12 +7,12 @@ const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [
     OFFLINE_URL,
-    '/favicon.svg',
-    '/icons/icon-192.png',
-    '/icons/icon-512.png',
-    '/icons/icon-maskable-192.png',
-    '/icons/icon-maskable-512.png',
-    '/apple-touch-icon.png',
+    '/favicon.svg?v=4',
+    '/icons/icon-192.png?v=4',
+    '/icons/icon-512.png?v=4',
+    '/icons/icon-maskable-192.png?v=4',
+    '/icons/icon-maskable-512.png?v=4',
+    '/apple-touch-icon.png?v=4',
     '/fonts/bornomala/bornomala-regular.woff2',
     '/fonts/bornomala/bornomala-bold.woff2',
 ];
@@ -129,7 +129,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 1. Dynamic / Static Web App Manifest -> Network-First (always reflects latest Admin branding)
+    // 1. Dynamic / Static Web App Manifest -> Network-First
     if (url.pathname === '/manifest.webmanifest' || url.pathname === '/pwa/manifest.webmanifest') {
         event.respondWith(
             fetch(request)
@@ -145,15 +145,8 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 2. Immutable hashed Vite assets, self-hosted fonts & static icons -> Cache-First
-    if (
-        url.pathname.startsWith('/build/assets/') ||
-        url.pathname.startsWith('/fonts/') ||
-        url.pathname.startsWith('/icons/') ||
-        url.pathname === '/favicon.svg' ||
-        url.pathname === '/favicon.ico' ||
-        url.pathname === '/apple-touch-icon.png'
-    ) {
+    // 2. Immutable hashed Vite assets & self-hosted fonts -> Cache-First
+    if (url.pathname.startsWith('/build/assets/') || url.pathname.startsWith('/fonts/')) {
         event.respondWith(
             caches.match(request).then((cached) => {
                 if (cached) {
@@ -171,7 +164,32 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 3. Public campaign frame images -> Stale-While-Revalidate with bounded cache size
+    // 3. Brand Icons & Favicons -> Stale-While-Revalidate (so new icons never get stuck)
+    if (
+        url.pathname.startsWith('/icons/') ||
+        url.pathname === '/favicon.svg' ||
+        url.pathname === '/favicon.ico' ||
+        url.pathname === '/apple-touch-icon.png'
+    ) {
+        event.respondWith(
+            caches.open(STATIC_CACHE).then((cache) =>
+                cache.match(request).then((cached) => {
+                    const networkFetch = fetch(request)
+                        .then((response) => {
+                            if (response && response.ok && response.type === 'basic') {
+                                cache.put(request, response.clone());
+                            }
+                            return response;
+                        })
+                        .catch(() => cached);
+                    return cached || networkFetch;
+                })
+            )
+        );
+        return;
+    }
+
+    // 4. Public campaign frame images -> Stale-While-Revalidate with bounded cache size
     if (url.pathname.startsWith('/storage/frames/')) {
         event.respondWith(
             caches.open(MEDIA_CACHE).then((cache) =>
@@ -192,7 +210,7 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 4. Top-level HTML page navigations -> Network-First with branded offline fallback
+    // 5. Top-level HTML page navigations -> Network-First with branded offline fallback
     if (request.mode === 'navigate') {
         event.respondWith(
             fetch(request).catch(() =>

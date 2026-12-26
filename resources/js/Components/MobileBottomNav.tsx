@@ -351,7 +351,7 @@ export default function MobileBottomNav() {
                                 <div className="p-3.5 rounded-2xl bg-slate-900 text-white border border-slate-800 flex items-center justify-between gap-3 shadow-sm">
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         <img
-                                            src={platform_settings?.pwa_custom_icon || '/icons/icon-192.png'}
+                                            src={platform_settings?.pwa_custom_icon || '/icons/icon-192.png?v=4'}
                                             alt="ATRBD App"
                                             className="w-10 h-10 rounded-xl shrink-0 object-cover bg-white/10"
                                         />

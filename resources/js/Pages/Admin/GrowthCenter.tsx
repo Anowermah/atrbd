@@ -100,7 +100,7 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
     const [pwaChecks, setPwaChecks] = useState<PwaCheckItem[]>([]);
     const [checkingPwa, setCheckingPwa] = useState(false);
     const [swUpdateMsg, setSwUpdateMsg] = useState<string | null>(null);
-    const [iconPreview, setIconPreview] = useState<string>(pwaSettings?.pwa_custom_icon || '/icons/icon-192.png');
+    const [iconPreview, setIconPreview] = useState<string>(pwaSettings?.pwa_custom_icon || '/icons/icon-192.png?v=4');
 
     const pwaForm = useForm<{
         enable_pwa_install_prompt: boolean;
@@ -186,7 +186,7 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
         // 4. Required Icons check
         try {
             const iconChecks = await Promise.all(
-                ['/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/apple-touch-icon.png'].map(async (u) => {
+                ['/icons/icon-192.png?v=4', '/icons/icon-512.png?v=4', '/icons/icon-maskable-512.png?v=4', '/apple-touch-icon.png?v=4'].map(async (u) => {
                     const r = await fetch(u, { method: 'HEAD', cache: 'no-store' });
                     return r.ok;
                 })
@@ -858,7 +858,7 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
                                                     onClick={() => {
                                                         pwaForm.setData('pwa_icon_file', null);
                                                         pwaForm.setData('remove_custom_icon', true);
-                                                        setIconPreview('/icons/icon-192.png');
+                                                        setIconPreview('/icons/icon-192.png?v=4');
                                                     }}
                                                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold"
                                                 >
@@ -953,6 +953,27 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px]"
                                     >
                                         <RefreshCw className="w-3.5 h-3.5" /> SW আপডেট চেক
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={async () => {
+                                            try {
+                                                if ('caches' in window) {
+                                                    const keys = await window.caches.keys();
+                                                    await Promise.all(keys.map((k) => window.caches.delete(k)));
+                                                }
+                                                if ('serviceWorker' in navigator) {
+                                                    const regs = await navigator.serviceWorker.getRegistrations();
+                                                    await Promise.all(regs.map((r) => r.update()));
+                                                }
+                                            } catch {
+                                                // Ignore
+                                            }
+                                            window.location.reload();
+                                        }}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px]"
+                                    >
+                                        <RotateCcw className="w-3.5 h-3.5" /> ব্রাউজার ক্যাশ ক্লিয়ার
                                     </button>
                                     {updateAvailable && (
                                         <button

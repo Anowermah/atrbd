@@ -16,7 +16,7 @@ export default function PwaInstallBanner({ hideInstallBanner = false }: PwaInsta
     const bannerTitle = platform_settings?.pwa_banner_title || 'ATRBD অ্যাপ ইনস্টল করুন';
     const bannerSubtitle =
         platform_settings?.pwa_banner_subtitle || '১ ট্যাপে হোম স্ক্রিনে রাখুন, অ্যাপের মতো দ্রুত ওপেন হবে';
-    const appIcon = platform_settings?.pwa_custom_icon || '/icons/icon-192.png';
+    const appIcon = platform_settings?.pwa_custom_icon || '/icons/icon-192.png?v=4';
 
     const {
         canInstall,
