@@ -109,18 +109,37 @@ class DailyAutoPostService
         $sentChannels = [];
         $errors = [];
 
-        // 1. Telegram Bot API
+        // Generate an actual HD Daily Photo Card PNG so Telegram & Facebook receive a real graphic card!
+        $cardRender = app(SocialCardRenderService::class)->renderDailyCard(
+            $payload['bundle'],
+            $brand->org_name ?: 'ATRBD',
+            (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a'),
+            $cards
+        );
+        $cardFilePath = $cardRender['ok'] ? $cardRender['path'] : null;
+
+        // 1. Telegram Bot API (sendPhoto with card when available, fallback to sendMessage)
         $tgToken = trim((string) ($brand->telegram_bot_token ?? ''));
         $tgChat = trim((string) ($brand->telegram_channel_id ?? ''));
         if ($tgToken !== '' && $tgChat !== '') {
             try {
-                $res = Http::withOptions(['force_ip_resolve' => 'v4'])
-                    ->timeout(15)
-                    ->post("https://api.telegram.org/bot{$tgToken}/sendMessage", [
-                        'chat_id' => $tgChat,
-                        'text' => $payload['message'],
-                        'disable_web_page_preview' => false,
-                    ]);
+                if ($cardFilePath && is_file($cardFilePath)) {
+                    $res = Http::withOptions(['force_ip_resolve' => 'v4'])
+                        ->timeout(25)
+                        ->attach('photo', file_get_contents($cardFilePath), basename($cardFilePath))
+                        ->post("https://api.telegram.org/bot{$tgToken}/sendPhoto", [
+                            'chat_id' => $tgChat,
+                            'caption' => mb_substr($payload['message'], 0, 1000),
+                        ]);
+                } else {
+                    $res = Http::withOptions(['force_ip_resolve' => 'v4'])
+                        ->timeout(15)
+                        ->post("https://api.telegram.org/bot{$tgToken}/sendMessage", [
+                            'chat_id' => $tgChat,
+                            'text' => $payload['message'],
+                            'disable_web_page_preview' => false,
+                        ]);
+                }
 
                 if ($res->successful() && (bool) $res->json('ok')) {
                     $sentChannels[] = 'Telegram';
@@ -132,21 +151,33 @@ class DailyAutoPostService
             }
         }
 
-        // 2. Facebook Page Graph API
+        // 2. Facebook Page Graph API (upload HD PNG card to /photos when available, else /feed)
         $fbPageId = trim((string) ($brand->fb_page_id ?? ''));
         $fbToken = trim((string) ($brand->fb_page_access_token ?? ''));
         if ($fbPageId !== '' && $fbToken !== '') {
             try {
-                $res = Http::withOptions(['force_ip_resolve' => 'v4'])
-                    ->timeout(15)
-                    ->asForm()
-                    ->post("https://graph.facebook.com/v19.0/{$fbPageId}/feed", [
-                        'message' => $payload['message'],
-                        'link' => $payload['card_url'],
-                        'access_token' => $fbToken,
-                    ]);
+                $graphVersion = app(MetaGraphService::class)->graphVersion();
+                if ($cardFilePath && is_file($cardFilePath)) {
+                    $res = Http::withOptions(['force_ip_resolve' => 'v4'])
+                        ->timeout(35)
+                        ->attach('source', file_get_contents($cardFilePath), basename($cardFilePath))
+                        ->post("https://graph.facebook.com/{$graphVersion}/{$fbPageId}/photos", [
+                            'caption' => $payload['message'],
+                            'published' => 'true',
+                            'access_token' => $fbToken,
+                        ]);
+                } else {
+                    $res = Http::withOptions(['force_ip_resolve' => 'v4'])
+                        ->timeout(15)
+                        ->asForm()
+                        ->post("https://graph.facebook.com/{$graphVersion}/{$fbPageId}/feed", [
+                            'message' => $payload['message'],
+                            'link' => $payload['card_url'],
+                            'access_token' => $fbToken,
+                        ]);
+                }
 
-                if ($res->successful() && $res->json('id')) {
+                if ($res->successful() && ($res->json('id') || $res->json('post_id'))) {
                     $sentChannels[] = 'Facebook Page';
                 } else {
                     $errors[] = 'Facebook: '.(string) ($res->json('error.message') ?: 'HTTP '.$res->status());

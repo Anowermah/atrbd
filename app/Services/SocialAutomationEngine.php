@@ -1,0 +1,433 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PlatformSetting;
+use App\Models\SocialAccount;
+use App\Models\SocialAutoRule;
+use App\Models\SocialScheduledPost;
+use App\Models\UserSubscription;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Schema;
+
+class SocialAutomationEngine
+{
+    public function __construct(
+        private readonly MetaGraphService $meta,
+        private readonly SocialCardRenderService $renderer,
+        private readonly BangladeshDailyDataService $dailyData,
+        private readonly DailyAutoPostService $dailyAutoPost,
+        private readonly NewsAutomationService $newsAutomation,
+        private readonly NewsArticleExtractorService $extractor
+    ) {}
+
+    /**
+     * Publish a single SocialScheduledPost right now across its target Facebook Page (+ optional Instagram).
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function publishScheduledPost(SocialScheduledPost $post): array
+    {
+        $account = $post->account;
+        if (! $account || ! $account->is_active) {
+            $post->update([
+                'status' => 'failed',
+                'error_message' => 'যুক্ত ফেসবুক পেজটি নিষ্ক্রিয় বা পাওয়া যায়নি।',
+            ]);
+
+            return ['ok' => false, 'message' => 'যুক্ত ফেসবুক পেজটি নিষ্ক্রিয় বা পাওয়া যায়নি।'];
+        }
+
+        $post->update(['status' => 'processing', 'error_message' => null]);
+
+        if ($post->media_type === 'reel' && ! empty($post->media_url)) {
+            $res = $this->meta->publishReel($account, $post->media_url, $post->caption, $post->first_comment);
+        } elseif ($post->media_type === 'photo' && ! empty($post->media_url)) {
+            $res = $this->meta->publishPhoto($account, $post->media_url, $post->caption, $post->first_comment);
+        } else {
+            $res = $this->meta->publishText($account, $post->caption, null, $post->first_comment);
+        }
+
+        $extraMsg = '';
+        if ($res['ok'] && in_array($post->platform, ['instagram_business', 'both'], true) && ! empty($account->ig_account_id) && ! empty($post->media_url)) {
+            $igRes = $this->meta->publishInstagram($account, $post->media_type === 'reel' ? 'reel' : 'photo', $post->media_url, $post->caption);
+            $extraMsg = $igRes['ok'] ? ' + Instagram-এও পোস্ট হয়েছে।' : ' (Instagram ত্রুটি: '.$igRes['message'].')';
+        }
+
+        if ($res['ok']) {
+            $post->update([
+                'status' => 'published',
+                'remote_post_id' => $res['post_id'],
+                'remote_permalink' => $res['permalink'],
+                'published_at' => now(),
+                'error_message' => null,
+            ]);
+            $account->update([
+                'last_posted_at' => now(),
+                'last_error' => null,
+            ]);
+
+            return ['ok' => true, 'message' => $res['message'].$extraMsg];
+        }
+
+        $post->update([
+            'status' => 'failed',
+            'error_message' => mb_substr($res['message'], 0, 500),
+        ]);
+        $account->update([
+            'last_error' => mb_substr($res['message'], 0, 500),
+        ]);
+
+        return ['ok' => false, 'message' => $res['message']];
+    }
+
+    /**
+     * Execute a recurring SocialAutoRule (generate fresh HD Card / Reel + Caption + Publish + Log).
+     *
+     * @return array{ok: bool, message: string, post_id?: int}
+     */
+    public function executeRule(SocialAutoRule $rule): array
+    {
+        $account = $rule->account;
+        if (! $account || ! $account->is_active) {
+            $rule->update([
+                'last_run_at' => now(),
+                'last_status' => 'failed',
+                'last_message' => 'কোনো সক্রিয় ফেসবুক পেজ যুক্ত নেই।',
+            ]);
+
+            return ['ok' => false, 'message' => 'কোনো সক্রিয় ফেসবুক পেজ যুক্ত নেই।'];
+        }
+
+        $brandName = trim((string) ($rule->brand_name ?: $account->account_name ?: 'ATRBD'));
+        $themeHex = (string) ($rule->theme_color ?: '#0a6b0a');
+        $title = $rule->name;
+        $caption = '';
+        $firstComment = null;
+        $cardRender = ['ok' => false, 'url' => null, 'path' => null, 'error' => null];
+
+        if ($rule->rule_type === 'daily_card') {
+            $modules = is_array($rule->card_modules) && ! empty($rule->card_modules)
+                ? $rule->card_modules
+                : ['prayer', 'weather', 'date', 'history'];
+            $district = (string) ($rule->district ?: 'dhaka');
+            $payload = $this->dailyAutoPost->buildDailyPostPayload($district, $modules, $brandName);
+            $caption = $payload['message'];
+            $firstComment = $rule->add_first_comment_link ? 'আপনার জেলার ডেইলি ফটোকার্ড তৈরি করুন: '.$payload['card_url'] : null;
+            $cardRender = $this->renderer->renderDailyCard($payload['bundle'], $brandName, $themeHex, $modules);
+            $title = "ডেইলি কার্ড ({$payload['district_bn']})";
+        } elseif ($rule->rule_type === 'ai_quote') {
+            $generated = $this->generateAiQuoteContent((string) ($rule->ai_topic ?: 'islamic'), $rule->custom_prompt);
+            $title = $generated['headline'];
+            $caption = $generated['caption'];
+            $firstComment = $rule->add_first_comment_link
+                ? 'আরও সুন্দর ইসলামিক ও বাংলা ফটোকার্ড তৈরি করুন: '.rtrim((string) config('app.url', 'https://atrbd.com'), '/')
+                : null;
+            $cardRender = $this->renderer->renderQuoteCard(
+                $generated['headline'],
+                $generated['body'],
+                $generated['category_label'],
+                $brandName,
+                $themeHex
+            );
+        } elseif ($rule->rule_type === 'rss_news') {
+            $rssUrl = trim((string) ($rule->rss_url ?? ''));
+            if ($rssUrl === '') {
+                $rule->update([
+                    'last_run_at' => now(),
+                    'last_status' => 'failed',
+                    'last_message' => 'RSS ফিড URL দেওয়া হয়নি।',
+                ]);
+
+                return ['ok' => false, 'message' => 'RSS ফিড URL দেওয়া হয়নি।'];
+            }
+
+            $items = $this->newsAutomation->fetchRssItems($rssUrl, 6);
+            $picked = null;
+            foreach ($items as $item) {
+                $alreadyPosted = SocialScheduledPost::where('user_id', $rule->user_id)
+                    ->where('source_type', 'rss_news')
+                    ->where('title', $item['title'])
+                    ->exists();
+                if (! $alreadyPosted) {
+                    $picked = $item;
+                    break;
+                }
+            }
+
+            if (! $picked) {
+                $rule->update([
+                    'last_run_at' => now(),
+                    'last_status' => 'skipped',
+                    'last_message' => 'RSS ফিডে কোনো নতুন অপ্রকাশিত সংবাদ পাওয়া যায়নি।',
+                ]);
+
+                return ['ok' => true, 'message' => 'নতুন কোনো অপ্রকাশিত সংবাদ পাওয়া যায়নি।'];
+            }
+
+            $extracted = $this->extractor->extract($picked['link']);
+            $photoUrl = $extracted['images'][0] ?? null;
+            $dateBn = now('Asia/Dhaka')->format('d M Y');
+            $title = $picked['title'];
+            $caption = "📰 {$picked['title']}\n\n".($picked['summary'] ? mb_substr($picked['summary'], 0, 260)."\n\n" : '').'#BangladeshNews #BreakingNews #ATRBD';
+            $firstComment = $rule->add_first_comment_link ? 'বিস্তারিত পড়ুন: '.$picked['link'] : null;
+            $cardRender = $this->renderer->renderNewsCard($picked['title'], $photoUrl, $brandName, $themeHex, $dateBn);
+        }
+
+        $mediaType = $cardRender['ok'] ? 'photo' : 'text';
+        $mediaUrl = $cardRender['ok'] ? $cardRender['url'] : null;
+        $reelNote = '';
+
+        // If user asked for Reel Video and FFmpeg is available, convert generated HD card to MP4 Reel
+        if ($rule->media_format === 'reel_video' && $cardRender['ok'] && ! empty($cardRender['path'])) {
+            $reelRes = $this->renderer->renderReelFromCard($cardRender['path'], 10);
+            if ($reelRes['ok'] && ! empty($reelRes['url'])) {
+                $mediaType = 'reel';
+                $mediaUrl = $reelRes['url'];
+            } else {
+                $reelNote = ' (সার্ভারে FFmpeg না থাকায় ফটোকার্ড হিসেবে পোস্ট হয়েছে)';
+            }
+        }
+
+        $post = SocialScheduledPost::create([
+            'user_id' => $rule->user_id,
+            'social_account_id' => $account->id,
+            'platform' => $rule->cross_post_instagram && ! empty($account->ig_account_id) ? 'both' : 'facebook_page',
+            'media_type' => $mediaType,
+            'source_type' => $rule->rule_type,
+            'title' => mb_substr($title, 0, 230),
+            'caption' => $caption,
+            'first_comment' => $firstComment,
+            'media_url' => $mediaUrl,
+            'scheduled_at' => now(),
+            'status' => 'scheduled',
+        ]);
+
+        $pub = $this->publishScheduledPost($post);
+
+        $rule->update([
+            'last_run_at' => now(),
+            'last_status' => $pub['ok'] ? 'sent' : 'failed',
+            'last_message' => mb_substr($pub['message'].$reelNote, 0, 500),
+            'total_posts' => $pub['ok'] ? ((int) $rule->total_posts + 1) : (int) $rule->total_posts,
+        ]);
+
+        return [
+            'ok' => $pub['ok'],
+            'message' => $pub['message'].$reelNote,
+            'post_id' => $post->id,
+        ];
+    }
+
+    /**
+     * Run all due scheduled posts & due recurring auto-rules (called by Artisan scheduler & secure Web-Cron).
+     *
+     * @return array{posts_sent: int, posts_failed: int, rules_sent: int, rules_skipped: int, summary: string}
+     */
+    public function runDueJobs(bool $force = false): array
+    {
+        if (! (bool) PlatformSetting::get('social_automation_enabled', true)) {
+            return ['posts_sent' => 0, 'posts_failed' => 0, 'rules_sent' => 0, 'rules_skipped' => 0, 'summary' => 'সোশ্যাল অটোমেশন বন্ধ আছে।'];
+        }
+
+        $postsSent = 0;
+        $postsFailed = 0;
+        $rulesSent = 0;
+        $rulesSkipped = 0;
+
+        // 1. Due Scheduled Posts
+        if (Schema::hasTable('social_scheduled_posts')) {
+            $duePosts = SocialScheduledPost::with(['account', 'user'])
+                ->where('status', 'scheduled')
+                ->where(function ($q) use ($force) {
+                    if (! $force) {
+                        $q->whereNull('scheduled_at')->orWhere('scheduled_at', '<=', now());
+                    }
+                })
+                ->orderBy('scheduled_at')
+                ->take(20)
+                ->get();
+
+            foreach ($duePosts as $post) {
+                $res = $this->publishScheduledPost($post);
+                if ($res['ok']) {
+                    $postsSent++;
+                } else {
+                    $postsFailed++;
+                }
+            }
+        }
+
+        // 2. Due Recurring Auto Rules
+        if (Schema::hasTable('social_auto_rules')) {
+            $nowDhaka = now('Asia/Dhaka');
+            $todayDay = strtolower($nowDhaka->format('D')); // sat, sun, mon, tue, wed, thu, fri
+            $requirePro = (bool) PlatformSetting::get('social_automation_require_pro', true);
+
+            $rules = SocialAutoRule::with(['account', 'user'])
+                ->where('is_active', true)
+                ->get();
+
+            foreach ($rules as $rule) {
+                $user = $rule->user;
+                if (! $user || ! $rule->account || ! $rule->account->is_active) {
+                    $rulesSkipped++;
+
+                    continue;
+                }
+
+                // Skip if already ran today (Bangladesh time) unless forced
+                if (! $force && $rule->last_run_at && $rule->last_status === 'sent') {
+                    $lastDate = Carbon::parse($rule->last_run_at)->setTimezone('Asia/Dhaka')->toDateString();
+                    if ($lastDate === $nowDhaka->toDateString()) {
+                        $rulesSkipped++;
+
+                        continue;
+                    }
+                }
+
+                // Check day of week filter
+                if (! $force && is_array($rule->days_of_week) && ! empty($rule->days_of_week)) {
+                    $allowedDays = array_map('strtolower', $rule->days_of_week);
+                    if (! in_array($todayDay, $allowedDays, true)) {
+                        $rulesSkipped++;
+
+                        continue;
+                    }
+                }
+
+                // Check schedule time window (within 0..25 minutes after target HH:MM)
+                if (! $force) {
+                    $target = trim((string) ($rule->schedule_time ?: '08:00'));
+                    try {
+                        $scheduledAt = Carbon::createFromFormat('Y-m-d H:i', $nowDhaka->toDateString().' '.$target, 'Asia/Dhaka');
+                        $diff = $scheduledAt->diffInMinutes($nowDhaka, false);
+                        if ($diff < 0 || $diff > 25) {
+                            $rulesSkipped++;
+
+                            continue;
+                        }
+                    } catch (\Throwable) {
+                        $rulesSkipped++;
+
+                        continue;
+                    }
+                }
+
+                // Enforce PRO requirement (Admins exempt)
+                if ($requirePro && ! $user->isAdmin()) {
+                    $hasPro = Schema::hasTable('user_subscriptions') && UserSubscription::where('user_id', $user->id)
+                        ->where('status', 'active')
+                        ->where(function ($q) {
+                            $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
+                        })
+                        ->exists();
+
+                    if (! $hasPro) {
+                        $rule->update([
+                            'last_status' => 'skipped_no_pro',
+                            'last_message' => 'সক্রিয় PRO সাবস্ক্রিপশন না থাকায় স্কিপ করা হয়েছে।',
+                        ]);
+                        $rulesSkipped++;
+
+                        continue;
+                    }
+                }
+
+                $res = $this->executeRule($rule);
+                if ($res['ok']) {
+                    $rulesSent++;
+                } else {
+                    $rulesSkipped++;
+                }
+            }
+        }
+
+        $summary = "শিডিউল পোস্ট: {$postsSent} সফল, {$postsFailed} ব্যর্থ · অটো-রুল: {$rulesSent} পোস্ট, {$rulesSkipped} স্কিপ।";
+        PlatformSetting::set('cron_last_run_at', now('Asia/Dhaka')->format('d M Y, h:i A'), 'string');
+        PlatformSetting::set('cron_last_summary', $summary, 'string');
+
+        return [
+            'posts_sent' => $postsSent,
+            'posts_failed' => $postsFailed,
+            'rules_sent' => $rulesSent,
+            'rules_skipped' => $rulesSkipped,
+            'summary' => $summary,
+        ];
+    }
+
+    /**
+     * Generate fresh Bengali Quote / Islamic / Motivational card copy via active AI Provider (or curated fallback).
+     *
+     * @return array{headline: string, body: string, category_label: string, caption: string}
+     */
+    public function generateAiQuoteContent(string $topic = 'islamic', ?string $customPrompt = null): array
+    {
+        $topicMap = [
+            'islamic' => ['label' => 'ইসলামিক বাণী ও আমল', 'hint' => 'একটি সুন্দর অনুপ্রেরণাদায়ক ইসলামিক উপদেশ বা দোয়ার অর্থ বাংলায় লিখুন।'],
+            'motivational' => ['label' => 'আজকের অনুপ্রেরণা', 'hint' => 'সফলতা, পরিশ্রম ও আত্মবিশ্বাস নিয়ে একটি চমৎকার বাংলা মোটিভেশনাল উক্তি লিখুন।'],
+            'tech' => ['label' => 'টেক ও ডিজিটাল টিপস', 'hint' => 'স্মার্টফোন, AI বা অনলাইন নিরাপত্তার একটি দরকারি বাংলা টিপস লিখুন।'],
+            'health' => ['label' => 'সুস্থ থাকার টিপস', 'hint' => 'দৈনন্দিন সুস্থ জীবনযাপন নিয়ে একটি সহজ ও কার্যকর বাংলা টিপস লিখুন।'],
+            'bangladesh' => ['label' => 'বাংলাদেশ ও সংস্কৃতি', 'hint' => 'বাংলাদেশের ইতিহাস, প্রকৃতি বা সংস্কৃতির একটি সুন্দর তথ্য বাংলায় লিখুন।'],
+            'custom' => ['label' => 'বিশেষ পোস্ট', 'hint' => trim((string) ($customPrompt ?: 'একটি সুন্দর বাংলা শুভেচ্ছা ও অনুপ্রেরণামূলক পোস্ট লিখুন।'))],
+        ];
+
+        $meta = $topicMap[$topic] ?? $topicMap['islamic'];
+        $ai = app(AiProviderService::class);
+
+        if ($ai->activeConfig()['configured']) {
+            $prompt = "You are a Bangladeshi social media graphic designer and copywriter.\n"
+                ."Task: {$meta['hint']}\n"
+                ."Output strictly in 3 labeled lines in pure Bengali:\n"
+                ."HEADLINE: (short punchy title, max 8 words)\n"
+                ."BODY: (2 short meaningful sentences for the poster card, max 28 words)\n"
+                ."HASHTAGS: (4 relevant hashtags like #ATRBD #BanglaQuote)";
+
+            $res = $ai->generateText($prompt, 320);
+            if ($res['ok'] && ! empty($res['text'])) {
+                $headline = '';
+                $body = '';
+                $hashtags = '#ATRBD #BanglaPost #DailyInspiration';
+                foreach (preg_split('/\r?\n/', $res['text']) ?: [] as $line) {
+                    $line = trim($line);
+                    if (stripos($line, 'HEADLINE:') === 0) {
+                        $headline = trim(substr($line, 9));
+                    } elseif (stripos($line, 'BODY:') === 0) {
+                        $body = trim(substr($line, 5));
+                    } elseif (stripos($line, 'HASHTAGS:') === 0) {
+                        $hashtags = trim(substr($line, 9));
+                    }
+                }
+                if ($headline !== '') {
+                    return [
+                        'headline' => $headline,
+                        'body' => $body ?: $headline,
+                        'category_label' => $meta['label'],
+                        'caption' => "✨ {$headline}\n\n".($body ? "{$body}\n\n" : '').$hashtags,
+                    ];
+                }
+            }
+        }
+
+        // Curated rotating Bengali fallback if AI key isn't active
+        $fallbacks = [
+            'islamic' => [
+                ['ধৈর্য ও কৃতজ্ঞতা মুমিনের শক্তি', 'কঠিন সময়ে ধৈর্য ধরুন এবং প্রতিটি নেয়ামতের জন্য আল্লাহর শুকরিয়া আদায় করুন। শান্তি অন্তরে নেমে আসবে।'],
+                ['সত্য ও ন্যায়ের পথে অবিচল থাকুন', 'ছোট্ট একটি ভালো কাজও কখনো বৃথা যায় না। প্রতিদিন অন্তত একটি ভালো কাজের অভ্যাস গড়ুন।'],
+            ],
+            'motivational' => [
+                ['প্রতিদিনের ছোট চেষ্টা বড় সাফল্য আনে', 'বড় লক্ষ্যে পৌঁছাতে হলে আজই প্রথম পদক্ষেপ নিন। ধারাবাহিক পরিশ্রমই আপনাকে সবার থেকে আলাদা করবে।'],
+                ['নিজের ওপর বিশ্বাস রাখুন', 'যে কাজটি আজ কঠিন মনে হচ্ছে, নিয়মিত অনুশীলনে আগামীকাল সেটিই আপনার সবচেয়ে বড় শক্তি হয়ে উঠবে।'],
+            ],
+        ];
+        $pool = $fallbacks[$topic] ?? $fallbacks['motivational'];
+        $pick = $pool[now('Asia/Dhaka')->dayOfYear % count($pool)];
+
+        return [
+            'headline' => $pick[0],
+            'body' => $pick[1],
+            'category_label' => $meta['label'],
+            'caption' => "✨ {$pick[0]}\n\n{$pick[1]}\n\n#ATRBD #BanglaQuote #DailyCard",
+        ];
+    }
+}

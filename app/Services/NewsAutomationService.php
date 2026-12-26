@@ -87,7 +87,17 @@ class NewsAutomationService
             }
 
             $extracted = $this->extractor->extract($item['link']);
-            $image = $extracted['images'][0] ?? null;
+            $rawImage = $extracted['images'][0] ?? null;
+
+            // Render branded HD News Photo Card PNG on server before posting!
+            $cardRender = app(SocialCardRenderService::class)->renderNewsCard(
+                $item['title'],
+                $rawImage,
+                $portal->name ?: 'ATRBD News',
+                (string) PlatformSetting::get('primary_color', '#b91c1c'),
+                now('Asia/Dhaka')->format('d M Y')
+            );
+            $image = $cardRender['ok'] && ! empty($cardRender['url']) ? $cardRender['url'] : $rawImage;
             $fbPostId = null;
             $status = 'pending';
             $message = 'Queued for card publishing.';
@@ -138,19 +148,35 @@ class NewsAutomationService
         ?string $firstCommentUrl = null
     ): array {
         try {
-            $endpoint = $imageUrl
-                ? "https://graph.facebook.com/v19.0/{$pageId}/photos"
-                : "https://graph.facebook.com/v19.0/{$pageId}/feed";
+            $localFile = $imageUrl ? app(MetaGraphService::class)->resolveLocalStoragePath($imageUrl) : null;
+            $graphVersion = app(MetaGraphService::class)->graphVersion();
 
-            $payload = [
-                'access_token' => $accessToken,
-                $imageUrl ? 'caption' : 'message' => $caption,
-            ];
-            if ($imageUrl) {
-                $payload['url'] = $imageUrl;
+            if ($localFile && is_file($localFile) && is_readable($localFile)) {
+                $resp = Http::withOptions(['force_ip_resolve' => 'v4'])
+                    ->timeout(35)
+                    ->attach('source', file_get_contents($localFile), basename($localFile))
+                    ->post("https://graph.facebook.com/{$graphVersion}/{$pageId}/photos", [
+                        'access_token' => $accessToken,
+                        'caption' => $caption,
+                        'published' => 'true',
+                    ]);
+            } else {
+                $endpoint = $imageUrl
+                    ? "https://graph.facebook.com/{$graphVersion}/{$pageId}/photos"
+                    : "https://graph.facebook.com/{$graphVersion}/{$pageId}/feed";
+
+                $payload = [
+                    'access_token' => $accessToken,
+                    $imageUrl ? 'caption' : 'message' => $caption,
+                ];
+                if ($imageUrl) {
+                    $payload['url'] = str_starts_with($imageUrl, 'http')
+                        ? $imageUrl
+                        : rtrim((string) config('app.url', 'https://atrbd.com'), '/').'/'.ltrim($imageUrl, '/');
+                }
+
+                $resp = Http::withOptions(['force_ip_resolve' => 'v4'])->timeout(15)->post($endpoint, $payload);
             }
-
-            $resp = Http::timeout(10)->post($endpoint, $payload);
             if (! $resp->successful()) {
                 return [
                     'success' => false,
