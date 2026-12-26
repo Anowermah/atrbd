@@ -368,6 +368,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     ? [
                         { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
                         { href: '/admin/social-automation', label: 'সোশ্যাল অটোমেশন ও ক্রন', icon: Share2 },
+                        { href: '/admin/settings?tab=social', label: 'Google ও Facebook লগইন', icon: KeyRound },
                         { href: '/admin/growth', label: 'গ্রোথ, কুপন ও ব্যাকআপ', icon: Tag },
                         { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },
                     ]
@@ -387,6 +388,9 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         }
         if (item.exact) {
             return url === cleanHref || url === `${cleanHref}/`;
+        }
+        if (cleanHref === '/admin/settings' && url.includes('tab=social')) {
+            return false;
         }
         return url === cleanHref || url.startsWith(`${cleanHref}/`) || url.startsWith(`${cleanHref}?`);
     };
@@ -456,6 +460,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'রিপোর্ট ও মডারেশন', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert },
             { label: 'ভিজিটর অ্যানালিটিক্স', keywords: 'analytics traffic visitors stats', href: '/admin/analytics', icon: BarChart3 },
             { label: 'ATRBD AI কন্ট্রোল সেন্টার ও Gemini', keywords: 'ai gemini chatbot studio assistant caption headline এআই জেমিনি চ্যাটবট', href: '/admin/ai', icon: Sparkles },
+            { label: 'Google, One Tap ও Facebook অটো-লগইন', keywords: 'google facebook one tap oauth auto login গুগল ফেসবুক অটো লগইন', href: '/admin/settings?tab=social', icon: KeyRound },
             { label: 'ফিচার সুইচ ও মেইনটেন্যান্স', keywords: 'features maintenance watermark qr switches', href: '/admin/settings?tab=features', icon: Sliders },
             { label: 'SEO ও অ্যানালিটিক্স স্ক্রিপ্ট', keywords: 'seo meta google analytics verification', href: '/admin/settings?tab=seo', icon: Globe },
             { label: 'সব সাইট সেটিংস', keywords: 'settings branding logo color', href: '/admin/settings', icon: Settings },

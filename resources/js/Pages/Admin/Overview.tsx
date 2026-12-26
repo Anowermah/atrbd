@@ -26,6 +26,8 @@ interface QuickSettings {
     enable_ai_bg_removal: boolean;
     hero_slider_enabled: boolean;
     google_login_enabled: boolean;
+    google_one_tap_enabled?: boolean;
+    facebook_login_enabled?: boolean;
     announcement_enabled: boolean;
     announcement_text: string;
 }
@@ -221,6 +223,8 @@ export default function Overview({
         { key: 'enable_ai_bg_removal', title: 'ব্যাকগ্রাউন্ড রিমুভার', subtitle: 'অটো ব্যাকগ্রাউন্ড রিমুভ টুল', icon: Wand2 },
         { key: 'hero_slider_enabled', title: 'হোমপেজ স্লাইডার', subtitle: 'ইভেন্ট স্লাইডার প্রদর্শন', icon: Layout },
         { key: 'google_login_enabled', title: 'Google লগইন', subtitle: '১-ক্লিক গুগল সাইন-ইন', icon: Globe },
+        { key: 'google_one_tap_enabled', title: 'Google One Tap অটো-লগইন', subtitle: 'ব্রাউজারে সাইন-ইন থাকলে অটো পপআপ', icon: Sparkles },
+        { key: 'facebook_login_enabled', title: 'Facebook লগইন', subtitle: '১-ক্লিক ফেসবুক সাইন-ইন', icon: KeyRound },
     ];
 
     const maxVisitors = Math.max(1, ...dailyVisitors.map((d) => d.visitors));
