@@ -2,13 +2,18 @@ import React from 'react';
 import { Link, usePage } from '@inertiajs/react';
 import ApplicationLogo from '@/Components/ApplicationLogo';
 import { useLanguage } from '@/Context/LanguageContext';
-import { Heart, ShieldCheck } from 'lucide-react';
+import { Heart, ShieldCheck, MapPin, Phone, Mail } from 'lucide-react';
 
 export default function Footer() {
     const { platform_settings } = (usePage?.()?.props || {}) as any;
     const { language, setLanguage, t } = useLanguage();
 
     const siteName = platform_settings?.site_name || 'ATRBD';
+    const contactEmail = platform_settings?.contact_email || 'info@atrbd.com';
+    const contactPhone = platform_settings?.contact_phone || '+880 1777-028791';
+    const contactAddress =
+        platform_settings?.contact_address ||
+        'শিলন্দা, শিয়ালকোল, সিরাজগঞ্জ (Shilonda, Shialkol, Sirajganj, Bangladesh)';
     const siteTagline = language === 'bn'
         ? (platform_settings?.site_tagline_bn || 'তৈরি করুন • সাজান • উদযাপন করুন')
         : (platform_settings?.site_tagline || 'Create • Customize • Celebrate');
@@ -69,6 +74,16 @@ export default function Footer() {
                             </div>
                         )}
 
+                        <div className="pt-2 text-[11px] text-emerald-200/90 space-y-1 border-t border-white/10">
+                            <p className="font-bold text-white">{siteName}</p>
+                            <p className="text-[10px] leading-snug">{contactAddress}</p>
+                            <p className="text-[10px]">
+                                <a href={`tel:${contactPhone.replace(/[^+\d]/g, '')}`} className="hover:text-white underline-offset-2 hover:underline">{contactPhone}</a>
+                                {' · '}
+                                <a href={`mailto:${contactEmail}`} className="hover:text-white underline-offset-2 hover:underline">{contactEmail}</a>
+                            </p>
+                        </div>
+
                         <div className="pt-2 text-[10px] text-emerald-300/75 flex flex-col items-center justify-center gap-1 font-medium border-t border-white/10">
                             <p>© {new Date().getFullYear()} {siteName}. {t('allRightsReserved') || 'All rights reserved.'}</p>
                         </div>
@@ -85,6 +100,24 @@ export default function Footer() {
                             <p className="text-xs sm:text-sm text-emerald-100/80 max-w-md leading-relaxed break-words">
                                 {t('footerAbout')}
                             </p>
+
+                            {/* Official Business Contact Details (consistent with Trade License & Meta Verification) */}
+                            <div className="space-y-1.5 text-xs text-emerald-100/85 pt-1">
+                                <div className="flex items-start gap-2">
+                                    <MapPin className="w-3.5 h-3.5 text-emerald-300 shrink-0 mt-0.5" />
+                                    <span>{contactAddress}</span>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                    <a href={`tel:${contactPhone.replace(/[^+\d]/g, '')}`} className="inline-flex items-center gap-1.5 hover:text-white transition-colors">
+                                        <Phone className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                                        <span>{contactPhone}</span>
+                                    </a>
+                                    <a href={`mailto:${contactEmail}`} className="inline-flex items-center gap-1.5 hover:text-white transition-colors">
+                                        <Mail className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                                        <span>{contactEmail}</span>
+                                    </a>
+                                </div>
+                            </div>
 
                             <div className="flex flex-wrap items-center gap-2 pt-1">
                                 {platform_settings?.social_facebook && (

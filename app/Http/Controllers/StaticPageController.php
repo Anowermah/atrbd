@@ -18,9 +18,10 @@ class StaticPageController extends Controller
     {
         return Inertia::render('Static/Contact', [
             'contactInfo' => [
+                'name' => PlatformSetting::get('site_name', 'ATRBD'),
                 'email' => PlatformSetting::get('contact_email', 'info@atrbd.com'),
-                'phone' => PlatformSetting::get('contact_phone', '+880 1700-000000'),
-                'address' => PlatformSetting::get('contact_address', 'Dhaka, Bangladesh'),
+                'phone' => PlatformSetting::get('contact_phone', '+880 1777-028791'),
+                'address' => PlatformSetting::get('contact_address', 'শিলন্দা, শিয়ালকোল, সিরাজগঞ্জ (Shilonda, Shialkol, Sirajganj, Bangladesh)'),
             ],
         ]);
     }
@@ -29,6 +30,12 @@ class StaticPageController extends Controller
     {
         return Inertia::render('Static/Privacy', [
             'customContent' => PlatformSetting::get('page_privacy_content', ''),
+            'contactInfo' => [
+                'name' => PlatformSetting::get('site_name', 'ATRBD'),
+                'email' => PlatformSetting::get('contact_email', 'info@atrbd.com'),
+                'phone' => PlatformSetting::get('contact_phone', '+880 1777-028791'),
+                'address' => PlatformSetting::get('contact_address', 'শিলন্দা, শিয়ালকোল, সিরাজগঞ্জ (Shilonda, Shialkol, Sirajganj, Bangladesh)'),
+            ],
         ]);
     }
 
