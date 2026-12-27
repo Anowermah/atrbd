@@ -4,7 +4,7 @@ import { useLanguage } from '@/Context/LanguageContext';
 import { 
     Sparkles, X, Send, Upload, Download, RefreshCw, 
     ArrowRight, Check, Image as ImageIcon, MessageSquare, 
-    User, ChevronDown, CheckCircle2, AlertCircle
+    User, ChevronDown, CheckCircle2, AlertCircle, Package, Wand2
 } from 'lucide-react';
 import { compositeFramePhoto } from '@/lib/aiCanvasCompositor';
 import AiFrameMiniStudio from '@/Components/AiFrameMiniStudio';
@@ -15,6 +15,9 @@ interface ChatMessage {
     text: string;
     timestamp: string;
     campaigns?: any[];
+    resources?: any[];
+    actions?: { label: string; desc: string; href: string }[];
+    limitReached?: boolean;
     promptForUpload?: boolean;
     selectedCampaign?: any;
     finalImage?: string;
@@ -192,6 +195,21 @@ export default function AiChatWidget() {
                 return;
             }
 
+            if (res.status === 429) {
+                const errJson = await res.json().catch(() => null);
+                setMessages(prev => [
+                    ...prev,
+                    {
+                        id: 'limit-' + Date.now(),
+                        sender: 'bot',
+                        text: errJson?.reply || 'আজকের AI ব্যবহারের লিমিট শেষ হয়েছে। অতিরিক্ত AI ক্রেডিট কিনুন অথবা PRO প্যাকেজ নিন।',
+                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        limitReached: true,
+                    },
+                ]);
+                return;
+            }
+
             if (!res.ok) {
                 const errorData = await res.json().catch(() => null);
                 throw new Error(errorData?.message || `Server error: ${res.status}`);
@@ -211,6 +229,8 @@ export default function AiChatWidget() {
                     text: data.reply,
                     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                     campaigns: matchedCampaigns,
+                    resources: Array.isArray(data.resources) ? data.resources : [],
+                    actions: Array.isArray(data.actions) ? data.actions : [],
                 };
                 setMessages(prev => [...prev, botMsg]);
             } else {
@@ -500,6 +520,65 @@ export default function AiChatWidget() {
                                         <p className="whitespace-pre-wrap">{msg.text}</p>
                                     </div>
                                 </div>
+
+                                {msg.limitReached && (
+                                    <div className="flex flex-wrap gap-1.5 pt-1">
+                                        <Link
+                                            href="/news-card/buy-pack?kind=ai"
+                                            className="px-3 py-1.5 rounded-full bg-amber-400 hover:bg-amber-500 text-slate-950 text-[11px] font-extrabold inline-flex items-center gap-1 shadow-xs"
+                                        >
+                                            <Sparkles className="w-3 h-3" />
+                                            <span>AI ক্রেডিট কিনুন</span>
+                                        </Link>
+                                        <Link
+                                            href="/pricing"
+                                            className="px-3 py-1.5 rounded-full emerald-gradient text-white text-[11px] font-extrabold inline-flex items-center gap-1 shadow-xs"
+                                        >
+                                            <span>PRO প্যাকেজ দেখুন</span>
+                                        </Link>
+                                    </div>
+                                )}
+
+                                {/* Smart 1-Click Tool Actions */}
+                                {msg.actions && msg.actions.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 w-full pt-0.5">
+                                        {msg.actions.map((act) => (
+                                            <Link
+                                                key={act.href}
+                                                href={act.href}
+                                                className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 text-[11px] font-extrabold inline-flex items-center gap-1 transition-all shadow-2xs"
+                                            >
+                                                <Wand2 className="w-3 h-3" />
+                                                <span>{act.label}</span>
+                                                <ArrowRight className="w-3 h-3" />
+                                            </Link>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Matching Design Resources */}
+                                {msg.resources && msg.resources.length > 0 && (
+                                    <div className="w-full space-y-1.5 pt-0.5">
+                                        <span className="text-[10px] font-bold text-slate-500 flex items-center gap-1 px-1">
+                                            <Package className="w-3 h-3 text-emerald-600" />
+                                            {language === 'bn' ? 'ম্যাচিং ডিজাইন রিসোর্স:' : 'Design Resources:'}
+                                        </span>
+                                        <div className="space-y-1">
+                                            {msg.resources.map((resItem: any) => (
+                                                <Link
+                                                    key={resItem.id}
+                                                    href="/design-resources"
+                                                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-emerald-100 hover:border-emerald-300 text-[11px] font-bold text-slate-800 shadow-2xs"
+                                                >
+                                                    <span className="truncate">{resItem.title_bn || resItem.title}</span>
+                                                    <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-black shrink-0">
+                                                        {resItem.is_premium ? `৳${Math.round(Number(resItem.price || 0))}` : 'Free'}
+                                                    </span>
+                                                </Link>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Matching Campaign Cards Ribbon */}
                                 {msg.campaigns && msg.campaigns.length > 0 && (

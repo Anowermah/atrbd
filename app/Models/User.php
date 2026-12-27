@@ -41,6 +41,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'kyc_status',
         'trial_started_at',
         'free_news_cards_remaining',
+        'ai_bonus_credits',
     ];
 
     protected $hidden = [
@@ -62,6 +63,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'wallet_balance' => 'decimal:2',
             'trial_started_at' => 'datetime',
             'free_news_cards_remaining' => 'integer',
+            'ai_bonus_credits' => 'integer',
         ];
     }
 

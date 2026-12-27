@@ -15,6 +15,8 @@ import {
     Crown,
     ExternalLink,
     Layers,
+    Sparkles,
+    ShieldAlert,
 } from 'lucide-react';
 
 interface CampaignItem {
@@ -70,6 +72,33 @@ export default function AdminCampaigns({
     const [busyId, setBusyId] = useState<number | null>(null);
     const [copiedId, setCopiedId] = useState<number | null>(null);
     const [previewCampaign, setPreviewCampaign] = useState<CampaignItem | null>(null);
+    const [auditingId, setAuditingId] = useState<number | null>(null);
+    const [auditResult, setAuditResult] = useState<{
+        campaign: CampaignItem;
+        engine: string;
+        audit: { risk_level: string; verdict: string; notes: string[]; suggested_tags?: string };
+    } | null>(null);
+
+    const handleAiAudit = async (c: CampaignItem) => {
+        setAuditingId(c.id);
+        try {
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch(`/admin/campaigns/${c.id}/ai-audit`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+            });
+            const data = await res.json().catch(() => null);
+            if (data?.success && data?.audit) {
+                setAuditResult({ campaign: c, engine: data.engine || 'local', audit: data.audit });
+            } else {
+                alert('AI অডিট সম্পন্ন করা যায়নি।');
+            }
+        } catch {
+            alert('AI অডিট করতে নেটওয়ার্ক সমস্যা হয়েছে।');
+        } finally {
+            setAuditingId(null);
+        }
+    };
 
     const hasActiveFilters = Boolean(search || status || categoryId || pricing || curate);
 
@@ -587,6 +616,15 @@ export default function AdminCampaigns({
                                             <div className="flex flex-wrap items-center justify-end gap-1.5 pt-1">
                                                 <button
                                                     type="button"
+                                                    disabled={auditingId === c.id}
+                                                    onClick={() => handleAiAudit(c)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-purple-700 bg-purple-50 border border-purple-200 rounded-xl hover:bg-purple-100 disabled:opacity-50"
+                                                >
+                                                    <Sparkles className="w-3.5 h-3.5" />
+                                                    <span>{auditingId === c.id ? '...' : 'AI অডিট'}</span>
+                                                </button>
+                                                <button
+                                                    type="button"
                                                     onClick={() => handleCopyLink(c)}
                                                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50"
                                                 >
@@ -839,6 +877,15 @@ export default function AdminCampaigns({
                                                         <div className="inline-flex items-center justify-end gap-1.5">
                                                             <button
                                                                 type="button"
+                                                                disabled={auditingId === c.id}
+                                                                onClick={() => handleAiAudit(c)}
+                                                                className="w-8 h-8 inline-flex items-center justify-center rounded-xl border border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100 transition-all active:scale-95 disabled:opacity-50"
+                                                                title="AI সেফটি ও SEO অডিট"
+                                                            >
+                                                                <Sparkles className="w-3.5 h-3.5" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
                                                                 onClick={() => handleCopyLink(c)}
                                                                 className={`w-8 h-8 inline-flex items-center justify-center rounded-xl border transition-all active:scale-95 ${
                                                                     copiedId === c.id
@@ -963,6 +1010,81 @@ export default function AdminCampaigns({
                                     <ExternalLink className="w-3.5 h-3.5" /> লাইভ পেজ
                                 </a>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* AI Moderation & SEO Audit Modal */}
+            {auditResult && (
+                <div
+                    className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+                    onClick={() => setAuditResult(null)}
+                >
+                    <div
+                        className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-purple-200 p-5 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800">
+                                    <Sparkles className="w-3 h-3" /> AI অডিট ({auditResult.engine})
+                                </span>
+                                <h3 className="text-sm font-black text-slate-900 mt-1 truncate">{auditResult.campaign.title}</h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setAuditResult(null)}
+                                className="w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 inline-flex items-center justify-center shrink-0"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className={`p-3 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+                            auditResult.audit.risk_level === 'high'
+                                ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                : auditResult.audit.risk_level === 'medium'
+                                    ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                    : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                        }`}>
+                            <ShieldAlert className="w-4 h-4 shrink-0" />
+                            <span>রিস্ক: {auditResult.audit.risk_level.toUpperCase()} — {auditResult.audit.verdict}</span>
+                        </div>
+
+                        <ul className="space-y-1.5 text-xs text-slate-700 list-disc list-inside">
+                            {auditResult.audit.notes.map((n, i) => (
+                                <li key={i}>{n}</li>
+                            ))}
+                        </ul>
+
+                        {auditResult.audit.suggested_tags && (
+                            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                                <strong>প্রস্তাবিত ট্যাগ:</strong> <span className="font-mono">{auditResult.audit.suggested_tags}</span>
+                            </div>
+                        )}
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    handleStatusChange(auditResult.campaign.id, 'rejected');
+                                    setAuditResult(null);
+                                }}
+                                className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold"
+                            >
+                                বাতিল করুন
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    handleStatusChange(auditResult.campaign.id, 'published');
+                                    setAuditResult(null);
+                                }}
+                                className="px-4 py-2 rounded-xl emerald-gradient text-white text-xs font-extrabold"
+                            >
+                                লাইভ অনুমোদন করুন
+                            </button>
                         </div>
                     </div>
                 </div>

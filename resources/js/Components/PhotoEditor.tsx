@@ -16,6 +16,7 @@ import { DEFAULT_SLOTS_CONFIG, SlotsConfig, getShapeBorderRadius } from './SlotC
 import AdSlot from './AdSlot';
 import { getStudioCutout } from '@/lib/studioStorage';
 import { BANGLA_FONT_OPTIONS, getFontStack, drawStyledTextLine, drawDynamicLayoutField, drawCanvasQrBadge } from '@/lib/canvasTextHelpers';
+import { detectSmartSubjectPlacement, STUDIO_BACKDROP_SCENES, drawStudioSceneBackdrop } from '@/lib/smartAutoCenter';
 
 interface CampaignProps {
     id: number;
@@ -112,8 +113,10 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const watermarkText = platform_settings?.watermark_text || 'ATRBD';
     const watermarkPosition = platform_settings?.watermark_position || 'bottom_right';
 
-    // AI Background Removal Feature Switch (Super Admin Controlled)
+    // AI Background Removal & Smart Auto-Center Feature Switches (Super Admin Controlled)
     const enableAiBgRemoval = platform_settings?.enable_ai_bg_removal !== false;
+    const aiAutoCenterEnabled = platform_settings?.ai_auto_center_enabled !== false;
+    const aiImageGenEnabled = Boolean(platform_settings?.ai_image_generation_enabled);
 
     // Caption for instant share
     const [captionCopied, setCaptionCopied] = useState(false);
@@ -179,10 +182,15 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [processedCutout, setProcessedCutout] = useState<HTMLCanvasElement | HTMLImageElement | null>(null);
     const [bgEdgeFeather, setBgEdgeFeather] = useState(2); // 0 to 8px edge softening / anti-aliasing
     const [bgDeFringe, setBgDeFringe] = useState(true); // Suppress white/bright halo edges
-    const [bgMode, setBgMode] = useState<'transparent' | 'color' | 'gradient' | 'blur'>('transparent');
+    const [bgMode, setBgMode] = useState<'transparent' | 'color' | 'gradient' | 'blur' | 'scene' | 'custom_image'>('transparent');
     const [bgColor, setBgColor] = useState('#FFFFFF');
     const [bgGradStart, setBgGradStart] = useState('#1E3A8A');
     const [bgGradEnd, setBgGradEnd] = useState('#3B82F6');
+    const [bgSceneId, setBgSceneId] = useState<string>(STUDIO_BACKDROP_SCENES[0].id);
+    const [bgCustomImage, setBgCustomImage] = useState<HTMLImageElement | null>(null);
+    const [backdropPrompt, setBackdropPrompt] = useState('');
+    const [backdropLoading, setBackdropLoading] = useState(false);
+    const [backdropError, setBackdropError] = useState<string | null>(null);
 
     // Canva-Style Dynamic Layout Field Values
     const [dynamicFieldValues, setDynamicFieldValues] = useState<Record<string, string>>({});
@@ -639,10 +647,16 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 setBgMode('transparent');
                 setBgEdgeFeather(2);
                 setBgDeFringe(true);
-                // Reset defaults on new image load according to Admin Slot settings
+                // Reset defaults on new image load, then run AI Smart Auto-Center when enabled
                 setZoom(isEventNotice ? (effectiveSlots.photo_slot.zoom || 1) : 1);
                 setPosition(isEventNotice ? { x: effectiveSlots.photo_slot.x, y: effectiveSlots.photo_slot.y } : { x: 0, y: 0 });
                 setRotation(0);
+                if (aiAutoCenterEnabled && !isEventNotice) {
+                    detectSmartSubjectPlacement(img, frameImage, null).then((placement) => {
+                        setPosition({ x: placement.x, y: placement.y });
+                        setZoom(placement.zoom);
+                    }).catch(() => {});
+                }
             };
             img.src = e.target?.result as string;
         };
@@ -844,6 +858,13 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     ctx.filter = 'blur(18px)';
                     ctx.drawImage(originalUserImage, -drawW / 2, -drawH / 2, drawW, drawH);
                     ctx.restore();
+                } else if (bgMode === 'scene') {
+                    ctx.save();
+                    ctx.translate(-drawW / 2, -drawH / 2);
+                    drawStudioSceneBackdrop(ctx, bgSceneId, drawW, drawH);
+                    ctx.restore();
+                } else if (bgMode === 'custom_image' && bgCustomImage) {
+                    ctx.drawImage(bgCustomImage, -drawW / 2, -drawH / 2, drawW, drawH);
                 }
                 ctx.restore();
             }
@@ -1303,7 +1324,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         campaign.campaign_type,
         eventDate, eventTime, eventVenue, eventTopic, speakerTitle, speakerName,
         effectiveSlots,
-        isBgRemoved, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage,
+        isBgRemoved, bgMode, bgColor, bgGradStart, bgGradEnd, bgSceneId, bgCustomImage, originalUserImage,
         processedCutout,
         dynamicFieldValues,
         fontsLoadedVersion
@@ -1477,6 +1498,44 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         setSaturation(100);
         setGrayscale(0);
         setSepia(0);
+    };
+
+    const handleAutoEnhance = () => {
+        setBrightness(105);
+        setContrast(108);
+        setSaturation(110);
+        setGrayscale(0);
+        setSepia(0);
+    };
+
+    const handleGenerateAiBackdrop = async () => {
+        if (!backdropPrompt.trim() || backdropLoading) return;
+        setBackdropLoading(true);
+        setBackdropError(null);
+        try {
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch('/api/ai/backdrop', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({ prompt: backdropPrompt }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success || !data?.url) {
+                setBackdropError(data?.message || 'AI ব্যাকড্রপ তৈরি করা যায়নি।');
+                return;
+            }
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                setBgCustomImage(img);
+                setBgMode('custom_image');
+            };
+            img.src = data.url;
+        } catch {
+            setBackdropError('নেটওয়ার্ক সমস্যা হয়েছে।');
+        } finally {
+            setBackdropLoading(false);
+        }
     };
 
     // Download & Export Handler
@@ -1663,6 +1722,23 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     };
 
     const handleAutoCenter = () => {
+        if (userImage && aiAutoCenterEnabled) {
+            detectSmartSubjectPlacement(
+                userImage,
+                frameImage,
+                isEventNotice ? effectiveSlots.photo_slot : null
+            ).then((placement) => {
+                setPosition({ x: placement.x, y: placement.y });
+                setZoom(placement.zoom);
+                setRotation(0);
+            }).catch(() => {
+                setPosition({ x: 0, y: 0 });
+                setZoom(1);
+                setRotation(0);
+            });
+            return;
+        }
+
         if (isEventNotice && effectiveSlots.photo_slot) {
             setPosition({ x: effectiveSlots.photo_slot.x, y: effectiveSlots.photo_slot.y });
             setZoom(effectiveSlots.photo_slot.zoom || 1);
@@ -2740,6 +2816,15 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                         {/* TAB 3: Image Filters */}
                         {activeTab === 'filters' && (
                             <div className="space-y-4 animate-in fade-in duration-200">
+                                <button
+                                    type="button"
+                                    onClick={handleAutoEnhance}
+                                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm"
+                                >
+                                    <Sparkles className="w-3.5 h-3.5 text-amber-200" />
+                                    <span>{language === 'bn' ? '✨ AI অটো-এনহ্যান্স (লাইট ও রঙ)' : '✨ AI Auto-Enhance Light & Color'}</span>
+                                </button>
+
                                 {/* Brightness */}
                                 <div className="space-y-1">
                                     <div className="flex justify-between text-xs font-semibold text-gray-700">
@@ -3334,13 +3419,17 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                         )}
                                     </label>
 
-                                    {/* 4 Mode Grid */}
+                                    {/* Mode Grid */}
                                     <div className="grid grid-cols-2 gap-2">
                                         {[
                                             { id: 'transparent', label: language === 'bn' ? 'স্বচ্ছ (স্বাভাবিক)' : 'Transparent', desc: language === 'bn' ? 'ফ্রেমের সাথে মিলবে' : 'Blends with frame' },
+                                            { id: 'scene', label: language === 'bn' ? 'AI স্টুডিও সিন' : 'AI Studio Scene', desc: language === 'bn' ? '৮টি রেডি স্টুডিও দৃশ্য' : '8 curated backdrops' },
                                             { id: 'color', label: language === 'bn' ? 'সলিড কালার' : 'Studio Color', desc: language === 'bn' ? 'পাসপোর্ট / স্টুডিও' : 'Passport & studio' },
                                             { id: 'gradient', label: language === 'bn' ? 'গ্রেডিয়েন্ট' : 'Gradients', desc: language === 'bn' ? 'ভাইব্র্যান্ট পোস্টার' : 'Vibrant shade' },
                                             { id: 'blur', label: language === 'bn' ? 'বোকেহ ব্লার' : 'Portrait Blur', desc: language === 'bn' ? 'ডিএসএলআর ব্লার' : 'DSLR portrait' },
+                                            ...(aiImageGenEnabled
+                                                ? [{ id: 'custom_image', label: language === 'bn' ? '✨ AI প্রম্পট সিন' : '✨ AI Prompt BG', desc: language === 'bn' ? 'ক্লাউড AI দিয়ে তৈরি' : 'Custom AI scene' }]
+                                                : []),
                                         ].map((m) => (
                                             <button
                                                 key={m.id}
@@ -3445,6 +3534,57 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                                     </button>
                                                 ))}
                                             </div>
+                                        </div>
+                                    )}
+
+                                    {bgMode === 'scene' && (
+                                        <div className="space-y-2 pt-2 border-t border-slate-200/60 animate-in fade-in duration-150">
+                                            <span className="text-[11px] font-bold text-slate-700 block">
+                                                {language === 'bn' ? 'রেডি স্টুডিও সিন বেছে নিন:' : 'Select Studio Backdrop Scene:'}
+                                            </span>
+                                            <div className="grid grid-cols-2 gap-1.5">
+                                                {STUDIO_BACKDROP_SCENES.map((sc) => (
+                                                    <button
+                                                        key={sc.id}
+                                                        type="button"
+                                                        onClick={() => setBgSceneId(sc.id)}
+                                                        className={`p-2 rounded-xl border flex items-center gap-2 text-left transition-all ${
+                                                            bgSceneId === sc.id
+                                                                ? 'border-purple-600 ring-2 ring-purple-300 bg-purple-50 text-purple-950 font-bold'
+                                                                : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                                                        }`}
+                                                    >
+                                                        <span className="w-5 h-5 rounded-lg shrink-0 border border-white/40" style={{ background: sc.previewCss }} />
+                                                        <span className="text-[11px] truncate">{language === 'bn' ? sc.labelBn : sc.labelEn}</span>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {bgMode === 'custom_image' && aiImageGenEnabled && (
+                                        <div className="space-y-2 pt-2 border-t border-slate-200/60 animate-in fade-in duration-150">
+                                            <span className="text-[11px] font-bold text-slate-700 block">
+                                                {language === 'bn' ? 'পছন্দের ব্যাকগ্রাউন্ড লিখে AI দিয়ে তৈরি করুন:' : 'Describe a custom AI studio backdrop:'}
+                                            </span>
+                                            <div className="flex gap-1.5">
+                                                <input
+                                                    type="text"
+                                                    value={backdropPrompt}
+                                                    onChange={(e) => setBackdropPrompt(e.target.value)}
+                                                    placeholder="যেমন: ইসলামিক মসজিদ ও গোল্ডেন বোকেহ..."
+                                                    className="flex-1 rounded-xl border-slate-200 text-xs bg-white"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={handleGenerateAiBackdrop}
+                                                    disabled={backdropLoading || !backdropPrompt.trim()}
+                                                    className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold disabled:opacity-50"
+                                                >
+                                                    {backdropLoading ? '...' : 'তৈরি'}
+                                                </button>
+                                            </div>
+                                            {backdropError && <p className="text-[10px] font-bold text-rose-600">{backdropError}</p>}
                                         </div>
                                     )}
 

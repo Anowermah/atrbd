@@ -2,25 +2,30 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AiChatLog;
 use App\Models\Campaign;
 use App\Models\Category;
 use App\Models\DesignResource;
 use App\Models\PlatformSetting;
-use App\Models\UserSubscription;
 use App\Services\AiProviderService;
+use App\Services\AiUsageService;
 use App\Services\SmartSearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AiStudioController extends Controller
 {
+    public function __construct(
+        private readonly AiUsageService $usageService,
+    ) {}
+
     /**
-     * Display the Dedicated AI Studio Page
+     * Display the Dedicated AI Studio Page.
      */
     public function index()
     {
@@ -40,8 +45,8 @@ class AiStudioController extends Controller
             ->take(6)
             ->get();
 
-        $limitInfo = $this->resolveDailyQuota(request());
-        $activeAi = app(AiProviderService::class)->activeConfig();
+        $limitInfo = $this->usageService->resolveQuota(request());
+        $activeAi = app(AiProviderService::class)->activeConfig(null, 'chat');
 
         return Inertia::render('AiStudio/Index', [
             'categories' => $categories,
@@ -56,16 +61,18 @@ class AiStudioController extends Controller
                 'caption_enabled' => (bool) PlatformSetting::get('ai_caption_generator_enabled', true),
                 'headline_enabled' => (bool) PlatformSetting::get('ai_news_headline_enabled', true),
                 'bg_removal_enabled' => (bool) PlatformSetting::get('enable_ai_bg_removal', true),
+                'image_gen_enabled' => (bool) PlatformSetting::get('ai_image_generation_enabled', false),
                 'gemini_configured' => $activeAi['configured'],
                 'provider_name' => $activeAi['configured'] ? $activeAi['name'] : 'স্মার্ট বাংলা AI',
                 'daily_limit' => $limitInfo['limit'],
-                'remaining_today' => $limitInfo['remaining'],
+                'remaining_today' => $limitInfo['total_remaining'],
+                'bonus_credits' => $limitInfo['bonus_credits'],
             ],
         ]);
     }
 
     /**
-     * AI Search for campaigns based on query
+     * AI Search for campaigns based on query.
      */
     public function search(Request $request): JsonResponse
     {
@@ -80,7 +87,7 @@ class AiStudioController extends Controller
     }
 
     /**
-     * Safe matching campaigns helper with database resilience
+     * Safe matching campaigns helper using bilingual SmartSearchService.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -98,7 +105,7 @@ class AiStudioController extends Controller
     }
 
     /**
-     * Find matching published Design Resources (PSD/AI/PNG/ZIP)
+     * Find matching published Design Resources (PSD/AI/PNG/ZIP).
      *
      * @return array<int, array<string, mixed>>
      */
@@ -132,7 +139,7 @@ class AiStudioController extends Controller
     }
 
     /**
-     * Detect smart 1-click platform action cards based on user intent
+     * Detect smart 1-click platform action cards based on user intent.
      *
      * @return list<array{label: string, desc: string, href: string}>
      */
@@ -147,7 +154,7 @@ class AiStudioController extends Controller
         if (preg_match('/(ব্যাকগ্রাউন্ড|background|bg|রিমুভ|remove|কাট)/u', $lower)) {
             $actions[] = ['label' => 'AI ব্যাকগ্রাউন্ড রিমুভার', 'desc' => 'যেকোনো ছবির ব্যাকগ্রাউন্ড ১ ক্লিকে মুছুন', 'href' => '/tools/bg-remover'];
         }
-        if (preg_match('/(প্যাকেজ|দাম|প্রাইসিং|price|pricing|pro|প্রো|বিকাশ|bkash|সাবস্ক্রিপশন|পেমেন্ট)/u', $lower)) {
+        if (preg_match('/(প্যাকেজ|দাম|প্রাইসিং|price|pricing|pro|প্রো|বিকাশ|bkash|সাবস্ক্রিপশন|পেমেন্ট|ক্রেডিট|credit)/u', $lower)) {
             $actions[] = ['label' => 'প্রাইসিং ও প্যাকেজ', 'desc' => 'সাশ্রয়ী প্রো প্ল্যান ও বিকাশ পেমেন্ট দেখুন', 'href' => '/pricing'];
         }
         if (preg_match('/(রিসোর্স|psd|vector|ai|svg|ফাইল|ডিজাইন ফাইল|resource)/u', $lower)) {
@@ -161,7 +168,7 @@ class AiStudioController extends Controller
     }
 
     /**
-     * Process conversational chat with smart multi-turn Gemini + Knowledge Base + Local Fallback
+     * Process conversational chat with multi-turn AI, response caching, dynamic RAG, & local fallback.
      */
     public function chat(Request $request): JsonResponse
     {
@@ -175,9 +182,7 @@ class AiStudioController extends Controller
 
             $message = trim((string) $request->input('message', ''));
             $history = is_array($request->input('history')) ? $request->input('history') : [];
-
-            $isBengali = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $message)
-                || (bool) preg_match('/(ক্যাম্পেইন|ফ্রেম|পোস্টার|ছবি|ডাউনলোড|ঈদ|বিজয়|মাহফিল|জন্মদিন)/u', $message);
+            $isBengali = $this->detectBengali($message);
 
             if ($message === '') {
                 return response()->json([
@@ -186,11 +191,13 @@ class AiStudioController extends Controller
                 ], 422);
             }
 
-            $quota = $this->resolveDailyQuota($request);
-            if ($quota['remaining'] <= 0) {
+            $quota = $this->usageService->resolveQuota($request);
+            if ($quota['total_remaining'] <= 0) {
                 return response()->json([
                     'success' => false,
-                    'reply' => "আজকের AI ব্যবহার লিমিট ({$quota['limit']}টি) শেষ হয়েছে। আরও বেশি ব্যবহারের জন্য প্রো প্যাকেজ নিন অথবা আগামীকাল আবার চেষ্টা করুন।",
+                    'limit_reached' => true,
+                    'buy_pack_url' => '/news-card/buy-pack?kind=ai',
+                    'reply' => "আজকের AI ব্যবহার লিমিট ({$quota['limit']}টি) শেষ হয়েছে। অতিরিক্ত ক্রেডিট কিনুন অথবা প্রো প্যাকেজ নিন।",
                 ], 429);
             }
 
@@ -199,27 +206,46 @@ class AiStudioController extends Controller
             $actions = $this->detectSmartActions($message);
 
             $aiService = app(AiProviderService::class);
-            $activeCfg = $aiService->activeConfig();
+            $activeCfg = $aiService->activeConfig(null, 'chat');
 
             if ($activeCfg['configured']) {
-                $aiResult = $this->callActiveAiChat($aiService, $message, $history, $campaigns, $resources, $isBengali);
-                if ($aiResult['ok'] && ! empty($aiResult['text'])) {
-                    $this->logAiUsage($request, 'chat', $message, $aiResult['text'], $aiResult['provider'], $aiResult['model'], count($campaigns));
+                $exec = fn (): array => $this->callActiveAiChat($aiService, $message, $history, $campaigns, $resources, $isBengali);
+                $aiResult = empty($history)
+                    ? $this->usageService->rememberResponse('chat', $activeCfg['provider'].'|'.$activeCfg['model'].'|'.mb_strtolower($message), $exec, 10)
+                    : $exec();
+
+                if (! empty($aiResult['ok']) && ! empty($aiResult['text'])) {
+                    $updatedQuota = $this->usageService->consumeQuota($request);
+                    $this->usageService->logUsage('chat', $message, (string) $aiResult['text'], $aiResult, $request, 'chat', count($campaigns));
 
                     return response()->json([
                         'success' => true,
                         'reply' => $aiResult['text'],
                         'engine' => $aiResult['provider'],
+                        'cached' => (bool) ($aiResult['cached'] ?? false),
                         'campaigns' => $campaigns,
                         'resources' => $resources,
                         'actions' => $actions,
-                        'remaining_today' => max(0, $quota['remaining'] - 1),
+                        'remaining_today' => $updatedQuota['total_remaining'],
                     ]);
+                }
+
+                if (! empty($aiResult['error'])) {
+                    $this->usageService->logUsage('chat', $message, '', $aiResult, $request, 'chat', count($campaigns));
                 }
             }
 
             $localReply = $this->generateLocalResponse($message, $campaigns, $resources, $actions, $isBengali);
-            $this->logAiUsage($request, 'chat', $message, $localReply, 'local', 'smart-local', count($campaigns));
+            $updatedQuota = $this->usageService->consumeQuota($request);
+            $this->usageService->logUsage(
+                mode: 'chat',
+                prompt: $message,
+                reply: $localReply,
+                result: ['ok' => true, 'provider' => 'local', 'model' => 'smart-local'],
+                request: $request,
+                task: 'chat',
+                matchedCount: count($campaigns),
+            );
 
             return response()->json([
                 'success' => true,
@@ -228,12 +254,12 @@ class AiStudioController extends Controller
                 'campaigns' => $campaigns,
                 'resources' => $resources,
                 'actions' => $actions,
-                'remaining_today' => max(0, $quota['remaining'] - 1),
+                'remaining_today' => $updatedQuota['total_remaining'],
             ]);
         } catch (\Throwable $e) {
             Log::error('AI chat endpoint safe catch: '.$e->getMessage());
 
-            $isBengali = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', (string) $request->input('message', ''));
+            $isBengali = $this->detectBengali((string) $request->input('message', ''));
 
             return response()->json([
                 'success' => true,
@@ -248,7 +274,106 @@ class AiStudioController extends Controller
     }
 
     /**
-     * AI Bengali/English Caption & Poster Copy Generator (/api/ai/caption)
+     * Real-time SSE Streaming AI Chat endpoint (/api/ai/chat/stream).
+     */
+    public function chatStream(Request $request): StreamedResponse|JsonResponse
+    {
+        if (! (bool) PlatformSetting::get('ai_assistant_enabled', true)) {
+            return response()->json([
+                'success' => false,
+                'reply' => 'এটিআর বিডি এআই বর্তমানে অ্যাডমিন দ্বারা সাময়িকভাবে বন্ধ রাখা হয়েছে।',
+            ], 403);
+        }
+
+        $message = trim((string) $request->input('message', ''));
+        $history = is_array($request->input('history')) ? $request->input('history') : [];
+        $isBengali = $this->detectBengali($message);
+
+        if ($message === '') {
+            return response()->json([
+                'success' => false,
+                'reply' => $isBengali ? 'অনুগ্রহ করে কিছু লিখুন।' : 'Please type the kind of frame you need.',
+            ], 422);
+        }
+
+        $quota = $this->usageService->resolveQuota($request);
+        if ($quota['total_remaining'] <= 0) {
+            return response()->json([
+                'success' => false,
+                'limit_reached' => true,
+                'buy_pack_url' => '/news-card/buy-pack?kind=ai',
+                'reply' => "আজকের AI ব্যবহার লিমিট ({$quota['limit']}টি) শেষ হয়েছে। অতিরিক্ত ক্রেডিট কিনুন অথবা প্রো প্যাকেজ নিন।",
+            ], 429);
+        }
+
+        $campaigns = $this->findMatchingCampaigns($message);
+        $resources = $this->findMatchingResources($message);
+        $actions = $this->detectSmartActions($message);
+
+        return response()->stream(function () use ($request, $message, $history, $campaigns, $resources, $actions, $isBengali): void {
+            $emit = static function (string $event, array $payload): void {
+                echo "event: {$event}\n";
+                echo 'data: '.json_encode($payload, JSON_UNESCAPED_UNICODE)."\n\n";
+                if (ob_get_level() > 0) {
+                    @ob_flush();
+                }
+                @flush();
+            };
+
+            $emit('meta', [
+                'campaigns' => $campaigns,
+                'resources' => $resources,
+                'actions' => $actions,
+            ]);
+
+            $aiService = app(AiProviderService::class);
+            $activeCfg = $aiService->activeConfig(null, 'chat');
+            $finalResult = ['ok' => true, 'provider' => 'local', 'model' => 'smart-local', 'text' => ''];
+
+            if ($activeCfg['configured']) {
+                [$systemText, $turns] = $this->prepareChatPrompt($message, $history, $campaigns, $resources, $isBengali);
+                $streamRes = $aiService->streamChat(
+                    systemPrompt: $systemText,
+                    messages: $turns,
+                    onDelta: static function (string $delta) use ($emit): void {
+                        $emit('delta', ['text' => $delta]);
+                    },
+                    task: 'chat',
+                );
+
+                if (! empty($streamRes['ok']) && ! empty($streamRes['text'])) {
+                    $finalResult = $streamRes;
+                } else {
+                    if (! empty($streamRes['error'])) {
+                        $this->usageService->logUsage('chat', $message, '', $streamRes, $request, 'chat', count($campaigns));
+                    }
+                    $localReply = $this->generateLocalResponse($message, $campaigns, $resources, $actions, $isBengali);
+                    $finalResult['text'] = $localReply;
+                    $emit('delta', ['text' => $localReply]);
+                }
+            } else {
+                $localReply = $this->generateLocalResponse($message, $campaigns, $resources, $actions, $isBengali);
+                $finalResult['text'] = $localReply;
+                $emit('delta', ['text' => $localReply]);
+            }
+
+            $updatedQuota = $this->usageService->consumeQuota($request);
+            $this->usageService->logUsage('chat', $message, (string) ($finalResult['text'] ?? ''), $finalResult, $request, 'chat', count($campaigns));
+
+            $emit('done', [
+                'engine' => $finalResult['provider'],
+                'model' => $finalResult['model'],
+                'remaining_today' => $updatedQuota['total_remaining'],
+            ]);
+        }, 200, [
+            'Content-Type' => 'text/event-stream; charset=UTF-8',
+            'Cache-Control' => 'no-cache, no-store',
+            'X-Accel-Buffering' => 'no',
+        ]);
+    }
+
+    /**
+     * AI Bengali/English Caption & Poster Copy Generator (/api/ai/caption).
      */
     public function generateCaption(Request $request): JsonResponse
     {
@@ -263,9 +388,14 @@ class AiStudioController extends Controller
             'language' => ['nullable', 'string', 'in:bn,en'],
         ]);
 
-        $quota = $this->resolveDailyQuota($request);
-        if ($quota['remaining'] <= 0) {
-            return response()->json(['success' => false, 'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।"], 429);
+        $quota = $this->usageService->resolveQuota($request);
+        if ($quota['total_remaining'] <= 0) {
+            return response()->json([
+                'success' => false,
+                'limit_reached' => true,
+                'buy_pack_url' => '/news-card/buy-pack?kind=ai',
+                'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।",
+            ], 429);
         }
 
         $occasion = trim($validated['occasion']);
@@ -275,39 +405,48 @@ class AiStudioController extends Controller
 
         $aiService = app(AiProviderService::class);
         $promptSummary = "{$occasion}".($topic !== '' ? " — {$topic}" : '');
+        $cfg = $aiService->activeConfig(null, 'copy');
 
-        if ($aiService->activeConfig()['configured']) {
+        if ($cfg['configured']) {
             $aiPrompt = $lang === 'bn'
                 ? "তুমি একজন প্রফেশনাল বাংলা সোশ্যাল মিডিয়া কপিরাইটার। নিচের বিষয়ের জন্য ৩টি আলাদা, হৃদয়গ্রাহী ও আকর্ষণীয় বাংলা ক্যাপশন (প্রতিটির শেষে ৩-৪টি হ্যাশট্যাগসহ) লিখে দাও। শুধু JSON অ্যারে রিটার্ন করো: [\"ক্যাপশন ১\", \"ক্যাপশন ২\", \"ক্যাপশন ৩\"]।\nউপলক্ষ: {$occasion}\nটোন: {$tone}\nবিস্তারিত: ".($topic !== '' ? $topic : 'সাধারণ শুভেচ্ছা ও পোস্টার')
                 : "You are a social media copywriter. Write 3 distinct, engaging English captions with 3-4 hashtags each. Return ONLY a valid JSON array of 3 strings.\nOccasion: {$occasion}\nTone: {$tone}\nDetails: ".($topic !== '' ? $topic : 'General greeting');
 
-            $gen = $aiService->generateText($aiPrompt, 600);
-            $parsed = $this->extractJsonStringList($gen['text']);
-            if ($gen['ok'] && ! empty($parsed)) {
-                $this->logAiUsage($request, 'caption', $promptSummary, $parsed[0], $gen['provider'], $gen['model'], count($parsed));
+            $gen = $this->usageService->rememberResponse(
+                'caption',
+                $cfg['provider'].'|'.$cfg['model']."|{$occasion}|{$topic}|{$tone}|{$lang}",
+                fn (): array => $aiService->generateText($aiPrompt, 600, '', 'copy'),
+                15
+            );
+            $parsed = $this->extractJsonStringList($gen['text'] ?? null);
+            if (! empty($gen['ok']) && ! empty($parsed)) {
+                $updatedQuota = $this->usageService->consumeQuota($request);
+                $this->usageService->logUsage('caption', $promptSummary, $parsed[0], $gen, $request, 'copy', count($parsed));
 
                 return response()->json([
                     'success' => true,
                     'engine' => $gen['provider'],
+                    'cached' => (bool) ($gen['cached'] ?? false),
                     'captions' => array_slice($parsed, 0, 3),
-                    'remaining_today' => max(0, $quota['remaining'] - 1),
+                    'remaining_today' => $updatedQuota['total_remaining'],
                 ]);
             }
         }
 
         $captions = $this->localCaptions($occasion, $topic, $lang);
-        $this->logAiUsage($request, 'caption', $promptSummary, $captions[0] ?? '', 'local', 'smart-local', count($captions));
+        $updatedQuota = $this->usageService->consumeQuota($request);
+        $this->usageService->logUsage('caption', $promptSummary, $captions[0] ?? '', ['ok' => true, 'provider' => 'local', 'model' => 'smart-local'], $request, 'copy', count($captions));
 
         return response()->json([
             'success' => true,
             'engine' => 'local',
             'captions' => $captions,
-            'remaining_today' => max(0, $quota['remaining'] - 1),
+            'remaining_today' => $updatedQuota['total_remaining'],
         ]);
     }
 
     /**
-     * AI News Card Headline & Subtitle Generator (/api/ai/headline)
+     * AI News Card Headline & Subtitle Generator (/api/ai/headline).
      */
     public function generateHeadline(Request $request): JsonResponse
     {
@@ -320,28 +459,41 @@ class AiStudioController extends Controller
             'style' => ['nullable', 'string', 'in:breaking,formal,viral'],
         ]);
 
-        $quota = $this->resolveDailyQuota($request);
-        if ($quota['remaining'] <= 0) {
-            return response()->json(['success' => false, 'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।"], 429);
+        $quota = $this->usageService->resolveQuota($request);
+        if ($quota['total_remaining'] <= 0) {
+            return response()->json([
+                'success' => false,
+                'limit_reached' => true,
+                'buy_pack_url' => '/news-card/buy-pack?kind=ai',
+                'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।",
+            ], 429);
         }
 
         $newsText = trim($validated['news_text']);
         $style = (string) ($validated['style'] ?? 'breaking');
 
         $aiService = app(AiProviderService::class);
+        $cfg = $aiService->activeConfig(null, 'news');
 
-        if ($aiService->activeConfig()['configured']) {
+        if ($cfg['configured']) {
             $aiPrompt = "তুমি একজন অভিজ্ঞ বাংলাদেশি নিউজ এডিটর। নিচের খবরের জন্য সোশ্যাল মিডিয়া ফটো কার্ডের উপযোগী ৩টি সংক্ষিপ্ত ও আকর্ষণীয় বাংলা শিরোনাম (প্রতিটি সর্বোচ্চ ১২ শব্দের), এবং প্রতিটি শিরোনামের জন্য ১টি সংক্ষিপ্ত সাবটাইটেল (সর্বোচ্চ ১৫ শব্দের) তৈরি করো। স্টাইল: {$style}। শুধু JSON অ্যারে রিটার্ন করো: [{\"headline\":\"...\",\"subtitle\":\"...\"}]।\n\nখবর:\n{$newsText}";
-            $gen = $aiService->generateText($aiPrompt, 600);
-            $items = $this->extractJsonHeadlineList($gen['text']);
-            if ($gen['ok'] && ! empty($items)) {
-                $this->logAiUsage($request, 'headline', mb_strimwidth($newsText, 0, 180, '...'), $items[0]['headline'], $gen['provider'], $gen['model'], count($items));
+            $gen = $this->usageService->rememberResponse(
+                'headline',
+                $cfg['provider'].'|'.$cfg['model']."|{$style}|{$newsText}",
+                fn (): array => $aiService->generateText($aiPrompt, 600, '', 'news'),
+                15
+            );
+            $items = $this->extractJsonHeadlineList($gen['text'] ?? null);
+            if (! empty($gen['ok']) && ! empty($items)) {
+                $updatedQuota = $this->usageService->consumeQuota($request);
+                $this->usageService->logUsage('headline', mb_strimwidth($newsText, 0, 180, '...'), $items[0]['headline'], $gen, $request, 'news', count($items));
 
                 return response()->json([
                     'success' => true,
                     'engine' => $gen['provider'],
+                    'cached' => (bool) ($gen['cached'] ?? false),
                     'items' => array_slice($items, 0, 3),
-                    'remaining_today' => max(0, $quota['remaining'] - 1),
+                    'remaining_today' => $updatedQuota['total_remaining'],
                 ]);
             }
         }
@@ -359,18 +511,19 @@ class AiStudioController extends Controller
             ['headline' => 'সর্বশেষ আপডেট — '.$short, 'subtitle' => 'এখনই শেয়ার করে সবাইকে জানিয়ে দিন।'],
         ];
 
-        $this->logAiUsage($request, 'headline', mb_strimwidth($newsText, 0, 180, '...'), $items[0]['headline'], 'local', 'smart-local', count($items));
+        $updatedQuota = $this->usageService->consumeQuota($request);
+        $this->usageService->logUsage('headline', mb_strimwidth($newsText, 0, 180, '...'), $items[0]['headline'], ['ok' => true, 'provider' => 'local', 'model' => 'smart-local'], $request, 'news', count($items));
 
         return response()->json([
             'success' => true,
             'engine' => 'local',
             'items' => $items,
-            'remaining_today' => max(0, $quota['remaining'] - 1),
+            'remaining_today' => $updatedQuota['total_remaining'],
         ]);
     }
 
     /**
-     * AI Bangla Quote / Poster Card Copy & Theme Generator (/api/ai/poster)
+     * AI Bangla Quote / Poster Card Copy & Theme Generator (/api/ai/poster).
      */
     public function generatePoster(Request $request): JsonResponse
     {
@@ -384,9 +537,14 @@ class AiStudioController extends Controller
             'brand_name' => ['nullable', 'string', 'max:80'],
         ]);
 
-        $quota = $this->resolveDailyQuota($request);
-        if ($quota['remaining'] <= 0) {
-            return response()->json(['success' => false, 'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।"], 429);
+        $quota = $this->usageService->resolveQuota($request);
+        if ($quota['total_remaining'] <= 0) {
+            return response()->json([
+                'success' => false,
+                'limit_reached' => true,
+                'buy_pack_url' => '/news-card/buy-pack?kind=ai',
+                'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।",
+            ], 429);
         }
 
         $topic = trim($validated['topic']);
@@ -402,36 +560,39 @@ class AiStudioController extends Controller
         };
 
         $aiService = app(AiProviderService::class);
-        if ($aiService->activeConfig()['configured']) {
+        $cfg = $aiService->activeConfig(null, 'copy');
+
+        if ($cfg['configured']) {
             $prompt = "তুমি একজন প্রফেশনাল বাংলা গ্রাফিক ও পোস্টার কপিরাইটার। নিচের বিষয়ের জন্য একটি সোশ্যাল মিডিয়া পোস্টার/কোট কার্ডের কনটেন্ট তৈরি করো।\n"
                 ."বিষয়: {$topic}\n"
                 ."ক্যাটাগরি: {$styleLabel}\n"
                 ."শুধু একটি বৈধ JSON অবজেক্ট রিটার্ন করো এই ফরম্যাটে:\n"
                 .'{"badge":"২-৩ শব্দের ব্যাজ","headline":"সর্বোচ্চ ৬ শব্দের আকর্ষণীয় শিরোনাম","body":"২-৩ বাক্যের হৃদয়গ্রাহী ও সুন্দর বাংলা বার্তা (সর্বোচ্চ ১৮০ অক্ষর)","footer":"সংক্ষিপ্ত শুভেচ্ছা বা কল-টু-অ্যাকশন (সর্বোচ্চ ৬ শব্দ)"}';
 
-            $gen = $aiService->generateText($prompt, 450);
-            if ($gen['ok'] && ! empty($gen['text'])) {
-                $raw = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($gen['text'])) ?? trim($gen['text']);
-                $decoded = json_decode($raw, true);
-                if (! is_array($decoded) && preg_match('/\{[\s\S]*\}/', $raw, $m)) {
-                    $decoded = json_decode($m[0], true);
-                }
-                if (is_array($decoded) && ! empty($decoded['headline']) && ! empty($decoded['body'])) {
-                    $card = [
-                        'badge' => trim((string) ($decoded['badge'] ?? $styleLabel)),
-                        'headline' => trim((string) $decoded['headline']),
-                        'body' => trim((string) $decoded['body']),
-                        'footer' => $brandName !== '' ? $brandName : trim((string) ($decoded['footer'] ?? 'ATRBD ডিজাইন স্টুডিও')),
-                    ];
-                    $this->logAiUsage($request, 'poster', $topic, $card['headline'], $gen['provider'], $gen['model'], 1);
+            $gen = $this->usageService->rememberResponse(
+                'poster',
+                $cfg['provider'].'|'.$cfg['model']."|{$style}|{$topic}",
+                fn (): array => $aiService->generateText($prompt, 450, '', 'copy'),
+                15
+            );
+            $decoded = $this->extractJsonObject($gen['text'] ?? null);
+            if (! empty($gen['ok']) && is_array($decoded) && ! empty($decoded['headline']) && ! empty($decoded['body'])) {
+                $card = [
+                    'badge' => trim((string) ($decoded['badge'] ?? $styleLabel)),
+                    'headline' => trim((string) $decoded['headline']),
+                    'body' => trim((string) $decoded['body']),
+                    'footer' => $brandName !== '' ? $brandName : trim((string) ($decoded['footer'] ?? 'ATRBD ডিজাইন স্টুডিও')),
+                ];
+                $updatedQuota = $this->usageService->consumeQuota($request);
+                $this->usageService->logUsage('poster', $topic, $card['headline'], $gen, $request, 'copy', 1);
 
-                    return response()->json([
-                        'success' => true,
-                        'engine' => $gen['provider'],
-                        'card' => $card,
-                        'remaining_today' => max(0, $quota['remaining'] - 1),
-                    ]);
-                }
+                return response()->json([
+                    'success' => true,
+                    'engine' => $gen['provider'],
+                    'cached' => (bool) ($gen['cached'] ?? false),
+                    'card' => $card,
+                    'remaining_today' => $updatedQuota['total_remaining'],
+                ]);
             }
         }
 
@@ -468,26 +629,180 @@ class AiStudioController extends Controller
             ],
         };
 
-        $this->logAiUsage($request, 'poster', $topic, $fallbackCard['headline'], 'local', 'smart-local', 1);
+        $updatedQuota = $this->usageService->consumeQuota($request);
+        $this->usageService->logUsage('poster', $topic, $fallbackCard['headline'], ['ok' => true, 'provider' => 'local', 'model' => 'smart-local'], $request, 'copy', 1);
 
         return response()->json([
             'success' => true,
             'engine' => 'local',
             'card' => $fallbackCard,
-            'remaining_today' => max(0, $quota['remaining'] - 1),
+            'remaining_today' => $updatedQuota['total_remaining'],
         ]);
     }
 
     /**
-     * Call active AI provider with multi-turn history, custom system prompt & site knowledge base
+     * AI Campaign Co-Pilot for CampaignWizard: generates bilingual title, slug, descriptions, tags & share caption.
+     */
+    public function campaignCopilot(Request $request): JsonResponse
+    {
+        if (! Auth::check()) {
+            return response()->json(['success' => false, 'message' => 'লগইন প্রয়োজন।'], 401);
+        }
+
+        if (! (bool) PlatformSetting::get('ai_assistant_enabled', true)) {
+            return response()->json(['success' => false, 'message' => 'AI অ্যাসিস্ট্যান্ট বর্তমানে বন্ধ রয়েছে।'], 403);
+        }
+
+        $validated = $request->validate([
+            'topic' => ['required', 'string', 'min:2', 'max:250'],
+            'category_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $quota = $this->usageService->resolveQuota($request);
+        if ($quota['total_remaining'] <= 0) {
+            return response()->json([
+                'success' => false,
+                'limit_reached' => true,
+                'buy_pack_url' => '/news-card/buy-pack?kind=ai',
+                'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।",
+            ], 429);
+        }
+
+        $topic = trim($validated['topic']);
+        $categoryName = trim((string) ($validated['category_name'] ?? 'Campaign'));
+
+        $aiService = app(AiProviderService::class);
+        $cfg = $aiService->activeConfig(null, 'copy');
+
+        if ($cfg['configured']) {
+            $prompt = "You are a bilingual Bangladeshi Photo Frame / Twibbon campaign SEO copywriter.\n"
+                ."Topic: {$topic}\nCategory: {$categoryName}\n"
+                ."Return ONLY a single valid JSON object with exact keys:\n"
+                .'{"title":"Catchy English title (max 7 words)","title_bn":"আকর্ষণীয় বাংলা শিরোনাম (সর্বোচ্চ ৭ শব্দ)","slug":"clean-english-url-slug","description":"2 engaging English sentences","description_bn":"২টি সুন্দর বাংলা বাক্য","tags":"comma,separated,5,bilingual,or,english,keywords","caption_template":"Bangla social share caption with 3 hashtags"}';
+
+            $gen = $this->usageService->rememberResponse(
+                'copilot',
+                $cfg['provider'].'|'.$cfg['model']."|{$categoryName}|{$topic}",
+                fn (): array => $aiService->generateText($prompt, 550, '', 'copy'),
+                15
+            );
+            $decoded = $this->extractJsonObject($gen['text'] ?? null);
+            if (! empty($gen['ok']) && is_array($decoded) && ! empty($decoded['title'])) {
+                $suggestion = [
+                    'title' => trim((string) $decoded['title']),
+                    'title_bn' => trim((string) ($decoded['title_bn'] ?? $topic)),
+                    'slug' => Str::slug((string) ($decoded['slug'] ?? $decoded['title'])) ?: 'campaign-'.time(),
+                    'description' => trim((string) ($decoded['description'] ?? '')),
+                    'description_bn' => trim((string) ($decoded['description_bn'] ?? '')),
+                    'tags' => trim((string) ($decoded['tags'] ?? '')),
+                    'caption_template' => trim((string) ($decoded['caption_template'] ?? '')),
+                ];
+
+                $updatedQuota = $this->usageService->consumeQuota($request);
+                $this->usageService->logUsage('copilot', $topic, $suggestion['title'], $gen, $request, 'copy', 1);
+
+                return response()->json([
+                    'success' => true,
+                    'engine' => $gen['provider'],
+                    'suggestion' => $suggestion,
+                    'remaining_today' => $updatedQuota['total_remaining'],
+                ]);
+            }
+        }
+
+        $isBn = $this->detectBengali($topic);
+        $cleanSlug = Str::slug($isBn ? $categoryName.'-'.$topic : $topic);
+        if ($cleanSlug === '') {
+            $cleanSlug = 'atrbd-frame-'.now()->format('Ymd');
+        }
+
+        $suggestion = [
+            'title' => $isBn ? "{$categoryName}: {$topic} Special Frame" : Str::title($topic),
+            'title_bn' => $isBn ? "{$topic} — বিশেষ ফটো ফ্রেম" : "{$topic} ক্যাম্পেইন ফ্রেম",
+            'slug' => $cleanSlug,
+            'description' => "Create and personalize your custom photo frame for {$topic}. Upload your photo, adjust placement in seconds, and download in crisp HD.",
+            'description_bn' => "{$topic} উপলক্ষে আপনার ছবি দিয়ে সুন্দর ফটো ফ্রেম তৈরি করুন। মাত্র ১ ক্লিকে ছবি বসিয়ে HD কোয়ালিটিতে ডাউনলোড ও শেয়ার করুন।",
+            'tags' => strtolower(str_replace(' ', ', ', $isBn ? "{$categoryName},bangladesh,frame,poster,atrbd" : "{$topic},frame,poster,atrbd")),
+            'caption_template' => "আমি \"{$topic}\" ফ্রেম দিয়ে নিজের ছবি সাজিয়েছি! আপনিও ১ ক্লিকে তৈরি করুন: #ATRBD #PhotoFrame #Bangladesh",
+        ];
+
+        $updatedQuota = $this->usageService->consumeQuota($request);
+        $this->usageService->logUsage('copilot', $topic, $suggestion['title'], ['ok' => true, 'provider' => 'local', 'model' => 'smart-local'], $request, 'copy', 1);
+
+        return response()->json([
+            'success' => true,
+            'engine' => 'local',
+            'suggestion' => $suggestion,
+            'remaining_today' => $updatedQuota['total_remaining'],
+        ]);
+    }
+
+    /**
+     * Generate a Cloud AI studio backdrop image from prompt (gated by ai_image_generation_enabled).
+     */
+    public function generateBackdrop(Request $request): JsonResponse
+    {
+        if (! (bool) PlatformSetting::get('ai_assistant_enabled', true) || ! (bool) PlatformSetting::get('enable_ai_bg_removal', true)) {
+            return response()->json(['success' => false, 'message' => 'AI ব্যাকগ্রাউন্ড স্টুডিও বর্তমানে বন্ধ রয়েছে।'], 403);
+        }
+
+        $validated = $request->validate([
+            'prompt' => ['required', 'string', 'min:3', 'max:350'],
+            'style' => ['nullable', 'string', 'max:60'],
+        ]);
+
+        $quota = $this->usageService->resolveQuota($request);
+        if ($quota['total_remaining'] <= 0) {
+            return response()->json([
+                'success' => false,
+                'limit_reached' => true,
+                'buy_pack_url' => '/news-card/buy-pack?kind=ai',
+                'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।",
+            ], 429);
+        }
+
+        $res = app(AiProviderService::class)->generateBackdropImage(
+            trim($validated['prompt']),
+            isset($validated['style']) ? trim((string) $validated['style']) : null
+        );
+
+        $this->usageService->logUsage(
+            mode: 'bg_backdrop',
+            prompt: trim($validated['prompt']),
+            reply: (string) ($res['url'] ?? $res['message']),
+            result: $res,
+            request: $request,
+            task: 'copy',
+            matchedCount: $res['ok'] ? 1 : 0,
+        );
+
+        if (! $res['ok']) {
+            return response()->json([
+                'success' => false,
+                'message' => $res['message'],
+            ], 422);
+        }
+
+        $updatedQuota = $this->usageService->consumeQuota($request);
+
+        return response()->json([
+            'success' => true,
+            'url' => $res['url'],
+            'engine' => $res['provider'],
+            'message' => $res['message'],
+            'remaining_today' => $updatedQuota['total_remaining'],
+        ]);
+    }
+
+    /**
+     * Prepare system prompt (with dynamic DB RAG context) & conversation turns.
      *
      * @param  array<int, array<string, mixed>>  $history
      * @param  array<int, array<string, mixed>>  $campaigns
      * @param  array<int, array<string, mixed>>  $resources
-     * @return array{ok: bool, text: ?string, provider: string, model: string, error: ?string}
+     * @return array{0: string, 1: array<int, array{role: string, text: string}>}
      */
-    protected function callActiveAiChat(
-        AiProviderService $aiService,
+    protected function prepareChatPrompt(
         string $message,
         array $history,
         array $campaigns,
@@ -495,16 +810,17 @@ class AiStudioController extends Controller
         bool $isBengali,
     ): array {
         $campaignTitles = array_map(
-            fn ($c) => ($c['title_bn'] ?? '') !== '' ? "{$c['title_bn']} ({$c['title']})" : ($c['title'] ?? ''),
+            fn ($c): string => ($c['title_bn'] ?? '') !== '' ? "{$c['title_bn']} ({$c['title']})" : ($c['title'] ?? ''),
             array_slice($campaigns, 0, 4)
         );
         $resourceTitles = array_map(
-            fn ($r) => ($r['title_bn'] ?? '') !== '' ? $r['title_bn'] : ($r['title'] ?? ''),
+            fn ($r): string => ($r['title_bn'] ?? '') !== '' ? $r['title_bn'] : ($r['title'] ?? ''),
             array_slice($resources, 0, 3)
         );
 
         $customPrompt = trim((string) PlatformSetting::get('ai_system_prompt', ''));
         $knowledgeBase = trim((string) PlatformSetting::get('ai_knowledge_base', ''));
+        $dynamicContext = $this->usageService->buildDynamicKnowledgeContext();
 
         $langInstruction = $isBengali
             ? 'সর্বদা ভদ্র, স্বাভাবিক ও সংক্ষিপ্ত বাংলায় উত্তর দাও (সর্বোচ্চ ৩টি সংক্ষিপ্ত বাক্য)।'
@@ -513,6 +829,7 @@ class AiStudioController extends Controller
         $systemText = ($customPrompt !== '' ? $customPrompt : 'You are ATRBD AI Assistant for atrbd.com.')
             ."\n{$langInstruction}"
             .($knowledgeBase !== '' ? "\n\nPlatform Knowledge Base:\n{$knowledgeBase}" : '')
+            .($dynamicContext !== '' ? "\n\nLive Platform Data:\n{$dynamicContext}" : '')
             .(! empty($campaignTitles) ? "\n\nMatched Frames: ".implode(', ', $campaignTitles) : '')
             .(! empty($resourceTitles) ? "\nMatched Design Resources: ".implode(', ', $resourceTitles) : '');
 
@@ -529,7 +846,28 @@ class AiStudioController extends Controller
         }
         $turns[] = ['role' => 'user', 'text' => $message];
 
-        return $aiService->chat($systemText, $turns);
+        return [$systemText, $turns];
+    }
+
+    /**
+     * Call active AI provider with multi-turn history, custom system prompt & dynamic knowledge base.
+     *
+     * @param  array<int, array<string, mixed>>  $history
+     * @param  array<int, array<string, mixed>>  $campaigns
+     * @param  array<int, array<string, mixed>>  $resources
+     * @return array<string, mixed>
+     */
+    protected function callActiveAiChat(
+        AiProviderService $aiService,
+        string $message,
+        array $history,
+        array $campaigns,
+        array $resources,
+        bool $isBengali,
+    ): array {
+        [$systemText, $turns] = $this->prepareChatPrompt($message, $history, $campaigns, $resources, $isBengali);
+
+        return $aiService->chat($systemText, $turns, null, null, null, 'chat');
     }
 
     /**
@@ -540,10 +878,11 @@ class AiStudioController extends Controller
         if (! $raw) {
             return [];
         }
-        if (preg_match('/\[[\s\S]*\]/', $raw, $m)) {
+        $cleaned = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($raw)) ?? trim($raw);
+        if (preg_match('/\[[\s\S]*\]/', $cleaned, $m)) {
             $decoded = json_decode($m[0], true);
             if (is_array($decoded)) {
-                return array_values(array_filter(array_map(fn ($x) => is_string($x) ? trim($x) : '', $decoded)));
+                return array_values(array_filter(array_map(fn ($x): string => is_string($x) ? trim($x) : '', $decoded)));
             }
         }
 
@@ -558,7 +897,8 @@ class AiStudioController extends Controller
         if (! $raw) {
             return [];
         }
-        if (preg_match('/\[[\s\S]*\]/', $raw, $m)) {
+        $cleaned = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($raw)) ?? trim($raw);
+        if (preg_match('/\[[\s\S]*\]/', $cleaned, $m)) {
             $decoded = json_decode($m[0], true);
             if (is_array($decoded)) {
                 $out = [];
@@ -576,6 +916,23 @@ class AiStudioController extends Controller
         }
 
         return [];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    protected function extractJsonObject(?string $raw): ?array
+    {
+        if (! $raw) {
+            return null;
+        }
+        $cleaned = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($raw)) ?? trim($raw);
+        $decoded = json_decode($cleaned, true);
+        if (! is_array($decoded) && preg_match('/\{[\s\S]*\}/', $cleaned, $m)) {
+            $decoded = json_decode($m[0], true);
+        }
+
+        return is_array($decoded) ? $decoded : null;
     }
 
     /**
@@ -600,7 +957,7 @@ class AiStudioController extends Controller
     }
 
     /**
-     * Generate responsive Bengali & English smart replies locally
+     * Generate responsive Bengali & English smart replies locally.
      *
      * @param  array<int, array<string, mixed>>  $campaigns
      * @param  array<int, array<string, mixed>>  $resources
@@ -648,86 +1005,6 @@ class AiStudioController extends Controller
     }
 
     /**
-     * Resolve daily AI quota for current user/IP
-     *
-     * @return array{limit: int, used: int, remaining: int}
-     */
-    protected function resolveDailyQuota(Request $request): array
-    {
-        $user = Auth::user();
-        $isPro = false;
-
-        if ($user) {
-            if ($user->isAdmin()) {
-                return ['limit' => 9999, 'used' => 0, 'remaining' => 9999];
-            }
-            try {
-                if (Schema::hasTable('user_subscriptions')) {
-                    $isPro = UserSubscription::where('user_id', $user->id)
-                        ->where('status', 'active')
-                        ->where(function ($q) {
-                            $q->whereNull('ends_at')->orWhere('ends_at', '>', now());
-                        })
-                        ->exists();
-                }
-            } catch (\Throwable) {
-            }
-        }
-
-        $limit = $isPro
-            ? max(10, (int) PlatformSetting::get('ai_daily_limit_pro', 200))
-            : max(5, (int) PlatformSetting::get('ai_daily_limit_free', 30));
-
-        $used = 0;
-        try {
-            if (Schema::hasTable('ai_chat_logs')) {
-                $today = now('Asia/Dhaka')->startOfDay()->utc();
-                $q = AiChatLog::where('created_at', '>=', $today);
-                if ($user) {
-                    $q->where('user_id', $user->id);
-                } else {
-                    $q->whereNull('user_id')->where('ip_address', $request->ip());
-                }
-                $used = (int) $q->count();
-            }
-        } catch (\Throwable) {
-        }
-
-        return [
-            'limit' => $limit,
-            'used' => $used,
-            'remaining' => max(0, $limit - $used),
-        ];
-    }
-
-    protected function logAiUsage(
-        Request $request,
-        string $mode,
-        string $prompt,
-        string $reply,
-        string $engine,
-        string $model,
-        int $matchedCount,
-    ): void {
-        try {
-            if (! Schema::hasTable('ai_chat_logs')) {
-                return;
-            }
-            AiChatLog::create([
-                'user_id' => Auth::id(),
-                'ip_address' => $request->ip(),
-                'mode' => $mode,
-                'prompt' => mb_strimwidth($prompt, 0, 500, '...'),
-                'reply_preview' => mb_strimwidth($reply, 0, 300, '...'),
-                'engine' => $engine,
-                'model' => $model,
-                'matched_count' => $matchedCount,
-            ]);
-        } catch (\Throwable) {
-        }
-    }
-
-    /**
      * @return array<int, array<string, mixed>>
      */
     protected function getFallbackCampaigns(): array
@@ -743,5 +1020,11 @@ class AiStudioController extends Controller
         } catch (\Throwable) {
             return [];
         }
+    }
+
+    private function detectBengali(string $text): bool
+    {
+        return (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $text)
+            || (bool) preg_match('/(ক্যাম্পেইন|ফ্রেম|পোস্টার|ছবি|ডাউনলোড|ঈদ|বিজয়|মাহফিল|জন্মদিন)/u', $text);
     }
 }

@@ -47,20 +47,25 @@ class PaymentController extends Controller
     }
 
     /**
-     * Add-on Reel Video & AI Voice Pack store page (/news-card/buy-pack).
+     * Add-on Reel Video, AI Voice & AI Credit Pack store page (/news-card/buy-pack).
      */
     public function buyPack(Request $request): Response
     {
-        $kind = $request->query('kind', 'voice') === 'reel' ? 'reel' : 'voice';
+        $rawKind = (string) $request->query('kind', 'voice');
+        $kind = in_array($rawKind, ['voice', 'reel', 'ai'], true) ? $rawKind : 'voice';
         $activeSub = Auth::check() && Schema::hasTable('user_subscriptions')
             ? UserSubscription::where('user_id', Auth::id())->where('status', 'active')->latest()->first()
             : null;
+        $bonusCredits = Auth::check() && Schema::hasColumn('users', 'ai_bonus_credits')
+            ? (int) (Auth::user()?->ai_bonus_credits ?? 0)
+            : 0;
 
         return Inertia::render('Pricing/BuyPack', [
             'kind' => $kind,
             'walletBalance' => Auth::check() ? (float) (Auth::user()?->wallet_balance ?? 0) : 0,
             'remainingReels' => (int) ($activeSub?->remaining_reels ?? 0),
             'remainingVoices' => (int) ($activeSub?->remaining_voices ?? 0),
+            'aiBonusCredits' => $bonusCredits,
             'packPricing' => $this->packPricing(),
         ]);
     }
@@ -77,7 +82,7 @@ class PaymentController extends Controller
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:40'],
             'amount' => ['nullable', 'numeric', 'min:1'],
-            'item_type' => ['nullable', 'in:plan,campaign,resource,voice_pack,reel_pack,pack'],
+            'item_type' => ['nullable', 'in:plan,campaign,resource,voice_pack,reel_pack,ai_pack,pack'],
         ]);
 
         if (! Schema::hasTable('coupons')) {
@@ -119,7 +124,7 @@ class PaymentController extends Controller
     public function checkout(Request $request): RedirectResponse|SymfonyResponse
     {
         $validated = $request->validate([
-            'item_type' => 'required|in:plan,campaign,resource,voice_pack,reel_pack',
+            'item_type' => 'required|in:plan,campaign,resource,voice_pack,reel_pack,ai_pack',
             'item_id' => 'nullable|integer',
             'quantity' => 'nullable|integer|min:1|max:5000',
             'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,sandbox,wallet',
@@ -169,6 +174,17 @@ class PaymentController extends Controller
                 };
 
                 return ['reel_pack', $qty, $price, "রিল ভিডিও প্যাক ({$qty}টি)"];
+            })(),
+            'ai_pack' => (function () use ($qty) {
+                $p = $this->packPricing();
+                $price = match ($qty) {
+                    50 => (float) ($p['ai_50'] ?? 29),
+                    200 => (float) ($p['ai_200'] ?? 99),
+                    500 => (float) ($p['ai_500'] ?? 199),
+                    default => max(10.0, round($qty * (float) ($p['ai_unit_default'] ?? 0.45), 2)),
+                };
+
+                return ['ai_pack', $qty, $price, "AI ক্রেডিট প্যাক ({$qty}টি)"];
             })(),
         };
 
@@ -382,6 +398,9 @@ class PaymentController extends Controller
         if (in_array($tx->payable_type, ['voice_pack', 'reel_pack'], true)) {
             return redirect()->route('news-card.video')->with('success', $message);
         }
+        if ($tx->payable_type === 'ai_pack') {
+            return redirect()->route('ai.studio')->with('success', $message);
+        }
 
         return redirect()->route('pricing')->with('success', $message);
     }
@@ -400,8 +419,14 @@ class PaymentController extends Controller
         if ($tx->payable_type === DesignResource::class) {
             return redirect()->route('resources.index')->with('error', $message);
         }
-        if (in_array($tx->payable_type, ['voice_pack', 'reel_pack'], true)) {
-            return redirect()->route('news-card.buy-pack', ['kind' => $tx->payable_type === 'reel_pack' ? 'reel' : 'voice'])->with('error', $message);
+        if (in_array($tx->payable_type, ['voice_pack', 'reel_pack', 'ai_pack'], true)) {
+            $kind = match ($tx->payable_type) {
+                'reel_pack' => 'reel',
+                'ai_pack' => 'ai',
+                default => 'voice',
+            };
+
+            return redirect()->route('news-card.buy-pack', ['kind' => $kind])->with('error', $message);
         }
 
         return redirect()->route('pricing')->with('error', $message);

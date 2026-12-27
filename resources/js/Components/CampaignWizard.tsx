@@ -59,6 +59,55 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
+    // AI Campaign Co-Pilot
+    const [copilotTopic, setCopilotTopic] = useState('');
+    const [copilotLoading, setCopilotLoading] = useState(false);
+    const [copilotNotice, setCopilotNotice] = useState<string | null>(null);
+
+    const handleRunCopilot = async () => {
+        const topic = (copilotTopic || titleBn || title).trim();
+        if (!topic || copilotLoading) {
+            setCopilotNotice(language === 'bn' ? 'প্রথমে ক্যাম্পেইনের মূল বিষয় লিখুন।' : 'Enter a short topic first.');
+            return;
+        }
+        setCopilotLoading(true);
+        setCopilotNotice(null);
+        try {
+            const cat = categories.find((c) => Number(c.id) === Number(categoryId));
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch('/api/ai/campaign-copilot', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({
+                    topic,
+                    category_name: cat?.name || 'Photo Frame',
+                }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success || !data?.suggestion) {
+                setCopilotNotice(data?.message || 'AI পরামর্শ আনা যায়নি।');
+                return;
+            }
+            const s = data.suggestion;
+            if (s.title) setTitle(s.title);
+            if (s.title_bn) setTitleBn(s.title_bn);
+            if (s.slug) setSlug(s.slug);
+            if (s.description) setDescription(s.description);
+            if (s.description_bn) setDescriptionBn(s.description_bn);
+            if (s.tags) setTags(s.tags);
+            if (s.caption_template) setCaptionTemplate(s.caption_template);
+            setCopilotNotice(language === 'bn' ? '✨ সব তথ্য AI দিয়ে অটো-ফিল করা হয়েছে!' : '✨ Campaign details auto-filled!');
+        } catch {
+            setCopilotNotice('নেটওয়ার্ক সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+        } finally {
+            setCopilotLoading(false);
+        }
+    };
+
     // Auto slug generator from title
     const handleTitleChange = (val: string) => {
         setTitle(val);
@@ -547,6 +596,40 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
                     <div>
                         <h2 className="text-xl font-black text-gray-900">{t('step3')}</h2>
                         <p className="text-xs text-gray-500 mt-1">Provide clear details to help people discover and support your cause</p>
+                    </div>
+
+                    {/* AI Campaign Co-Pilot Box */}
+                    <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50/70 border border-emerald-200 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
+                                <Sparkles className="w-4 h-4 text-emerald-600" />
+                                <span>{language === 'bn' ? 'AI কো-পাইলট (১ ক্লিকে সব তথ্য লিখুন)' : 'AI Campaign Co-Pilot'}</span>
+                            </span>
+                            <span className="text-[10px] font-bold text-emerald-700 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                                {language === 'bn' ? 'বাংলা + ইংরেজি SEO' : 'Bilingual SEO'}
+                            </span>
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                            <input
+                                type="text"
+                                value={copilotTopic}
+                                onChange={(e) => setCopilotTopic(e.target.value)}
+                                placeholder={language === 'bn' ? 'বিষয় লিখুন (যেমন: পবিত্র ঈদ মোবারক ২০২৬ / মাহফিল পোস্টার)...' : 'Topic (e.g. Eid Mubarak 2026 Greeting Frame)...'}
+                                className="flex-1 px-3.5 py-2 text-xs rounded-xl border border-emerald-200 bg-white"
+                            />
+                            <button
+                                type="button"
+                                onClick={handleRunCopilot}
+                                disabled={copilotLoading}
+                                className="px-4 py-2 rounded-xl emerald-gradient text-white text-xs font-extrabold inline-flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-60 shrink-0"
+                            >
+                                <Sparkles className="w-3.5 h-3.5" />
+                                <span>{copilotLoading ? 'তৈরি হচ্ছে...' : '✨ AI দিয়ে অটো-ফিল'}</span>
+                            </button>
+                        </div>
+                        {copilotNotice && (
+                            <p className="text-[11px] font-bold text-emerald-800">{copilotNotice}</p>
+                        )}
                     </div>
 
                     <div className="space-y-4">

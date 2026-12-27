@@ -43,92 +43,94 @@ class DatabaseAutoHealService
             Schema::hasColumn('campaigns', 'is_pinned') &&
             Schema::hasColumn('campaign_types', 'field_presets') &&
             Schema::hasColumn('user_news_brands', 'daily_autopost_district') &&
-            Schema::hasColumn('user_news_brands', 'daily_autopost_last_run_at')
+            Schema::hasColumn('user_news_brands', 'daily_autopost_last_run_at') &&
+            Schema::hasColumn('users', 'ai_bonus_credits') &&
+            Schema::hasColumn('ai_chat_logs', 'latency_ms')
         ) {
             // Social Media Automation (Connected Pages, Scheduled Posts & Recurring Auto-Rules)
-        try {
-            if (! Schema::hasTable('social_accounts')) {
-                Schema::create('social_accounts', function (Blueprint $table) {
-                    $table->id();
-                    $table->unsignedBigInteger('user_id')->index();
-                    $table->string('platform', 40)->default('facebook_page')->index();
-                    $table->string('account_id', 120)->index();
-                    $table->string('account_name', 180);
-                    $table->string('username', 120)->nullable();
-                    $table->string('avatar_url', 600)->nullable();
-                    $table->longText('access_token');
-                    $table->timestamp('token_expires_at')->nullable();
-                    $table->string('ig_account_id', 120)->nullable();
-                    $table->string('ig_username', 120)->nullable();
-                    $table->boolean('is_active')->default(true)->index();
-                    $table->boolean('is_default')->default(false);
-                    $table->json('meta')->nullable();
-                    $table->timestamp('last_posted_at')->nullable();
-                    $table->text('last_error')->nullable();
-                    $table->timestamps();
-                    $table->unique(['user_id', 'platform', 'account_id']);
-                });
+            try {
+                if (! Schema::hasTable('social_accounts')) {
+                    Schema::create('social_accounts', function (Blueprint $table) {
+                        $table->id();
+                        $table->unsignedBigInteger('user_id')->index();
+                        $table->string('platform', 40)->default('facebook_page')->index();
+                        $table->string('account_id', 120)->index();
+                        $table->string('account_name', 180);
+                        $table->string('username', 120)->nullable();
+                        $table->string('avatar_url', 600)->nullable();
+                        $table->longText('access_token');
+                        $table->timestamp('token_expires_at')->nullable();
+                        $table->string('ig_account_id', 120)->nullable();
+                        $table->string('ig_username', 120)->nullable();
+                        $table->boolean('is_active')->default(true)->index();
+                        $table->boolean('is_default')->default(false);
+                        $table->json('meta')->nullable();
+                        $table->timestamp('last_posted_at')->nullable();
+                        $table->text('last_error')->nullable();
+                        $table->timestamps();
+                        $table->unique(['user_id', 'platform', 'account_id']);
+                    });
+                }
+            } catch (\Throwable) {
             }
-        } catch (\Throwable) {
-        }
 
-        try {
-            if (! Schema::hasTable('social_scheduled_posts')) {
-                Schema::create('social_scheduled_posts', function (Blueprint $table) {
-                    $table->id();
-                    $table->unsignedBigInteger('user_id')->index();
-                    $table->unsignedBigInteger('social_account_id')->nullable()->index();
-                    $table->string('platform', 40)->default('facebook_page');
-                    $table->string('media_type', 30)->default('photo');
-                    $table->string('source_type', 40)->default('manual');
-                    $table->string('title', 240)->nullable();
-                    $table->longText('caption');
-                    $table->text('first_comment')->nullable();
-                    $table->string('media_url', 600)->nullable();
-                    $table->timestamp('scheduled_at')->nullable()->index();
-                    $table->string('status', 30)->default('scheduled')->index();
-                    $table->string('remote_post_id', 160)->nullable();
-                    $table->string('remote_permalink', 500)->nullable();
-                    $table->text('error_message')->nullable();
-                    $table->timestamp('published_at')->nullable();
-                    $table->timestamps();
-                });
+            try {
+                if (! Schema::hasTable('social_scheduled_posts')) {
+                    Schema::create('social_scheduled_posts', function (Blueprint $table) {
+                        $table->id();
+                        $table->unsignedBigInteger('user_id')->index();
+                        $table->unsignedBigInteger('social_account_id')->nullable()->index();
+                        $table->string('platform', 40)->default('facebook_page');
+                        $table->string('media_type', 30)->default('photo');
+                        $table->string('source_type', 40)->default('manual');
+                        $table->string('title', 240)->nullable();
+                        $table->longText('caption');
+                        $table->text('first_comment')->nullable();
+                        $table->string('media_url', 600)->nullable();
+                        $table->timestamp('scheduled_at')->nullable()->index();
+                        $table->string('status', 30)->default('scheduled')->index();
+                        $table->string('remote_post_id', 160)->nullable();
+                        $table->string('remote_permalink', 500)->nullable();
+                        $table->text('error_message')->nullable();
+                        $table->timestamp('published_at')->nullable();
+                        $table->timestamps();
+                    });
+                }
+            } catch (\Throwable) {
             }
-        } catch (\Throwable) {
-        }
 
-        try {
-            if (! Schema::hasTable('social_auto_rules')) {
-                Schema::create('social_auto_rules', function (Blueprint $table) {
-                    $table->id();
-                    $table->unsignedBigInteger('user_id')->index();
-                    $table->unsignedBigInteger('social_account_id')->index();
-                    $table->string('name', 160);
-                    $table->string('rule_type', 40)->default('daily_card')->index();
-                    $table->string('media_format', 30)->default('photo_card');
-                    $table->string('schedule_time', 10)->default('08:00');
-                    $table->json('days_of_week')->nullable();
-                    $table->string('district', 60)->default('dhaka');
-                    $table->json('card_modules')->nullable();
-                    $table->string('ai_topic', 60)->nullable();
-                    $table->text('custom_prompt')->nullable();
-                    $table->string('rss_url', 500)->nullable();
-                    $table->string('brand_name', 140)->nullable();
-                    $table->string('theme_color', 20)->default('#0a6b0a');
-                    $table->boolean('add_first_comment_link')->default(true);
-                    $table->boolean('cross_post_instagram')->default(false);
-                    $table->boolean('is_active')->default(true)->index();
-                    $table->timestamp('last_run_at')->nullable();
-                    $table->string('last_status', 40)->nullable();
-                    $table->text('last_message')->nullable();
-                    $table->unsignedInteger('total_posts')->default(0);
-                    $table->timestamps();
-                });
+            try {
+                if (! Schema::hasTable('social_auto_rules')) {
+                    Schema::create('social_auto_rules', function (Blueprint $table) {
+                        $table->id();
+                        $table->unsignedBigInteger('user_id')->index();
+                        $table->unsignedBigInteger('social_account_id')->index();
+                        $table->string('name', 160);
+                        $table->string('rule_type', 40)->default('daily_card')->index();
+                        $table->string('media_format', 30)->default('photo_card');
+                        $table->string('schedule_time', 10)->default('08:00');
+                        $table->json('days_of_week')->nullable();
+                        $table->string('district', 60)->default('dhaka');
+                        $table->json('card_modules')->nullable();
+                        $table->string('ai_topic', 60)->nullable();
+                        $table->text('custom_prompt')->nullable();
+                        $table->string('rss_url', 500)->nullable();
+                        $table->string('brand_name', 140)->nullable();
+                        $table->string('theme_color', 20)->default('#0a6b0a');
+                        $table->boolean('add_first_comment_link')->default(true);
+                        $table->boolean('cross_post_instagram')->default(false);
+                        $table->boolean('is_active')->default(true)->index();
+                        $table->timestamp('last_run_at')->nullable();
+                        $table->string('last_status', 40)->nullable();
+                        $table->text('last_message')->nullable();
+                        $table->unsignedInteger('total_posts')->default(0);
+                        $table->timestamps();
+                    });
+                }
+            } catch (\Throwable) {
             }
-        } catch (\Throwable) {
-        }
 
-        self::syncLegacyBrandDefaults();
+            self::syncLegacyBrandDefaults();
 
             return;
         }
@@ -795,12 +797,57 @@ class DatabaseAutoHealService
                     $table->unsignedBigInteger('user_id')->nullable()->index();
                     $table->string('ip_address', 64)->nullable()->index();
                     $table->string('mode', 32)->default('chat')->index();
+                    $table->string('task', 40)->nullable()->index();
                     $table->text('prompt');
                     $table->text('reply_preview')->nullable();
                     $table->string('engine', 32)->default('local')->index();
                     $table->string('model', 64)->nullable();
                     $table->integer('matched_count')->default(0);
+                    $table->string('status', 24)->default('success')->index();
+                    $table->boolean('fallback_used')->default(false);
+                    $table->unsignedInteger('input_tokens')->default(0);
+                    $table->unsignedInteger('output_tokens')->default(0);
+                    $table->unsignedInteger('total_tokens')->default(0);
+                    $table->decimal('estimated_cost_usd', 10, 6)->default(0);
+                    $table->unsignedInteger('latency_ms')->default(0);
+                    $table->text('error_message')->nullable();
                     $table->timestamps();
+                });
+            } else {
+                Schema::table('ai_chat_logs', function (Blueprint $table) {
+                    if (! Schema::hasColumn('ai_chat_logs', 'task')) {
+                        $table->string('task', 40)->nullable()->index();
+                    }
+                    if (! Schema::hasColumn('ai_chat_logs', 'status')) {
+                        $table->string('status', 24)->default('success')->index();
+                    }
+                    if (! Schema::hasColumn('ai_chat_logs', 'fallback_used')) {
+                        $table->boolean('fallback_used')->default(false);
+                    }
+                    if (! Schema::hasColumn('ai_chat_logs', 'input_tokens')) {
+                        $table->unsignedInteger('input_tokens')->default(0);
+                    }
+                    if (! Schema::hasColumn('ai_chat_logs', 'output_tokens')) {
+                        $table->unsignedInteger('output_tokens')->default(0);
+                    }
+                    if (! Schema::hasColumn('ai_chat_logs', 'total_tokens')) {
+                        $table->unsignedInteger('total_tokens')->default(0);
+                    }
+                    if (! Schema::hasColumn('ai_chat_logs', 'estimated_cost_usd')) {
+                        $table->decimal('estimated_cost_usd', 10, 6)->default(0);
+                    }
+                    if (! Schema::hasColumn('ai_chat_logs', 'latency_ms')) {
+                        $table->unsignedInteger('latency_ms')->default(0);
+                    }
+                    if (! Schema::hasColumn('ai_chat_logs', 'error_message')) {
+                        $table->text('error_message')->nullable();
+                    }
+                });
+            }
+
+            if (Schema::hasTable('users') && ! Schema::hasColumn('users', 'ai_bonus_credits')) {
+                Schema::table('users', function (Blueprint $table) {
+                    $table->unsignedInteger('ai_bonus_credits')->default(0);
                 });
             }
         } catch (\Throwable) {

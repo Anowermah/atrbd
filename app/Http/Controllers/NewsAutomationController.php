@@ -7,6 +7,8 @@ use App\Models\AutoNewsDraft;
 use App\Models\AutoNewsSource;
 use App\Models\PlatformSetting;
 use App\Models\PortalAutomation;
+use App\Services\AiProviderService;
+use App\Services\AiUsageService;
 use App\Services\NewsAutomationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -90,32 +92,138 @@ class NewsAutomationController extends Controller
     /**
      * Generate or shorten Bangla AI voice narration script for Video Studio.
      */
-    public function generateAiScript(Request $request): JsonResponse
+    public function generateAiScript(Request $request, AiUsageService $usageService): JsonResponse
     {
+        if (! (bool) PlatformSetting::get('ai_assistant_enabled', true) || ! (bool) PlatformSetting::get('ai_news_headline_enabled', true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'AI নিউজ স্ক্রিপ্ট জেনারেটর বর্তমানে অ্যাডমিন দ্বারা বন্ধ রাখা হয়েছে।',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'headline' => 'required|string|max:500',
             'mode' => 'nullable|in:expand,shorten',
         ]);
 
+        $quota = $usageService->resolveQuota($request);
+        if ($quota['total_remaining'] <= 0) {
+            return response()->json([
+                'success' => false,
+                'limit_reached' => true,
+                'buy_pack_url' => '/news-card/buy-pack?kind=ai',
+                'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।",
+            ], 429);
+        }
+
         $mode = $validated['mode'] ?? 'expand';
         $headline = trim($validated['headline']);
-        $rewritten = $this->automationService->rewriteWithGemini(
-            $headline,
-            $mode === 'shorten'
-                ? '৩০ থেকে ৫০ শব্দের মধ্যে সংক্ষিপ্ত ও আকর্ষণীয় বাংলা নিউজ রিল ভয়েস স্ক্রিপ্ট লিখুন।'
-                : '৬০ থেকে ১০০ শব্দের মধ্যে সাবলীল বাংলা নিউজ রিল ভয়েস স্ক্রিপ্ট লিখুন।'
-        );
+        $aiService = app(AiProviderService::class);
+        $cfg = $aiService->activeConfig(null, 'news');
 
-        $script = trim(str_replace('[খসড়া তৈরি হয়েছে — প্রকাশের আগে তথ্য যাচাই করে নিন।]', '', $rewritten['body']));
+        $script = '';
+        $res = ['ok' => true, 'provider' => 'local', 'model' => 'smart-local'];
+
+        if ($cfg['configured']) {
+            $prompt = $mode === 'shorten'
+                ? "নিচের সংবাদ শিরোনামের ওপর ৩০ থেকে ৫০ শব্দের মধ্যে একটি সংক্ষিপ্ত, আকর্ষণীয় বাংলা নিউজ রিল ভয়েসওভার স্ক্রিপ্ট লিখুন (শুধু পাঠ করার মতো স্ক্রিপ্ট দিন)।\nশিরোনাম: {$headline}"
+                : "নিচের সংবাদ শিরোনামের ওপর ৬০ থেকে ১০০ শব্দের মধ্যে একটি সাবলীল, প্রফেশনাল বাংলা নিউজ রিল ভয়েসওভার স্ক্রিপ্ট লিখুন (শুধু পাঠ করার মতো স্ক্রিপ্ট দিন)।\nশিরোনাম: {$headline}";
+            $res = $aiService->generateText($prompt, 400, '', 'news');
+            if ($res['ok'] && ! empty($res['text'])) {
+                $script = trim($res['text']);
+            }
+        }
+
         if ($script === '' || $script === $headline) {
+            $res = ['ok' => true, 'provider' => 'local', 'model' => 'smart-local'];
             $script = $mode === 'shorten'
                 ? "ব্রেকিং আপডেট: {$headline}। বিস্তারিত জানতে আমাদের পেজ ফলো করুন।"
                 : "দর্শক, এই মুহূর্তের গুরুত্বপূর্ণ খবর— {$headline}। সাম্প্রতিক এই ঘটনায় দেশজুড়ে ব্যাপক আলোচনা শুরু হয়েছে। বিস্তারিত জানতে আমাদের ওয়েবসাইট ভিজিট করুন এবং কমেন্টে থাকা লিংক দেখুন।";
         }
 
+        $updatedQuota = $usageService->consumeQuota($request);
+        $usageService->logUsage('script', $headline, $script, $res, $request, 'news', 1);
+
         return response()->json([
             'success' => true,
             'script' => $script,
+            'engine' => $res['provider'],
+            'remaining_today' => $updatedQuota['total_remaining'],
+        ]);
+    }
+
+    /**
+     * Synthesize real Bangla AI Voiceover MP3 audio when Cloud TTS is configured (deducts remaining_voices).
+     */
+    public function generateAiVoice(Request $request, AiUsageService $usageService): JsonResponse
+    {
+        $user = Auth::user();
+        if (! $user) {
+            return response()->json([
+                'success' => false,
+                'requires_auth' => true,
+                'message' => 'AI ভয়েস অডিও তৈরি করতে অনুগ্রহ করে লগইন করুন।',
+            ], 401);
+        }
+
+        if (! (bool) PlatformSetting::get('ai_assistant_enabled', true)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'AI সিস্টেম বর্তমানে বন্ধ রাখা হয়েছে।',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'text' => ['required', 'string', 'min:4', 'max:1500'],
+            'voice_preset' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $activeSub = $user->isAdmin() ? null : $user->activeSubscription();
+        if (! $user->isAdmin() && (! $activeSub || (int) $activeSub->remaining_voices <= 0)) {
+            return response()->json([
+                'success' => false,
+                'requires_pack' => true,
+                'buy_pack_url' => route('news-card.buy-pack', ['kind' => 'voice']),
+                'message' => 'আপনার AI ভয়েস ক্রেডিট শেষ অথবা কোনো সক্রিয় প্যাক নেই। bKash দিয়ে AI কণ্ঠ প্যাক কিনুন।',
+            ], 403);
+        }
+
+        $res = app(AiProviderService::class)->synthesizeSpeech(
+            trim($validated['text']),
+            trim((string) ($validated['voice_preset'] ?? ''))
+        );
+
+        $usageService->logUsage(
+            mode: 'voice',
+            prompt: trim($validated['text']),
+            reply: (string) ($res['url'] ?? $res['message']),
+            result: $res,
+            request: $request,
+            task: 'news',
+            matchedCount: $res['ok'] ? 1 : 0,
+        );
+
+        if (! $res['ok'] || empty($res['url'])) {
+            return response()->json([
+                'success' => false,
+                'mode' => 'browser',
+                'message' => $res['message'],
+            ]);
+        }
+
+        $remainingVoices = 9999;
+        if (! $user->isAdmin() && $activeSub) {
+            $activeSub->decrement('remaining_voices');
+            $remainingVoices = (int) $activeSub->fresh()->remaining_voices;
+        }
+
+        return response()->json([
+            'success' => true,
+            'mode' => 'cloud',
+            'audio_url' => $res['url'],
+            'provider' => $res['provider'],
+            'remaining_voices' => $remainingVoices,
+            'message' => $res['message'],
         ]);
     }
 

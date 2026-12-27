@@ -8,6 +8,7 @@ use App\Models\SocialAutoRule;
 use App\Models\SocialScheduledPost;
 use App\Models\UserSubscription;
 use App\Services\AiProviderService;
+use App\Services\AiUsageService;
 use App\Services\BangladeshDailyDataService;
 use App\Services\DatabaseAutoHealService;
 use App\Services\MetaGraphService;
@@ -490,12 +491,28 @@ class SocialAutomationController extends Controller
     /**
      * 1-Click AI Bangla Caption & Hashtags Generator for the Social Composer.
      */
-    public function generateAiCaption(Request $request): JsonResponse
+    public function generateAiCaption(Request $request, AiUsageService $usageService): JsonResponse
     {
+        if (! (bool) PlatformSetting::get('ai_assistant_enabled', true) || ! (bool) PlatformSetting::get('ai_caption_generator_enabled', true)) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'AI ক্যাপশন জেনারেটর বর্তমানে বন্ধ রাখা হয়েছে।',
+            ], 403);
+        }
+
         $validated = $request->validate([
             'topic' => ['required', 'string', 'max:300'],
             'tone' => ['nullable', 'in:engaging,news,islamic,promotional'],
         ]);
+
+        $quota = $usageService->resolveQuota($request);
+        if ($quota['total_remaining'] <= 0) {
+            return response()->json([
+                'ok' => false,
+                'limit_reached' => true,
+                'message' => "আজকের AI লিমিট ({$quota['limit']}টি) শেষ হয়েছে।",
+            ], 429);
+        }
 
         $toneLabels = [
             'engaging' => 'আকর্ষণীয় ও বন্ধুত্বপূর্ণ',
@@ -504,20 +521,36 @@ class SocialAutomationController extends Controller
             'promotional' => 'প্রোমোশনাল ও মার্কেটিং',
         ];
         $tone = $toneLabels[$validated['tone'] ?? 'engaging'] ?? 'আকর্ষণীয়';
+        $topic = trim($validated['topic']);
         $ai = app(AiProviderService::class);
+        $cfg = $ai->activeConfig(null, 'copy');
 
-        if ($ai->activeConfig()['configured']) {
-            $prompt = "Write a clean {$tone} Facebook Page caption in natural Bengali about: \"{$validated['topic']}\".\n"
-                ."Include 2 short engaging paragraphs with tasteful emojis and 4 relevant hashtags at the bottom. Output ONLY the caption.";
-            $res = $ai->generateText($prompt, 350);
-            if ($res['ok'] && ! empty($res['text'])) {
-                return response()->json(['ok' => true, 'caption' => trim($res['text'])]);
+        if ($cfg['configured']) {
+            $prompt = "Write a clean {$tone} Facebook Page caption in natural Bengali about: \"{$topic}\".\n"
+                .'Include 2 short engaging paragraphs with tasteful emojis and 4 relevant hashtags at the bottom. Output ONLY the caption.';
+            $res = $usageService->rememberResponse(
+                'social_caption',
+                $cfg['provider'].'|'.$cfg['model']."|{$tone}|{$topic}",
+                fn (): array => $ai->generateText($prompt, 350, '', 'copy'),
+                15
+            );
+            if (! empty($res['ok']) && ! empty($res['text'])) {
+                $caption = trim((string) $res['text']);
+                $usageService->consumeQuota($request);
+                $usageService->logUsage('social_caption', $topic, $caption, $res, $request, 'copy', 1);
+
+                return response()->json(['ok' => true, 'caption' => $caption, 'engine' => $res['provider']]);
             }
         }
 
+        $fallbackCaption = "✨ {$topic}\n\nআপনার মতামত কমেন্টে জানান এবং পোস্টটি বন্ধুদের সাথে শেয়ার করুন!\n\n#ATRBD #Bangladesh #PhotoCard #DailyUpdate";
+        $usageService->consumeQuota($request);
+        $usageService->logUsage('social_caption', $topic, $fallbackCaption, ['ok' => true, 'provider' => 'local', 'model' => 'smart-local'], $request, 'copy', 1);
+
         return response()->json([
             'ok' => true,
-            'caption' => "✨ {$validated['topic']}\n\nআপনার মতামত কমেন্টে জানান এবং পোস্টটি বন্ধুদের সাথে শেয়ার করুন!\n\n#ATRBD #Bangladesh #PhotoCard #DailyUpdate",
+            'caption' => $fallbackCaption,
+            'engine' => 'local',
         ]);
     }
 

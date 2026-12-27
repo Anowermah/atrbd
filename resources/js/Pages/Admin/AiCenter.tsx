@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import React, { useState } from 'react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
     Sparkles,
@@ -17,17 +17,32 @@ import {
     ExternalLink,
     Activity,
     KeyRound,
+    RefreshCw,
+    Download,
+    Volume2,
+    Image as ImageIcon,
+    Route,
+    Coins,
+    Clock,
 } from 'lucide-react';
 
 type AiProviderId = 'gemini' | 'openai' | 'groq' | 'openrouter' | 'deepseek' | 'claude' | 'custom' | 'local';
+type RoutingChoice = 'default' | AiProviderId;
 
 interface AiLogItem {
     id: number;
     mode: string;
+    task?: string;
     prompt: string;
     reply_preview?: string;
     engine: string;
     model?: string;
+    status?: string;
+    fallback_used?: boolean;
+    total_tokens?: number;
+    estimated_cost_usd?: number;
+    latency_ms?: number;
+    error_message?: string | null;
     matched_count: number;
     ip_address?: string;
     user?: { name: string; email: string } | null;
@@ -43,8 +58,27 @@ interface AiCenterProps {
         localRequests: number;
         captionRequests: number;
         headlineRequests: number;
+        totalTokens?: number;
+        todayTokens?: number;
+        totalCostUsd?: number;
+        avgLatencyMs?: number;
+        fallbackCount?: number;
+        failedCount?: number;
     };
+    providerBreakdown?: { engine: string; count: number; tokens: number; cost: number }[];
     logs: AiLogItem[];
+    logPagination?: {
+        current_page: number;
+        last_page: number;
+        total: number;
+        links: { url: string | null; label: string; active: boolean }[];
+    } | null;
+    logFilters?: {
+        mode?: string;
+        engine?: string;
+        status?: string;
+        q?: string;
+    };
     providerStatus: Record<string, { has_key: boolean; masked_key: string }>;
     activeEngine: {
         provider: string;
@@ -55,6 +89,9 @@ interface AiCenterProps {
     aiConfig: {
         ai_provider: AiProviderId;
         ai_fallback_provider?: string;
+        ai_task_routing?: { chat: RoutingChoice; copy: RoutingChoice; news: RoutingChoice };
+        ai_response_cache_enabled?: boolean;
+        ai_log_retention_days?: number;
         ai_assistant_enabled: boolean;
         ai_chat_widget_enabled: boolean;
         ai_studio_page_enabled: boolean;
@@ -62,6 +99,11 @@ interface AiCenterProps {
         ai_news_headline_enabled: boolean;
         enable_ai_bg_removal: boolean;
         ai_auto_center_enabled: boolean;
+        ai_image_generation_enabled?: boolean;
+        ai_tts_provider?: string;
+        ai_tts_model?: string;
+        ai_tts_voice?: string;
+        ai_tts_custom_url?: string;
         gemini_model: string;
         openai_model: string;
         groq_model: string;
@@ -108,11 +150,10 @@ const PROVIDER_CARDS: {
         keyPlaceholder: 'AIzaSy...',
         getKeyUrl: 'https://aistudio.google.com/apikey',
         modelPresets: [
-            { id: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite (সর্বশেষ ও প্রস্তাবিত ★)' },
-            { id: 'gemini-3.5-flash', label: 'gemini-3.5-flash (দ্রুত ও শক্তিশালী)' },
-            { id: 'gemini-3.5-pro', label: 'gemini-3.5-pro (সবচেয়ে বুদ্ধিমান)' },
-            { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (পুরোনো অ্যাকাউন্ট)' },
-            { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro (পুরোনো অ্যাকাউন্ট)' },
+            { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (দ্রুত ও সাশ্রয়ী ★)' },
+            { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (স্মার্ট ও স্ট্যান্ডার্ড)' },
+            { id: 'gemini-2.5-pro', label: 'gemini-2.5-pro (প্রিমিয়াম রিজনিং)' },
+            { id: 'gemini-2.0-flash', label: 'gemini-2.0-flash (স্টেবল)' },
         ],
     },
     {
@@ -209,14 +250,36 @@ const PROVIDER_CARDS: {
     },
 ];
 
-export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatus = {}, activeEngine, aiConfig }: AiCenterProps) {
-    const [activeTab, setActiveTab] = useState<'controls' | 'knowledge' | 'logs'>('controls');
-    const [logSearch, setLogSearch] = useState('');
+export default function AiCenter({
+    isSuperAdmin,
+    stats,
+    providerBreakdown = [],
+    logs = [],
+    logPagination = null,
+    logFilters = {},
+    providerStatus = {},
+    activeEngine,
+    aiConfig,
+}: AiCenterProps) {
+    const initialTab: 'controls' | 'knowledge' | 'logs' =
+        logFilters.mode || logFilters.engine || logFilters.status || logFilters.q ? 'logs' : 'controls';
+    const [activeTab, setActiveTab] = useState<'controls' | 'knowledge' | 'logs'>(initialTab);
+    const [logSearch, setLogSearch] = useState(logFilters.q || '');
+    const [filterMode, setFilterMode] = useState(logFilters.mode || '');
+    const [filterEngine, setFilterEngine] = useState(logFilters.engine || '');
+    const [filterStatus, setFilterStatus] = useState(logFilters.status || '');
+
     const [testingApi, setTestingApi] = useState(false);
+    const [fetchingModels, setFetchingModels] = useState(false);
+    const [liveModelsMap, setLiveModelsMap] = useState<Record<string, string[]>>({});
+    const [liveModelsMsg, setLiveModelsMsg] = useState<string | null>(null);
 
     const form = useForm({
         ai_provider: (aiConfig.ai_provider || 'gemini') as AiProviderId,
         ai_fallback_provider: aiConfig.ai_fallback_provider || 'none',
+        ai_task_routing: aiConfig.ai_task_routing || { chat: 'default', copy: 'default', news: 'default' },
+        ai_response_cache_enabled: aiConfig.ai_response_cache_enabled ?? true,
+        ai_log_retention_days: aiConfig.ai_log_retention_days ?? 60,
         ai_assistant_enabled: aiConfig.ai_assistant_enabled,
         ai_chat_widget_enabled: aiConfig.ai_chat_widget_enabled,
         ai_studio_page_enabled: aiConfig.ai_studio_page_enabled,
@@ -224,6 +287,12 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
         ai_news_headline_enabled: aiConfig.ai_news_headline_enabled,
         enable_ai_bg_removal: aiConfig.enable_ai_bg_removal,
         ai_auto_center_enabled: aiConfig.ai_auto_center_enabled,
+        ai_image_generation_enabled: aiConfig.ai_image_generation_enabled ?? false,
+        ai_tts_provider: aiConfig.ai_tts_provider || 'auto',
+        ai_tts_api_key: '',
+        ai_tts_model: aiConfig.ai_tts_model || 'tts-1',
+        ai_tts_voice: aiConfig.ai_tts_voice || 'nova',
+        ai_tts_custom_url: aiConfig.ai_tts_custom_url || '',
         gemini_api_key: '',
         openai_api_key: '',
         groq_api_key: '',
@@ -232,7 +301,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
         claude_api_key: '',
         ai_custom_api_key: '',
         clear_active_key: false,
-        gemini_model: aiConfig.gemini_model || 'gemini-3.5-flash-lite',
+        gemini_model: aiConfig.gemini_model || 'gemini-2.5-flash-lite',
         openai_model: aiConfig.openai_model || 'gpt-4o-mini',
         groq_model: aiConfig.groq_model || 'llama-3.3-70b-versatile',
         openrouter_model: aiConfig.openrouter_model || 'meta-llama/llama-3.3-70b-instruct:free',
@@ -255,19 +324,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
 
     const selectedProviderMeta = PROVIDER_CARDS.find((p) => p.id === form.data.ai_provider) || PROVIDER_CARDS[0];
     const selectedStatus = providerStatus[form.data.ai_provider] || { has_key: false, masked_key: '' };
-
-    const filteredLogs = useMemo(() => {
-        const q = logSearch.trim().toLowerCase();
-        if (!q) return logs;
-        return logs.filter(
-            (l) =>
-                l.prompt.toLowerCase().includes(q) ||
-                (l.reply_preview || '').toLowerCase().includes(q) ||
-                (l.user?.name || '').toLowerCase().includes(q) ||
-                l.mode.toLowerCase().includes(q) ||
-                l.engine.toLowerCase().includes(q)
-        );
-    }, [logs, logSearch]);
+    const discoveredModels = liveModelsMap[form.data.ai_provider] || [];
 
     const handleSave = (e: React.FormEvent) => {
         e.preventDefault();
@@ -283,6 +340,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                     deepseek_api_key: '',
                     claude_api_key: '',
                     ai_custom_api_key: '',
+                    ai_tts_api_key: '',
                     clear_active_key: false,
                 });
             },
@@ -318,6 +376,57 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
         );
     };
 
+    const handleFetchLiveModels = async () => {
+        setFetchingModels(true);
+        setLiveModelsMsg(null);
+        try {
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch('/admin/ai/models', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({
+                    ai_provider: form.data.ai_provider,
+                    gemini_api_key: form.data.gemini_api_key,
+                    openai_api_key: form.data.openai_api_key,
+                    groq_api_key: form.data.groq_api_key,
+                    openrouter_api_key: form.data.openrouter_api_key,
+                    deepseek_api_key: form.data.deepseek_api_key,
+                    claude_api_key: form.data.claude_api_key,
+                    ai_custom_api_key: form.data.ai_custom_api_key,
+                    ai_custom_base_url: form.data.ai_custom_base_url,
+                }),
+            });
+            const data = await res.json().catch(() => null);
+            if (data?.ok && Array.isArray(data.models)) {
+                setLiveModelsMap((prev) => ({ ...prev, [form.data.ai_provider]: data.models }));
+                setLiveModelsMsg(data.message || `${data.models.length}টি মডেল লোড হয়েছে`);
+            } else {
+                setLiveModelsMsg(data?.message || 'মডেল তালিকা লোড করা যায়নি');
+            }
+        } catch {
+            setLiveModelsMsg('মডেল তালিকা লোড করতে সংযোগ সমস্যা হয়েছে');
+        } finally {
+            setFetchingModels(false);
+        }
+    };
+
+    const applyLogFilters = (next?: { q?: string; mode?: string; engine?: string; status?: string }) => {
+        const params: Record<string, string> = {};
+        const qVal = next?.q ?? logSearch;
+        const mVal = next?.mode ?? filterMode;
+        const eVal = next?.engine ?? filterEngine;
+        const sVal = next?.status ?? filterStatus;
+        if (qVal.trim()) params.q = qVal.trim();
+        if (mVal) params.mode = mVal;
+        if (eVal) params.engine = eVal;
+        if (sVal) params.status = sVal;
+        router.get('/admin/ai', params, { preserveState: true, preserveScroll: true });
+    };
+
     const featureSwitches: {
         key:
             | 'ai_assistant_enabled'
@@ -326,7 +435,9 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
             | 'ai_caption_generator_enabled'
             | 'ai_news_headline_enabled'
             | 'enable_ai_bg_removal'
-            | 'ai_auto_center_enabled';
+            | 'ai_auto_center_enabled'
+            | 'ai_response_cache_enabled'
+            | 'ai_image_generation_enabled';
         title: string;
         desc: string;
     }[] = [
@@ -352,25 +463,35 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
         },
         {
             key: 'ai_news_headline_enabled',
-            title: 'নিউজ কার্ড হেডলাইন AI রাইটার',
-            desc: 'খবরের মূল অংশ থেকে ২ লাইনের আকর্ষণীয় নিউজ কার্ড শিরোনাম ও সাবটাইটেল তৈরি।',
+            title: 'নিউজ কার্ড হেডলাইন ও স্ক্রিপ্ট AI',
+            desc: 'খবরের মূল অংশ থেকে শিরোনাম, সাবটাইটেল ও রিল ভিডিওর ভয়েস স্ক্রিপ্ট তৈরি।',
         },
         {
             key: 'enable_ai_bg_removal',
-            title: 'AI ব্যাকগ্রাউন্ড রিমুভার (WASM)',
-            desc: 'ফটো এডিটর ও ব্যাকগ্রাউন্ড রিমুভার টুলে ১-ক্লিক ব্যাকগ্রাউন্ড মুছে ফেলার সুবিধা।',
+            title: 'AI ব্যাকগ্রাউন্ড রিমুভার ও স্টুডিও (WASM)',
+            desc: 'ফটো এডিটর ও ব্যাকগ্রাউন্ড রিমুভার টুলে ১-ক্লিক ব্যাকগ্রাউন্ড মুছে ফেলা ও সিন ব্যাকড্রপ।',
         },
         {
             key: 'ai_auto_center_enabled',
-            title: 'AI অটো-সেন্টার ও স্মার্ট ফ্রেম ফিটিং',
-            desc: 'আপলোড করা ছবি ফ্রেমের সঠিক জায়গায় স্বয়ংক্রিয়ভাবে বসিয়ে দেবে।',
+            title: 'AI অটো-সেন্টার ও ফেস ফ্রেম ফিটিং',
+            desc: 'ছবি আপলোডের সময় স্বয়ংক্রিয়ভাবে মুখ/বিষয়বস্তু শনাক্ত করে ফ্রেমের স্লটে বসাবে।',
+        },
+        {
+            key: 'ai_response_cache_enabled',
+            title: 'স্মার্ট প্রম্পট ক্যাশিং (খরচ কমান)',
+            desc: 'একই ক্যাপশন/হেডলাইন বা সাধারণ প্রশ্ন বারবার এলে ক্যাশ থেকে $0 খরচে উত্তর দেবে।',
+        },
+        {
+            key: 'ai_image_generation_enabled',
+            title: 'ক্লাউড AI ব্যাকড্রপ ইমেজ জেনারেটর',
+            desc: 'OpenAI/Gemini কী ব্যবহার করে প্রম্পট থেকে রিমুভ-বিজি স্টুডিও ব্যাকগ্রাউন্ড তৈরি চালু করুন।',
         },
     ];
 
     return (
         <AdminLayout
             title="ATRBD AI কন্ট্রোল সেন্টার"
-            subtitle="Gemini, ChatGPT, Groq, OpenRouter, DeepSeek, Claude বা কাস্টম AI — সবকিছু এক জায়গা থেকে নিয়ন্ত্রণ করুন"
+            subtitle="মাল্টি-প্রোভাইডার রাউটিং, কস্ট ও টোকেন অ্যানালিটিক্স, লাইভ মডেল লিস্ট এবং ক্লাউড TTS/ব্যাকড্রপ ম্যানেজার"
         >
             <Head title="AI কন্ট্রোল সেন্টার — সুপার অ্যাডমিন" />
 
@@ -385,15 +506,15 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                             </span>
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 border border-white/25">
                                 <Cpu className="w-3.5 h-3.5 text-amber-300" />
-                                সক্রিয় ইঞ্জিন: {activeEngine?.configured ? `${activeEngine.name} (${activeEngine.model})` : 'ফ্রি লোকাল স্মার্ট ইঞ্জিন'}
+                                প্রাইমারি ইঞ্জিন: {activeEngine?.configured ? `${activeEngine.name} (${activeEngine.model})` : 'ফ্রি লোকাল স্মার্ট ইঞ্জিন'}
                             </span>
                         </div>
                         <h2 className="text-xl font-black flex items-center gap-2">
                             <Sparkles className="w-5 h-5 text-amber-300" />
-                            <span>{aiConfig.ai_bot_name_bn} — মাল্টি-প্রোভাইডার AI ম্যানেজার</span>
+                            <span>{aiConfig.ai_bot_name_bn} — এন্টারপ্রাইজ AI ম্যানেজার</span>
                         </h2>
-                        <p className="text-xs text-emerald-100 max-w-2xl">
-                            মোট রিকোয়েস্ট: <strong>{stats.totalRequests.toLocaleString()}</strong> · আজকে: <strong>{stats.todayRequests.toLocaleString()}</strong> · API উত্তর: <strong>{stats.apiRequests}</strong> · ক্যাপশন: <strong>{stats.captionRequests}</strong> · হেডলাইন: <strong>{stats.headlineRequests}</strong>
+                        <p className="text-xs text-emerald-100 max-w-3xl">
+                            মোট রিকোয়েস্ট: <strong>{stats.totalRequests.toLocaleString()}</strong> · আজকে: <strong>{stats.todayRequests.toLocaleString()}</strong> · মোট টোকেন: <strong>{(stats.totalTokens || 0).toLocaleString()}</strong> · আনুমানিক খরচ: <strong>${(stats.totalCostUsd || 0).toFixed(4)}</strong> · গড় গতি: <strong>{stats.avgLatencyMs || 0}ms</strong>
                         </p>
                     </div>
 
@@ -423,9 +544,9 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                 <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-2 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap gap-1">
                         {([
-                            { id: 'controls', label: 'AI প্রোভাইডার ও ফিচার সুইচ', icon: Sliders },
+                            { id: 'controls', label: 'প্রোভাইডার, রাউটিং ও TTS', icon: Sliders },
                             { id: 'knowledge', label: 'বট পরিচয়, প্রম্পট ও নলেজ বেস', icon: BookOpen },
-                            { id: 'logs', label: `ব্যবহার রিপোর্ট ও লগ (${logs.length})`, icon: History },
+                            { id: 'logs', label: `কস্ট, অ্যানালিটিক্স ও লগ (${logPagination?.total ?? logs.length})`, icon: History },
                         ] as const).map((t) => {
                             const Icon = t.icon;
                             const active = activeTab === t.id;
@@ -475,10 +596,10 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <div>
                                             <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                                                <Cpu className="w-4 h-4 text-brand-600" /> অ্যাক্টিভ AI প্রোভাইডার নির্বাচন করুন (১ ক্লিকে সুইচ)
+                                                <Cpu className="w-4 h-4 text-brand-600" /> অ্যাক্টিভ AI প্রোভাইডার নির্বাচন করুন
                                             </h3>
                                             <p className="text-xs text-slate-500 mt-0.5">
-                                                যেকোনো প্রোভাইডার বেছে নিয়ে API Key ও Model সেভ করলেই চ্যাটবট, স্টুডিও, ক্যাপশন, হেডলাইন ও নিউজ অটোমেশন ওই AI দিয়ে চলবে।
+                                                যেকোনো প্রোভাইডার বেছে নিয়ে API Key ও Model সেভ করুন; নিচের টাস্ক রাউটিং দিয়ে ভিন্ন ভিন্ন কাজে আলাদা AI-ও চালানো যাবে।
                                             </p>
                                         </div>
                                         <button
@@ -504,6 +625,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                                     onClick={() => {
                                                         form.setData('ai_provider', card.id);
                                                         form.setData('clear_active_key', false);
+                                                        setLiveModelsMsg(null);
                                                     }}
                                                     className={`text-left p-3.5 rounded-2xl border transition-all space-y-1 ${
                                                         selected
@@ -545,18 +667,35 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                                     <KeyRound className="w-4 h-4 text-brand-600" />
                                                     <span>{selectedProviderMeta.title} কনফিগারেশন</span>
                                                 </div>
-                                                {selectedProviderMeta.getKeyUrl && (
-                                                    <a
-                                                        href={selectedProviderMeta.getKeyUrl}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                        className="text-[11px] font-extrabold text-brand-700 hover:underline inline-flex items-center gap-1"
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={handleFetchLiveModels}
+                                                        disabled={fetchingModels}
+                                                        className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white hover:bg-emerald-50 text-brand-700 border border-emerald-200 text-[11px] font-extrabold"
                                                     >
-                                                        <span>API Key সংগ্রহ করুন</span>
-                                                        <ExternalLink className="w-3 h-3" />
-                                                    </a>
-                                                )}
+                                                        <RefreshCw className={`w-3 h-3 ${fetchingModels ? 'animate-spin' : ''}`} />
+                                                        <span>{fetchingModels ? 'লোড হচ্ছে...' : 'মডেল তালিকা রিফ্রেশ'}</span>
+                                                    </button>
+                                                    {selectedProviderMeta.getKeyUrl && (
+                                                        <a
+                                                            href={selectedProviderMeta.getKeyUrl}
+                                                            target="_blank"
+                                                            rel="noreferrer"
+                                                            className="text-[11px] font-extrabold text-brand-700 hover:underline inline-flex items-center gap-1"
+                                                        >
+                                                            <span>API Key সংগ্রহ</span>
+                                                            <ExternalLink className="w-3 h-3" />
+                                                        </a>
+                                                    )}
+                                                </div>
                                             </div>
+
+                                            {liveModelsMsg && (
+                                                <div className="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-[11px] font-bold text-slate-700">
+                                                    {liveModelsMsg}
+                                                </div>
+                                            )}
 
                                             {form.data.ai_provider === 'custom' && (
                                                 <div>
@@ -613,42 +752,35 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                                         <label className="block font-extrabold text-slate-700 mb-1">
                                                             মডেল (Model ID)
                                                         </label>
-                                                        {selectedProviderMeta.modelPresets ? (
-                                                            <div className="space-y-1.5">
-                                                                <select
-                                                                    value={
-                                                                        selectedProviderMeta.modelPresets.some(
-                                                                            (m) => m.id === form.data[selectedProviderMeta.modelField!]
-                                                                        )
-                                                                            ? form.data[selectedProviderMeta.modelField!]
-                                                                            : '__custom__'
+                                                        <div className="space-y-1.5">
+                                                            <select
+                                                                value={
+                                                                    (discoveredModels.length > 0
+                                                                        ? discoveredModels.includes(form.data[selectedProviderMeta.modelField!])
+                                                                        : selectedProviderMeta.modelPresets?.some((m) => m.id === form.data[selectedProviderMeta.modelField!]))
+                                                                        ? form.data[selectedProviderMeta.modelField!]
+                                                                        : '__custom__'
+                                                                }
+                                                                onChange={(e) => {
+                                                                    if (e.target.value !== '__custom__' && selectedProviderMeta.modelField) {
+                                                                        form.setData(selectedProviderMeta.modelField, e.target.value);
                                                                     }
-                                                                    onChange={(e) => {
-                                                                        if (e.target.value !== '__custom__' && selectedProviderMeta.modelField) {
-                                                                            form.setData(selectedProviderMeta.modelField, e.target.value);
-                                                                        }
-                                                                    }}
-                                                                    className="w-full rounded-2xl border-slate-200 text-xs font-bold bg-white"
-                                                                >
-                                                                    {selectedProviderMeta.modelPresets.map((m) => (
-                                                                        <option key={m.id} value={m.id}>
-                                                                            {m.label}
-                                                                        </option>
-                                                                    ))}
-                                                                    <option value="__custom__">কাস্টম মডেল নাম নিচে লিখুন...</option>
-                                                                </select>
-                                                                <input
-                                                                    type="text"
-                                                                    value={form.data[selectedProviderMeta.modelField]}
-                                                                    onChange={(e) =>
-                                                                        selectedProviderMeta.modelField &&
-                                                                        form.setData(selectedProviderMeta.modelField, e.target.value)
-                                                                    }
-                                                                    placeholder="অথবা যেকোনো নতুন Model ID লিখুন..."
-                                                                    className="w-full rounded-xl border-slate-200 font-mono text-[11px] bg-white"
-                                                                />
-                                                            </div>
-                                                        ) : (
+                                                                }}
+                                                                className="w-full rounded-2xl border-slate-200 text-xs font-bold bg-white"
+                                                            >
+                                                                {discoveredModels.length > 0
+                                                                    ? discoveredModels.map((id) => (
+                                                                          <option key={id} value={id}>
+                                                                              {id} (লাইভ API)
+                                                                          </option>
+                                                                      ))
+                                                                    : (selectedProviderMeta.modelPresets || []).map((m) => (
+                                                                          <option key={m.id} value={m.id}>
+                                                                              {m.label}
+                                                                          </option>
+                                                                      ))}
+                                                                <option value="__custom__">কাস্টম মডেল নাম নিচে লিখুন...</option>
+                                                            </select>
                                                             <input
                                                                 type="text"
                                                                 value={form.data[selectedProviderMeta.modelField]}
@@ -656,10 +788,10 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                                                     selectedProviderMeta.modelField &&
                                                                     form.setData(selectedProviderMeta.modelField, e.target.value)
                                                                 }
-                                                                placeholder="যেমন: gpt-4o-mini বা llama-3.3-70b"
-                                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs bg-white"
+                                                                placeholder="অথবা যেকোনো নতুন Model ID লিখুন..."
+                                                                className="w-full rounded-xl border-slate-200 font-mono text-[11px] bg-white"
                                                             />
-                                                        )}
+                                                        </div>
                                                     </div>
                                                 )}
                                             </div>
@@ -691,10 +823,46 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                         </select>
                                     </div>
 
-                                    {/* Temperature, Tokens & Daily Rate Limits */}
-                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs pt-2 border-t border-emerald-50">
+                                    {/* Per-Task Model Routing */}
+                                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                                        <div className="flex items-center gap-2 text-xs font-black text-slate-900">
+                                            <Route className="w-4 h-4 text-brand-600" />
+                                            <span>কাজ অনুযায়ী স্মার্ট প্রোভাইডার রাউটিং (ঐচ্ছিক)</span>
+                                        </div>
+                                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                                            {([
+                                                { id: 'chat', label: 'চ্যাট ও সার্চ সহকারী (Chat)' },
+                                                { id: 'copy', label: 'ক্যাপশন, পোস্টার ও কো-পাইলট (Copy)' },
+                                                { id: 'news', label: 'নিউজ হেডলাইন, রিল স্ক্রিপ্ট ও অটো-নিউজ (News)' },
+                                            ] as const).map((taskItem) => (
+                                                <div key={taskItem.id} className="bg-white p-3 rounded-xl border border-slate-200">
+                                                    <label className="block font-bold text-slate-700 mb-1.5 text-[11px]">{taskItem.label}</label>
+                                                    <select
+                                                        value={form.data.ai_task_routing[taskItem.id] || 'default'}
+                                                        onChange={(e) =>
+                                                            form.setData('ai_task_routing', {
+                                                                ...form.data.ai_task_routing,
+                                                                [taskItem.id]: e.target.value as RoutingChoice,
+                                                            })
+                                                        }
+                                                        className="w-full rounded-xl border-slate-200 text-xs font-bold"
+                                                    >
+                                                        <option value="default">প্রাইমারি প্রোভাইডার অনুসরণ করবে</option>
+                                                        {PROVIDER_CARDS.map((p) => (
+                                                            <option key={p.id} value={p.id}>
+                                                                {p.title} {p.id !== 'local' && !providerStatus[p.id]?.has_key ? '(Key প্রয়োজন)' : ''}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Temperature, Tokens, Daily Limits & Retention */}
+                                    <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs pt-2 border-t border-emerald-50">
                                         <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">ক্রিয়েটিভিটি (Temperature)</label>
+                                            <label className="block font-extrabold text-slate-700 mb-1">ক্রিয়েটিভিটি (Temp)</label>
                                             <input
                                                 type="number"
                                                 step="0.1"
@@ -706,7 +874,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                             />
                                         </div>
                                         <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">সর্বোচ্চ উত্তর (Max Tokens)</label>
+                                            <label className="block font-extrabold text-slate-700 mb-1">Max Tokens</label>
                                             <input
                                                 type="number"
                                                 min={100}
@@ -717,7 +885,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                             />
                                         </div>
                                         <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">ফ্রি ইউজার দৈনিক লিমিট</label>
+                                            <label className="block font-extrabold text-slate-700 mb-1">ফ্রি দৈনিক লিমিট</label>
                                             <input
                                                 type="number"
                                                 min={5}
@@ -728,7 +896,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                             />
                                         </div>
                                         <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">প্রো (PRO) দৈনিক লিমিট</label>
+                                            <label className="block font-extrabold text-slate-700 mb-1">PRO দৈনিক লিমিট</label>
                                             <input
                                                 type="number"
                                                 min={10}
@@ -738,15 +906,98 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                                 className="w-full rounded-2xl border-slate-200 text-xs font-bold"
                                             />
                                         </div>
+                                        <div>
+                                            <label className="block font-extrabold text-slate-700 mb-1">লগ সংরক্ষণ (দিন)</label>
+                                            <input
+                                                type="number"
+                                                min={7}
+                                                max={365}
+                                                value={form.data.ai_log_retention_days}
+                                                onChange={(e) => form.setData('ai_log_retention_days', Number(e.target.value))}
+                                                className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                            />
+                                        </div>
                                     </div>
                                 </div>
 
-                                {/* 2. 7 Master AI Switches */}
+                                {/* 2. CLOUD VOICE (TTS) & IMAGE STUDIO CONFIG */}
+                                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-4 text-xs">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                            <Volume2 className="w-4 h-4 text-brand-600" /> নিউজ রিল ক্লাউড বাংলা AI ভয়েস (TTS) কনফিগারেশন
+                                        </h3>
+                                        <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                            অটো মোড: OpenAI কী থাকলে স্বয়ংক্রিয়ভাবে চলবে
+                                        </span>
+                                    </div>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                                        <div>
+                                            <label className="block font-extrabold text-slate-700 mb-1">TTS প্রোভাইডার</label>
+                                            <select
+                                                value={form.data.ai_tts_provider}
+                                                onChange={(e) => form.setData('ai_tts_provider', e.target.value)}
+                                                className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                            >
+                                                <option value="auto">অটো (OpenAI/Custom থাকলে MP3)</option>
+                                                <option value="openai">OpenAI TTS (tts-1)</option>
+                                                <option value="elevenlabs">ElevenLabs Multilingual</option>
+                                                <option value="custom">Custom TTS API</option>
+                                                <option value="browser">শুধু ব্রাউজার প্রিভিউ (০ খরচ)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label className="block font-extrabold text-slate-700 mb-1">
+                                                TTS API Key {providerStatus.tts?.has_key ? `(${providerStatus.tts.masked_key})` : '(ঐচ্ছিক)'}
+                                            </label>
+                                            <input
+                                                type="password"
+                                                value={form.data.ai_tts_api_key}
+                                                onChange={(e) => form.setData('ai_tts_api_key', e.target.value)}
+                                                placeholder={providerStatus.tts?.has_key ? 'পরিবর্তন করতে লিখুন...' : 'ফাঁকা থাকলে OpenAI Key নেবে'}
+                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block font-extrabold text-slate-700 mb-1">TTS মডেল</label>
+                                            <input
+                                                type="text"
+                                                value={form.data.ai_tts_model}
+                                                onChange={(e) => form.setData('ai_tts_model', e.target.value)}
+                                                placeholder="tts-1 বা eleven_multilingual_v2"
+                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
+                                            />
+                                        </div>
+                                        <div>
+                                            <label className="block font-extrabold text-slate-700 mb-1">ভয়েস / Voice ID</label>
+                                            <input
+                                                type="text"
+                                                value={form.data.ai_tts_voice}
+                                                onChange={(e) => form.setData('ai_tts_voice', e.target.value)}
+                                                placeholder="nova, onyx, বা ElevenLabs ID"
+                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
+                                            />
+                                        </div>
+                                    </div>
+                                    {form.data.ai_tts_provider === 'custom' && (
+                                        <div>
+                                            <label className="block font-extrabold text-slate-700 mb-1">Custom TTS Endpoint URL</label>
+                                            <input
+                                                type="url"
+                                                value={form.data.ai_tts_custom_url}
+                                                onChange={(e) => form.setData('ai_tts_custom_url', e.target.value)}
+                                                placeholder="https://api.example.com/v1/audio/speech"
+                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+
+                                {/* 3. MASTER AI SWITCHES */}
                                 <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-4">
                                     <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                                         <Sliders className="w-4 h-4 text-brand-600" /> সব AI মডিউল সুইচ (১ ক্লিকে কন্ট্রোল)
                                     </h3>
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                                         {featureSwitches.map((sw) => {
                                             const enabled = Boolean(form.data[sw.key]);
                                             return (
@@ -788,6 +1039,10 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                 <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
                                     <Bot className="w-4 h-4 text-brand-600" /> বটের পরিচয়, সিস্টেম প্রম্পট ও সাইট নলেজ বেস
                                 </h3>
+
+                                <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-emerald-900 text-[11px] font-semibold">
+                                    ✓ <strong>ডায়নামিক লাইভ কনটেক্সট সক্রিয়:</strong> সাইটের বর্তমান PRO প্যাকেজের দাম, bKash/পেমেন্ট স্ট্যাটাস ও জনপ্রিয় ফ্রেম ক্যাটাগরিগুলো ডাটাবেজ থেকে স্বয়ংক্রিয়ভাবে AI-এর প্রম্পটে যুক্ত হয়। নিচে অতিরিক্ত নিয়মাবলি বা FAQ লিখে দিন।
+                                </div>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
@@ -852,7 +1107,7 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
 
                                 <div>
                                     <label className="block font-extrabold text-slate-700 mb-1">
-                                        সাইট নলেজ বেস / FAQ (প্যাকেজ দাম, বিকাশ, সাপোর্ট, ক্রিয়েটর নিয়ম — এআই এগুলো পড়ে উত্তর দেবে)
+                                        সাইট নলেজ বেস / অতিরিক্ত FAQ (সর্বোচ্চ ৫০০০ অক্ষর)
                                     </label>
                                     <textarea
                                         rows={6}
@@ -877,60 +1132,130 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                     </form>
                 )}
 
-                {/* TAB 3: USAGE ANALYTICS & LIVE LOGS */}
+                {/* TAB 3: USAGE ANALYTICS, COST & FILTERABLE LOGS */}
                 {activeTab === 'logs' && (
                     <div className="space-y-5">
                         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
                             {[
-                                { label: 'মোট AI রিকোয়েস্ট', val: stats.totalRequests, sub: `আজকে ${stats.todayRequests}টি` },
-                                { label: 'এক্সটার্নাল AI উত্তর', val: stats.apiRequests, sub: `লোকাল ফলব্যাক ${stats.localRequests}টি` },
-                                { label: 'ক্যাপশন জেনারেট', val: stats.captionRequests, sub: 'বাংলা/ইংরেজি ক্যাপশন' },
-                                { label: 'নিউজ হেডলাইন AI', val: stats.headlineRequests, sub: 'নিউজ কার্ড শিরোনাম' },
+                                { label: 'মোট AI রিকোয়েস্ট', val: stats.totalRequests.toLocaleString(), sub: `আজকে ${stats.todayRequests}টি · API ${stats.apiRequests}` },
+                                { label: 'মোট টোকেন ব্যবহার', val: (stats.totalTokens || 0).toLocaleString(), sub: `আজকে ${(stats.todayTokens || 0).toLocaleString()} টোকেন` },
+                                { label: 'আনুমানিক খরচ (USD)', val: `$${(stats.totalCostUsd || 0).toFixed(4)}`, sub: `গড় গতি: ${stats.avgLatencyMs || 0} ms` },
+                                { label: 'ফেইলওভার ও ত্রুটি', val: `${stats.fallbackCount || 0} / ${stats.failedCount || 0}`, sub: `ফেইলওভার ${stats.fallbackCount || 0} · ব্যর্থ ${stats.failedCount || 0}` },
                             ].map((card) => (
                                 <div key={card.label} className="bg-white rounded-[20px] border border-emerald-100 shadow-card p-4">
                                     <div className="text-[11px] font-bold text-slate-500">{card.label}</div>
-                                    <div className="text-2xl font-black text-slate-900 mt-1">{card.val.toLocaleString()}</div>
+                                    <div className="text-2xl font-black text-slate-900 mt-1">{card.val}</div>
                                     <div className="text-[10px] font-semibold text-brand-700 mt-0.5">{card.sub}</div>
                                 </div>
                             ))}
                         </div>
 
+                        {providerBreakdown.length > 0 && (
+                            <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-4 flex flex-wrap items-center gap-2 text-xs">
+                                <span className="font-black text-slate-800 mr-1">ইঞ্জিন ভিত্তিক ব্যবহার:</span>
+                                {providerBreakdown.map((pb) => (
+                                    <span key={pb.engine} className="px-3 py-1 rounded-full bg-slate-50 border border-slate-200 font-bold text-slate-700">
+                                        {pb.engine.toUpperCase()}: {pb.count} বার · {pb.tokens.toLocaleString()} tok · ${pb.cost.toFixed(4)}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+
                         <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-3">
                                 <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                                    <Activity className="w-4 h-4 text-brand-600" /> সাম্প্রতিক AI ব্যবহার লগ
+                                    <Activity className="w-4 h-4 text-brand-600" /> AI ব্যবহার লগ ও কস্ট রিপোর্ট
                                 </h3>
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <div className="relative">
-                                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                                        <input
-                                            type="text"
-                                            value={logSearch}
-                                            onChange={(e) => setLogSearch(e.target.value)}
-                                            placeholder="প্রম্পট, প্রোভাইডার বা ইউজার খুঁজুন..."
-                                            className="pl-8 pr-3 py-1.5 rounded-full border-slate-200 text-xs"
-                                        />
-                                    </div>
-                                    {isSuperAdmin && logs.length > 0 && (
-                                        <button
-                                            type="button"
-                                            onClick={() => confirm('সব AI চ্যাট লগ মুছে ফেলবেন?') && router.post('/admin/ai/logs/clear', {}, { preserveScroll: true })}
-                                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold"
-                                        >
-                                            <Trash2 className="w-3.5 h-3.5" /> লগ ক্লিয়ার
-                                        </button>
+                                    <a
+                                        href="/admin/ai/logs/export"
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-extrabold"
+                                    >
+                                        <Download className="w-3.5 h-3.5" /> CSV ডাউনলোড
+                                    </a>
+                                    {isSuperAdmin && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => confirm(`${form.data.ai_log_retention_days} দিনের পুরোনো লগ ক্লিন করবেন?`) && router.post('/admin/ai/logs/prune', { days: form.data.ai_log_retention_days }, { preserveScroll: true })}
+                                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-extrabold"
+                                            >
+                                                <Clock className="w-3.5 h-3.5" /> পুরোনো লগ প্রুন
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => confirm('সব AI চ্যাট লগ মুছে ফেলবেন?') && router.post('/admin/ai/logs/clear', {}, { preserveScroll: true })}
+                                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-extrabold"
+                                            >
+                                                <Trash2 className="w-3.5 h-3.5" /> সব ক্লিয়ার
+                                            </button>
+                                        </>
                                     )}
                                 </div>
                             </div>
 
-                            {filteredLogs.length === 0 ? (
-                                <p className="text-xs text-slate-400 text-center py-8">এখনো কোনো AI ব্যবহার লগ জমা হয়নি।</p>
+                            {/* Server Filter Controls */}
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    applyLogFilters();
+                                }}
+                                className="flex flex-wrap items-center gap-2 text-xs"
+                            >
+                                <div className="relative flex-1 min-w-[180px]">
+                                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        type="text"
+                                        value={logSearch}
+                                        onChange={(e) => setLogSearch(e.target.value)}
+                                        placeholder="প্রম্পট, উত্তর বা মডেল খুঁজুন..."
+                                        className="w-full pl-8 pr-3 py-1.5 rounded-full border-slate-200 text-xs"
+                                    />
+                                </div>
+                                <select
+                                    value={filterMode}
+                                    onChange={(e) => {
+                                        setFilterMode(e.target.value);
+                                        applyLogFilters({ mode: e.target.value });
+                                    }}
+                                    className="rounded-full border-slate-200 text-xs font-bold"
+                                >
+                                    <option value="">সব মোড</option>
+                                    {['chat', 'caption', 'headline', 'poster', 'script', 'voice', 'copilot', 'bg_backdrop', 'social_caption', 'news_rewrite', 'campaign_audit'].map((m) => (
+                                        <option key={m} value={m}>{m}</option>
+                                    ))}
+                                </select>
+                                <select
+                                    value={filterStatus}
+                                    onChange={(e) => {
+                                        setFilterStatus(e.target.value);
+                                        applyLogFilters({ status: e.target.value });
+                                    }}
+                                    className="rounded-full border-slate-200 text-xs font-bold"
+                                >
+                                    <option value="">সব স্ট্যাটাস</option>
+                                    <option value="success">success</option>
+                                    <option value="cached">cached</option>
+                                    <option value="fallback">fallback</option>
+                                    <option value="local">local</option>
+                                    <option value="failed">failed</option>
+                                </select>
+                                <button
+                                    type="submit"
+                                    className="px-4 py-1.5 rounded-full emerald-gradient text-white font-extrabold"
+                                >
+                                    ফিল্টার
+                                </button>
+                            </form>
+
+                            {logs.length === 0 ? (
+                                <p className="text-xs text-slate-400 text-center py-8">কোনো AI ব্যবহার লগ পাওয়া যায়নি।</p>
                             ) : (
                                 <div className="divide-y divide-emerald-50">
-                                    {filteredLogs.map((l) => (
+                                    {logs.map((l) => (
                                         <div key={l.id} className="py-3 space-y-1 text-xs">
                                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <div className="flex items-center gap-1.5">
+                                                <div className="flex flex-wrap items-center gap-1.5">
                                                     <span className="px-2 py-0.5 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 text-[10px] font-black uppercase">
                                                         {l.mode}
                                                     </span>
@@ -941,6 +1266,28 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                                     >
                                                         {l.engine !== 'local' ? `${l.engine.toUpperCase()} (${l.model || 'API'})` : 'Local Smart'}
                                                     </span>
+                                                    {l.status && (
+                                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                                            l.status === 'failed'
+                                                                ? 'bg-rose-100 text-rose-700'
+                                                                : l.status === 'fallback'
+                                                                    ? 'bg-amber-100 text-amber-800'
+                                                                    : l.status === 'cached'
+                                                                        ? 'bg-sky-100 text-sky-800'
+                                                                        : 'bg-emerald-50 text-emerald-700'
+                                                        }`}>
+                                                            {l.status}
+                                                        </span>
+                                                    )}
+                                                    {(l.total_tokens || 0) > 0 && (
+                                                        <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 font-mono">
+                                                            <Coins className="w-3 h-3 text-amber-500" />
+                                                            {l.total_tokens} tok (${Number(l.estimated_cost_usd || 0).toFixed(5)})
+                                                        </span>
+                                                    )}
+                                                    {(l.latency_ms || 0) > 0 && (
+                                                        <span className="text-[10px] text-slate-400 font-mono">{l.latency_ms}ms</span>
+                                                    )}
                                                     <span className="text-[11px] font-bold text-slate-700">
                                                         {l.user ? l.user.name : `গেস্ট (${l.ip_address || '-'})`}
                                                     </span>
@@ -951,7 +1298,29 @@ export default function AiCenter({ isSuperAdmin, stats, logs = [], providerStatu
                                             {l.reply_preview && (
                                                 <p className="text-[11px] text-slate-500 line-clamp-2">উত্তর: {l.reply_preview}</p>
                                             )}
+                                            {l.error_message && (
+                                                <p className="text-[11px] text-rose-600 font-semibold">ত্রুটি: {l.error_message}</p>
+                                            )}
                                         </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {logPagination && logPagination.links.length > 3 && (
+                                <div className="flex flex-wrap items-center justify-center gap-1.5 pt-3 border-t border-emerald-50">
+                                    {logPagination.links.map((link, idx) => (
+                                        <Link
+                                            key={idx}
+                                            href={link.url || '#'}
+                                            dangerouslySetInnerHTML={{ __html: link.label }}
+                                            className={`px-3 py-1 rounded-full text-xs font-bold ${
+                                                link.active
+                                                    ? 'emerald-gradient text-white'
+                                                    : link.url
+                                                        ? 'bg-slate-50 hover:bg-emerald-50 text-slate-700 border border-slate-200'
+                                                        : 'text-slate-300 pointer-events-none'
+                                            }`}
+                                        />
                                     ))}
                                 </div>
                             )}

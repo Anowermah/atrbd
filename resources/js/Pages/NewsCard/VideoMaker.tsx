@@ -49,7 +49,11 @@ export default function VideoMaker({
 }) {
     const { language } = useLanguage();
     const [reelsLeft, setReelsLeft] = useState<number>(quota.remainingReels ?? 0);
+    const [voicesLeft, setVoicesLeft] = useState<number>(quota.remainingVoices ?? 0);
     const [quotaError, setQuotaError] = useState<string>('');
+    const [voiceStatusMsg, setVoiceStatusMsg] = useState<string | null>(null);
+    const [cloudAudioUrl, setCloudAudioUrl] = useState<string | null>(null);
+    const [isGeneratingVoice, setIsGeneratingVoice] = useState(false);
     const [headline, setHeadline] = useState(initialHeadline);
     const [voiceScript, setVoiceScript] = useState(initialHeadline);
     const [orgName, setOrgName] = useState('ATRBD News');
@@ -231,6 +235,50 @@ export default function VideoMaker({
         }
     };
 
+    const handleGenerateCloudVoice = async () => {
+        if (!quota.isAuthenticated) {
+            router.visit('/login?redirect=/news-card/video');
+            return;
+        }
+        setIsGeneratingVoice(true);
+        setVoiceStatusMsg(null);
+        setQuotaError('');
+        try {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const resp = await fetch('/api/news-card/ai-voice', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({
+                    text: voiceScript || headline,
+                    voice_preset: voicePreset,
+                }),
+            });
+            const data = await resp.json().catch(() => null);
+            if (resp.status === 401) {
+                router.visit('/login?redirect=/news-card/video');
+                return;
+            }
+            if (resp.status === 403 && data?.requires_pack) {
+                setQuotaError(data.message);
+                return;
+            }
+            if (data?.success && data.audio_url) {
+                setCloudAudioUrl(data.audio_url);
+                if (typeof data.remaining_voices === 'number') {
+                    setVoicesLeft(data.remaining_voices);
+                }
+                setVoiceStatusMsg(data.message || 'AI বাংলা ভয়েস MP3 প্রস্তুত হয়েছে!');
+            } else {
+                setVoiceStatusMsg(data?.message || 'ক্লাউড TTS পাওয়া যায়নি—ব্রাউজার ভয়েস প্রিভিউ শোনানো হচ্ছে।');
+                handleSpeakPreview();
+            }
+        } catch {
+            setVoiceStatusMsg('ভয়েস জেনারেট করতে সংযোগ সমস্যা হয়েছে।');
+        } finally {
+            setIsGeneratingVoice(false);
+        }
+    };
+
     const handleGenerateReel = async () => {
         setQuotaError('');
         if (!quota.isAuthenticated) {
@@ -280,26 +328,52 @@ export default function VideoMaker({
         setProgress(0);
         setVideoUrl(null);
 
-        if (voiceMode === 'ai') handleSpeakPreview();
-
         const stream = canvas.captureStream(30);
         let audioEl: HTMLAudioElement | null = null;
-        if (voiceMode === 'record' && recordedAudioUrl) {
-            audioEl = new Audio(recordedAudioUrl);
-            audioEl.play().catch(() => {});
-        } else if (audioFile) {
-            audioEl = new Audio(URL.createObjectURL(audioFile));
-            audioEl.play().catch(() => {});
+        let audioCtx: AudioContext | null = null;
+
+        const chosenAudioSrc =
+            voiceMode === 'ai' && cloudAudioUrl
+                ? cloudAudioUrl
+                : voiceMode === 'record' && recordedAudioUrl
+                    ? recordedAudioUrl
+                    : audioFile
+                        ? URL.createObjectURL(audioFile)
+                        : null;
+
+        if (chosenAudioSrc) {
+            try {
+                audioEl = new Audio(chosenAudioSrc);
+                audioEl.crossOrigin = 'anonymous';
+                const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+                if (AudioCtx) {
+                    audioCtx = new AudioCtx();
+                    const source = audioCtx.createMediaElementSource(audioEl);
+                    const dest = audioCtx.createMediaStreamDestination();
+                    source.connect(dest);
+                    source.connect(audioCtx.destination);
+                    dest.stream.getAudioTracks().forEach((tr) => stream.addTrack(tr));
+                }
+                audioEl.play().catch(() => {});
+            } catch {
+                audioEl?.play().catch(() => {});
+            }
+        } else if (voiceMode === 'ai') {
+            handleSpeakPreview();
         }
 
-        const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm';
-        const recorder = new MediaRecorder(stream, { mimeType });
+        const hasAudioTrack = stream.getAudioTracks().length > 0;
+        const preferredMime = hasAudioTrack
+            ? (MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus') ? 'video/webm;codecs=vp9,opus' : 'video/webm')
+            : (MediaRecorder.isTypeSupported('video/webm;codecs=vp9') ? 'video/webm;codecs=vp9' : 'video/webm');
+        const recorder = new MediaRecorder(stream, { mimeType: preferredMime });
         const chunks: Blob[] = [];
         recorder.ondataavailable = (e) => {
             if (e.data.size > 0) chunks.push(e.data);
         };
         recorder.onstop = () => {
             if (audioEl) audioEl.pause();
+            if (audioCtx) audioCtx.close().catch(() => {});
             const blob = new Blob(chunks, { type: 'video/webm' });
             setVideoUrl(URL.createObjectURL(blob));
             setIsRecording(false);
@@ -348,13 +422,13 @@ export default function VideoMaker({
                             ) : quota.isAuthenticated ? (
                                 <>
                                     <span className={`px-3 py-1.5 rounded-xl border font-bold ${reelsLeft > 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-700'}`}>
-                                        বাকি রিল: {reelsLeft}টি
+                                        বাকি রিল: {reelsLeft}টি · কণ্ঠ: {voicesLeft}টি
                                     </span>
                                     <Link
                                         href="/news-card/buy-pack?kind=reel"
                                         className="px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-black"
                                     >
-                                        + রিল কিনুন
+                                        + প্যাক কিনুন
                                     </Link>
                                 </>
                             ) : (
@@ -493,11 +567,29 @@ export default function VideoMaker({
                         </label>
                     </div>
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                         <button type="button" onClick={handleSpeakPreview} className="text-xs font-bold text-brand-600 hover:underline flex items-center gap-1">
-                            <Play className="w-3.5 h-3.5" /> AI ভয়েস প্রিভিউ শুনুন
+                            <Play className="w-3.5 h-3.5" /> ব্রাউজার ভয়েস প্রিভিউ শুনুন
                         </button>
+                        {voiceMode === 'ai' && (
+                            <button
+                                type="button"
+                                onClick={handleGenerateCloudVoice}
+                                disabled={isGeneratingVoice}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs disabled:opacity-60"
+                            >
+                                {isGeneratingVoice ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Volume2 className="w-3.5 h-3.5" />}
+                                <span>{isGeneratingVoice ? 'MP3 তৈরি হচ্ছে...' : '🔊 ক্লাউড AI ভয়েস MP3 তৈরি করুন'}</span>
+                            </button>
+                        )}
                     </div>
+
+                    {voiceStatusMsg && (
+                        <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 text-xs space-y-2">
+                            <p className="font-bold">{voiceStatusMsg}</p>
+                            {cloudAudioUrl && <audio src={cloudAudioUrl} controls className="w-full h-8" />}
+                        </div>
+                    )}
 
                     <button
                         type="button"

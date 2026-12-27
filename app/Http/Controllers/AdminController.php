@@ -20,9 +20,13 @@ use App\Models\UserNotification;
 use App\Models\UserSubscription;
 use App\Models\WalletTransaction;
 use App\Services\AdminMailService;
+use App\Services\AiProviderService;
+use App\Services\AiUsageService;
 use App\Services\DatabaseAutoHealService;
+use App\Services\NewsAutomationService;
 use App\Services\SmsService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -853,7 +857,7 @@ class AdminController extends Controller implements HasMiddleware
                 continue;
             }
 
-            if (in_array($key, ['google_client_secret', 'facebook_app_secret'], true) && trim((string) $val) === '') {
+            if (in_array($key, ['google_client_secret', 'facebook_app_secret', 'gemini_api_key', 'openai_api_key', 'groq_api_key', 'openrouter_api_key', 'deepseek_api_key', 'claude_api_key', 'ai_custom_api_key', 'ai_tts_api_key', 'bulksms_api_key'], true) && trim((string) $val) === '') {
                 continue;
             }
 
@@ -1761,6 +1765,74 @@ class AdminController extends Controller implements HasMiddleware
         Auth::login($targetUser);
 
         return redirect('/dashboard')->with('success', "Logged in as {$targetUser->name}");
+    }
+
+    /**
+     * AI Safety & Bilingual SEO Audit for any Campaign inside Admin Panel.
+     */
+    public function aiAuditCampaign(int $id, AiProviderService $aiService, AiUsageService $usageService): JsonResponse
+    {
+        $campaign = Campaign::with('category:id,name,name_bn')->findOrFail($id);
+        $haystack = trim("{$campaign->title} {$campaign->title_bn} {$campaign->description} {$campaign->description_bn} {$campaign->tags}");
+        $sensitive = app(NewsAutomationService::class)->detectSensitiveTopic($campaign->title.' '.$campaign->title_bn, (string) ($campaign->description.' '.$campaign->description_bn));
+
+        $cfg = $aiService->activeConfig(null, 'copy');
+        $audit = [
+            'risk_level' => $sensitive ? 'medium' : 'low',
+            'verdict' => $sensitive ? "সতর্কতা: {$sensitive}" : 'নিরাপদ ও প্রকাশযোগ্য',
+            'notes' => [],
+            'suggested_tags' => (string) ($campaign->tags ?? ''),
+        ];
+        $engineUsed = 'local';
+
+        if ($cfg['configured']) {
+            $prompt = "You are a platform trust & SEO moderator for ATRBD (atrbd.com).\n"
+                ."Inspect this campaign frame metadata and return ONLY a valid JSON object:\n"
+                ."{\"risk_level\":\"low|medium|high\",\"verdict\":\"Short Bengali summary max 10 words\",\"notes\":[\"point 1 in Bengali\",\"point 2 in Bengali\"],\"suggested_tags\":\"5,comma,separated,seo,tags\"}\n\n"
+                .'Category: '.($campaign->category?->name ?? 'General')."\n{$haystack}";
+
+            $res = $aiService->generateText($prompt, 420, '', 'copy');
+            $usageService->logUsage('campaign_audit', $campaign->title, (string) ($res['text'] ?? ''), $res, request(), 'copy', 1);
+
+            if ($res['ok'] && ! empty($res['text'])) {
+                $clean = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($res['text'])) ?? trim($res['text']);
+                $decoded = json_decode($clean, true);
+                if (! is_array($decoded) && preg_match('/\{[\s\S]*\}/', $clean, $m)) {
+                    $decoded = json_decode($m[0], true);
+                }
+                if (is_array($decoded) && ! empty($decoded['verdict'])) {
+                    $audit = [
+                        'risk_level' => in_array($decoded['risk_level'] ?? 'low', ['low', 'medium', 'high'], true) ? $decoded['risk_level'] : 'low',
+                        'verdict' => trim((string) $decoded['verdict']),
+                        'notes' => array_values(array_slice(array_filter(array_map('strval', (array) ($decoded['notes'] ?? []))), 0, 4)),
+                        'suggested_tags' => trim((string) ($decoded['suggested_tags'] ?? $campaign->tags ?? '')),
+                    ];
+                    $engineUsed = $res['provider'];
+                }
+            }
+        }
+
+        if ($audit['notes'] === []) {
+            $notes = [];
+            if ($sensitive) {
+                $notes[] = "সংবেদনশীল টপিক সনাক্ত ({$sensitive}) — অনুমোদনের আগে ফ্রেম ইমেজ যাচাই করুন।";
+            } else {
+                $notes[] = 'টেক্সট ও বর্ণনায় কোনো ক্ষতিকর বা নিষিদ্ধ কীওয়ার্ড পাওয়া যায়নি।';
+            }
+            if (trim((string) $campaign->title_bn) === '') {
+                $notes[] = 'বাংলা শিরোনাম (`title_bn`) ফাঁকা আছে — সার্চ র‍্যাঙ্কিংয়ের জন্য বাংলা শিরোনাম যোগ করুন।';
+            }
+            if (trim((string) $campaign->tags) === '') {
+                $notes[] = 'ট্যাগ (`tags`) ফাঁকা আছে — ৫টি প্রাসঙ্গিক ট্যাগ দিলে সার্চে সহজে আসবে।';
+            }
+            $audit['notes'] = $notes;
+        }
+
+        return response()->json([
+            'success' => true,
+            'engine' => $engineUsed,
+            'audit' => $audit,
+        ]);
     }
 
     /**

@@ -4,6 +4,7 @@ import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { removeBackground } from '@imgly/background-removal';
 import { saveStudioCutout } from '@/lib/studioStorage';
+import { STUDIO_BACKDROP_SCENES, drawStudioSceneBackdrop } from '@/lib/smartAutoCenter';
 import {
     Sparkles, Upload, Scissors, Eraser, Paintbrush, Sliders,
     RefreshCw, Download, ArrowRight, CheckCircle2, Undo2,
@@ -47,7 +48,8 @@ export default function BgRemover({
     enableAiBgRemoval = true,
 }: BgRemoverProps) {
     const { language, t } = useLanguage();
-    const { auth } = usePage().props as any;
+    const { auth, platform_settings } = usePage().props as any;
+    const aiImageGenEnabled = Boolean(platform_settings?.ai_image_generation_enabled);
     const currentUser = auth?.user;
     const isAdminUser = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
     const purchasedCampaignIds: number[] = Array.isArray(currentUser?.purchased_campaign_ids) ? currentUser.purchased_campaign_ids : [];
@@ -82,10 +84,15 @@ export default function BgRemover({
     const [isComparingOriginal, setIsComparingOriginal] = useState(false);
 
     // Backdrop Mode
-    const [bgMode, setBgMode] = useState<'transparent' | 'color' | 'gradient' | 'blur'>('transparent');
+    const [bgMode, setBgMode] = useState<'transparent' | 'color' | 'gradient' | 'blur' | 'scene' | 'custom_image'>('transparent');
     const [bgColor, setBgColor] = useState('#FFFFFF');
     const [bgGradStart, setBgGradStart] = useState('#4F46E5');
     const [bgGradEnd, setBgGradEnd] = useState('#9333EA');
+    const [bgSceneId, setBgSceneId] = useState<string>(STUDIO_BACKDROP_SCENES[0].id);
+    const [bgCustomImage, setBgCustomImage] = useState<HTMLImageElement | null>(null);
+    const [backdropPrompt, setBackdropPrompt] = useState('');
+    const [backdropLoading, setBackdropLoading] = useState(false);
+    const [backdropError, setBackdropError] = useState<string | null>(null);
 
     // Manual Touchup Brush States
     const [isBrushActive, setIsBrushActive] = useState(false);
@@ -517,6 +524,10 @@ export default function BgRemover({
                 ctx.filter = 'blur(20px)';
                 ctx.drawImage(originalUserImage, -20, -20, photoW + 40, photoH + 40);
                 ctx.restore();
+            } else if (bgMode === 'scene') {
+                drawStudioSceneBackdrop(ctx, bgSceneId, photoW, photoH);
+            } else if (bgMode === 'custom_image' && bgCustomImage) {
+                ctx.drawImage(bgCustomImage, 0, 0, photoW, photoH);
             }
             ctx.restore();
         }
@@ -524,7 +535,37 @@ export default function BgRemover({
         // Draw Cutout / User Photo
         const activePhoto = (isBgRemoved && processedCutout) ? processedCutout : userImage;
         ctx.drawImage(activePhoto, 0, 0, photoW, photoH);
-    }, [userImage, isBgRemoved, processedCutout, bgMode, bgColor, bgGradStart, bgGradEnd, originalUserImage, isComparingOriginal]);
+    }, [userImage, isBgRemoved, processedCutout, bgMode, bgColor, bgGradStart, bgGradEnd, bgSceneId, bgCustomImage, originalUserImage, isComparingOriginal]);
+
+    const handleGenerateAiBackdrop = async () => {
+        if (!backdropPrompt.trim() || backdropLoading) return;
+        setBackdropLoading(true);
+        setBackdropError(null);
+        try {
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch('/api/ai/backdrop', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({ prompt: backdropPrompt }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success || !data?.url) {
+                setBackdropError(data?.message || 'AI ব্যাকড্রপ তৈরি করা যায়নি।');
+                return;
+            }
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                setBgCustomImage(img);
+                setBgMode('custom_image');
+            };
+            img.src = data.url;
+        } catch {
+            setBackdropError('নেটওয়ার্ক সমস্যা হয়েছে।');
+        } finally {
+            setBackdropLoading(false);
+        }
+    };
 
     useEffect(() => {
         renderCanvas();
@@ -1225,9 +1266,13 @@ export default function BgRemover({
                                             <div className="grid grid-cols-2 gap-2">
                                                 {[
                                                     { id: 'transparent', label: language === 'bn' ? 'স্বচ্ছ (PNG)' : 'Transparent' },
+                                                    { id: 'scene', label: language === 'bn' ? 'AI স্টুডিও সিন' : 'AI Studio Scene' },
                                                     { id: 'color', label: language === 'bn' ? 'সলিড কালার' : 'Solid Color' },
                                                     { id: 'gradient', label: language === 'bn' ? 'গ্রেডিয়েন্ট' : 'Gradient' },
                                                     { id: 'blur', label: language === 'bn' ? 'বোকেহ ব্লার' : 'Portrait Blur' },
+                                                    ...(aiImageGenEnabled
+                                                        ? [{ id: 'custom_image', label: language === 'bn' ? '✨ AI প্রম্পট সিন' : '✨ AI Prompt BG' }]
+                                                        : []),
                                                 ].map((m) => (
                                                     <button
                                                         key={m.id}
@@ -1243,6 +1288,49 @@ export default function BgRemover({
                                                     </button>
                                                 ))}
                                             </div>
+
+                                            {bgMode === 'scene' && (
+                                                <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-slate-200">
+                                                    {STUDIO_BACKDROP_SCENES.map((sc) => (
+                                                        <button
+                                                            key={sc.id}
+                                                            type="button"
+                                                            onClick={() => setBgSceneId(sc.id)}
+                                                            className={`p-2 rounded-xl border flex items-center gap-2 text-left text-[11px] transition-all ${
+                                                                bgSceneId === sc.id
+                                                                    ? 'border-purple-600 bg-purple-50 text-purple-900 font-bold'
+                                                                    : 'border-slate-200 bg-white text-slate-700'
+                                                            }`}
+                                                        >
+                                                            <span className="w-4 h-4 rounded shrink-0" style={{ background: sc.previewCss }} />
+                                                            <span className="truncate">{language === 'bn' ? sc.labelBn : sc.labelEn}</span>
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
+
+                                            {bgMode === 'custom_image' && aiImageGenEnabled && (
+                                                <div className="space-y-2 pt-2 border-t border-slate-200">
+                                                    <div className="flex gap-1.5">
+                                                        <input
+                                                            type="text"
+                                                            value={backdropPrompt}
+                                                            onChange={(e) => setBackdropPrompt(e.target.value)}
+                                                            placeholder="ব্যাকগ্রাউন্ডের বিবরণ লিখুন..."
+                                                            className="flex-1 rounded-xl border-slate-200 text-xs bg-white"
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleGenerateAiBackdrop}
+                                                            disabled={backdropLoading || !backdropPrompt.trim()}
+                                                            className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold disabled:opacity-50"
+                                                        >
+                                                            {backdropLoading ? '...' : 'তৈরি'}
+                                                        </button>
+                                                    </div>
+                                                    {backdropError && <p className="text-[10px] font-bold text-rose-600">{backdropError}</p>}
+                                                </div>
+                                            )}
 
                                             {bgMode === 'color' && (
                                                 <div className="flex items-center gap-2 pt-2 border-t border-slate-200">

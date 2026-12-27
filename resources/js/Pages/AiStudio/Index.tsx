@@ -36,10 +36,12 @@ interface Props {
         caption_enabled?: boolean;
         headline_enabled?: boolean;
         bg_removal_enabled?: boolean;
+        image_gen_enabled?: boolean;
         gemini_configured?: boolean;
         provider_name?: string;
         daily_limit?: number;
         remaining_today?: number;
+        bonus_credits?: number;
     };
 }
 
@@ -169,46 +171,19 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
         if (!query || isLoading) return;
 
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        const botMsgId = 'b-' + (Date.now() + 1);
         setMessages((prev) => [...prev, { id: 'u-' + Date.now(), sender: 'user', text: query, timestamp: time }]);
         setInputValue('');
         setIsLoading(true);
 
-        try {
-            const res = await fetch('/api/ai/chat', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Accept: 'application/json',
-                    'X-CSRF-TOKEN': csrfToken(),
-                },
-                body: JSON.stringify({
-                    message: query,
-                    history: messages.slice(-6).map((m) => ({ sender: m.sender, text: m.text })),
-                }),
-            });
-
-            const data = await res.json().catch(() => null);
-            if (!res.ok) {
-                setMessages((prev) => [
-                    ...prev,
-                    {
-                        id: 'err-' + Date.now(),
-                        sender: 'bot',
-                        text: data?.reply || data?.message || 'দুঃখিত, এই মুহূর্তে উত্তর দেওয়া যায়নি।',
-                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    },
-                ]);
-                return;
-            }
-
+        const applyJsonResponse = (data: any) => {
             if (typeof data?.remaining_today === 'number') {
                 setRemainingToday(data.remaining_today);
             }
-
             setMessages((prev) => [
                 ...prev,
                 {
-                    id: 'b-' + Date.now(),
+                    id: botMsgId,
                     sender: 'bot',
                     text: data.reply,
                     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -217,7 +192,136 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                     actions: data.actions || [],
                 },
             ]);
+        };
+
+        try {
+            const payload = JSON.stringify({
+                message: query,
+                history: messages.slice(-6).map((m) => ({ sender: m.sender, text: m.text })),
+            });
+
+            const res = await fetch('/api/ai/chat/stream', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'text/event-stream, application/json',
+                    'X-CSRF-TOKEN': csrfToken(),
+                },
+                body: payload,
+            });
+
+            const contentType = res.headers.get('content-type') || '';
+            if (!res.ok) {
+                const errData = await res.json().catch(() => null);
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        id: 'err-' + Date.now(),
+                        sender: 'bot',
+                        text: errData?.reply || errData?.message || 'দুঃখিত, এই মুহূর্তে উত্তর দেওয়া যায়নি।',
+                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                    },
+                ]);
+                return;
+            }
+
+            if (contentType.includes('text/event-stream') && res.body) {
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+                let streamedMeta: { campaigns?: any[]; resources?: any[]; actions?: ActionCard[] } = {};
+                let accumulatedText = '';
+
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        id: botMsgId,
+                        sender: 'bot',
+                        text: '',
+                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        campaigns: [],
+                        resources: [],
+                        actions: [],
+                    },
+                ]);
+
+                const processEvent = (rawEvent: string) => {
+                    const lines = rawEvent.split(/\r?\n/);
+                    let evName = 'message';
+                    let evData = '';
+                    for (const line of lines) {
+                        if (line.startsWith('event:')) evName = line.slice(6).trim();
+                        else if (line.startsWith('data:')) evData += line.slice(5).trim();
+                    }
+                    if (!evData) return;
+                    const parsed = JSON.parse(evData);
+                    if (evName === 'meta') {
+                        streamedMeta = parsed;
+                        setMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === botMsgId
+                                    ? {
+                                          ...m,
+                                          campaigns: parsed.campaigns?.length ? parsed.campaigns : (featuredCampaigns || []).slice(0, 4),
+                                          resources: parsed.resources || [],
+                                          actions: parsed.actions || [],
+                                      }
+                                    : m
+                            )
+                        );
+                    } else if (evName === 'delta' && parsed.text) {
+                        accumulatedText += parsed.text;
+                        setMessages((prev) => prev.map((m) => (m.id === botMsgId ? { ...m, text: accumulatedText } : m)));
+                    } else if (evName === 'done') {
+                        if (typeof parsed.remaining_today === 'number') {
+                            setRemainingToday(parsed.remaining_today);
+                        }
+                        if (!accumulatedText && !streamedMeta.campaigns?.length) {
+                            setMessages((prev) =>
+                                prev.map((m) =>
+                                    m.id === botMsgId
+                                        ? { ...m, campaigns: (featuredCampaigns || []).slice(0, 4) }
+                                        : m
+                                )
+                            );
+                        }
+                    }
+                };
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const parts = buffer.split(/\r?\n\r?\n/);
+                    buffer = parts.pop() || '';
+                    for (const part of parts) {
+                        if (part.trim()) processEvent(part);
+                    }
+                }
+                if (buffer.trim()) processEvent(buffer);
+                return;
+            }
+
+            const data = await res.json().catch(() => null);
+            if (data) {
+                applyJsonResponse(data);
+            }
         } catch {
+            try {
+                const fbRes = await fetch('/api/ai/chat', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                    body: JSON.stringify({ message: query, history: messages.slice(-6).map((m) => ({ sender: m.sender, text: m.text })) }),
+                });
+                const fbData = await fbRes.json().catch(() => null);
+                if (fbRes.ok && fbData?.success) {
+                    applyJsonResponse(fbData);
+                    return;
+                }
+            } catch {
+                // Fall through to local card suggestion
+            }
+
             setMessages((prev) => [
                 ...prev,
                 {
@@ -538,9 +642,17 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                                 {aiSettings.provider_name || (aiSettings.gemini_configured ? 'Gemini AI সক্রিয়' : 'স্মার্ট বাংলা AI ইঞ্জিন')}
                             </span>
                             {remainingToday < 9000 && (
-                                <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30">
-                                    আজকে বাকি: {remainingToday} বার
-                                </span>
+                                <>
+                                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-amber-400/20 text-amber-200 border border-amber-300/30">
+                                        আজকে বাকি: {remainingToday} বার
+                                    </span>
+                                    <Link
+                                        href="/news-card/buy-pack?kind=ai"
+                                        className="inline-flex items-center px-3 py-1 rounded-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-black transition"
+                                    >
+                                        + ক্রেডিট কিনুন
+                                    </Link>
+                                </>
                             )}
                         </div>
                         <h1 className="text-2xl sm:text-3xl font-black tracking-tight">

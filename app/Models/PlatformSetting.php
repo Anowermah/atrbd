@@ -25,6 +25,7 @@ class PlatformSetting extends Model
         'deepseek_api_key',
         'claude_api_key',
         'ai_custom_api_key',
+        'ai_tts_api_key',
         'bulksms_api_key',
         'bulksms_sender_id',
         'openweather_api_key',
@@ -207,6 +208,10 @@ class PlatformSetting extends Model
                 'reel_30' => 129,
                 'reel_100' => 349,
                 'reel_unit_default' => 3.5,
+                'ai_50' => 29,
+                'ai_200' => 99,
+                'ai_500' => 199,
+                'ai_unit_default' => 0.45,
             ],
             'utility_tools_enabled' => true,
             'design_resources_enabled' => true,
@@ -266,8 +271,21 @@ class PlatformSetting extends Model
             'ai_suggestions' => "বিজয় দিবসের ফ্রেম\nজন্মদিনের শুভেচ্ছা ফ্রেম\nমাহফিল নোটিশ পোস্টার\nসাধারণ ফ্রেম",
             'ai_provider' => 'gemini',
             'ai_fallback_provider' => 'none',
+            'ai_task_routing' => [
+                'chat' => 'default',
+                'copy' => 'default',
+                'news' => 'default',
+            ],
+            'ai_response_cache_enabled' => true,
+            'ai_log_retention_days' => 60,
+            'ai_image_generation_enabled' => false,
+            'ai_tts_provider' => 'auto',
+            'ai_tts_api_key' => '',
+            'ai_tts_model' => 'tts-1',
+            'ai_tts_voice' => 'nova',
+            'ai_tts_custom_url' => '',
             'gemini_api_key' => '',
-            'gemini_model' => 'gemini-3.5-flash-lite',
+            'gemini_model' => 'gemini-2.5-flash-lite',
             'openai_api_key' => '',
             'openai_model' => 'gpt-4o-mini',
             'groq_api_key' => '',
@@ -325,6 +343,7 @@ class PlatformSetting extends Model
         static::$memoryCache = null;
         try {
             Cache::forget(self::CACHE_KEY);
+            AiUsageService::clearRagCache();
         } catch (\Throwable $e) {
             // Ignore cache driver errors
         }

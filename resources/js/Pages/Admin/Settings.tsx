@@ -137,12 +137,9 @@ export default function AdminSettings({
         ai_welcome_message_bn: settings.ai_welcome_message_bn || 'স্বাগতম! আপনি কী ধরণের ফ্রেম তৈরি বা খুঁজতে চান? আমাকে জানান (যেমন: বিজয় দিবস, জন্মদিন, মাহফিল বা রাজনৈতিক পোস্টার)।',
         ai_welcome_message_en: settings.ai_welcome_message_en || 'Welcome! What kind of campaign frame are you looking for or creating? Tell me (e.g. Victory Day, Birthday, Notice Poster)!',
         ai_suggestions: settings.ai_suggestions || "বিজয় দিবসের ফ্রেম\nজন্মদিনের শুভেচ্ছা ফ্রেম\nমাহফিল নোটিশ পোস্টার\nসাধারণ ফ্রেম",
-        gemini_api_key: settings.gemini_api_key || '',
         ai_auto_center_enabled: settings.ai_auto_center_enabled !== false,
         enable_ai_bg_removal: settings.enable_ai_bg_removal !== false,
         enable_sms_verification: settings.enable_sms_verification !== false,
-        bulksms_api_key: settings.bulksms_api_key || '',
-        bulksms_sender_id: settings.bulksms_sender_id || '',
 
         // Gamification & Badges
         badges_enabled: settings.badges_enabled !== false,
@@ -2378,32 +2375,28 @@ export default function AdminSettings({
                                         </div>
                                     </div>
 
-                                    {/* Gemini API Key & AI Engine Configuration */}
+                                    {/* Unified Control Center Links & Quick Switches */}
                                     <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-4">
-                                        <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">Gemini API & Intelligent Processing</h4>
-
-                                        <div className="space-y-1 text-xs">
-                                            <label className="font-bold text-gray-700 flex items-center justify-between">
-                                                <span>Google Gemini API Key (ঐচ্ছিক / Optional)</span>
-                                                <span className="text-[10px] text-purple-600 font-bold bg-purple-50 px-2 py-0.5 rounded">Auto Smart Fallback Built-in</span>
-                                            </label>
-                                            <input
-                                                type="password"
-                                                value={formData.gemini_api_key}
-                                                onChange={e => handleChange('gemini_api_key', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200 font-mono text-xs"
-                                                placeholder="AIzaSy..."
-                                            />
-                                            <p className="text-[11px] text-gray-500 leading-relaxed">
-                                                💡 <strong>টিপস:</strong> আপনি যদি Gemini API Key ফাঁকা রাখেন, তবুও সিস্টেমটি স্বয়ংক্রিয়ভাবে আমাদের তৈরি করা হাই-স্পিড বাংলা ও ইংরেজি স্মার্ট অ্যালগরিদম ব্যবহার করে ১০০% ফ্রিতে ও নির্ভুলভাবে ফ্রেম অনুসন্ধান করবে।
-                                            </p>
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">AI Processing &amp; Smart Features</h4>
+                                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                                    মাল্টি-প্রোভাইডার API Key, মডেল রাউটিং, কস্ট ও লগ রিপোর্ট <strong className="text-slate-700">AI কন্ট্রোল সেন্টার</strong> থেকে ম্যানেজ করুন।
+                                                </p>
+                                            </div>
+                                            <a
+                                                href="/admin/ai"
+                                                className="px-3.5 py-1.5 rounded-full emerald-gradient text-white text-[11px] font-extrabold shadow-xs shrink-0"
+                                            >
+                                                AI কন্ট্রোল সেন্টার খুলুন →
+                                            </a>
                                         </div>
 
                                         {/* Auto-Centering Switch */}
                                         <div className="pt-2 border-t border-gray-200/60 flex items-center justify-between">
                                             <div>
-                                                <span className="text-xs font-bold text-gray-800 block">AI Auto-Center & Smart Fitting</span>
-                                                <p className="text-[11px] text-gray-500">স্বয়ংক্রিয়ভাবে ব্যবহারকারীর আপলোড করা ছবি ফ্রেমের নির্দিষ্ট জায়গায় কেন্দ্রস্থ ও ফিট করে দেবে।</p>
+                                                <span className="text-xs font-bold text-gray-800 block">AI Auto-Center &amp; Smart Fitting</span>
+                                                <p className="text-[11px] text-gray-500">স্বয়ংক্রিয়ভাবে ব্যবহারকারীর আপলোড করা ছবি ও মুখমণ্ডল ফ্রেমের নির্দিষ্ট স্লটে কেন্দ্রস্থ করবে।</p>
                                             </div>
                                             <label className="relative inline-flex items-center cursor-pointer">
                                                 <input
@@ -2420,10 +2413,10 @@ export default function AdminSettings({
                                         <div className="pt-3 border-t border-gray-200/60 flex items-center justify-between">
                                             <div>
                                                 <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                                                    <span>AI Background Removal & Studio</span>
+                                                    <span>AI Background Removal &amp; Studio</span>
                                                     <span className="text-[10px] bg-purple-100 text-purple-700 font-extrabold px-1.5 py-0.5 rounded">WASM AI</span>
                                                 </span>
-                                                <p className="text-[11px] text-gray-500 mt-0.5">ফটো এডিটরে ১-ক্লিক এআই ব্যাকগ্রাউন্ড রিমুভার এবং ব্যাকড্রপ স্টুডিও (কালার, গ্রেডিয়েন্ট, বোকেহ ব্লার) চালু বা বন্ধ রাখুন। বন্ধ থাকলে এডিটর থেকে বাটন ও ট্যাব পুরোপুরি গোপন থাকবে।</p>
+                                                <p className="text-[11px] text-gray-500 mt-0.5">ফটো এডিটরে ১-ক্লিক এআই ব্যাকগ্রাউন্ড রিমুভার এবং ব্যাকড্রপ স্টুডিও (কালার, গ্রেডিয়েন্ট, সিন, বোকেহ ব্লার) চালু বা বন্ধ রাখুন।</p>
                                             </div>
                                             <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
                                                 <input
@@ -2437,13 +2430,19 @@ export default function AdminSettings({
                                         </div>
 
                                         {/* Super Admin SMS OTP Verification Control */}
-                                        <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-3 mt-4">
-                                            <div className="flex items-center justify-between">
-                                                <div>
-                                                    <h4 className="text-xs font-bold text-slate-900">SMS OTP মোবাইল ভেরিফিকেশন (BulkSMSBD)</h4>
-                                                    <p className="text-[11px] text-slate-500">ব্যবহারকারীদের মোবাইল নম্বর OTP দিয়ে ভেরিফাই করা চালু বা বন্ধ করুন</p>
-                                                </div>
-                                                <label className="relative inline-flex items-center cursor-pointer shrink-0 ml-3">
+                                        <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 flex flex-wrap items-center justify-between gap-3 mt-4">
+                                            <div>
+                                                <h4 className="text-xs font-bold text-slate-900">SMS OTP মোবাইল ভেরিফিকেশন (BulkSMSBD)</h4>
+                                                <p className="text-[11px] text-slate-500">ব্যবহারকারীদের মোবাইল নম্বর OTP দিয়ে ভেরিফাই চালু/বন্ধ রাখুন; API Key ও Sender ID <strong className="text-indigo-800">SMS সেন্টারে</strong> সেট করুন।</p>
+                                            </div>
+                                            <div className="flex items-center gap-3 shrink-0">
+                                                <a
+                                                    href="/admin/sms"
+                                                    className="px-3 py-1.5 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold"
+                                                >
+                                                    SMS সেন্টার →
+                                                </a>
+                                                <label className="relative inline-flex items-center cursor-pointer">
                                                     <input
                                                         type="checkbox"
                                                         checked={formData.enable_sms_verification}
@@ -2452,26 +2451,6 @@ export default function AdminSettings({
                                                     />
                                                     <div className="w-11 h-6 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
                                                 </label>
-                                            </div>
-                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-indigo-100">
-                                                <div>
-                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">BulkSMSBD API Key</label>
-                                                    <input
-                                                        type="text"
-                                                        value={formData.bulksms_api_key}
-                                                        onChange={e => handleChange('bulksms_api_key', e.target.value)}
-                                                        className="w-full rounded-lg border-slate-200 text-xs font-mono"
-                                                    />
-                                                </div>
-                                                <div>
-                                                    <label className="block text-[11px] font-bold text-slate-700 mb-1">BulkSMSBD Sender ID</label>
-                                                    <input
-                                                        type="text"
-                                                        value={formData.bulksms_sender_id}
-                                                        onChange={e => handleChange('bulksms_sender_id', e.target.value)}
-                                                        className="w-full rounded-lg border-slate-200 text-xs font-mono"
-                                                    />
-                                                </div>
                                             </div>
                                         </div>
                                     </div>

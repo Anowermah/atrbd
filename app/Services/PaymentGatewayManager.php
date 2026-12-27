@@ -402,7 +402,23 @@ class PaymentGatewayManager
             return;
         }
 
-        // 2. Add-on Voice or Reel Pack
+        // 2. Add-on AI Credit, Voice or Reel Pack
+        if ($tx->payable_type === 'ai_pack') {
+            $meta = is_array($tx->metadata) ? $tx->metadata : [];
+            $qty = max(1, (int) ($meta['quantity'] ?? 50));
+            $itemTitle = (string) ($meta['item_name'] ?? "AI ক্রেডিট প্যাক ({$qty}টি)");
+
+            if (Schema::hasColumn('users', 'ai_bonus_credits')) {
+                $user->increment('ai_bonus_credits', $qty);
+            }
+
+            $this->recordPurchasedItem($user->id, $tx, $itemTitle);
+            app(FinanceAccountingService::class)->recordPlatformProductSale($tx, 'ai_pack', $itemTitle);
+            $this->creditReferralCommission($user, $tx);
+
+            return;
+        }
+
         if (in_array($tx->payable_type, ['voice_pack', 'reel_pack'], true)) {
             $meta = is_array($tx->metadata) ? $tx->metadata : [];
             $qty = max(1, (int) ($meta['quantity'] ?? 10));

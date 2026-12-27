@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AutomationLog;
 use App\Models\AutoNewsDraft;
 use App\Models\AutoNewsSource;
+use App\Models\PlatformSetting;
 use App\Models\PortalAutomation;
 use Illuminate\Support\Facades\Http;
 
@@ -277,15 +278,36 @@ class NewsAutomationService
     public function rewriteWithGemini(string $headline, string $summary): array
     {
         $aiService = app(AiProviderService::class);
-        if ($aiService->activeConfig()['configured']) {
+        if ($aiService->activeConfig(null, 'news')['configured']) {
             $prompt = "You are a Bangladeshi news editor. Rewrite this news headline and short summary into clean, neutral, original Bangla news copy (headline on line 1 starting with HEADLINE:, then body paragraph).\nTitle: {$headline}\nSummary: {$summary}";
-            $res = $aiService->generateText($prompt, 500);
-            if ($res['ok'] && ! empty($res['text'])) {
-                $lines = preg_split('/\r?\n/', $res['text'], 2);
-                $newTitle = trim(str_ireplace('HEADLINE:', '', (string) ($lines[0] ?? $headline)));
-                $newBody = trim((string) ($lines[1] ?? $summary ?: $headline));
+            $res = $aiService->generateText($prompt, 500, '', 'news');
+            app(AiUsageService::class)->logUsage(
+                mode: 'news_rewrite',
+                prompt: $headline,
+                reply: (string) ($res['text'] ?? ''),
+                result: $res,
+                task: 'news',
+                matchedCount: 1
+            );
 
-                return ['title' => $newTitle ?: $headline, 'body' => $newBody ?: $headline];
+            if ($res['ok'] && ! empty($res['text'])) {
+                $cleanText = preg_replace('/^```(?:[a-z]+)?\s*|\s*```$/m', '', trim($res['text'])) ?? trim($res['text']);
+                $cleanText = preg_replace('/\*{1,2}(HEADLINE|BODY)\s*:\*{0,2}/i', '$1:', $cleanText) ?? $cleanText;
+                $lines = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', $cleanText) ?: [])));
+
+                $newTitle = $headline;
+                $bodyLines = $lines;
+                if (! empty($lines) && stripos($lines[0], 'HEADLINE:') === 0) {
+                    $newTitle = trim(substr($lines[0], 9));
+                    $bodyLines = array_slice($lines, 1);
+                } elseif (! empty($lines)) {
+                    $newTitle = $lines[0];
+                    $bodyLines = array_slice($lines, 1);
+                }
+
+                $newBody = trim(preg_replace('/^BODY:\s*/i', '', implode("\n", $bodyLines)) ?? '');
+
+                return ['title' => $newTitle !== '' ? $newTitle : $headline, 'body' => $newBody !== '' ? $newBody : $headline];
             }
         }
 

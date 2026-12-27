@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, usePage } from '@inertiajs/react';
+import { detectSmartSubjectPlacement } from '@/lib/smartAutoCenter';
 import { 
     ZoomIn, ZoomOut, RotateCw, FlipHorizontal, 
     ChevronUp, ChevronDown, ChevronLeft, ChevronRight, 
@@ -25,7 +26,8 @@ export default function AiFrameMiniStudio({
     language = 'bn',
     compact = false,
 }: AiFrameMiniStudioProps) {
-    const { auth } = (usePage().props as any) || {};
+    const { auth, platform_settings } = (usePage().props as any) || {};
+    const aiAutoCenterEnabled = platform_settings?.ai_auto_center_enabled !== false;
     const currentUser = auth?.user;
     const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
     const isCreator = Boolean(currentUser && Number(currentUser.id) === Number(campaign?.creator_id));
@@ -93,23 +95,39 @@ export default function AiFrameMiniStudio({
         img.src = frameUrl;
     }, [frameUrl]);
 
-    // Load User photo from File or URL
+    // Load User photo from File or URL + apply AI auto-center when enabled
     useEffect(() => {
+        const applyLoadedUserImage = (img: HTMLImageElement) => {
+            setUserImg(img);
+            if (!aiAutoCenterEnabled) return;
+            let conf = campaign?.slots_config;
+            if (typeof conf === 'string') {
+                try { conf = JSON.parse(conf); } catch { conf = null; }
+            }
+            if (conf?.photo_slot && (typeof conf.photo_slot.x === 'number' || typeof conf.photo_slot.y === 'number')) {
+                return;
+            }
+            detectSmartSubjectPlacement(img, frameImg, null).then((placement) => {
+                setPosition({ x: placement.x, y: placement.y });
+                setZoom(placement.zoom);
+            }).catch(() => {});
+        };
+
         if (userPhotoFile) {
             const reader = new FileReader();
             reader.onload = (e) => {
                 const img = new Image();
-                img.onload = () => setUserImg(img);
+                img.onload = () => applyLoadedUserImage(img);
                 img.src = e.target?.result as string;
             };
             reader.readAsDataURL(userPhotoFile);
         } else if (userPhotoUrl) {
             const img = new Image();
             img.crossOrigin = 'anonymous';
-            img.onload = () => setUserImg(img);
+            img.onload = () => applyLoadedUserImage(img);
             img.src = userPhotoUrl;
         }
-    }, [userPhotoFile, userPhotoUrl]);
+    }, [userPhotoFile, userPhotoUrl, aiAutoCenterEnabled]);
 
     // Draw canvas logic (supports both live preview canvas and high-res export)
     const renderToCanvas = useCallback((
@@ -302,8 +320,22 @@ export default function AiFrameMiniStudio({
         setPosition(prev => ({ x: prev.x + dx, y: prev.y + dy }));
     };
 
-    // Reset position and zoom
+    // Reset position and zoom (or smart auto-center if enabled)
     const handleReset = () => {
+        if (userImg && aiAutoCenterEnabled) {
+            detectSmartSubjectPlacement(userImg, frameImg, null).then((placement) => {
+                setPosition({ x: placement.x, y: placement.y });
+                setZoom(placement.zoom);
+                setRotation(0);
+                setFlipH(false);
+            }).catch(() => {
+                setPosition({ x: 0, y: 0 });
+                setZoom(1.0);
+                setRotation(0);
+                setFlipH(false);
+            });
+            return;
+        }
         setPosition({ x: 0, y: 0 });
         setZoom(1.0);
         setRotation(0);

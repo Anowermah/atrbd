@@ -6,11 +6,10 @@ use App\Http\Controllers\AdminCommunityFeedController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminGrowthController;
-use App\Http\Controllers\AdminSocialAutomationController;
-use App\Http\Controllers\SocialAutomationController;
 use App\Http\Controllers\AdminMailController;
 use App\Http\Controllers\AdminPhotocardHubController;
 use App\Http\Controllers\AdminSmsController;
+use App\Http\Controllers\AdminSocialAutomationController;
 use App\Http\Controllers\AdminSupportController;
 use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
@@ -27,6 +26,7 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SocialAutomationController;
 use App\Http\Controllers\StaticPageController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\UtilityToolsController;
@@ -48,9 +48,12 @@ Route::get('/ai-studio', [AiStudioController::class, 'index'])->name('ai.studio'
 Route::get('/api/search/global', [SearchController::class, 'global'])->name('api.search.global')->middleware('throttle:60,1');
 Route::post('/api/ai/search', [AiStudioController::class, 'search'])->name('api.ai.search')->middleware('throttle:60,1');
 Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.chat')->middleware('throttle:60,1');
+Route::post('/api/ai/chat/stream', [AiStudioController::class, 'chatStream'])->name('api.ai.chat.stream')->middleware('throttle:60,1');
 Route::post('/api/ai/caption', [AiStudioController::class, 'generateCaption'])->name('api.ai.caption')->middleware('throttle:30,1');
 Route::post('/api/ai/headline', [AiStudioController::class, 'generateHeadline'])->name('api.ai.headline')->middleware('throttle:30,1');
 Route::post('/api/ai/poster', [AiStudioController::class, 'generatePoster'])->name('api.ai.poster')->middleware('throttle:30,1');
+Route::post('/api/ai/backdrop', [AiStudioController::class, 'generateBackdrop'])->name('api.ai.backdrop')->middleware('throttle:20,1');
+Route::post('/api/ai/campaign-copilot', [AiStudioController::class, 'campaignCopilot'])->name('api.ai.campaign-copilot')->middleware(['auth', 'throttle:25,1']);
 
 // Standalone AI Background Remover Tool & Studio
 Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
@@ -69,6 +72,7 @@ Route::post('/api/news-card/favorite', [NewsCardController::class, 'toggleFavori
 Route::post('/api/news-card/save', [NewsCardController::class, 'storeCard'])->name('api.news-card.save')->middleware('throttle:40,1');
 Route::post('/api/news-card/download-zip', [NewsCardController::class, 'downloadZip'])->name('api.news-card.download-zip')->middleware('throttle:20,1');
 Route::post('/api/news-card/ai-script', [NewsAutomationController::class, 'generateAiScript'])->name('api.news-card.ai-script')->middleware('throttle:30,1');
+Route::post('/api/news-card/ai-voice', [NewsAutomationController::class, 'generateAiVoice'])->middleware(['auth', 'throttle:25,1'])->name('api.news-card.ai-voice');
 Route::post('/api/news-card/consume-reel', [NewsAutomationController::class, 'consumeReelQuota'])->middleware(['auth', 'throttle:30,1'])->name('api.news-card.consume-reel');
 Route::post('/api/v1/news-card/webhook', [NewsAutomationController::class, 'webhookGenerate'])->name('api.news-card.webhook')->middleware('throttle:60,1');
 
@@ -450,6 +454,9 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/ai', [AdminAiController::class, 'index'])->name('admin.ai');
     Route::post('/ai/settings', [AdminAiController::class, 'saveSettings'])->name('admin.ai.settings');
     Route::post('/ai/test', [AdminAiController::class, 'testConnection'])->name('admin.ai.test');
+    Route::post('/ai/models', [AdminAiController::class, 'fetchModels'])->name('admin.ai.models');
+    Route::get('/ai/logs/export', [AdminAiController::class, 'exportLogs'])->name('admin.ai.logs.export');
+    Route::post('/ai/logs/prune', [AdminAiController::class, 'pruneLogs'])->name('admin.ai.logs.prune');
     Route::post('/ai/logs/clear', [AdminAiController::class, 'clearLogs'])->name('admin.ai.logs.clear');
 
     // Super Admin Growth, Coupons, Referrals, Watermark & 1-Click DB Backup
@@ -517,6 +524,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/campaigns/{id}/pin', [AdminController::class, 'toggleCampaignPin'])->name('admin.campaigns.pin');
     Route::post('/campaigns/{id}/status', [AdminController::class, 'updateCampaignStatus'])->name('admin.campaigns.status');
     Route::post('/campaigns/{id}/pricing', [AdminController::class, 'updateCampaignPricing'])->name('admin.campaigns.pricing');
+    Route::post('/campaigns/{id}/ai-audit', [AdminController::class, 'aiAuditCampaign'])->name('admin.campaigns.ai-audit');
     Route::delete('/campaigns/{id}', [AdminController::class, 'adminDeleteCampaign'])->name('admin.campaigns.delete');
 
     Route::get('/categories', [AdminController::class, 'categories'])->name('admin.categories');
