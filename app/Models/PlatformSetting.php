@@ -67,8 +67,8 @@ class PlatformSetting extends Model
 
             // Contact & Social
             'contact_email' => 'info@atrbd.com',
-            'contact_phone' => '+880 1700-000000',
-            'contact_address' => 'Dhaka, Bangladesh',
+            'contact_phone' => '+880 1777-028791',
+            'contact_address' => 'শিলন্দা, শিয়ালকোল, সিরাজগঞ্জ (Shilonda, Shialkol, Sirajganj, Bangladesh)',
             'social_facebook' => 'https://facebook.com',
             'social_twitter' => 'https://x.com',
             'social_instagram' => 'https://instagram.com',
@@ -164,6 +164,7 @@ class PlatformSetting extends Model
             'og_default_image' => '',
             'twitter_handle' => '@atrbd',
             'google_site_verification' => '',
+            'facebook_domain_verification' => 'gk7meroc71wme4horkvig4upw3zuak',
             'google_analytics_id' => '',
             'custom_header_scripts' => '',
             'custom_footer_scripts' => '',

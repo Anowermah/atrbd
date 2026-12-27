@@ -3,10 +3,11 @@ import { Head } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { Mail, Phone, MapPin, Send, CheckCircle2 } from 'lucide-react';
 
-export default function Contact({ contactInfo }: { contactInfo?: { email?: string; phone?: string; address?: string } }) {
+export default function Contact({ contactInfo }: { contactInfo?: { name?: string; email?: string; phone?: string; address?: string } }) {
+    const businessName = contactInfo?.name || 'ATRBD';
     const emailAddress = contactInfo?.email || 'info@atrbd.com';
-    const locationAddress = contactInfo?.address || 'Dhaka, Bangladesh';
-    const phoneNumber = contactInfo?.phone || '+880 1700-000000';
+    const locationAddress = contactInfo?.address || 'শিলন্দা, শিয়ালকোল, সিরাজগঞ্জ (Shilonda, Shialkol, Sirajganj, Bangladesh)';
+    const phoneNumber = contactInfo?.phone || '+880 1777-028791';
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [subject, setSubject] = useState('');
@@ -42,7 +43,10 @@ export default function Contact({ contactInfo }: { contactInfo?: { email?: strin
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
                     {/* Contact Details */}
                     <div className="md:col-span-5 bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-xs space-y-6">
-                        <h3 className="text-base font-bold text-gray-900">Direct Contact</h3>
+                        <div>
+                            <h3 className="text-base font-bold text-gray-900">{businessName} — Official Contact</h3>
+                            <p className="text-[11px] text-gray-500 mt-0.5">Website: https://atrbd.com</p>
+                        </div>
 
                         <div className="space-y-4 text-xs text-gray-600">
                             <div className="flex items-center gap-3">

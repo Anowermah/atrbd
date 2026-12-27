@@ -12,6 +12,7 @@
             $defaultKeywords = \App\Models\PlatformSetting::get('meta_keywords', 'atrbd, photo frame, news card, twibbon bangladesh, campaign frame, photo editor, atrbd.com');
             $twitterHandle = \App\Models\PlatformSetting::get('twitter_handle', '@atrbd');
             $googleVerification = \App\Models\PlatformSetting::get('google_site_verification', '');
+            $facebookDomainVerification = \App\Models\PlatformSetting::get('facebook_domain_verification', 'gk7meroc71wme4horkvig4upw3zuak');
             $faviconUrl = \App\Models\PlatformSetting::get('site_favicon', '/favicon.ico');
 
             // Fallback default OG image
@@ -73,6 +74,9 @@
 
         @if(!empty($googleVerification))
             <meta name="google-site-verification" content="{{ $googleVerification }}">
+        @endif
+        @if(!empty($facebookDomainVerification))
+            <meta name="facebook-domain-verification" content="{{ $facebookDomainVerification }}" />
         @endif
 
         <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
@@ -152,16 +156,37 @@
             </script>
         @else
             @php
+                $orgEmail = (string) \App\Models\PlatformSetting::get('contact_email', 'info@atrbd.com');
+                $orgPhone = (string) \App\Models\PlatformSetting::get('contact_phone', '+880 1777-028791');
+                $orgAddress = (string) \App\Models\PlatformSetting::get('contact_address', 'শিলন্দা, শিয়ালকোল, সিরাজগঞ্জ (Shilonda, Shialkol, Sirajganj, Bangladesh)');
                 $schemaData = [
                     '@context' => 'https://schema.org',
-                    '@type' => 'WebSite',
-                    'name' => $siteName,
-                    'url' => url('/'),
-                    'description' => $defaultDescription,
-                    'potentialAction' => [
-                        '@type' => 'SearchAction',
-                        'target' => url('/explore') . '?search={search_term_string}',
-                        'query-input' => 'required name=search_term_string',
+                    '@graph' => [
+                        [
+                            '@type' => 'WebSite',
+                            'name' => $siteName,
+                            'url' => url('/'),
+                            'description' => $defaultDescription,
+                            'potentialAction' => [
+                                '@type' => 'SearchAction',
+                                'target' => url('/explore') . '?search={search_term_string}',
+                                'query-input' => 'required name=search_term_string',
+                            ],
+                        ],
+                        [
+                            '@type' => 'Organization',
+                            'name' => $siteName,
+                            'url' => url('/'),
+                            'logo' => url('/icons/icon-512.png?v=4'),
+                            'email' => $orgEmail,
+                            'telephone' => $orgPhone,
+                            'address' => [
+                                '@type' => 'PostalAddress',
+                                'streetAddress' => $orgAddress,
+                                'addressLocality' => 'Sirajganj',
+                                'addressCountry' => 'BD',
+                            ],
+                        ],
                     ],
                 ];
             @endphp
