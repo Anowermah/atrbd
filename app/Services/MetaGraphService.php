@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PlatformSetting;
 use App\Models\SocialAccount;
+use App\Models\UserNotification;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 
@@ -204,6 +205,15 @@ class MetaGraphService
                 'last_health_check_at' => now(),
                 'last_error' => $errMsg,
             ]);
+
+            if (in_array($status, ['expired', 'expiring'], true)) {
+                $alertTitle = $status === 'expired' ? 'Facebook পেজ টোকেন মেয়াদোত্তীর্ণ' : 'Facebook পেজ টোকেনের মেয়াদ শিগগিরই শেষ';
+                $alertBody = "“{$account->account_name}” পেজের টোকেন স্ট্যাটাস: {$status}".($errMsg ? " — {$errMsg}" : '');
+                if ($account->user_id) {
+                    UserNotification::notifyUser((int) $account->user_id, $alertTitle, $alertBody, 'warning', '/social-automation');
+                }
+                UserNotification::notifyAdmins($alertTitle, $alertBody, 'warning', '/admin/social-automation');
+            }
 
             return [
                 'ok' => $isValid,

@@ -24,7 +24,7 @@ class CronRunnerService
     {
         DatabaseAutoHealService::ensureExtendedSchema();
 
-        $allowed = ['social', 'daily', 'news_pilot', 'all'];
+        $allowed = ['social', 'daily', 'news_pilot', 'cleanup', 'all'];
         $job = in_array($jobKey, $allowed, true) ? $jobKey : 'all';
 
         if ($job === 'all') {
@@ -105,6 +105,7 @@ class CronRunnerService
             'social' => $this->runSocial($triggerSource, $force),
             'daily' => $this->runDailyCard($triggerSource, $force),
             'news_pilot' => $this->runNewsPilot($triggerSource),
+            'cleanup' => $this->runCleanup($triggerSource),
         };
 
         PlatformSetting::set('cron_last_run_at', now('Asia/Dhaka')->format('d M Y, h:i A'), 'string');
@@ -346,6 +347,33 @@ class CronRunnerService
             return ['status' => 'failed', 'duration_ms' => $duration, 'processed' => 0, 'failed' => 1, 'summary' => 'news-pilot ব্যর্থ', 'error' => $e->getMessage()];
         } finally {
             optional($lock)->release();
+        }
+    }
+
+    /**
+     * @return array{status: string, duration_ms: int, processed: int, failed: int, summary: string, error: string|null}
+     */
+    private function runCleanup(string $triggerSource): array
+    {
+        $t0 = microtime(true);
+        try {
+            Artisan::call('social:cleanup', ['--days' => 30]);
+            $out = trim(Artisan::output());
+            $duration = (int) round((microtime(true) - $t0) * 1000);
+            $summary = $out !== '' ? mb_substr(preg_replace('/\s+/', ' ', $out) ?? $out, 0, 220) : 'ক্লিনআপ সম্পন্ন।';
+            $processed = 0;
+            if (preg_match('/(\d+)টি মিডিয়া/u', $summary, $m)) {
+                $processed = (int) $m[1];
+            }
+
+            $this->recordLog('cleanup', $triggerSource, 'success', $duration, $processed, 0, $summary, null);
+
+            return ['status' => 'success', 'duration_ms' => $duration, 'processed' => $processed, 'failed' => 0, 'summary' => $summary, 'error' => null];
+        } catch (\Throwable $e) {
+            $duration = (int) round((microtime(true) - $t0) * 1000);
+            $this->recordLog('cleanup', $triggerSource, 'failed', $duration, 0, 1, 'social:cleanup ব্যর্থ হয়েছে।', $e->getMessage());
+
+            return ['status' => 'failed', 'duration_ms' => $duration, 'processed' => 0, 'failed' => 1, 'summary' => 'social:cleanup ব্যর্থ', 'error' => $e->getMessage()];
         }
     }
 

@@ -2,19 +2,24 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\PublishSocialPostJob;
+use App\Jobs\RunSocialRuleJob;
 use App\Models\CronJobLog;
 use App\Models\PlatformSetting;
 use App\Models\SocialAccount;
 use App\Models\SocialAutoRule;
 use App\Models\SocialScheduledPost;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\CronRunnerService;
 use App\Services\MetaGraphService;
 use App\Services\SocialAutomationEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class SocialAutomationHardeningTest extends TestCase
@@ -226,5 +231,103 @@ class SocialAutomationHardeningTest extends TestCase
         $this->actingAs($admin)->postJson('/admin/social-automation/cleanup-media', ['days' => 30])
             ->assertStatus(200)
             ->assertJson(['success' => true]);
+    }
+
+    public function test_phase3_cleanup_alerts_and_async_queue_dispatch(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $account = SocialAccount::create([
+            'user_id' => $admin->id,
+            'platform' => 'facebook_page',
+            'account_id' => '333444',
+            'account_name' => 'Phase 3 Page',
+            'access_token' => 'tok_p3',
+            'is_active' => true,
+        ]);
+
+        // 1. Old cron logs pruned by social:cleanup command + cleanup cron runner key
+        CronJobLog::create([
+            'job_key' => 'social',
+            'trigger_source' => 'scheduler',
+            'status' => 'success',
+            'ran_at' => now()->subDays(120),
+        ]);
+        Artisan::call('social:cleanup', ['--days' => 30]);
+        $this->assertSame(0, CronJobLog::where('ran_at', '<', now()->subDays(90))->count());
+
+        $cleanupRun = app(CronRunnerService::class)->runJob('cleanup', 'admin');
+        $this->assertTrue($cleanupRun['ok']);
+        $this->assertTrue(CronJobLog::where('job_key', 'cleanup')->exists());
+
+        // 2. Expired token triggers notification alert
+        Http::fake([
+            'graph.facebook.com/*/debug_token*' => Http::response([
+                'data' => ['is_valid' => false, 'expires_at' => now()->subDay()->timestamp, 'scopes' => []],
+            ]),
+            'graph.facebook.com/*' => Http::response(['error' => ['message' => 'Permanent error']], 400),
+        ]);
+
+        $dbg = app(MetaGraphService::class)->debugToken($account);
+        $this->assertSame('expired', $dbg['token_status']);
+        $this->assertTrue(UserNotification::where('title', 'Facebook পেজ টোকেন মেয়াদোত্তীর্ণ')->exists());
+
+        // 3. Permanent post failure sends alert notification
+        $failingPost = SocialScheduledPost::create([
+            'user_id' => $admin->id,
+            'social_account_id' => $account->id,
+            'platform' => 'facebook_page',
+            'media_type' => 'text',
+            'title' => 'Final Fail Post',
+            'caption' => 'Oops',
+            'scheduled_at' => now()->subMinute(),
+            'status' => 'scheduled',
+            'retry_count' => 2,
+        ]);
+        app(SocialAutomationEngine::class)->publishScheduledPost($failingPost);
+        $this->assertSame('failed', $failingPost->fresh()->status);
+        $this->assertTrue(UserNotification::where('title', 'সোশ্যাল পোস্ট ব্যর্থ হয়েছে')->exists());
+
+        // 4. Async Queue Mode dispatches PublishSocialPostJob & RunSocialRuleJob on non-sync driver
+        PlatformSetting::set('social_queue_async_enabled', true, 'boolean');
+        PlatformSetting::set('social_automation_require_pro', false, 'boolean');
+        PlatformSetting::clearCache();
+        config(['queue.default' => 'database']);
+        Queue::fake();
+
+        $queuedPost = SocialScheduledPost::create([
+            'user_id' => $admin->id,
+            'social_account_id' => $account->id,
+            'platform' => 'facebook_page',
+            'media_type' => 'text',
+            'title' => 'Queued Post',
+            'caption' => 'Async!',
+            'scheduled_at' => now()->subMinute(),
+            'status' => 'scheduled',
+        ]);
+        $queuedRule = SocialAutoRule::create([
+            'user_id' => $admin->id,
+            'social_account_id' => $account->id,
+            'name' => 'Queued Rule',
+            'rule_type' => 'daily_card',
+            'media_format' => 'photo_card',
+            'schedule_time' => now('Asia/Dhaka')->format('H:i'),
+            'is_active' => true,
+        ]);
+
+        app(SocialAutomationEngine::class)->runDueJobs(true);
+        Queue::assertPushed(PublishSocialPostJob::class, fn (PublishSocialPostJob $j) => $j->postId === $queuedPost->id);
+        Queue::assertPushed(RunSocialRuleJob::class, fn (RunSocialRuleJob $j) => $j->ruleId === $queuedRule->id);
+
+        // Save Phase 3 toggles via Admin settings endpoint
+        $this->actingAs($admin)->post('/admin/social-automation/settings', [
+            'social_automation_enabled' => true,
+            'social_automation_require_pro' => true,
+            'social_reels_ai_voice_enabled' => true,
+            'social_queue_async_enabled' => false,
+            'meta_graph_version' => 'v22.0',
+        ])->assertRedirect();
+
+        $this->assertTrue((bool) PlatformSetting::get('social_reels_ai_voice_enabled'));
+        $this->assertFalse((bool) PlatformSetting::get('social_queue_async_enabled'));
     }
 }

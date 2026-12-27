@@ -95,6 +95,9 @@ interface Props {
         cron_social_enabled: boolean;
         cron_daily_enabled: boolean;
         cron_news_pilot_enabled: boolean;
+        social_reels_ai_voice_enabled?: boolean;
+        social_queue_async_enabled?: boolean;
+        queue_driver?: string;
         meta_app_id: string;
         effective_meta_app_id: string;
         has_meta_app_secret: boolean;
@@ -177,6 +180,8 @@ export default function AdminSocialAutomation({
         cron_social_enabled: settings.cron_social_enabled,
         cron_daily_enabled: settings.cron_daily_enabled,
         cron_news_pilot_enabled: settings.cron_news_pilot_enabled,
+        social_reels_ai_voice_enabled: settings.social_reels_ai_voice_enabled !== false,
+        social_queue_async_enabled: Boolean(settings.social_queue_async_enabled),
         meta_app_id: settings.meta_app_id || '',
         meta_app_secret: '',
         meta_graph_version: settings.meta_graph_version || 'v21.0',
@@ -200,7 +205,7 @@ export default function AdminSocialAutomation({
         });
     };
 
-    const handleRunJob = (job: 'all' | 'social' | 'daily' | 'news_pilot') => {
+    const handleRunJob = (job: 'all' | 'social' | 'daily' | 'news_pilot' | 'cleanup') => {
         setRunningCron(job);
         router.post(job === 'all' ? '/admin/social-automation/run-now' : `/admin/social-automation/run-job/${job}`, {}, {
             preserveScroll: true,
@@ -465,6 +470,36 @@ export default function AdminSocialAutomation({
                                         {j.label}: {form.data[j.key] ? 'চালু' : 'বন্ধ'}
                                     </button>
                                 ))}
+                            </div>
+
+                            {/* Phase 3 Reels AI Voice & Async Queue Toggles */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                <div className="p-3 rounded-2xl bg-indigo-50/60 border border-indigo-100 flex items-center justify-between gap-2">
+                                    <div>
+                                        <div className="font-extrabold text-slate-900">AI বাংলা ভয়েস (Reels)</div>
+                                        <div className="text-[10px] text-slate-500">Cloud TTS থাকলে রিলসে যুক্ত হবে</div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => form.setData('social_reels_ai_voice_enabled', !form.data.social_reels_ai_voice_enabled)}
+                                        className={`px-3 py-1 rounded-full text-[11px] font-extrabold ${form.data.social_reels_ai_voice_enabled ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-600'}`}
+                                    >
+                                        {form.data.social_reels_ai_voice_enabled ? 'চালু' : 'বন্ধ'}
+                                    </button>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-amber-50/60 border border-amber-100 flex items-center justify-between gap-2">
+                                    <div>
+                                        <div className="font-extrabold text-slate-900">Async Queue (VPS)</div>
+                                        <div className="text-[10px] text-slate-500">Driver: {settings.queue_driver || 'sync'}</div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => form.setData('social_queue_async_enabled', !form.data.social_queue_async_enabled)}
+                                        className={`px-3 py-1 rounded-full text-[11px] font-extrabold ${form.data.social_queue_async_enabled ? 'bg-amber-500 text-slate-950' : 'bg-slate-200 text-slate-600'}`}
+                                    >
+                                        {form.data.social_queue_async_enabled ? 'চালু' : 'বন্ধ'}
+                                    </button>
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -880,6 +915,15 @@ export default function AdminSocialAutomation({
                                         <option value={30}>৩০ দিনের পুরোনো</option>
                                         <option value={60}>৬০ দিনের পুরোনো</option>
                                     </select>
+                                    <button
+                                        type="button"
+                                        disabled={runningCron !== null}
+                                        onClick={() => handleRunJob('cleanup')}
+                                        className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold inline-flex items-center gap-1 disabled:opacity-60"
+                                    >
+                                        <Zap className="w-3.5 h-3.5" />
+                                        <span>{runningCron === 'cleanup' ? 'চলছে...' : 'social:cleanup'}</span>
+                                    </button>
                                     <button
                                         type="button"
                                         disabled={cleaningMedia}

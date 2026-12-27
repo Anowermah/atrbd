@@ -2,9 +2,12 @@
 
 namespace App\Services;
 
+use App\Jobs\PublishSocialPostJob;
+use App\Jobs\RunSocialRuleJob;
 use App\Models\PlatformSetting;
 use App\Models\SocialAutoRule;
 use App\Models\SocialScheduledPost;
+use App\Models\UserNotification;
 use App\Models\UserSubscription;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Schema;
@@ -103,6 +106,15 @@ class SocialAutomationEngine
         ]);
 
         $retryNote = $shouldRetry ? " ({$backoffMinutes} মিনিট পর অটো রিট্রাই {$attempts}/{$maxRetries})" : '';
+
+        if (! $shouldRetry) {
+            $postLabel = $post->title ?: $post->source_type ?: 'Auto Post';
+            $alertMsg = "“{$postLabel}” পোস্টটি ফেসবুকে প্রকাশ করা যায়নি: ".mb_substr($res['message'], 0, 180);
+            if ($post->user_id) {
+                UserNotification::notifyUser((int) $post->user_id, 'সোশ্যাল পোস্ট ব্যর্থ হয়েছে', $alertMsg, 'warning', '/social-automation');
+            }
+            UserNotification::notifyAdmins('সোশ্যাল অটো-পোস্ট ব্যর্থ', $alertMsg, 'warning', '/admin/social-automation');
+        }
 
         return ['ok' => false, 'message' => $res['message'].$retryNote];
     }
@@ -218,12 +230,19 @@ class SocialAutomationEngine
         $mediaUrl = $cardRender['ok'] ? $cardRender['url'] : null;
         $reelNote = '';
 
-        // If user asked for Reel Video and FFmpeg is available, convert generated HD card to MP4 Reel
+        // If user asked for Reel Video and FFmpeg is available, convert generated HD card (+ optional AI TTS voiceover) to 9:16 MP4 Reel
         if ($rule->media_format === 'reel_video' && $cardRender['ok'] && ! empty($cardRender['path'])) {
-            $reelRes = $this->renderer->renderReelFromCard($cardRender['path'], 10);
+            $voicePath = null;
+            if ((bool) PlatformSetting::get('social_reels_ai_voice_enabled', true)) {
+                $voicePath = $this->trySynthesizeVoiceForReel(trim($title.'. '.mb_substr(strip_tags($caption), 0, 220)));
+            }
+            $reelRes = $this->renderer->renderReelFromCard($cardRender['path'], 10, $voicePath, true);
             if ($reelRes['ok'] && ! empty($reelRes['url'])) {
                 $mediaType = 'reel';
                 $mediaUrl = $reelRes['url'];
+                if ($reelRes['has_audio']) {
+                    $reelNote = ' (AI বাংলা ভয়েসওভারসহ রিলস)';
+                }
             } else {
                 $reelNote = ' (সার্ভারে FFmpeg না থাকায় ফটোকার্ড হিসেবে পোস্ট হয়েছে)';
             }
@@ -316,7 +335,17 @@ class SocialAutomationEngine
                 ->take(20)
                 ->get();
 
+            $useQueue = (bool) PlatformSetting::get('social_queue_async_enabled', false) && config('queue.default') !== 'sync';
+
             foreach ($duePosts as $post) {
+                if ($useQueue) {
+                    $post->update(['status' => 'processing', 'processing_started_at' => now()]);
+                    PublishSocialPostJob::dispatch((int) $post->id);
+                    $postsSent++;
+
+                    continue;
+                }
+
                 $res = $this->publishScheduledPost($post);
                 if ($res['ok']) {
                     $postsSent++;
@@ -402,6 +431,13 @@ class SocialAutomationEngine
                     }
                 }
 
+                if ((bool) PlatformSetting::get('social_queue_async_enabled', false) && config('queue.default') !== 'sync') {
+                    RunSocialRuleJob::dispatch((int) $rule->id);
+                    $rulesSent++;
+
+                    continue;
+                }
+
                 $res = $this->executeRule($rule);
                 if ($res['ok']) {
                     $rulesSent++;
@@ -422,6 +458,27 @@ class SocialAutomationEngine
             'rules_skipped' => $rulesSkipped,
             'summary' => $summary,
         ];
+    }
+
+    /**
+     * Best-effort AI TTS MP3 voiceover generation for automated Reels when Cloud TTS is configured.
+     */
+    private function trySynthesizeVoiceForReel(string $narration): ?string
+    {
+        if (trim($narration) === '') {
+            return null;
+        }
+
+        try {
+            $tts = app(AiProviderService::class)->synthesizeSpeech(mb_substr($narration, 0, 320));
+            if (! empty($tts['ok']) && ! empty($tts['url'])) {
+                return $this->meta->resolveLocalStoragePath((string) $tts['url']);
+            }
+        } catch (\Throwable) {
+            // Silently fall back to silent AAC reel audio when Cloud TTS isn't configured
+        }
+
+        return null;
     }
 
     /**

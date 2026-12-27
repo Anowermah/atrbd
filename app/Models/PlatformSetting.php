@@ -201,6 +201,8 @@ class PlatformSetting extends Model
             'cron_social_enabled' => true,
             'cron_daily_enabled' => true,
             'cron_news_pilot_enabled' => true,
+            'social_reels_ai_voice_enabled' => true,
+            'social_queue_async_enabled' => false,
             'pack_pricing' => [
                 'voice_10' => 50,
                 'voice_20' => 95,

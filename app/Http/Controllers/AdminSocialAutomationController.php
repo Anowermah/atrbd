@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\PublishSocialPostJob;
+use App\Jobs\RunSocialRuleJob;
 use App\Models\CronJobLog;
 use App\Models\PlatformSetting;
 use App\Models\SocialAccount;
@@ -155,6 +157,9 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
                 'cron_social_enabled' => (bool) PlatformSetting::get('cron_social_enabled', true),
                 'cron_daily_enabled' => (bool) PlatformSetting::get('cron_daily_enabled', true),
                 'cron_news_pilot_enabled' => (bool) PlatformSetting::get('cron_news_pilot_enabled', true),
+                'social_reels_ai_voice_enabled' => (bool) PlatformSetting::get('social_reels_ai_voice_enabled', true),
+                'social_queue_async_enabled' => (bool) PlatformSetting::get('social_queue_async_enabled', false),
+                'queue_driver' => (string) config('queue.default', 'sync'),
                 'meta_app_id' => (string) PlatformSetting::get('meta_app_id', ''),
                 'effective_meta_app_id' => $meta->appId(),
                 'has_meta_app_secret' => $metaSecret !== '' || $meta->appSecret() !== '',
@@ -190,6 +195,8 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
             'cron_social_enabled' => ['nullable', 'boolean'],
             'cron_daily_enabled' => ['nullable', 'boolean'],
             'cron_news_pilot_enabled' => ['nullable', 'boolean'],
+            'social_reels_ai_voice_enabled' => ['nullable', 'boolean'],
+            'social_queue_async_enabled' => ['nullable', 'boolean'],
             'meta_app_id' => ['nullable', 'string', 'max:120'],
             'meta_app_secret' => ['nullable', 'string', 'max:255'],
             'meta_graph_version' => ['required', 'string', 'regex:/^v\d+\.\d+$/'],
@@ -205,6 +212,12 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
         }
         if (array_key_exists('cron_news_pilot_enabled', $validated)) {
             PlatformSetting::set('cron_news_pilot_enabled', (bool) $validated['cron_news_pilot_enabled'], 'boolean');
+        }
+        if (array_key_exists('social_reels_ai_voice_enabled', $validated)) {
+            PlatformSetting::set('social_reels_ai_voice_enabled', (bool) $validated['social_reels_ai_voice_enabled'], 'boolean');
+        }
+        if (array_key_exists('social_queue_async_enabled', $validated)) {
+            PlatformSetting::set('social_queue_async_enabled', (bool) $validated['social_queue_async_enabled'], 'boolean');
         }
         PlatformSetting::set('meta_app_id', trim((string) ($validated['meta_app_id'] ?? '')), 'string');
         PlatformSetting::set('meta_graph_version', $validated['meta_graph_version'], 'string');
@@ -246,7 +259,7 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
 
     public function runJob(string $job, CronRunnerService $cronRunner): RedirectResponse
     {
-        $allowed = ['social', 'daily', 'news_pilot', 'all'];
+        $allowed = ['social', 'daily', 'news_pilot', 'cleanup', 'all'];
         if (! in_array($job, $allowed, true)) {
             abort(404);
         }
@@ -293,6 +306,12 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
     public function runRuleNow(int $id, SocialAutomationEngine $engine): RedirectResponse
     {
         $rule = SocialAutoRule::with('account')->findOrFail($id);
+        if ((bool) PlatformSetting::get('social_queue_async_enabled', false) && config('queue.default') !== 'sync') {
+            RunSocialRuleJob::dispatch((int) $rule->id);
+
+            return back()->with('success', '⏳ অটো-রুলটি ব্যাকগ্রাউন্ড কিউতে পাঠানো হয়েছে।');
+        }
+
         $res = $engine->executeRule($rule);
 
         return $res['ok']
@@ -311,6 +330,13 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
     public function retryPost(int $id, SocialAutomationEngine $engine): RedirectResponse
     {
         $post = SocialScheduledPost::with('account')->findOrFail($id);
+        if ((bool) PlatformSetting::get('social_queue_async_enabled', false) && config('queue.default') !== 'sync') {
+            $post->update(['status' => 'processing', 'processing_started_at' => now()]);
+            PublishSocialPostJob::dispatch((int) $post->id, true);
+
+            return back()->with('success', '⏳ রিট্রাই পোস্টটি ব্যাকগ্রাউন্ড কিউতে পাঠানো হয়েছে।');
+        }
+
         $res = $engine->publishScheduledPost($post, true);
 
         return $res['ok']

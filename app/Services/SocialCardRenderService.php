@@ -392,16 +392,21 @@ class SocialCardRenderService
     }
 
     /**
-     * Wrap a 1080x1080 PNG card into a 1080x1920 vertical H.264/AAC MP4 Reel using FFmpeg (when available on host).
+     * Wrap a 1080x1080 PNG card into a 1080x1920 vertical H.264/AAC MP4 Reel using FFmpeg (with optional AI TTS audio & smooth zoompan).
      *
-     * @return array{ok: bool, ffmpeg_available: bool, url: string|null, path: string|null, error: string|null}
+     * @return array{ok: bool, ffmpeg_available: bool, has_audio: bool, url: string|null, path: string|null, error: string|null}
      */
-    public function renderReelFromCard(string $cardAbsolutePath, int $durationSec = 10): array
-    {
+    public function renderReelFromCard(
+        string $cardAbsolutePath,
+        int $durationSec = 10,
+        ?string $voiceoverAbsolutePath = null,
+        bool $animateZoom = true
+    ): array {
         if (! $this->isFfmpegAvailable()) {
             return [
                 'ok' => false,
                 'ffmpeg_available' => false,
+                'has_audio' => false,
                 'url' => null,
                 'path' => null,
                 'error' => 'সার্ভারে FFmpeg ইনস্টল না থাকায় ফটোকার্ড হিসেবে পোস্ট করা হবে।',
@@ -409,7 +414,14 @@ class SocialCardRenderService
         }
 
         if (! is_file($cardAbsolutePath)) {
-            return ['ok' => false, 'ffmpeg_available' => true, 'url' => null, 'path' => null, 'error' => 'কার্ড ইমেজ পাওয়া যায়নি।'];
+            return [
+                'ok' => false,
+                'ffmpeg_available' => true,
+                'has_audio' => false,
+                'url' => null,
+                'path' => null,
+                'error' => 'কার্ড ইমেজ পাওয়া যায়নি।',
+            ];
         }
 
         $dir = storage_path('app/public/social-reels');
@@ -419,17 +431,28 @@ class SocialCardRenderService
 
         $filename = 'reel-'.date('Ymd-His').'-'.bin2hex(random_bytes(3)).'.mp4';
         $outputPath = $dir.DIRECTORY_SEPARATOR.$filename;
-        $duration = max(5, min(20, $durationSec));
+        $duration = max(5, min(30, $durationSec));
+        $frames = $duration * 30;
+        $hasVoice = is_string($voiceoverAbsolutePath) && $voiceoverAbsolutePath !== '' && is_file($voiceoverAbsolutePath);
 
-        // 1080x1920 vertical reel: blurred backdrop + sharp centered card with gentle zoom + silent AAC track (required by Meta Reels)
+        // 1080x1920 vertical reel: blurred backdrop + sharp centered card with gentle Ken Burns zoom
+        $fgFilter = $animateZoom
+            ? "scale=1020:1020:force_original_aspect_ratio=decrease,zoompan=z='min(zoom+0.0007,1.08)':d={$frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=1020x1020:fps=30"
+            : 'scale=1020:1020:force_original_aspect_ratio=decrease';
+
         $filter = 'split[bg][fg];'
             .'[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=28:5[bgb];'
-            .'[fg]scale=1020:1020:force_original_aspect_ratio=decrease[fgs];'
+            ."[fg]{$fgFilter}[fgs];"
             .'[bgb][fgs]overlay=(W-w)/2:(H-h)/2,format=yuv420p';
 
+        $audioInput = $hasVoice
+            ? sprintf('-i %s', escapeshellarg($voiceoverAbsolutePath))
+            : '-f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100';
+
         $cmd = sprintf(
-            'ffmpeg -y -loop 1 -i %s -f lavfi -i anullsrc=channel_layout=stereo:sample_rate=44100 -t %d -vf %s -c:v libx264 -preset veryfast -r 30 -pix_fmt yuv420p -c:a aac -shortest -movflags +faststart %s 2>&1',
+            'ffmpeg -y -loop 1 -i %s %s -t %d -vf %s -c:v libx264 -preset veryfast -r 30 -pix_fmt yuv420p -c:a aac -shortest -movflags +faststart %s 2>&1',
             escapeshellarg($cardAbsolutePath),
+            $audioInput,
             $duration,
             escapeshellarg($filter),
             escapeshellarg($outputPath)
@@ -441,6 +464,7 @@ class SocialCardRenderService
                 return [
                     'ok' => true,
                     'ffmpeg_available' => true,
+                    'has_audio' => $hasVoice,
                     'url' => '/storage/social-reels/'.$filename,
                     'path' => $outputPath,
                     'error' => null,
@@ -450,12 +474,20 @@ class SocialCardRenderService
             return [
                 'ok' => false,
                 'ffmpeg_available' => true,
+                'has_audio' => false,
                 'url' => null,
                 'path' => null,
                 'error' => 'FFmpeg ভিডিও রেন্ডার করতে পারেনি।',
             ];
         } catch (\Throwable $e) {
-            return ['ok' => false, 'ffmpeg_available' => true, 'url' => null, 'path' => null, 'error' => $e->getMessage()];
+            return [
+                'ok' => false,
+                'ffmpeg_available' => true,
+                'has_audio' => false,
+                'url' => null,
+                'path' => null,
+                'error' => $e->getMessage(),
+            ];
         }
     }
 
