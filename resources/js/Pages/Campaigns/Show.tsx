@@ -482,6 +482,8 @@ export default function Show({
                                     <img
                                         src={activeFrame.frame_url}
                                         alt={title}
+                                        decoding="async"
+                                        fetchPriority="high"
                                         className="w-full h-full object-contain filter drop-shadow-lg group-hover:scale-105 transition-transform duration-300"
                                         onError={() => setImageError(true)}
                                     />
@@ -521,7 +523,7 @@ export default function Show({
                                                         : 'border-slate-200 opacity-60 hover:opacity-100'
                                                 }`}
                                             >
-                                                <img src={f.frame_url} alt={`${title} — ভেরিয়েশন ${idx + 1}`} className="w-full h-full object-contain" />
+                                                <img src={f.frame_url} alt={`${title} — ভেরিয়েশন ${idx + 1}`} loading="lazy" decoding="async" className="w-full h-full object-contain" />
                                                 <span className="absolute bottom-1 right-1 bg-slate-900/80 text-white text-[9px] font-bold px-1 rounded">
                                                     #{idx + 1}
                                                 </span>
@@ -975,6 +977,7 @@ export default function Show({
                                                 alt={supporter.supporter_name} 
                                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" 
                                                 loading="lazy"
+                                                decoding="async"
                                                 onError={(e) => {
                                                     // Fallback if image path was moved or temporarily unreachable
                                                     (e.currentTarget as HTMLImageElement).src = campaign.frame_url || '/images/placeholder.png';

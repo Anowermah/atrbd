@@ -82,14 +82,32 @@
         <!-- Self-hosted Bornomala (বর্ণমালা) Premium Bangla Font -->
         <link rel="preload" as="font" type="font/woff2" href="/fonts/bornomala/bornomala-regular.woff2" crossorigin="anonymous">
         <link rel="preload" as="font" type="font/woff2" href="/fonts/bornomala/bornomala-bold.woff2" crossorigin="anonymous">
-        <!-- Google Fonts: Inter, Hind Siliguri, Noto Serif Bengali, Noto Sans Bengali, Anek Bangla, Tiro Bangla, Baloo Da 2, Galada, Mina, Atma -->
+        <!-- Core UI Google Fonts (Non-Blocking); Extra Editor Display Fonts Lazy-Loaded After Idle -->
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600;700;800&family=Atma:wght@500;700&family=Baloo+Da+2:wght@500;600;700;800&family=Galada&family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Mina:wght@400;700&family=Noto+Sans+Bengali:wght@400;600;700;800&family=Noto+Serif+Bengali:wght@400;600;700;800&family=Tiro+Bangla:ital@0;1&display=swap">
-        <link href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600;700;800&family=Atma:wght@500;700&family=Baloo+Da+2:wght@500;600;700;800&family=Galada&family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Mina:wght@400;700&family=Noto+Sans+Bengali:wght@400;600;700;800&family=Noto+Serif+Bengali:wght@400;600;700;800&family=Tiro+Bangla:ital@0;1&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+        <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
         <noscript>
-            <link href="https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;500;600;700;800&family=Atma:wght@500;700&family=Baloo+Da+2:wght@500;600;700;800&family=Galada&family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700;800&family=Mina:wght@400;700&family=Noto+Sans+Bengali:wght@400;600;700;800&family=Noto+Serif+Bengali:wght@400;600;700;800&family=Tiro+Bangla:ital@0;1&display=swap" rel="stylesheet">
+            <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
         </noscript>
+        <script>
+            (function () {
+                var loadExtraFonts = function () {
+                    if (document.getElementById('atrbd-extra-fonts')) return;
+                    var link = document.createElement('link');
+                    link.id = 'atrbd-extra-fonts';
+                    link.rel = 'stylesheet';
+                    link.href = 'https://fonts.googleapis.com/css2?family=Anek+Bangla:wght@400;600;700;800&family=Atma:wght@500;700&family=Baloo+Da+2:wght@500;700;800&family=Galada&family=Mina:wght@400;700&family=Noto+Sans+Bengali:wght@400;600;700;800&family=Noto+Serif+Bengali:wght@400;600;700&family=Tiro+Bangla:ital@0;1&display=swap';
+                    document.head.appendChild(link);
+                };
+                window.addEventListener('load', function () {
+                    if ('requestIdleCallback' in window) {
+                        window.requestIdleCallback(loadExtraFonts, { timeout: 2500 });
+                    } else {
+                        setTimeout(loadExtraFonts, 1200);
+                    }
+                }, { once: true });
+            })();
+        </script>
 
         <!-- Google Tag Manager / Google Analytics -->
         @php
@@ -152,27 +170,10 @@
             height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <!-- End Google Tag Manager (noscript) -->
         @endif
-        <!-- Initial Instant Loader (Smoothly fades out once React mounts) -->
-        <div id="initial-page-loader" style="position:fixed;inset:0;z-index:99999;background:#f0fdf4;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:'Bornomala','Hind Siliguri',system-ui,-apple-system,sans-serif;transition:opacity 0.25s ease-out;">
-            <div style="width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,{{ e($uiPrimaryColor) }},{{ e($uiSecondaryColor) }});display:flex;align-items:center;justify-content:center;box-shadow:0 12px 28px -6px rgba(10,107,10,0.32);margin-bottom:16px;">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2"/>
-                    <circle cx="9" cy="9" r="2"/>
-                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>
-                </svg>
-            </div>
-            <div style="width:24px;height:24px;border:3px solid #dcfce7;border-top-color:{{ e($uiPrimaryColor) }};border-radius:50%;animation:ffSpin 0.75s linear infinite;"></div>
-            <style>@keyframes ffSpin{to{transform:rotate(360deg)}}</style>
-            <div id="loader-fallback-prompt" style="display:none;margin-top:16px;text-align:center;">
-                <p style="font-size:12px;color:#64748B;margin:0 0 8px 0;">লোড হতে কিছুটা সময় নিচ্ছে?</p>
-                <button onclick="window.location.reload()" style="padding:6px 14px;font-size:11px;font-weight:700;color:{{ e($uiPrimaryColor) }};background:#dcfce7;border:1px solid #86efac;border-radius:8px;cursor:pointer;">রিফ্রেশ করুন</button>
-            </div>
-            <script>
-                setTimeout(function(){
-                    var fb = document.getElementById('loader-fallback-prompt');
-                    if (fb) fb.style.display = 'block';
-                }, 4000);
-            </script>
+        <!-- Lightweight Non-Blocking Top Progress Indicator (SEO & LCP Friendly) -->
+        <div id="initial-page-loader" aria-hidden="true" style="position:fixed;top:0;left:0;right:0;height:3px;z-index:99999;pointer-events:none;background:transparent;overflow:hidden;transition:opacity 0.2s ease-out;">
+            <div style="height:100%;width:45%;background:linear-gradient(90deg,{{ e($uiPrimaryColor) }},#34d399,{{ e($uiSecondaryColor) }});animation:ffBar 1.1s ease-in-out infinite;border-radius:0 999px 999px 0;"></div>
+            <style>@keyframes ffBar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}</style>
         </div>
 
         @inertia

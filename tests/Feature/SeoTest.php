@@ -9,6 +9,7 @@ use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\SeoMetaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 class SeoTest extends TestCase
@@ -286,5 +287,63 @@ class SeoTest extends TestCase
         if ($response->getStatusCode() === 200) {
             $this->assertStringContainsString('image/', (string) $response->headers->get('Content-Type'));
         }
+    }
+
+    public function test_phase3_cwv_markup_and_admin_seo_studio_endpoints_work(): void
+    {
+        $homeHtml = (string) $this->get('/')->assertStatus(200)->getContent();
+        $this->assertStringNotContainsString('inset:0;z-index:99999', $homeHtml);
+        $this->assertStringContainsString('atrbd-extra-fonts', $homeHtml);
+
+        $user = User::factory()->create(['role' => 'user']);
+        $this->actingAs($user)->postJson('/admin/seo/rebuild-sitemap')->assertStatus(403);
+
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $category = Category::create(['name' => 'Test Cat', 'slug' => 'test-cat', 'icon' => 'Flag']);
+        Campaign::create([
+            'creator_id' => $admin->id,
+            'category_id' => $category->id,
+            'title' => 'Needs SEO Frame',
+            'slug' => 'needs-seo-frame',
+            'frame_url' => '/storage/frames/bangladesh-independence.png',
+            'status' => 'published',
+            'visibility' => 'public',
+        ]);
+
+        // Admin settings passes seoAudit KPI summary
+        $this->actingAs($admin)->get('/admin/settings')
+            ->assertStatus(200)
+            ->assertInertia(fn ($page) => $page
+                ->where('seoAudit.campaigns_missing_description', 1)
+                ->where('seoAudit.campaigns_missing_tags', 1));
+
+        // Rebuild sitemap
+        $this->actingAs($admin)->postJson('/admin/seo/rebuild-sitemap')
+            ->assertStatus(200)
+            ->assertJson(['success' => true, 'mode' => 'urlset']);
+
+        // 1-click AI SEO generator (uses local fallback cleanly without API key)
+        $this->actingAs($admin)->postJson('/admin/seo/ai-generate', [
+            'topic' => 'ঈদ ফটো ফ্রেম',
+            'language' => 'bn',
+        ])
+            ->assertStatus(200)
+            ->assertJson(['success' => true])
+            ->assertJsonStructure(['engine', 'meta' => ['meta_title', 'meta_description', 'meta_keywords']]);
+
+        // Upload OG banner
+        $file = UploadedFile::fake()->image('og-test.png', 1200, 630);
+        $uploadRes = $this->actingAs($admin)->postJson('/admin/seo/upload-og', [
+            'og_image' => $file,
+        ])->assertStatus(200)->assertJson(['success' => true]);
+
+        $savedUrl = (string) $uploadRes->json('url');
+        $this->assertStringStartsWith('/storage/seo/og_default_', $savedUrl);
+        $this->assertSame($savedUrl, PlatformSetting::get('og_default_image'));
+
+        // Clean up uploaded test file
+        $rel = ltrim(str_replace('/storage/', '', $savedUrl), '/');
+        @unlink(storage_path('app/public/'.$rel));
+        @unlink(public_path('storage/'.$rel));
     }
 }

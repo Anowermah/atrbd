@@ -450,6 +450,9 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
 
     Route::get('/settings', [AdminController::class, 'settings'])->name('admin.settings');
     Route::post('/settings', [AdminController::class, 'updateSettings'])->name('admin.settings.update');
+    Route::post('/seo/rebuild-sitemap', [AdminController::class, 'rebuildSitemap'])->name('admin.seo.rebuild-sitemap');
+    Route::post('/seo/upload-og', [AdminController::class, 'uploadOgBanner'])->name('admin.seo.upload-og');
+    Route::post('/seo/ai-generate', [AdminController::class, 'generateSeoMeta'])->name('admin.seo.ai-generate');
     Route::post('/quick-toggle', [AdminController::class, 'quickToggleSetting'])->name('admin.quick-toggle');
     Route::post('/appearance', [AdminController::class, 'saveAppearanceSettings'])->name('admin.appearance');
     Route::post('/announcement', [AdminController::class, 'updateAnnouncement'])->name('admin.announcement');

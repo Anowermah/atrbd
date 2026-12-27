@@ -99,6 +99,7 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
                             alt={title}
                             className="relative z-10 w-full h-full object-contain filter drop-shadow-md group-hover:scale-[1.08] transition-transform duration-300"
                             loading="lazy"
+                            decoding="async"
                             onError={(e) => {
                                 (e.currentTarget as HTMLElement).style.display = 'none';
                                 setImageError(true);

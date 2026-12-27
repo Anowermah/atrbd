@@ -7,6 +7,7 @@ use App\Models\Campaign;
 use App\Models\CampaignSupporter;
 use App\Models\CampaignType;
 use App\Models\Category;
+use App\Models\DesignResource;
 use App\Models\GeneratedPhoto;
 use App\Models\HeroSlide;
 use App\Models\KycVerification;
@@ -817,6 +818,7 @@ class AdminController extends Controller implements HasMiddleware
 
         return Inertia::render('Admin/Settings', [
             'settings' => $allSettings,
+            'seoAudit' => $this->buildSeoAuditSummary(),
             'socialAuthStatus' => [
                 'is_super_admin' => $isSuperAdmin,
                 'site_origin' => request()->getSchemeAndHttpHost(),
@@ -1833,6 +1835,225 @@ class AdminController extends Controller implements HasMiddleware
             'engine' => $engineUsed,
             'audit' => $audit,
         ]);
+    }
+
+    /**
+     * Rebuild cached dynamic XML sitemap on demand.
+     */
+    public function rebuildSitemap(): JsonResponse
+    {
+        SitemapController::clearCache();
+
+        $campaigns = Schema::hasTable('campaigns')
+            ? Campaign::where('status', 'published')->where('visibility', 'public')->count()
+            : 0;
+        $categories = Schema::hasTable('categories') ? Category::count() : 0;
+        $resources = Schema::hasTable('design_resources') ? DesignResource::where('status', 'published')->count() : 0;
+
+        return response()->json([
+            'success' => true,
+            'sitemap_url' => url('/sitemap.xml'),
+            'robots_url' => url('/robots.txt'),
+            'estimated_urls' => 34 + $campaigns + $categories + $resources,
+            'mode' => $campaigns > 500 ? 'sitemapindex' : 'urlset',
+            'rebuilt_at' => now()->format('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /**
+     * Upload a custom default 1200x630 Open Graph share banner.
+     */
+    public function uploadOgBanner(Request $request): JsonResponse
+    {
+        $request->validate([
+            'og_image' => ['required', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
+        ]);
+
+        $file = $request->file('og_image');
+        $ext = strtolower((string) ($file->guessExtension() ?: $file->getClientOriginalExtension() ?: 'png'));
+        $fileName = 'og_default_'.time().'.'.$ext;
+
+        $dir = storage_path('app/public/seo');
+        $pubDir = public_path('storage/seo');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        if (! is_dir($pubDir)) {
+            @mkdir($pubDir, 0755, true);
+        }
+
+        $file->storeAs('seo', $fileName, 'public');
+        $stored = $dir.'/'.$fileName;
+        if (file_exists($stored)) {
+            @chmod($stored, 0644);
+            @copy($stored, $pubDir.'/'.$fileName);
+            @chmod($pubDir.'/'.$fileName, 0644);
+        }
+
+        $url = '/storage/seo/'.$fileName;
+        PlatformSetting::set('og_default_image', $url, 'string');
+        PlatformSetting::clearCache();
+
+        return response()->json([
+            'success' => true,
+            'url' => $url,
+            'message' => 'ডিফল্ট OG শেয়ার ব্যানার সফলভাবে আপলোড ও সেভ হয়েছে।',
+        ]);
+    }
+
+    /**
+     * 1-Click AI SEO meta title, description & keywords generator using AiProviderService.
+     */
+    public function generateSeoMeta(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'topic' => ['nullable', 'string', 'max:180'],
+            'language' => ['nullable', 'in:bn,en,both'],
+        ]);
+
+        $siteName = (string) PlatformSetting::get('site_name', 'ATRBD');
+        $campaignsCount = Schema::hasTable('campaigns')
+            ? Campaign::where('status', 'published')->where('visibility', 'public')->count()
+            : 0;
+        $categoriesCount = Schema::hasTable('categories') ? Category::count() : 0;
+        $focus = trim((string) ($validated['topic'] ?? 'ফটো ফ্রেম, টুইবন, নিউজ ফটো কার্ড ও AI ডিজাইন স্টুডিও'));
+        $lang = (string) ($validated['language'] ?? 'bn');
+
+        $prompt = "You are an expert Bangladeshi SEO strategist for {$siteName} (atrbd.com), which currently hosts {$campaignsCount} public photo frame campaigns and {$categoriesCount} categories.\n"
+            ."Focus topic: {$focus}\n"
+            ."Target language: {$lang}.\n"
+            .'Return STRICT valid JSON only (no markdown fences) with exact keys: '
+            .'{"meta_title": "<50-60 chars>", "meta_description": "<125-155 chars>", "meta_keywords": "<8-12 comma-separated keywords>"}.';
+
+        $meta = null;
+        $engine = 'local-fallback';
+
+        try {
+            $ai = app(AiProviderService::class);
+            $res = $ai->generateText(
+                prompt: $prompt,
+                maxTokens: 320,
+                systemPrompt: 'Respond ONLY with a valid JSON object containing meta_title, meta_description, and meta_keywords.',
+                task: 'seo'
+            );
+
+            if (! empty($res['ok']) && ! empty($res['text'])) {
+                $clean = trim((string) $res['text']);
+                $clean = preg_replace('/^```(?:json)?\s*|\s*```$/i', '', $clean) ?? $clean;
+                $decoded = json_decode($clean, true);
+                if (is_array($decoded) && ! empty($decoded['meta_title']) && ! empty($decoded['meta_description'])) {
+                    $meta = [
+                        'meta_title' => Str::limit(trim((string) $decoded['meta_title']), 70, ''),
+                        'meta_description' => Str::limit(trim((string) $decoded['meta_description']), 165, ''),
+                        'meta_keywords' => trim((string) ($decoded['meta_keywords'] ?? '')),
+                    ];
+                    $engine = (string) ($res['provider'] ?? 'ai');
+                }
+            }
+        } catch (\Throwable $e) {
+            // Fall through to deterministic SEO copy
+        }
+
+        if (! $meta) {
+            $meta = $lang === 'en'
+                ? [
+                    'meta_title' => "{$siteName} — Photo Frame, News Card & AI Design Studio",
+                    'meta_description' => "Create HD Bangladeshi photo frames, twibbons, news photo cards, and remove image backgrounds in 1 click on {$siteName} (atrbd.com).",
+                    'meta_keywords' => 'atrbd, photo frame bangladesh, twibbon maker, news photo card, ai background remover, campaign frame, atrbd.com',
+                ]
+                : [
+                    'meta_title' => "{$siteName} — বাংলা ফটো ফ্রেম, নিউজ কার্ড ও AI ডিজাইন স্টুডিও",
+                    'meta_description' => "{$focus} তৈরি করুন ১ ক্লিকেই। {$siteName} (atrbd.com)-এ পান HD ফটো ফ্রেম, নিউজ কার্ড মেকার, AI ব্যাকগ্রাউন্ড রিমুভার ও ১২+ ফ্রি বাংলাদেশি টুল।",
+                    'meta_keywords' => 'atrbd, ফটো ফ্রেম, টুইবন বাংলাদেশ, নিউজ ফটো কার্ড মেকার, photo frame bangladesh, news card maker, ai background remover, atrbd.com',
+                ];
+        }
+
+        return response()->json([
+            'success' => true,
+            'engine' => $engine,
+            'meta' => $meta,
+        ]);
+    }
+
+    /**
+     * Build lightweight SEO health audit metrics for the Admin SEO Studio tab.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildSeoAuditSummary(): array
+    {
+        $publishedCampaigns = 0;
+        $missingDesc = 0;
+        $missingTags = 0;
+        $missingBnTitle = 0;
+        $samples = [];
+
+        if (Schema::hasTable('campaigns')) {
+            $pubQuery = Campaign::where('status', 'published')->where('visibility', 'public');
+            $publishedCampaigns = (clone $pubQuery)->count();
+            $missingDesc = (clone $pubQuery)->where(function ($q): void {
+                $q->whereNull('description')->orWhere('description', '');
+            })->where(function ($q): void {
+                $q->whereNull('description_bn')->orWhere('description_bn', '');
+            })->count();
+            $missingTags = (clone $pubQuery)->where(function ($q): void {
+                $q->whereNull('tags')->orWhere('tags', '');
+            })->count();
+            $missingBnTitle = (clone $pubQuery)->where(function ($q): void {
+                $q->whereNull('title_bn')->orWhere('title_bn', '');
+            })->count();
+
+            $samples = (clone $pubQuery)
+                ->where(function ($q): void {
+                    $q->whereNull('description')->orWhere('description', '')
+                        ->orWhereNull('tags')->orWhere('tags', '');
+                })
+                ->select('id', 'title', 'title_bn', 'slug', 'description', 'description_bn', 'tags')
+                ->latest('updated_at')
+                ->take(6)
+                ->get()
+                ->map(fn (Campaign $c) => [
+                    'id' => $c->id,
+                    'title' => $c->title_bn ?: $c->title,
+                    'slug' => $c->slug,
+                    'missing_description' => trim((string) ($c->description.$c->description_bn)) === '',
+                    'missing_tags' => trim((string) $c->tags) === '',
+                ])
+                ->all();
+        }
+
+        $categoriesTotal = Schema::hasTable('categories') ? Category::count() : 0;
+        $categoriesMissingDesc = Schema::hasTable('categories')
+            ? Category::where(function ($q): void {
+                $q->whereNull('description')->orWhere('description', '');
+            })->where(function ($q): void {
+                $q->whereNull('description_bn')->orWhere('description_bn', '');
+            })->count()
+            : 0;
+
+        $resourcesTotal = Schema::hasTable('design_resources') ? DesignResource::where('status', 'published')->count() : 0;
+        $resourcesMissingDesc = Schema::hasTable('design_resources')
+            ? DesignResource::where('status', 'published')->where(function ($q): void {
+                $q->whereNull('description')->orWhere('description', '');
+            })->count()
+            : 0;
+
+        return [
+            'site_origin' => request()->getSchemeAndHttpHost(),
+            'sitemap_url' => url('/sitemap.xml'),
+            'robots_url' => url('/robots.txt'),
+            'default_og_exists' => file_exists(public_path('images/og-default.png')),
+            'published_campaigns' => $publishedCampaigns,
+            'campaigns_missing_description' => $missingDesc,
+            'campaigns_missing_tags' => $missingTags,
+            'campaigns_missing_bn_title' => $missingBnTitle,
+            'categories_total' => $categoriesTotal,
+            'categories_missing_description' => $categoriesMissingDesc,
+            'resources_total' => $resourcesTotal,
+            'resources_missing_description' => $resourcesMissingDesc,
+            'estimated_urls' => 34 + $publishedCampaigns + $categoriesTotal + $resourcesTotal,
+            'sample_issues' => $samples,
+        ];
     }
 
     /**

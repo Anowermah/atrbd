@@ -308,6 +308,9 @@ export default function Home({
                                                     <img
                                                         src={card.src}
                                                         alt={card.title}
+                                                        loading={i < 2 ? 'eager' : 'lazy'}
+                                                        decoding="async"
+                                                        fetchPriority={i === 0 ? 'high' : 'auto'}
                                                         className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300 drop-shadow-sm"
                                                         onError={(e) => { (e.currentTarget as HTMLElement).style.opacity = '0.2'; }}
                                                     />
@@ -737,6 +740,7 @@ export default function Home({
                                                 alt={supporter.supporter_name}
                                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                                 loading="lazy"
+                                                decoding="async"
                                                 onError={() => {
                                                     setBrokenSupporterIds((prev) => {
                                                         const next = new Set(prev);

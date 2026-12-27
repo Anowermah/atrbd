@@ -223,6 +223,7 @@ export default function ResourcesIndex({
                                         src={item.preview_url || '/storage/frames/bangladesh-independence.png'}
                                         alt={item.title_bn || item.title}
                                         loading="lazy"
+                                        decoding="async"
                                         className="w-full h-full object-contain p-4"
                                     />
                                     <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold uppercase">

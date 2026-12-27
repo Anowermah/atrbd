@@ -252,6 +252,7 @@ export default function ResourceShow({
                                             src={item.preview_url || '/storage/frames/bangladesh-independence.png'}
                                             alt={item.title_bn || item.title}
                                             loading="lazy"
+                                            decoding="async"
                                             className="w-full h-full object-contain"
                                         />
                                     </div>

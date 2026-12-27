@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import SeoStudioTab from '@/Components/SeoStudioTab';
 import { 
     Save, Check, Globe, Layout, Share2, 
     Sliders, Search, FileText, Sparkles, CheckCircle2,
@@ -24,13 +25,32 @@ interface SocialAuthStatusProps {
     effective_facebook_app_id?: string;
 }
 
+interface SeoAuditProps {
+    site_origin?: string;
+    sitemap_url?: string;
+    robots_url?: string;
+    default_og_exists?: boolean;
+    published_campaigns?: number;
+    campaigns_missing_description?: number;
+    campaigns_missing_tags?: number;
+    campaigns_missing_bn_title?: number;
+    categories_total?: number;
+    categories_missing_description?: number;
+    resources_total?: number;
+    resources_missing_description?: number;
+    estimated_urls?: number;
+    sample_issues?: { id: number; title: string; slug: string; missing_description: boolean; missing_tags: boolean }[];
+}
+
 export default function AdminSettings({ 
     settings, 
+    seoAudit = {},
     socialAuthStatus = {},
     heroSlides = [], 
     publishedCampaigns = [] 
 }: { 
     settings: Record<string, any>; 
+    seoAudit?: SeoAuditProps;
     socialAuthStatus?: SocialAuthStatusProps;
     heroSlides?: any[]; 
     publishedCampaigns?: any[]; 
@@ -119,6 +139,7 @@ export default function AdminSettings({
         og_default_image: settings.og_default_image || '',
         twitter_handle: settings.twitter_handle || '@atrbd',
         google_site_verification: settings.google_site_verification || '',
+        facebook_domain_verification: settings.facebook_domain_verification || '',
         google_analytics_id: settings.google_analytics_id || '',
         custom_header_scripts: settings.custom_header_scripts || '',
         custom_footer_scripts: settings.custom_footer_scripts || '',
@@ -2110,115 +2131,11 @@ export default function AdminSettings({
                                 </div>
                             )}
                             {activeTab === 'seo' && (
-                                <div className="space-y-5">
-                                    <div className="border-b border-gray-100 pb-3">
-                                        <h3 className="text-base font-bold text-gray-900">SEO & Tracking Analytics</h3>
-                                        <p className="text-xs text-gray-500">Search engine optimization meta tags and tracking scripts</p>
-                                    </div>
-
-                                    <div className="space-y-4 text-xs">
-                                        <div className="space-y-1">
-                                            <label className="font-bold text-gray-700">Default Meta Title</label>
-                                            <input
-                                                type="text"
-                                                value={formData.meta_title}
-                                                onChange={e => handleChange('meta_title', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200"
-                                            />
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <label className="font-bold text-gray-700">Meta Description</label>
-                                            <textarea
-                                                rows={2}
-                                                value={formData.meta_description}
-                                                onChange={e => handleChange('meta_description', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200"
-                                            />
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <label className="font-bold text-gray-700">Meta Keywords (comma separated)</label>
-                                            <input
-                                                type="text"
-                                                value={formData.meta_keywords}
-                                                onChange={e => handleChange('meta_keywords', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200"
-                                            />
-                                        </div>
-
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                            <div className="space-y-1">
-                                                <label className="font-bold text-gray-700">Default Share Banner / OG Image URL</label>
-                                                <input
-                                                    type="text"
-                                                    value={formData.og_default_image}
-                                                    onChange={e => handleChange('og_default_image', e.target.value)}
-                                                    className="w-full p-2.5 rounded-xl border border-gray-200"
-                                                    placeholder="https://... or /apple-touch-icon.png"
-                                                />
-                                                <span className="text-[10px] text-gray-400">Used as feature image when sharing homepage or static pages</span>
-                                            </div>
-
-                                            <div className="space-y-1">
-                                                <label className="font-bold text-gray-700">Twitter / X Handle</label>
-                                                <input
-                                                    type="text"
-                                                    value={formData.twitter_handle}
-                                                    onChange={e => handleChange('twitter_handle', e.target.value)}
-                                                    className="w-full p-2.5 rounded-xl border border-gray-200"
-                                                    placeholder="@atrbd"
-                                                />
-                                                <span className="text-[10px] text-gray-400">Used for twitter:site and twitter:creator tags</span>
-                                            </div>
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <label className="font-bold text-gray-700">Google Search Console Verification Token</label>
-                                            <input
-                                                type="text"
-                                                value={formData.google_site_verification}
-                                                onChange={e => handleChange('google_site_verification', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200 font-mono text-[11px]"
-                                                placeholder="google-site-verification token or code"
-                                            />
-                                            <span className="text-[10px] text-gray-400">Pasted into &lt;meta name="google-site-verification"&gt;</span>
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <label className="font-bold text-gray-700">Google Analytics (GA4) Measurement ID</label>
-                                            <input
-                                                type="text"
-                                                value={formData.google_analytics_id}
-                                                onChange={e => handleChange('google_analytics_id', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200 font-mono"
-                                                placeholder="G-XXXXXXXXXX"
-                                            />
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <label className="font-bold text-gray-700">Custom Header Scripts / HTML (&lt;head&gt;)</label>
-                                            <textarea
-                                                rows={3}
-                                                value={formData.custom_header_scripts}
-                                                onChange={e => handleChange('custom_header_scripts', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200 font-mono text-[11px]"
-                                                placeholder="<!-- Custom verification tags, pixels, or fonts -->"
-                                            />
-                                        </div>
-
-                                        <div className="space-y-1">
-                                            <label className="font-bold text-gray-700">Custom Footer Scripts (&lt;/body&gt;)</label>
-                                            <textarea
-                                                rows={3}
-                                                value={formData.custom_footer_scripts}
-                                                onChange={e => handleChange('custom_footer_scripts', e.target.value)}
-                                                className="w-full p-2.5 rounded-xl border border-gray-200 font-mono text-[11px]"
-                                                placeholder="<!-- Live chat widgets, tracking snippets, etc. -->"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
+                                <SeoStudioTab
+                                    formData={formData}
+                                    handleChange={handleChange}
+                                    seoAudit={seoAudit}
+                                />
                             )}
 
                             {/* TAB: AI Studio & Chatbot Assistant */}

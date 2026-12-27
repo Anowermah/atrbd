@@ -51,7 +51,7 @@ export default function MyCards({ cards }: { cards: { data?: SavedCardItem[] } |
                         {list.map((c) => (
                             <div key={c.id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs flex flex-col">
                                 {c.rendered_url && (
-                                    <img src={c.rendered_url} alt={c.headline} className="w-full aspect-[4/5] object-cover bg-slate-100" />
+                                    <img src={c.rendered_url} alt={c.headline} loading="lazy" decoding="async" className="w-full aspect-[4/5] object-cover bg-slate-100" />
                                 )}
                                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                                     <div>
