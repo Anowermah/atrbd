@@ -163,6 +163,7 @@ class PlatformSetting extends Model
             'og_default_image' => '',
             'twitter_handle' => '@atrbd',
             'google_site_verification' => '',
+            'facebook_domain_verification' => 'gk7meroc71wme4horkvig4upw3zuak',
             'google_analytics_id' => '',
             'custom_header_scripts' => '',
             'custom_footer_scripts' => '',
