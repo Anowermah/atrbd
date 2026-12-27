@@ -1,6 +1,7 @@
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import Breadcrumbs from '@/Components/Breadcrumbs';
 import { useLanguage } from '@/Context/LanguageContext';
 import { Flag, GraduationCap, Cpu, HeartHandshake, Trophy, Briefcase, ArrowRight, Sparkles } from 'lucide-react';
 
@@ -64,6 +65,12 @@ export default function Categories({ categories }: { categories: CategoryItem[] 
             <Head title={language === 'bn' ? 'ক্যাটাগরি ব্রাউজ করুন' : 'Browse Categories'} />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+                <Breadcrumbs
+                    items={[
+                        { label: language === 'bn' ? 'হোম' : 'Home', href: '/' },
+                        { label: language === 'bn' ? 'ক্যাটাগরি' : 'Categories' },
+                    ]}
+                />
                 {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
@@ -83,7 +90,7 @@ export default function Categories({ categories }: { categories: CategoryItem[] 
                     {categories.map((cat) => (
                         <Link
                             key={cat.id}
-                            href={`/explore?category=${cat.slug}`}
+                            href={`/categories/${cat.slug}`}
                             className="group bg-white p-6 rounded-3xl border border-gray-100 shadow-xs hover:shadow-card-hover hover:border-brand-200 transition-all flex flex-col justify-between"
                         >
                             <div>

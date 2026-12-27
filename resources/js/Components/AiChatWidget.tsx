@@ -598,7 +598,7 @@ export default function AiChatWidget() {
                                                         <div className="aspect-square w-full rounded-xl bg-slate-100 overflow-hidden relative mb-2 flex items-center justify-center">
                                                             <img
                                                                 src={imgUrl}
-                                                                alt=""
+                                                                alt="ফ্রেম প্রিভিউ"
                                                                 className="w-full h-full object-contain filter drop-shadow-sm group-hover:scale-105 transition-transform"
                                                             />
                                                         </div>

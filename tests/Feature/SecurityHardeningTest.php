@@ -183,7 +183,7 @@ class SecurityHardeningTest extends TestCase
         // Private/draft campaign endpoints reject non-owners
         $this->actingAs($buyer)->get("/campaigns/{$privateCampaign->id}/supporters")->assertStatus(404);
         $this->actingAs($buyer)->postJson("/campaigns/{$privateCampaign->id}/generate")->assertStatus(404);
-        $this->actingAs($buyer)->get("/campaigns/{$privateCampaign->slug}/og-image")->assertRedirect(asset('/apple-touch-icon.png'));
+        $this->actingAs($buyer)->get("/campaigns/{$privateCampaign->slug}/og-image")->assertRedirect(asset('/images/og-default.png'));
     }
 
     public function test_svg_upload_is_sanitized_and_storage_serves_sandboxed_headers(): void

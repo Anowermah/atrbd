@@ -123,6 +123,13 @@ export default function ToolsSuite({ activeTool, districts, bundle, examRoutines
         <MainLayout>
             <Head title={`Tool: ${activeTool}`} />
             <div className="max-w-4xl mx-auto px-4 py-10 space-y-6">
+                <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500">
+                    <Link href="/" className="hover:text-brand-700">হোম</Link>
+                    <span>/</span>
+                    <Link href="/tools" className="hover:text-brand-700">ইউটিলিটি টুলস</Link>
+                    <span>/</span>
+                    <span className="text-slate-900 font-bold">{activeTool}</span>
+                </nav>
                 <Link href="/tools" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">
                     <ArrowLeft className="w-4 h-4" /> সব টুলসের তালিকায় ফিরুন
                 </Link>

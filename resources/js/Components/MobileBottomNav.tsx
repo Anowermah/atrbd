@@ -218,7 +218,7 @@ export default function MobileBottomNav() {
                                     {user ? (
                                         <div className="w-5 h-5 rounded-full bg-brand-50 text-brand-700 font-bold flex items-center justify-center text-[10px] overflow-hidden border border-emerald-300">
                                             {user.avatar_url ? (
-                                                <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
+                                                <img src={user.avatar_url} alt={user.name || 'User avatar'} className="w-full h-full object-cover" />
                                             ) : (
                                                 user.name.charAt(0).toUpperCase()
                                             )}
@@ -281,7 +281,7 @@ export default function MobileBottomNav() {
                                     <div className="flex items-center gap-3">
                                         <div className="w-11 h-11 rounded-2xl bg-gradient-to-tr from-brand-500 to-purple-600 text-white font-extrabold flex items-center justify-center text-base shadow-md shadow-brand-500/20 overflow-hidden shrink-0">
                                             {user.avatar_url ? (
-                                                <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
+                                                <img src={user.avatar_url} alt={user.name || 'User avatar'} className="w-full h-full object-cover" />
                                             ) : (
                                                 user.name.charAt(0).toUpperCase()
                                             )}

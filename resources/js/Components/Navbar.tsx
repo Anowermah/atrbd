@@ -407,7 +407,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                 >
                                     <div className="w-7 h-7 rounded-full emerald-gradient text-white font-extrabold flex items-center justify-center text-xs overflow-hidden shadow-xs ring-2 ring-emerald-100">
                                         {user.avatar_url ? (
-                                            <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
+                                            <img src={user.avatar_url} alt={user.name || 'User avatar'} className="w-full h-full object-cover" />
                                         ) : (
                                             user.name.charAt(0).toUpperCase()
                                         )}
@@ -578,7 +578,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                     title={user.name}
                                 >
                                     {user.avatar_url ? (
-                                        <img src={user.avatar_url} alt="" className="w-full h-full object-cover" />
+                                        <img src={user.avatar_url} alt={user.name || 'User avatar'} className="w-full h-full object-cover" />
                                     ) : (
                                         user.name.charAt(0).toUpperCase()
                                     )}

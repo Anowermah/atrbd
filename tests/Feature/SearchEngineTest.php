@@ -243,7 +243,8 @@ class SearchEngineTest extends TestCase
 
         $sitemap = $this->get('/sitemap.xml')->assertStatus(200);
         $content = (string) $sitemap->getContent();
-        $this->assertStringContainsString('/design-resources?search=unique-vector-ornament', $content);
+        $this->assertStringContainsString('/design-resources/unique-vector-ornament', $content);
+        $this->assertStringNotContainsString('/design-resources?search=', $content);
         $this->assertStringNotContainsString('/design-resources?q=unique-vector-ornament', $content);
     }
 }

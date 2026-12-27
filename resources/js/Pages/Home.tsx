@@ -396,7 +396,7 @@ export default function Home({
                     {categories.map((cat) => (
                         <Link
                             key={cat.id}
-                            href={`/explore?category=${cat.slug}`}
+                            href={`/categories/${cat.slug}`}
                             className="p-4 bg-white rounded-[20px] border border-emerald-100 hover:border-brand-500 shadow-card hover:shadow-card-hover hover:-translate-y-1 transition-all text-center flex flex-col items-center group"
                         >
                             <div className="mb-2.5 group-hover:scale-105 transition-transform">

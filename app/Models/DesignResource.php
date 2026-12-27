@@ -2,11 +2,18 @@
 
 namespace App\Models;
 
+use App\Http\Controllers\SitemapController;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DesignResource extends Model
 {
+    protected static function booted(): void
+    {
+        static::saved(fn () => SitemapController::clearCache());
+        static::deleted(fn () => SitemapController::clearCache());
+    }
+
     protected $fillable = [
         'user_id',
         'title',

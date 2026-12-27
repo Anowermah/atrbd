@@ -456,7 +456,7 @@ export default function CreatorStudio({
                                             <div className="flex items-center gap-3 min-w-0">
                                                 <img
                                                     src={r.preview_url || '/storage/frames/bangladesh-independence.png'}
-                                                    alt=""
+                                                    alt={r.title_bn || r.title || 'ডিজাইন রিসোর্স প্রিভিউ'}
                                                     className="w-12 h-12 rounded-xl object-cover bg-slate-100 border border-emerald-100 shrink-0"
                                                 />
                                                 <div className="min-w-0">
@@ -517,7 +517,7 @@ export default function CreatorStudio({
                                     <div key={c.id} className="p-3.5 rounded-2xl border border-emerald-100 bg-brand-50/25 flex items-center gap-3">
                                         <img
                                             src={c.frame_url}
-                                            alt=""
+                                            alt={c.title_bn || c.title || 'ক্যাম্পেইন ফ্রেম প্রিভিউ'}
                                             className="w-16 h-16 rounded-xl object-contain bg-white border border-emerald-100 p-1 shrink-0"
                                         />
                                         <div className="min-w-0 flex-1 space-y-1">

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
+import Breadcrumbs from '@/Components/Breadcrumbs';
 import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import { Search, SlidersHorizontal, Sparkles, FolderSearch } from 'lucide-react';
@@ -11,6 +12,8 @@ interface CategoryItem {
     name: string;
     name_bn?: string;
     slug: string;
+    description?: string;
+    description_bn?: string;
 }
 
 interface PaginationData<T> {
@@ -24,6 +27,7 @@ interface PaginationData<T> {
 interface ExploreProps {
     campaigns: PaginationData<CampaignData>;
     categories: CategoryItem[];
+    activeCategory?: CategoryItem | null;
     filters: {
         search?: string;
         category?: string;
@@ -32,7 +36,7 @@ interface ExploreProps {
     };
 }
 
-export default function Explore({ campaigns, categories, filters }: ExploreProps) {
+export default function Explore({ campaigns, categories, activeCategory = null, filters }: ExploreProps) {
     const { language, t } = useLanguage();
     const safeFilters = (Array.isArray(filters) || !filters) ? {} : filters;
     const [search, setSearch] = useState(typeof safeFilters.search === 'string' ? safeFilters.search : '');
@@ -65,21 +69,42 @@ export default function Explore({ campaigns, categories, filters }: ExploreProps
         handleApplyFilters();
     };
 
+    const categoryTitle = activeCategory
+        ? (language === 'bn' && activeCategory.name_bn ? activeCategory.name_bn : activeCategory.name)
+        : null;
+    const categoryIntro = activeCategory
+        ? ((language === 'bn' ? activeCategory.description_bn : activeCategory.description) ||
+            activeCategory.description_bn ||
+            activeCategory.description ||
+            (language === 'bn'
+                ? `${categoryTitle} সম্পর্কিত জনপ্রিয় ফটো ফ্রেম ও ক্যাম্পেইন। ১ ক্লিকে নিজের ছবি যুক্ত করে HD ডাউনলোড করুন।`
+                : `Browse popular ${activeCategory.name} photo frames and twibbon campaigns.`))
+        : null;
+
     return (
         <MainLayout>
-            <Head title={language === 'bn' ? 'ক্যাম্পেইন এক্সপ্লোর করুন' : 'Explore Campaigns'} />
+            <Head title={categoryTitle ? `${categoryTitle} ফটো ফ্রেম` : (language === 'bn' ? 'ক্যাম্পেইন এক্সপ্লোর করুন' : 'Explore Campaigns')} />
 
             <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-6 sm:py-10 pb-24 sm:pb-12 space-y-6">
+                {activeCategory && (
+                    <Breadcrumbs
+                        items={[
+                            { label: language === 'bn' ? 'হোম' : 'Home', href: '/' },
+                            { label: language === 'bn' ? 'ক্যাটাগরি' : 'Categories', href: '/categories' },
+                            { label: categoryTitle || activeCategory.name },
+                        ]}
+                    />
+                )}
                 {/* Header */}
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
                     <div>
                         <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                            {t('exploreCampaigns')}
+                            {categoryTitle ? `${categoryTitle} ${language === 'bn' ? 'ফটো ফ্রেম' : 'Frames'}` : t('exploreCampaigns')}
                         </h1>
-                        <p className="text-xs text-slate-400 mt-0.5">
-                            {language === 'bn' 
-                                ? 'হাজারো ট্রেন্ডিং ফটো ফ্রেম ও সোশ্যাল ক্যাম্পেইন অন্বেষণ করুন' 
-                                : 'Discover and join thousands of active photo frame campaigns'}
+                        <p className="text-xs text-slate-500 mt-0.5 max-w-2xl">
+                            {categoryIntro || (language === 'bn'
+                                ? 'হাজারো ট্রেন্ডিং ফটো ফ্রেম ও সোশ্যাল ক্যাম্পেইন অন্বেষণ করুন'
+                                : 'Discover and join thousands of active photo frame campaigns')}
                         </p>
                     </div>
 

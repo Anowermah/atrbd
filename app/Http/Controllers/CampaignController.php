@@ -13,6 +13,7 @@ use App\Models\PurchasedItem;
 use App\Models\Report;
 use App\Models\SavedCampaign;
 use App\Services\PaymentGatewayManager;
+use App\Services\SeoMetaService;
 use App\Services\SmartSearchService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -42,13 +43,47 @@ class CampaignController extends Controller
         ], 12);
 
         $categories = Category::orderBy('order')->get();
+        $activeCategory = $catSlug !== '' ? $categories->firstWhere('slug', $catSlug) : null;
 
         return Inertia::render('Campaigns/Explore', [
             'campaigns' => $campaigns,
             'categories' => $categories,
+            'activeCategory' => $activeCategory,
             'filters' => [
                 'search' => $search,
                 'category' => $catSlug,
+                'tier' => $tier,
+                'sort' => $sort,
+            ],
+        ]);
+    }
+
+    /**
+     * Clean SEO Category Landing Page (/categories/{slug})
+     */
+    public function category(Request $request, string $slug)
+    {
+        $category = Category::where('slug', $slug)->firstOrFail();
+        $search = trim((string) ($request->input('search') ?: $request->input('q', '')));
+        $tier = trim((string) $request->input('tier', 'all'));
+        $sort = trim((string) $request->input('sort', 'trending'));
+
+        $campaigns = app(SmartSearchService::class)->queryCampaigns([
+            'search' => $search,
+            'category' => $category->slug,
+            'tier' => $tier,
+            'sort' => $sort,
+        ], 12);
+
+        $categories = Category::orderBy('order')->get();
+
+        return Inertia::render('Campaigns/Explore', [
+            'campaigns' => $campaigns,
+            'categories' => $categories,
+            'activeCategory' => $category,
+            'filters' => [
+                'search' => $search,
+                'category' => $category->slug,
                 'tier' => $tier,
                 'sort' => $sort,
             ],
@@ -129,6 +164,7 @@ class CampaignController extends Controller
             ->where('category_id', $campaign->category_id)
             ->where('id', '!=', $campaign->id)
             ->where('status', 'published')
+            ->where('visibility', 'public')
             ->take(3)
             ->get();
 
@@ -247,14 +283,18 @@ class CampaignController extends Controller
      */
     public function ogImage(string $slug)
     {
+        $fallbackOg = file_exists(public_path('images/og-default.png'))
+            ? asset('/images/og-default.png')
+            : asset('/apple-touch-icon.png');
+
         $campaign = Campaign::with('category')->where('slug', $slug)->first();
         if (! $campaign) {
-            return redirect(asset('/apple-touch-icon.png'));
+            return redirect($fallbackOg);
         }
 
         $isOwnerOrAdmin = Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin());
         if (($campaign->status !== 'published' || $campaign->visibility === 'private') && ! $isOwnerOrAdmin) {
-            return redirect(asset('/apple-touch-icon.png'));
+            return redirect($fallbackOg);
         }
 
         // Cache directory
@@ -262,7 +302,7 @@ class CampaignController extends Controller
         if (! file_exists($cacheDir)) {
             @mkdir($cacheDir, 0755, true);
         }
-        $cacheFile = $cacheDir.'/'.$campaign->slug.'.png';
+        $cacheFile = $cacheDir.'/v2_'.md5($campaign->slug).'.png';
 
         // Serve cached version if fresh
         $lastModified = $campaign->updated_at ? $campaign->updated_at->timestamp : 0;
@@ -293,42 +333,46 @@ class CampaignController extends Controller
             }
         }
 
-        // If GD is available and frame file exists, generate high-resolution share card (1200x630)
+        // If GD is available and frame file exists, generate branded ATRBD emerald share card (1200x630)
         if ($framePath && file_exists($framePath) && function_exists('imagecreatetruecolor')) {
             try {
                 $width = 1200;
                 $height = 630;
                 $img = imagecreatetruecolor($width, $height);
-
                 imagealphablending($img, true);
 
-                // Background: #F8F9FC
-                $bgColor = imagecolorallocate($img, 248, 249, 252);
-                imagefilledrectangle($img, 0, 0, $width, $height, $bgColor);
+                // ATRBD Emerald gradient background (#064e3b -> #022c22)
+                for ($row = 0; $row < $height; $row++) {
+                    $t = $row / ($height - 1);
+                    $r = (int) round(6 + ($t * (2 - 6)));
+                    $g = (int) round(78 + ($t * (44 - 78)));
+                    $b = (int) round(59 + ($t * (34 - 59)));
+                    $rowColor = imagecolorallocate($img, max(0, $r), max(0, $g), max(0, $b));
+                    imageline($img, 0, $row, $width, $row, $rowColor);
+                }
 
-                // Top Accent Bar (Brand Purple #635BFF)
-                $brandPurple = imagecolorallocate($img, 99, 91, 255);
-                imagefilledrectangle($img, 0, 0, $width, 8, $brandPurple);
+                // Soft accent glow & top bar
+                $glow = imagecolorallocatealpha($img, 16, 185, 129, 108);
+                imagefilledellipse($img, 1040, 120, 520, 520, $glow);
+                $topAccent = imagecolorallocate($img, 52, 211, 153);
+                imagefilledrectangle($img, 0, 0, $width, 10, $topAccent);
 
-                // Frame Placement (Left Column: 540x540 at 45, 45)
-                $targetSize = 540;
-                $targetX = 45;
-                $targetY = 45;
-
-                // Frame mount white card with soft border
+                // Left Frame Preview Card (530x530 at 50, 50)
+                $targetSize = 530;
+                $targetX = 50;
+                $targetY = 50;
                 $white = imagecolorallocate($img, 255, 255, 255);
-                $cardBorder = imagecolorallocate($img, 226, 232, 240);
+                $cardBorder = imagecolorallocate($img, 167, 243, 208);
                 imagefilledrectangle($img, $targetX, $targetY, $targetX + $targetSize, $targetY + $targetSize, $white);
                 imagerectangle($img, $targetX, $targetY, $targetX + $targetSize, $targetY + $targetSize, $cardBorder);
 
-                // Avatar silhouette placeholder behind the frame's transparent center
+                // Avatar silhouette placeholder behind transparent center
                 $avatarGray = imagecolorallocate($img, 226, 232, 240);
                 $centerX = $targetX + (int) ($targetSize / 2);
                 $centerY = $targetY + (int) ($targetSize / 2);
                 imagefilledellipse($img, $centerX, $centerY - 30, 140, 140, $avatarGray);
                 imagefilledellipse($img, $centerX, $centerY + 120, 260, 170, $avatarGray);
 
-                // Overlay the campaign frame onto the canvas
                 $frameData = @file_get_contents($framePath);
                 $frameImg = $frameData ? @imagecreatefromstring($frameData) : null;
 
@@ -339,44 +383,78 @@ class CampaignController extends Controller
                     imagecopyresampled($img, $frameImg, $targetX, $targetY, 0, 0, $targetSize, $targetSize, $fw, $fh);
                     imagedestroy($frameImg);
 
-                    // Right Column Content (x: 630 to 1150)
-                    $textColor = imagecolorallocate($img, 17, 24, 39);
-                    $subtextColor = imagecolorallocate($img, 107, 114, 128);
-                    $siteName = PlatformSetting::get('site_name', 'ATRBD');
+                    $fontBold = resource_path('fonts/HindSiliguri-Bold.ttf');
+                    $fontReg = resource_path('fonts/HindSiliguri-Regular.ttf');
+                    $hasTtf = function_exists('imagettftext') && file_exists($fontBold) && file_exists($fontReg);
 
-                    // Category Pill Badge
-                    $catName = strtoupper($campaign->category ? $campaign->category->name : 'FEATURED FRAME');
-                    $badgeBg = imagecolorallocate($img, 238, 242, 255);
-                    $badgeText = imagecolorallocate($img, 99, 91, 255);
-                    $badgeWidth = min(400, strlen($catName) * 10 + 30);
-                    imagefilledrectangle($img, 630, 65, 630 + $badgeWidth, 98, $badgeBg);
-                    imagestring($img, 5, 645, 74, $catName, $badgeText);
+                    $mint = imagecolorallocate($img, 167, 243, 208);
+                    $emeraldDark = imagecolorallocate($img, 6, 78, 59);
+                    $amber = imagecolorallocate($img, 251, 191, 36);
+                    $slate900 = imagecolorallocate($img, 15, 23, 42);
+                    $siteName = (string) PlatformSetting::get('site_name', 'ATRBD');
 
-                    // Campaign Title (Word wrap up to 3 lines)
-                    $titleLines = explode("\n", wordwrap($campaign->title, 32, "\n"));
-                    $y = 130;
-                    foreach (array_slice($titleLines, 0, 3) as $line) {
-                        imagestring($img, 5, 630, $y, $line, $textColor);
-                        $y += 32;
+                    // Category & Pricing Pill Badges
+                    $rawCat = (string) ($campaign->category ? $campaign->category->name : 'FEATURED FRAME');
+                    $catName = strtoupper(preg_replace('/[^\x20-\x7E]/', '', $rawCat) ?: 'FEATURED FRAME');
+                    $catName = Str::limit(trim($catName), 24, '');
+                    $isPaid = (bool) $campaign->is_premium && (float) ($campaign->price ?? 0) > 0;
+                    $tierLabel = $isPaid ? ('PRO  BDT '.number_format((float) $campaign->price, 0)) : 'FREE FRAME';
+
+                    $pillBg = imagecolorallocate($img, 52, 211, 153);
+                    imagefilledrectangle($img, 625, 76, 625 + min(330, strlen($catName) * 12 + 34), 114, $pillBg);
+                    if ($hasTtf) {
+                        imagettftext($img, 13, 0, 642, 101, $emeraldDark, $fontBold, $catName);
+                    } else {
+                        imagestring($img, 4, 640, 87, $catName, $emeraldDark);
+                    }
+
+                    $tierBg = $isPaid ? $amber : imagecolorallocate($img, 16, 185, 129);
+                    $tierTextCol = $isPaid ? $slate900 : $white;
+                    $tierX = 625;
+                    imagefilledrectangle($img, $tierX, 128, $tierX + ($isPaid ? 175 : 138), 160, $tierBg);
+                    if ($hasTtf) {
+                        imagettftext($img, 12, 0, $tierX + 16, 149, $tierTextCol, $fontBold, $tierLabel);
+                    } else {
+                        imagestring($img, 3, $tierX + 12, 136, $tierLabel, $tierTextCol);
+                    }
+
+                    // Title (use clean ASCII title or slug headline to prevent GD FreeType broken Bangla vowel shaping)
+                    $titleCandidate = trim((string) $campaign->title);
+                    if ($titleCandidate === '' || preg_match('/[\x{0980}-\x{09FF}]/u', $titleCandidate)) {
+                        $asciiSlug = trim((string) preg_replace('/[^A-Za-z0-9\s-]/', ' ', str_replace('-', ' ', $campaign->slug)));
+                        $titleCandidate = $asciiSlug !== '' ? Str::title($asciiSlug) : "{$siteName} Campaign Frame";
+                    }
+                    $titleLines = array_slice(explode("\n", wordwrap($titleCandidate, 22, "\n", true)), 0, 3);
+                    $y = 225;
+                    foreach ($titleLines as $line) {
+                        if ($hasTtf) {
+                            imagettftext($img, 28, 0, 625, $y, $white, $fontBold, $line);
+                            $y += 46;
+                        } else {
+                            imagestring($img, 5, 625, $y - 16, $line, $white);
+                            $y += 32;
+                        }
                     }
 
                     // Call To Action Box
-                    $ctaY = max($y + 25, 310);
-                    $ctaBoxBg = imagecolorallocate($img, 255, 255, 255);
-                    $ctaBoxBorder = imagecolorallocate($img, 229, 231, 235);
-                    imagefilledrectangle($img, 630, $ctaY, 1145, $ctaY + 120, $ctaBoxBg);
-                    imagerectangle($img, 630, $ctaY, 1145, $ctaY + 120, $ctaBoxBorder);
+                    $ctaY = max($y + 20, 378);
+                    $ctaBoxBg = imagecolorallocatealpha($img, 255, 255, 255, 114);
+                    $ctaBoxBorder = imagecolorallocatealpha($img, 167, 243, 208, 70);
+                    imagefilledrectangle($img, 625, $ctaY, 1140, $ctaY + 114, $ctaBoxBg);
+                    imagerectangle($img, 625, $ctaY, 1140, $ctaY + 114, $ctaBoxBorder);
 
-                    $ctaTitle = imagecolorallocate($img, 31, 41, 55);
-                    $ctaAction = imagecolorallocate($img, 99, 91, 255);
-                    imagestring($img, 5, 650, $ctaY + 22, 'Add your photo into this frame!', $ctaTitle);
-                    imagestring($img, 4, 650, $ctaY + 54, '100% Free - Instant 1-Click Twibbon Creator', $ctaAction);
-                    imagestring($img, 3, 650, $ctaY + 84, 'Join thousands supporting this campaign.', $subtextColor);
+                    $ctaHeadline = $isPaid ? 'Unlock & add your photo in HD!' : 'Add your photo into this frame!';
+                    $ctaSub = $isPaid ? 'Instant bKash Unlock  •  HD Export' : '100% Free  •  1-Click HD Download';
+                    if ($hasTtf) {
+                        imagettftext($img, 19, 0, 648, $ctaY + 46, $white, $fontBold, $ctaHeadline);
+                        imagettftext($img, 15, 0, 648, $ctaY + 84, $mint, $fontReg, $ctaSub);
+                        imagettftext($img, 16, 0, 625, 558, $mint, $fontBold, $siteName.'  •  atrbd.com');
+                    } else {
+                        imagestring($img, 5, 648, $ctaY + 26, $ctaHeadline, $white);
+                        imagestring($img, 4, 648, $ctaY + 62, $ctaSub, $mint);
+                        imagestring($img, 4, 625, 545, $siteName.' | atrbd.com', $mint);
+                    }
 
-                    // Footer branding
-                    imagestring($img, 4, 630, 545, 'Powered by '.$siteName.' | Twibbon & Photo Campaign Platform', $subtextColor);
-
-                    // Save to cache
                     imagepng($img, $cacheFile, 8);
                     imagedestroy($img);
 
@@ -386,7 +464,7 @@ class CampaignController extends Controller
                     ]);
                 }
             } catch (\Throwable $e) {
-                // Ignore rendering error and fallback
+                // Ignore rendering error and fallback below
             }
         }
 
@@ -398,7 +476,7 @@ class CampaignController extends Controller
             ]);
         }
 
-        return redirect(asset('/apple-touch-icon.png'));
+        return redirect($fallbackOg);
     }
 
     /**
@@ -796,7 +874,7 @@ class CampaignController extends Controller
 
         // Upload frame image
         $file = $request->file('frame_file');
-        $fileName = time().'_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
+        $fileName = time().'_'.SeoMetaService::slugify($request->title, 'frame').'.'.$file->getClientOriginalExtension();
         $file->storeAs('frames', $fileName, 'public');
 
         // Dual storage assurance for shared hosting / cPanel environments
@@ -830,7 +908,7 @@ class CampaignController extends Controller
             'category_id' => $request->category_id,
             'title' => $request->title,
             'title_bn' => $request->title_bn,
-            'slug' => Str::slug($request->slug),
+            'slug' => SeoMetaService::slugify($request->slug, 'campaign-'.time()),
             'description' => $request->description,
             'description_bn' => $request->description_bn,
             'campaign_type' => $request->input('campaign_type', 'frame'),
@@ -996,7 +1074,7 @@ class CampaignController extends Controller
         // If new replacement frame is uploaded
         if ($request->hasFile('frame_file')) {
             $file = $request->file('frame_file');
-            $fileName = time().'_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
+            $fileName = time().'_'.SeoMetaService::slugify($request->title, 'frame').'.'.$file->getClientOriginalExtension();
             $file->storeAs('frames', $fileName, 'public');
 
             // Dual storage sync
@@ -1021,7 +1099,7 @@ class CampaignController extends Controller
             'category_id' => $request->category_id,
             'title' => $request->title,
             'title_bn' => $request->title_bn,
-            'slug' => Str::slug($request->slug),
+            'slug' => SeoMetaService::slugify($request->slug, 'campaign-'.time()),
             'description' => $request->description,
             'description_bn' => $request->description_bn,
             'campaign_type' => $request->input('campaign_type', $campaign->campaign_type),

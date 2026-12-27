@@ -483,7 +483,7 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
                                     {previewUrl && (
                                         <img
                                             src={previewUrl}
-                                            alt=""
+                                            alt="ক্যাম্পেইন ফ্রেম প্রিভিউ"
                                             className="w-full h-full object-contain filter drop-shadow-sm"
                                             onError={(e) => {
                                                 (e.currentTarget as HTMLElement).style.display = 'none';

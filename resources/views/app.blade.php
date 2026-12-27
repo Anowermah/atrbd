@@ -1,120 +1,63 @@
+@php
+    $seo = app(\App\Services\SeoMetaService::class)->resolve(request(), $page);
+    $siteName = $seo['site_name'];
+    $faviconUrl = \App\Models\PlatformSetting::get('site_favicon', '/favicon.ico');
+    $pwaCustomIcon = trim((string) \App\Models\PlatformSetting::get('pwa_custom_icon', ''));
+    $pwaIcon192 = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/icons/icon-192.png?v=4';
+    $pwaAppleIcon = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/apple-touch-icon.png?v=4';
+    $pwaShortName = trim((string) \App\Models\PlatformSetting::get('pwa_short_name', $siteName)) ?: $siteName;
+    $pwaThemeColor = (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a');
+@endphp
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ $seo['html_lang'] }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        @php
-            $siteName = \App\Models\PlatformSetting::get('site_name', config('app.name', 'ATRBD'));
-            $siteTagline = \App\Models\PlatformSetting::get('site_tagline', 'Create. Customize. Celebrate.');
-            $defaultDescription = \App\Models\PlatformSetting::get('meta_description', 'ATRBD (atrbd.com) - Create, customize, and share Bangladeshi photo frames, twibbons, and news photo cards effortlessly.');
-            $defaultKeywords = \App\Models\PlatformSetting::get('meta_keywords', 'atrbd, photo frame, news card, twibbon bangladesh, campaign frame, photo editor, atrbd.com');
-            $twitterHandle = \App\Models\PlatformSetting::get('twitter_handle', '@atrbd');
-            $googleVerification = \App\Models\PlatformSetting::get('google_site_verification', '');
-            $facebookDomainVerification = \App\Models\PlatformSetting::get('facebook_domain_verification', 'gk7meroc71wme4horkvig4upw3zuak');
-            $faviconUrl = \App\Models\PlatformSetting::get('site_favicon', '/favicon.ico');
-
-            // Fallback default OG image
-            $defaultOgImage = \App\Models\PlatformSetting::get('og_default_image');
-            if ($defaultOgImage && !str_starts_with($defaultOgImage, 'http')) {
-                $defaultOgImage = url($defaultOgImage);
-            }
-            if (!$defaultOgImage) {
-                $defaultOgImage = url('/apple-touch-icon.png');
-            }
-
-            // Inspect if current Inertia page is Campaign Show or Editor
-            $campaignData = $page['props']['campaign'] ?? null;
-            $isCampaignPage = !empty($campaignData) && !empty($campaignData['slug']);
-
-            if ($isCampaignPage) {
-                $campaignTitle = $campaignData['title'] ?? 'Campaign Frame';
-                if (!empty($campaignData['title_bn']) && $campaignData['title_bn'] !== $campaignData['title']) {
-                    $campaignTitle .= ' - ' . $campaignData['title_bn'];
-                }
-                $metaTitle = "{$campaignTitle} | {$siteName}";
-
-                $campaignDesc = !empty($campaignData['description'])
-                    ? strip_tags($campaignData['description'])
-                    : (!empty($campaignData['description_bn']) ? strip_tags($campaignData['description_bn']) : $defaultDescription);
-                $metaDescription = \Illuminate\Support\Str::limit($campaignDesc, 160);
-
-                $metaKeywords = (!empty($campaignData['tags']) ? $campaignData['tags'] . ', ' : '') . $defaultKeywords;
-                $canonicalUrl = route('campaigns.show', $campaignData['slug']);
-                $ogType = 'article';
-
-                // Frame as Feature Image: Dedicated OG Card with frame + direct frame URL
-                $ogImageUrl = route('campaigns.og-image', $campaignData['slug']);
-                $directFrameUrl = !empty($campaignData['frame_url']) 
-                    ? url($campaignData['frame_url']) 
-                    : (!empty($campaignData['thumbnail_url']) ? url($campaignData['thumbnail_url']) : null);
-                $ogImageAlt = $campaignData['title'] ?? $siteName;
-            } else {
-                $pageTitle = $page['props']['title'] ?? null;
-                $metaTitle = $pageTitle ? "{$pageTitle} | {$siteName}" : "{$siteName} - {$siteTagline}";
-                $metaDescription = $defaultDescription;
-                $metaKeywords = $defaultKeywords;
-                $canonicalUrl = url()->current();
-                $ogType = 'website';
-                $ogImageUrl = $defaultOgImage;
-                $directFrameUrl = null;
-                $ogImageAlt = $siteName;
-            }
-        @endphp
-
-        <!-- Standard Primary Meta Tags -->
-        <title inertia>{{ $metaTitle }}</title>
-        <meta name="title" content="{{ $metaTitle }}">
-        <meta name="description" content="{{ $metaDescription }}">
-        <meta name="keywords" content="{{ $metaKeywords }}">
+        <!-- Standard Primary Meta Tags (Server-Rendered via SeoMetaService) -->
+        <title inertia>{{ $seo['title'] }}</title>
+        <meta head-key="title" name="title" content="{{ $seo['title'] }}">
+        <meta head-key="description" name="description" content="{{ $seo['description'] }}">
+        <meta head-key="keywords" name="keywords" content="{{ $seo['keywords'] }}">
         <meta name="author" content="{{ $siteName }}">
-        <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
-        <link rel="canonical" href="{{ $canonicalUrl }}">
+        <meta head-key="robots" name="robots" content="{{ $seo['robots'] }}">
+        <link head-key="canonical" rel="canonical" href="{{ $seo['canonical'] }}">
 
-        @if(!empty($googleVerification))
-            <meta name="google-site-verification" content="{{ $googleVerification }}">
+        @if(!empty($seo['google_verification']))
+            <meta name="google-site-verification" content="{{ $seo['google_verification'] }}">
         @endif
-        @if(!empty($facebookDomainVerification))
-            <meta name="facebook-domain-verification" content="{{ $facebookDomainVerification }}" />
+        @if(!empty($seo['facebook_domain_verification']))
+            <meta name="facebook-domain-verification" content="{{ $seo['facebook_domain_verification'] }}" />
         @endif
 
         <!-- Open Graph / Facebook / WhatsApp / LinkedIn -->
-        <meta property="og:type" content="{{ $ogType }}">
-        <meta property="og:url" content="{{ $canonicalUrl }}">
-        <meta property="og:site_name" content="{{ $siteName }}">
-        <meta property="og:title" content="{{ $metaTitle }}">
-        <meta property="og:description" content="{{ $metaDescription }}">
-        <meta property="og:image" content="{{ $ogImageUrl }}">
-        <meta property="og:image:secure_url" content="{{ $ogImageUrl }}">
-        <meta property="og:image:width" content="1200">
-        <meta property="og:image:height" content="630">
-        <meta property="og:image:alt" content="{{ $ogImageAlt }}">
-        <meta property="og:image:type" content="image/png">
-        @if(!empty($directFrameUrl))
-            <meta property="og:image" content="{{ $directFrameUrl }}">
-            <meta property="og:image:alt" content="{{ $ogImageAlt }} (Raw Frame)">
-        @endif
+        <meta head-key="og:type" property="og:type" content="{{ $seo['og_type'] }}">
+        <meta head-key="og:locale" property="og:locale" content="{{ $seo['og_locale'] }}">
+        <meta head-key="og:locale:alternate" property="og:locale:alternate" content="{{ $seo['og_locale_alternate'] }}">
+        <meta head-key="og:url" property="og:url" content="{{ $seo['canonical'] }}">
+        <meta head-key="og:site_name" property="og:site_name" content="{{ $siteName }}">
+        <meta head-key="og:title" property="og:title" content="{{ $seo['title'] }}">
+        <meta head-key="og:description" property="og:description" content="{{ $seo['description'] }}">
+        <meta head-key="og:image" property="og:image" content="{{ $seo['og_image'] }}">
+        <meta head-key="og:image:secure_url" property="og:image:secure_url" content="{{ $seo['og_image'] }}">
+        <meta head-key="og:image:width" property="og:image:width" content="{{ $seo['og_image_width'] }}">
+        <meta head-key="og:image:height" property="og:image:height" content="{{ $seo['og_image_height'] }}">
+        <meta head-key="og:image:alt" property="og:image:alt" content="{{ $seo['og_image_alt'] }}">
+        <meta head-key="og:image:type" property="og:image:type" content="{{ $seo['og_image_type'] }}">
 
         <!-- Twitter / X Cards -->
-        <meta name="twitter:card" content="summary_large_image">
-        <meta name="twitter:url" content="{{ $canonicalUrl }}">
-        <meta name="twitter:title" content="{{ $metaTitle }}">
-        <meta name="twitter:description" content="{{ $metaDescription }}">
-        <meta name="twitter:image" content="{{ $ogImageUrl }}">
-        <meta name="twitter:image:alt" content="{{ $ogImageAlt }}">
-        @if(!empty($twitterHandle))
-            <meta name="twitter:site" content="{{ $twitterHandle }}">
-            <meta name="twitter:creator" content="{{ $twitterHandle }}">
+        <meta head-key="twitter:card" name="twitter:card" content="summary_large_image">
+        <meta head-key="twitter:url" name="twitter:url" content="{{ $seo['canonical'] }}">
+        <meta head-key="twitter:title" name="twitter:title" content="{{ $seo['title'] }}">
+        <meta head-key="twitter:description" name="twitter:description" content="{{ $seo['description'] }}">
+        <meta head-key="twitter:image" name="twitter:image" content="{{ $seo['og_image'] }}">
+        <meta head-key="twitter:image:alt" name="twitter:image:alt" content="{{ $seo['og_image_alt'] }}">
+        @if(!empty($seo['twitter_handle']))
+            <meta name="twitter:site" content="{{ $seo['twitter_handle'] }}">
+            <meta name="twitter:creator" content="{{ $seo['twitter_handle'] }}">
         @endif
 
-        @php
-            $pwaCustomIcon = trim((string) \App\Models\PlatformSetting::get('pwa_custom_icon', ''));
-            $pwaIcon192 = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/icons/icon-192.png?v=4';
-            $pwaAppleIcon = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/apple-touch-icon.png?v=4';
-            $pwaShortName = trim((string) \App\Models\PlatformSetting::get('pwa_short_name', $siteName)) ?: $siteName;
-            $pwaThemeColor = (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a');
-        @endphp
         <!-- Favicon & Dynamic PWA Manifest -->
         <link rel="manifest" href="/pwa/manifest.webmanifest">
         <meta name="mobile-web-app-capable" content="yes">
@@ -129,71 +72,13 @@
         <link rel="shortcut icon" href="{{ $faviconUrl === '/favicon.ico' ? '/favicon.ico?v=4' : $faviconUrl }}">
         <meta name="theme-color" content="{{ $pwaThemeColor }}">
 
-        <!-- Structured Data (JSON-LD) for Search Engines -->
-        @if($isCampaignPage)
-            @php
-                $schemaData = [
-                    '@context' => 'https://schema.org',
-                    '@type' => 'CreativeWork',
-                    'name' => $campaignData['title'] ?? '',
-                    'headline' => $metaTitle,
-                    'description' => $metaDescription,
-                    'image' => array_values(array_filter([$ogImageUrl, $directFrameUrl])),
-                    'url' => $canonicalUrl,
-                    'datePublished' => $campaignData['created_at'] ?? now()->toIso8601String(),
-                    'publisher' => [
-                        '@type' => 'Organization',
-                        'name' => $siteName,
-                        'logo' => [
-                            '@type' => 'ImageObject',
-                            'url' => url('/apple-touch-icon.png'),
-                        ],
-                    ],
-                ];
-            @endphp
+        <!-- Structured Data (JSON-LD @graph) -->
+        @if(!empty($seo['json_ld']['@graph']))
             <script type="application/ld+json">
-            {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
-            </script>
-        @else
-            @php
-                $orgEmail = (string) \App\Models\PlatformSetting::get('contact_email', 'info@atrbd.com');
-                $orgPhone = (string) \App\Models\PlatformSetting::get('contact_phone', '+880 1777-028791');
-                $orgAddress = (string) \App\Models\PlatformSetting::get('contact_address', 'শিলন্দা, শিয়ালকোল, সিরাজগঞ্জ (Shilonda, Shialkol, Sirajganj, Bangladesh)');
-                $schemaData = [
-                    '@context' => 'https://schema.org',
-                    '@graph' => [
-                        [
-                            '@type' => 'WebSite',
-                            'name' => $siteName,
-                            'url' => url('/'),
-                            'description' => $defaultDescription,
-                            'potentialAction' => [
-                                '@type' => 'SearchAction',
-                                'target' => url('/explore') . '?search={search_term_string}',
-                                'query-input' => 'required name=search_term_string',
-                            ],
-                        ],
-                        [
-                            '@type' => 'Organization',
-                            'name' => $siteName,
-                            'url' => url('/'),
-                            'logo' => url('/icons/icon-512.png?v=4'),
-                            'email' => $orgEmail,
-                            'telephone' => $orgPhone,
-                            'address' => [
-                                '@type' => 'PostalAddress',
-                                'streetAddress' => $orgAddress,
-                                'addressLocality' => 'Sirajganj',
-                                'addressCountry' => 'BD',
-                            ],
-                        ],
-                    ],
-                ];
-            @endphp
-            <script type="application/ld+json">
-            {!! json_encode($schemaData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
+            {!! json_encode($seo['json_ld'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
             </script>
         @endif
+
         <!-- Self-hosted Bornomala (বর্ণমালা) Premium Bangla Font -->
         <link rel="preload" as="font" type="font/woff2" href="/fonts/bornomala/bornomala-regular.woff2" crossorigin="anonymous">
         <link rel="preload" as="font" type="font/woff2" href="/fonts/bornomala/bornomala-bold.woff2" crossorigin="anonymous">

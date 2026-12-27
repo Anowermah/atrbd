@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
+import Breadcrumbs from '@/Components/Breadcrumbs';
 import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
@@ -433,27 +434,36 @@ export default function Show({
         <MainLayout>
             <Head>
                 <title>{`${title} | ${categoryName ? categoryName + ' | ' : ''}ATRBD`}</title>
-                <meta name="description" content={description || 'Create and customize this campaign photo frame on ATRBD.'} />
-                <meta name="keywords" content={`${campaign.tags || ''}, ${title}, photo frame, twibbon, campaign`} />
-                <link rel="canonical" href={campaign.canonical_url || currentUrl} />
+                <meta head-key="description" name="description" content={description || `${title} — ATRBD ফটো ফ্রেমে নিজের ছবি বসিয়ে ১ ক্লিকে HD ডাউনলোড করুন।`} />
+                <meta head-key="keywords" name="keywords" content={`${campaign.tags || ''}, ${title}, photo frame, twibbon, campaign`} />
+                <link head-key="canonical" rel="canonical" href={campaign.canonical_url || currentUrl} />
 
                 {/* Open Graph / Facebook / WhatsApp */}
-                <meta property="og:type" content="article" />
-                <meta property="og:title" content={`${title} | ATRBD`} />
-                <meta property="og:description" content={description || 'Create and customize this campaign photo frame on ATRBD.'} />
-                <meta property="og:url" content={campaign.canonical_url || currentUrl} />
-                <meta property="og:image" content={shareImageUrl} />
-                <meta property="og:image:width" content="1200" />
-                <meta property="og:image:height" content="630" />
+                <meta head-key="og:type" property="og:type" content="article" />
+                <meta head-key="og:title" property="og:title" content={`${title} | ATRBD`} />
+                <meta head-key="og:description" property="og:description" content={description || `${title} — ATRBD ফটো ফ্রেমে নিজের ছবি বসিয়ে ১ ক্লিকে HD ডাউনলোড করুন।`} />
+                <meta head-key="og:url" property="og:url" content={campaign.canonical_url || currentUrl} />
+                <meta head-key="og:image" property="og:image" content={shareImageUrl} />
+                <meta head-key="og:image:width" property="og:image:width" content="1200" />
+                <meta head-key="og:image:height" property="og:image:height" content="630" />
 
                 {/* Twitter / X */}
-                <meta name="twitter:card" content="summary_large_image" />
-                <meta name="twitter:title" content={`${title} | ATRBD`} />
-                <meta name="twitter:description" content={description || 'Create and customize this campaign photo frame on ATRBD.'} />
-                <meta name="twitter:image" content={shareImageUrl} />
+                <meta head-key="twitter:card" name="twitter:card" content="summary_large_image" />
+                <meta head-key="twitter:title" property="twitter:title" content={`${title} | ATRBD`} />
+                <meta head-key="twitter:description" name="twitter:description" content={description || `${title} — ATRBD ফটো ফ্রেমে নিজের ছবি বসিয়ে ১ ক্লিকে HD ডাউনলোড করুন।`} />
+                <meta head-key="twitter:image" name="twitter:image" content={shareImageUrl} />
             </Head>
 
             <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-12 pb-36 sm:pb-32 md:pb-12 space-y-6 sm:space-y-12">
+                <Breadcrumbs
+                    items={[
+                        { label: language === 'bn' ? 'হোম' : 'Home', href: '/' },
+                        categoryName && campaign.category?.slug
+                            ? { label: categoryName, href: `/categories/${campaign.category.slug}` }
+                            : { label: language === 'bn' ? 'এক্সপ্লোর' : 'Explore', href: '/explore' },
+                        { label: title },
+                    ]}
+                />
                 {/* Campaign Hero Showcase */}
                 <div className="bg-white rounded-3xl border border-gray-100 shadow-card p-4 sm:p-10">
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
@@ -511,7 +521,7 @@ export default function Show({
                                                         : 'border-slate-200 opacity-60 hover:opacity-100'
                                                 }`}
                                             >
-                                                <img src={f.frame_url} alt="" className="w-full h-full object-contain" />
+                                                <img src={f.frame_url} alt={`${title} — ভেরিয়েশন ${idx + 1}`} className="w-full h-full object-contain" />
                                                 <span className="absolute bottom-1 right-1 bg-slate-900/80 text-white text-[9px] font-bold px-1 rounded">
                                                     #{idx + 1}
                                                 </span>
@@ -528,7 +538,7 @@ export default function Show({
                                 <div className="flex flex-wrap items-center gap-2">
                                     {categoryName && (
                                         <Link
-                                            href={`/explore?category=${campaign.category?.slug}`}
+                                            href={`/categories/${campaign.category?.slug}`}
                                             className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-brand-50 text-brand-600 hover:bg-brand-100 transition-colors"
                                         >
                                             {categoryName}

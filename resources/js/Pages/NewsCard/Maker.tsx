@@ -450,6 +450,16 @@ export default function NewsCardMaker({
             <Head title={language === 'bn' ? 'নিউজ কার্ড মেকার স্টুডিও' : 'News Card Maker Studio'} />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+                <div>
+                    <h1 className="text-xl sm:text-2xl font-black text-slate-900">
+                        {language === 'bn' ? 'লাইভ নিউজ কার্ড মেকার স্টুডিও' : 'Live News Card Maker Studio'}
+                    </h1>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                        {language === 'bn'
+                            ? 'শিরোনাম, ছবি ও ব্র্যান্ড লোগো বসিয়ে মুহূর্তেই HD নিউজ ফটো কার্ড ডিজাইন ও ডাউনলোড করুন।'
+                            : 'Paste a news URL or type a headline to create branded HD news photo cards.'}
+                    </p>
+                </div>
                 {/* Top Step Bar */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
                     <div className="flex items-center gap-2">
@@ -639,7 +649,7 @@ export default function NewsCardMaker({
                                     <div className="grid grid-cols-4 gap-2">
                                         {photos.map((p, idx) => (
                                             <div key={idx} className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
-                                                <img src={p.src} alt="" className="w-full h-full object-cover" />
+                                                <img src={p.src} alt={`আপলোডকৃত নিউজ ছবি ${idx + 1}`} className="w-full h-full object-cover" />
                                                 <button
                                                     type="button"
                                                     onClick={() => setPhotos((prev) => prev.filter((_, i) => i !== idx))}

@@ -645,7 +645,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 >
                     <div className="w-7 h-7 rounded-full emerald-gradient text-white font-black text-xs flex items-center justify-center shrink-0 overflow-hidden">
                         {auth?.user?.avatar_url ? (
-                            <img src={auth.user.avatar_url} alt="" className="w-full h-full object-cover" />
+                            <img src={auth.user.avatar_url} alt={auth.user.name || 'Admin avatar'} className="w-full h-full object-cover" />
                         ) : (
                             auth?.user?.name?.charAt(0)?.toUpperCase() || 'A'
                         )}

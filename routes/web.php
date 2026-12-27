@@ -26,17 +26,15 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SocialAutomationController;
 use App\Http\Controllers\StaticPageController;
 use App\Http\Controllers\SupportTicketController;
 use App\Http\Controllers\UtilityToolsController;
 use App\Models\Campaign;
 use App\Models\Category;
-use App\Models\DesignResource;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 // Public Pages
 Route::get('/', [HomeController::class, 'index'])->name('home');
@@ -57,13 +55,13 @@ Route::post('/api/ai/campaign-copilot', [AiStudioController::class, 'campaignCop
 
 // Standalone AI Background Remover Tool & Studio
 Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
-Route::get('/tools/bg-remover', fn () => redirect()->route('tools.bg-remover'));
+Route::get('/tools/bg-remover', fn () => redirect()->route('tools.bg-remover', [], 301));
 Route::get('/api/tools/frames-search', [BackgroundRemoverController::class, 'searchFrames'])->name('api.tools.frames-search')->middleware('throttle:60,1');
 
 // News Photo Card Maker Suite
 Route::get('/news-card', [NewsCardController::class, 'index'])->name('news-card.index');
 Route::get('/news-card/maker', [NewsCardController::class, 'maker'])->name('news-card.maker');
-Route::get('/news-card/templates', fn () => redirect()->route('news-card.index'));
+Route::get('/news-card/templates', fn () => redirect()->route('news-card.index', [], 301));
 Route::get('/news-card/video', [NewsAutomationController::class, 'videoMaker'])->name('news-card.video');
 Route::get('/news-card/api-docs', [NewsAutomationController::class, 'apiDocs'])->name('news-card.api-docs');
 Route::post('/api/news-card/fetch-url', [NewsCardController::class, 'fetchUrl'])->name('api.news-card.fetch-url')->middleware('throttle:30,1');
@@ -99,7 +97,7 @@ Route::get('/api/daily-card/data', [DailyCardController::class, 'data'])->name('
 // Pricing, Add-on Packs & Bangladeshi Payment Gateways
 Route::get('/pricing', [PaymentController::class, 'pricing'])->name('pricing');
 Route::post('/api/coupons/validate', [PaymentController::class, 'validateCoupon'])->name('api.coupons.validate')->middleware('throttle:30,1');
-Route::get('/news-card/pricing', fn () => redirect()->route('pricing'));
+Route::get('/news-card/pricing', fn () => redirect()->route('pricing', [], 301));
 Route::get('/news-card/buy-pack', [PaymentController::class, 'buyPack'])->name('news-card.buy-pack');
 Route::middleware(['auth'])->group(function () {
     Route::get('/checkout', fn () => redirect()->route('pricing'));
@@ -112,6 +110,7 @@ Route::match(['get', 'post'], '/payments/callback/{gateway}', [PaymentController
 Route::get('/design-resources', [CommunityHubController::class, 'resources'])->name('resources.index');
 Route::post('/design-resources', [CommunityHubController::class, 'storeResource'])->middleware('auth')->name('resources.store');
 Route::get('/design-resources/{id}/download', [CommunityHubController::class, 'downloadResource'])->whereNumber('id')->name('resources.download');
+Route::get('/design-resources/{slug}', [CommunityHubController::class, 'showResource'])->name('resources.show');
 Route::get('/creators', [CommunityHubController::class, 'creators'])->name('creators.index');
 Route::post('/creators/{creatorId}/follow', [CommunityHubController::class, 'toggleFollow'])->whereNumber('creatorId')->middleware('auth')->name('creators.follow');
 Route::get('/polls', [CommunityHubController::class, 'polls'])->name('polls.index');
@@ -142,13 +141,22 @@ Route::get('/campaigns/{slug}', [CampaignController::class, 'show'])->name('camp
 Route::get('/campaigns/{slug}/editor', [CampaignController::class, 'editor'])->name('campaigns.editor');
 Route::get('/campaigns/{slug}/og-image', [CampaignController::class, 'ogImage'])->name('campaigns.og-image');
 
-// Aliases & friendly redirects
-Route::get('/campaign/{slug}', fn ($slug) => redirect()->route('campaigns.show', ['slug' => $slug]));
-Route::get('/campaign/{slug}/editor', fn ($slug) => redirect()->route('campaigns.editor', ['slug' => $slug]));
-Route::get('/campaign/{slug}/edit', fn ($slug) => redirect()->route('campaigns.edit', ['id' => $slug]));
-Route::get('/campaign/{slug}/og-image', fn ($slug) => redirect()->route('campaigns.og-image', ['slug' => $slug]));
-Route::get('/category/{slug}', fn ($slug) => redirect()->route('campaigns.explore', ['category' => $slug]));
-Route::get('/categories/{slug}', fn ($slug) => redirect()->route('campaigns.explore', ['category' => $slug]));
+// Clean SEO Category Landing Pages
+Route::get('/categories/{slug}', [CampaignController::class, 'category'])->name('categories.show');
+
+// Aliases & permanent 301 redirects
+Route::get('/campaign/{slug}', fn ($slug) => redirect()->route('campaigns.show', ['slug' => $slug], 301));
+Route::get('/campaign/{slug}/editor', fn ($slug) => redirect()->route('campaigns.editor', ['slug' => $slug], 301));
+Route::get('/campaign/{slug}/edit', function ($slug) {
+    $campaign = Campaign::where('slug', $slug)->first();
+    if ($campaign) {
+        return redirect()->route('campaigns.edit', ['id' => $campaign->id], 301);
+    }
+
+    return redirect()->route('campaigns.edit', ['id' => $slug], 301);
+});
+Route::get('/campaign/{slug}/og-image', fn ($slug) => redirect()->route('campaigns.og-image', ['slug' => $slug], 301));
+Route::get('/category/{slug}', fn ($slug) => redirect()->route('categories.show', ['slug' => $slug], 301));
 Route::get('/search', function (Request $request) {
     $params = array_filter([
         'search' => trim((string) ($request->query('q') ?: $request->query('search', ''))),
@@ -156,116 +164,16 @@ Route::get('/search', function (Request $request) {
         'tier' => trim((string) $request->query('tier', '')),
     ], fn (string $v) => $v !== '');
 
-    return redirect()->route('campaigns.explore', $params);
+    return redirect()->route('campaigns.explore', $params, 301);
 });
 
 // SEO Dynamic Sitemaps & Crawlers
-Route::get('/sitemap.xml', function () {
-    $campaigns = Campaign::where('status', 'published')
-        ->where('visibility', 'public')
-        ->latest('updated_at')
-        ->get();
-
-    $categories = Category::all();
-
-    $xml = '<?xml version="1.0" encoding="UTF-8"?>';
-    $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">';
-
-    $staticRoutes = [
-        ['url' => url('/'), 'priority' => '1.0', 'changefreq' => 'daily'],
-        ['url' => route('campaigns.explore'), 'priority' => '0.9', 'changefreq' => 'daily'],
-        ['url' => route('campaigns.trending'), 'priority' => '0.9', 'changefreq' => 'daily'],
-        ['url' => route('campaigns.categories'), 'priority' => '0.8', 'changefreq' => 'weekly'],
-        ['url' => route('news-card.index'), 'priority' => '0.9', 'changefreq' => 'daily'],
-        ['url' => route('news-card.maker'), 'priority' => '0.9', 'changefreq' => 'daily'],
-        ['url' => route('daily-card.index'), 'priority' => '0.9', 'changefreq' => 'daily'],
-        ['url' => route('ai.studio'), 'priority' => '0.9', 'changefreq' => 'weekly'],
-        ['url' => route('tools.bg-remover'), 'priority' => '0.9', 'changefreq' => 'weekly'],
-        ['url' => route('resources.index'), 'priority' => '0.85', 'changefreq' => 'daily'],
-        ['url' => route('creators.index'), 'priority' => '0.8', 'changefreq' => 'daily'],
-        ['url' => route('polls.index'), 'priority' => '0.75', 'changefreq' => 'daily'],
-        ['url' => route('tutorials.index'), 'priority' => '0.75', 'changefreq' => 'weekly'],
-        ['url' => route('pricing'), 'priority' => '0.85', 'changefreq' => 'weekly'],
-        ['url' => route('tools.index'), 'priority' => '0.85', 'changefreq' => 'weekly'],
-        ['url' => route('tools.namaz-time'), 'priority' => '0.85', 'changefreq' => 'daily'],
-        ['url' => route('tools.ramadan'), 'priority' => '0.8', 'changefreq' => 'weekly'],
-        ['url' => route('tools.calendar'), 'priority' => '0.8', 'changefreq' => 'weekly'],
-        ['url' => route('tools.holidays'), 'priority' => '0.8', 'changefreq' => 'monthly'],
-        ['url' => route('tools.kobe'), 'priority' => '0.75', 'changefreq' => 'monthly'],
-        ['url' => route('tools.tour'), 'priority' => '0.75', 'changefreq' => 'monthly'],
-        ['url' => route('tools.exam-routine'), 'priority' => '0.8', 'changefreq' => 'weekly'],
-        ['url' => route('how-it-works'), 'priority' => '0.7', 'changefreq' => 'monthly'],
-        ['url' => route('about'), 'priority' => '0.6', 'changefreq' => 'monthly'],
-        ['url' => route('contact'), 'priority' => '0.6', 'changefreq' => 'monthly'],
-        ['url' => route('privacy'), 'priority' => '0.3', 'changefreq' => 'yearly'],
-        ['url' => route('terms'), 'priority' => '0.3', 'changefreq' => 'yearly'],
-    ];
-
-    foreach ($staticRoutes as $r) {
-        $xml .= '<url>';
-        $xml .= '<loc>'.htmlspecialchars($r['url']).'</loc>';
-        $xml .= '<changefreq>'.$r['changefreq'].'</changefreq>';
-        $xml .= '<priority>'.$r['priority'].'</priority>';
-        $xml .= '</url>';
-    }
-
-    foreach ($categories as $cat) {
-        $xml .= '<url>';
-        $xml .= '<loc>'.htmlspecialchars(route('campaigns.explore', ['category' => $cat->slug])).'</loc>';
-        $xml .= '<changefreq>weekly</changefreq>';
-        $xml .= '<priority>0.8</priority>';
-        $xml .= '</url>';
-    }
-
-    foreach ($campaigns as $camp) {
-        $campUrl = route('campaigns.show', $camp->slug);
-        $frameUrl = route('campaigns.og-image', $camp->slug);
-        $lastmod = $camp->updated_at ? $camp->updated_at->toAtomString() : now()->toAtomString();
-
-        $xml .= '<url>';
-        $xml .= '<loc>'.htmlspecialchars($campUrl).'</loc>';
-        $xml .= '<lastmod>'.$lastmod.'</lastmod>';
-        $xml .= '<changefreq>weekly</changefreq>';
-        $xml .= '<priority>0.85</priority>';
-        if ($frameUrl) {
-            $xml .= '<image:image>';
-            $xml .= '<image:loc>'.htmlspecialchars($frameUrl).'</image:loc>';
-            $xml .= '<image:title>'.htmlspecialchars($camp->title).'</image:title>';
-            $xml .= '<image:caption>'.htmlspecialchars($camp->description ? Str::limit($camp->description, 100) : $camp->title).'</image:caption>';
-            $xml .= '</image:image>';
-        }
-        $xml .= '</url>';
-    }
-
-    if (Schema::hasTable('design_resources')) {
-        $resources = DesignResource::where('status', 'published')->latest('updated_at')->take(200)->get();
-        foreach ($resources as $res) {
-            $xml .= '<url>';
-            $xml .= '<loc>'.htmlspecialchars(route('resources.index', ['search' => $res->slug])).'</loc>';
-            $xml .= '<lastmod>'.($res->updated_at ? $res->updated_at->toAtomString() : now()->toAtomString()).'</lastmod>';
-            $xml .= '<changefreq>weekly</changefreq>';
-            $xml .= '<priority>0.7</priority>';
-            $xml .= '</url>';
-        }
-    }
-
-    $xml .= '</urlset>';
-
-    return response($xml, 200, [
-        'Content-Type' => 'application/xml; charset=utf-8',
-        'Cache-Control' => 'public, max-age=3600',
-    ]);
-})->name('sitemap');
-
-Route::get('/robots.txt', function () {
-    $sitemapUrl = url('/sitemap.xml');
-    $content = "User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /dashboard/\nDisallow: /profile/\nDisallow: /login\nDisallow: /register\nDisallow: /password/\n\nSitemap: {$sitemapUrl}\n";
-
-    return response($content, 200, [
-        'Content-Type' => 'text/plain',
-        'Cache-Control' => 'public, max-age=86400',
-    ]);
-})->name('robots');
+Route::get('/sitemap.xml', [SitemapController::class, 'index'])->name('sitemap');
+Route::get('/sitemaps/pages.xml', [SitemapController::class, 'pages'])->name('sitemaps.pages');
+Route::get('/sitemaps/categories.xml', [SitemapController::class, 'categories'])->name('sitemaps.categories');
+Route::get('/sitemaps/campaigns-{page}.xml', [SitemapController::class, 'campaigns'])->whereNumber('page')->name('sitemaps.campaigns');
+Route::get('/sitemaps/resources.xml', [SitemapController::class, 'resources'])->name('sitemaps.resources');
+Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
 
 // Dynamic PWA Web App Manifest synced with Super Admin branding & theme
 Route::get('/pwa/manifest.webmanifest', [AdminGrowthController::class, 'manifest'])->name('pwa.manifest');

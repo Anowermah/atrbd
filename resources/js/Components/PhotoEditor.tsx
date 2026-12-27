@@ -1850,7 +1850,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                             : 'border-slate-200 text-slate-600 hover:border-slate-300'
                                     }`}
                                 >
-                                    <img src={f.frame_url} alt="" className="w-6 h-6 object-contain" />
+                                    <img src={f.frame_url} alt={`ফ্রেম ভেরিয়েশন ${idx + 1}`} className="w-6 h-6 object-contain" />
                                     <span className="text-xs font-bold">Variation #{idx + 1}</span>
                                 </button>
                             ))}

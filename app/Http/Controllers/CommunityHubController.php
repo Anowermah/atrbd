@@ -13,13 +13,13 @@ use App\Models\TutorialVideo;
 use App\Models\User;
 use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
+use App\Services\SeoMetaService;
 use App\Services\SmartSearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -143,7 +143,7 @@ class CommunityHubController extends Controller
             return back()->with('error', 'অনুমোদিত ফাইল ফরম্যাট: PNG, JPG, WEBP, SVG, PSD, AI, EPS, PDF, ZIP (সর্বোচ্চ 25MB)।');
         }
 
-        $safeSlug = Str::slug($validated['title']) ?: 'design';
+        $safeSlug = SeoMetaService::slugify($validated['title'], 'design');
         $filename = time().'_res_'.$safeSlug.'.'.$ext;
 
         $dir = storage_path('app/public/resources');
@@ -262,6 +262,58 @@ class CommunityHubController extends Controller
         }
 
         return back()->with('error', 'ফাইলটি পাওয়া যায়নি।');
+    }
+
+    /**
+     * Clean SEO Landing Page for an individual Design Resource (/design-resources/{slug}).
+     */
+    public function showResource(string $slug): Response|RedirectResponse
+    {
+        if (! (bool) PlatformSetting::get('design_resources_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('home')->with('error', 'ডিজাইন রিসোর্স হাব বর্তমানে বন্ধ রয়েছে।');
+        }
+
+        $resource = DesignResource::with('creator:id,name,username,is_verified')
+            ->where('slug', $slug)
+            ->firstOrFail();
+
+        $user = Auth::user();
+        $isOwnerOrAdmin = $user && ($user->isAdmin() || (int) $user->id === (int) $resource->user_id);
+        if ($resource->status !== 'published' && ! $isOwnerOrAdmin) {
+            abort(404);
+        }
+
+        $hasPurchased = false;
+        if ($user && Schema::hasTable('purchased_items')) {
+            $hasPurchased = $isOwnerOrAdmin || PurchasedItem::where('user_id', $user->id)
+                ->where('purchasable_type', DesignResource::class)
+                ->where('purchasable_id', $resource->id)
+                ->exists();
+        }
+
+        $relatedResources = DesignResource::with('creator:id,name,username,is_verified')
+            ->where('status', 'published')
+            ->where('category', $resource->category)
+            ->where('id', '!=', $resource->id)
+            ->orderByDesc('downloads_count')
+            ->take(4)
+            ->get();
+
+        $gw = app(PaymentGatewayManager::class);
+        $enabledGateways = [
+            'bkash' => $gw->isGatewayEnabled('bkash'),
+            'nagad' => $gw->isGatewayEnabled('nagad'),
+            'rocket' => $gw->isGatewayEnabled('rocket'),
+            'sslcommerz' => $gw->isGatewayEnabled('sslcommerz'),
+            'wallet' => $gw->isGatewayEnabled('wallet'),
+        ];
+
+        return Inertia::render('Resources/Show', [
+            'resource' => $resource,
+            'relatedResources' => $relatedResources,
+            'hasPurchased' => $hasPurchased,
+            'enabledGateways' => $enabledGateways,
+        ]);
     }
 
     /**

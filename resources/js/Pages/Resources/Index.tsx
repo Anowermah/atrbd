@@ -10,6 +10,7 @@ interface ResourceItem {
     user_id?: number;
     title: string;
     title_bn?: string;
+    slug?: string;
     category: string;
     preview_url?: string;
     file_format: string;
@@ -217,10 +218,11 @@ export default function ResourcesIndex({
                         const unlocked = canDownload(item);
                         return (
                             <div key={item.id} className="bg-white rounded-[22px] border border-emerald-100 overflow-hidden shadow-card hover:shadow-card-hover transition-all flex flex-col">
-                                <div className="aspect-[16/10] bg-brand-50/40 relative overflow-hidden">
+                                <Link href={item.slug ? `/design-resources/${item.slug}` : '/design-resources'} className="aspect-[16/10] bg-brand-50/40 relative overflow-hidden block">
                                     <img
                                         src={item.preview_url || '/storage/frames/bangladesh-independence.png'}
-                                        alt={item.title}
+                                        alt={item.title_bn || item.title}
+                                        loading="lazy"
                                         className="w-full h-full object-contain p-4"
                                     />
                                     <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-slate-900/80 text-white text-[10px] font-bold uppercase">
@@ -236,10 +238,12 @@ export default function ResourcesIndex({
                                             FREE
                                         </span>
                                     )}
-                                </div>
+                                </Link>
                                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                                     <div>
-                                        <h3 className="text-sm font-black text-slate-900">{item.title_bn || item.title}</h3>
+                                        <Link href={item.slug ? `/design-resources/${item.slug}` : '/design-resources'} className="hover:text-brand-700 transition-colors">
+                                            <h3 className="text-sm font-black text-slate-900">{item.title_bn || item.title}</h3>
+                                        </Link>
                                         <p className="text-[11px] text-slate-500 mt-0.5">
                                             {item.creator?.name ? `ক্রিয়েটর: ${item.creator.name} · ` : ''}
                                             {item.file_size_kb} KB · {item.downloads_count} ডাউনলোড
