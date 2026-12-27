@@ -198,6 +198,9 @@ class PlatformSetting extends Model
             'cron_secret_token' => '',
             'cron_last_run_at' => '',
             'cron_last_summary' => '',
+            'cron_social_enabled' => true,
+            'cron_daily_enabled' => true,
+            'cron_news_pilot_enabled' => true,
             'pack_pricing' => [
                 'voice_10' => 50,
                 'voice_20' => 95,

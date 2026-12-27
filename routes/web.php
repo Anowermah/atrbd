@@ -183,6 +183,8 @@ Route::get('/cron/social-autopost', [SocialAutomationController::class, 'cronRun
 
 // Social Media Automation Studio (Facebook Pages, Instagram Business, Auto-Cards & Reels)
 Route::get('/social-automation', [SocialAutomationController::class, 'index'])->name('social.automation');
+Route::post('/social-automation/meta/deauthorize', [SocialAutomationController::class, 'handleMetaDeauthorize'])->name('social.meta.deauthorize');
+Route::post('/social-automation/meta/data-deletion', [SocialAutomationController::class, 'handleMetaDataDeletion'])->name('social.meta.data-deletion');
 Route::middleware('auth')->group(function () {
     Route::get('/social-automation/meta/connect', [SocialAutomationController::class, 'redirectToMeta'])->name('social.meta.connect');
     Route::get('/social-automation/meta/callback', [SocialAutomationController::class, 'handleMetaCallback'])->name('social.meta.callback');
@@ -376,8 +378,19 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/growth/pwa', [AdminGrowthController::class, 'savePwaSettings'])->name('admin.growth.pwa');
     Route::get('/social-automation', [AdminSocialAutomationController::class, 'index'])->name('admin.social-automation');
     Route::post('/social-automation/settings', [AdminSocialAutomationController::class, 'saveSettings'])->name('admin.social-automation.settings');
+    Route::post('/social-automation/test-meta', [AdminSocialAutomationController::class, 'testMeta'])->name('admin.social-automation.test-meta');
     Route::post('/social-automation/cron-token', [AdminSocialAutomationController::class, 'regenerateCronToken'])->name('admin.social-automation.cron-token');
     Route::post('/social-automation/run-now', [AdminSocialAutomationController::class, 'runCronNow'])->name('admin.social-automation.run-now');
+    Route::post('/social-automation/run-job/{job}', [AdminSocialAutomationController::class, 'runJob'])->name('admin.social-automation.run-job');
+    Route::post('/social-automation/accounts/{id}/toggle', [AdminSocialAutomationController::class, 'toggleAccount'])->whereNumber('id')->name('admin.social-automation.accounts.toggle');
+    Route::post('/social-automation/accounts/{id}/check-token', [AdminSocialAutomationController::class, 'checkAccountToken'])->whereNumber('id')->name('admin.social-automation.accounts.check-token');
+    Route::delete('/social-automation/accounts/{id}', [AdminSocialAutomationController::class, 'destroyAccount'])->whereNumber('id')->name('admin.social-automation.accounts.destroy');
+    Route::post('/social-automation/rules/{id}/toggle', [AdminSocialAutomationController::class, 'toggleRule'])->whereNumber('id')->name('admin.social-automation.rules.toggle');
+    Route::post('/social-automation/rules/{id}/run-now', [AdminSocialAutomationController::class, 'runRuleNow'])->whereNumber('id')->name('admin.social-automation.rules.run');
+    Route::delete('/social-automation/rules/{id}', [AdminSocialAutomationController::class, 'destroyRule'])->whereNumber('id')->name('admin.social-automation.rules.destroy');
+    Route::post('/social-automation/posts/{id}/retry', [AdminSocialAutomationController::class, 'retryPost'])->whereNumber('id')->name('admin.social-automation.posts.retry');
+    Route::delete('/social-automation/posts/{id}', [AdminSocialAutomationController::class, 'destroyPost'])->whereNumber('id')->name('admin.social-automation.posts.destroy');
+    Route::post('/social-automation/cleanup-media', [AdminSocialAutomationController::class, 'cleanupMedia'])->name('admin.social-automation.cleanup-media');
     Route::get('/backup/sql', [AdminGrowthController::class, 'downloadSqlBackup'])->name('admin.backup.sql');
     Route::get('/backup/settings-json', [AdminGrowthController::class, 'downloadSettingsBackup'])->name('admin.backup.settings-json');
 

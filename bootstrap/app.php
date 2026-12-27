@@ -30,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: [
             'api/v1/news-card/webhook',
             'payments/callback/*',
+            'social-automation/meta/deauthorize',
+            'social-automation/meta/data-deletion',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Models\PlatformSetting;
-use App\Models\SocialAccount;
 use App\Models\SocialAutoRule;
 use App\Models\SocialScheduledPost;
 use App\Models\UserSubscription;
@@ -26,19 +25,29 @@ class SocialAutomationEngine
      *
      * @return array{ok: bool, message: string}
      */
-    public function publishScheduledPost(SocialScheduledPost $post): array
+    public function publishScheduledPost(SocialScheduledPost $post, bool $isManualAttempt = false): array
     {
         $account = $post->account;
         if (! $account || ! $account->is_active) {
             $post->update([
                 'status' => 'failed',
+                'processing_started_at' => null,
                 'error_message' => 'যুক্ত ফেসবুক পেজটি নিষ্ক্রিয় বা পাওয়া যায়নি।',
             ]);
 
             return ['ok' => false, 'message' => 'যুক্ত ফেসবুক পেজটি নিষ্ক্রিয় বা পাওয়া যায়নি।'];
         }
 
-        $post->update(['status' => 'processing', 'error_message' => null]);
+        if ($isManualAttempt) {
+            $post->retry_count = 0;
+            $post->next_retry_at = null;
+        }
+
+        $post->update([
+            'status' => 'processing',
+            'processing_started_at' => now(),
+            'error_message' => null,
+        ]);
 
         if ($post->media_type === 'reel' && ! empty($post->media_url)) {
             $res = $this->meta->publishReel($account, $post->media_url, $post->caption, $post->first_comment);
@@ -60,25 +69,42 @@ class SocialAutomationEngine
                 'remote_post_id' => $res['post_id'],
                 'remote_permalink' => $res['permalink'],
                 'published_at' => now(),
+                'processing_started_at' => null,
+                'next_retry_at' => null,
                 'error_message' => null,
             ]);
             $account->update([
                 'last_posted_at' => now(),
                 'last_error' => null,
+                'token_status' => 'active',
             ]);
 
             return ['ok' => true, 'message' => $res['message'].$extraMsg];
         }
 
+        $attempts = ((int) $post->retry_count) + 1;
+        $maxRetries = 3;
+        $backoffMinutes = match ($attempts) {
+            1 => 5,
+            2 => 15,
+            default => 60,
+        };
+        $shouldRetry = ! $isManualAttempt && $attempts < $maxRetries;
+
         $post->update([
-            'status' => 'failed',
+            'status' => $shouldRetry ? 'scheduled' : 'failed',
+            'retry_count' => $attempts,
+            'next_retry_at' => $shouldRetry ? now()->addMinutes($backoffMinutes) : null,
+            'processing_started_at' => null,
             'error_message' => mb_substr($res['message'], 0, 500),
         ]);
         $account->update([
             'last_error' => mb_substr($res['message'], 0, 500),
         ]);
 
-        return ['ok' => false, 'message' => $res['message']];
+        $retryNote = $shouldRetry ? " ({$backoffMinutes} মিনিট পর অটো রিট্রাই {$attempts}/{$maxRetries})" : '';
+
+        return ['ok' => false, 'message' => $res['message'].$retryNote];
     }
 
     /**
@@ -106,6 +132,7 @@ class SocialAutomationEngine
         $firstComment = null;
         $cardRender = ['ok' => false, 'url' => null, 'path' => null, 'error' => null];
 
+        $sourceHash = null;
         if ($rule->rule_type === 'daily_card') {
             $modules = is_array($rule->card_modules) && ! empty($rule->card_modules)
                 ? $rule->card_modules
@@ -144,13 +171,24 @@ class SocialAutomationEngine
 
             $items = $this->newsAutomation->fetchRssItems($rssUrl, 6);
             $picked = null;
+            $pickedHash = null;
             foreach ($items as $item) {
+                $hashKey = strtolower(trim((string) ($item['link'] ?? $item['guid'] ?? $item['title'] ?? '')));
+                $itemHash = $hashKey !== '' ? hash('sha256', $hashKey) : null;
+
                 $alreadyPosted = SocialScheduledPost::where('user_id', $rule->user_id)
                     ->where('source_type', 'rss_news')
-                    ->where('title', $item['title'])
+                    ->where(function ($q) use ($item, $itemHash): void {
+                        if ($itemHash && Schema::hasColumn('social_scheduled_posts', 'source_hash')) {
+                            $q->where('source_hash', $itemHash)->orWhere('title', $item['title']);
+                        } else {
+                            $q->where('title', $item['title']);
+                        }
+                    })
                     ->exists();
                 if (! $alreadyPosted) {
                     $picked = $item;
+                    $pickedHash = $itemHash;
                     break;
                 }
             }
@@ -164,6 +202,8 @@ class SocialAutomationEngine
 
                 return ['ok' => true, 'message' => 'নতুন কোনো অপ্রকাশিত সংবাদ পাওয়া যায়নি।'];
             }
+
+            $sourceHash = $pickedHash;
 
             $extracted = $this->extractor->extract($picked['link']);
             $photoUrl = $extracted['images'][0] ?? null;
@@ -195,6 +235,7 @@ class SocialAutomationEngine
             'platform' => $rule->cross_post_instagram && ! empty($account->ig_account_id) ? 'both' : 'facebook_page',
             'media_type' => $mediaType,
             'source_type' => $rule->rule_type,
+            'source_hash' => $sourceHash,
             'title' => mb_substr($title, 0, 230),
             'caption' => $caption,
             'first_comment' => $firstComment,
@@ -235,13 +276,40 @@ class SocialAutomationEngine
         $rulesSent = 0;
         $rulesSkipped = 0;
 
-        // 1. Due Scheduled Posts
+        // 1. Recover stuck 'processing' posts (>10 mins old) & run due scheduled posts
         if (Schema::hasTable('social_scheduled_posts')) {
+            if (Schema::hasColumn('social_scheduled_posts', 'processing_started_at')) {
+                $stuck = SocialScheduledPost::where('status', 'processing')
+                    ->where(function ($q): void {
+                        $q->where('processing_started_at', '<=', now()->subMinutes(10))
+                            ->orWhere(function ($q2): void {
+                                $q2->whereNull('processing_started_at')->where('updated_at', '<=', now()->subMinutes(10));
+                            });
+                    })
+                    ->get();
+
+                foreach ($stuck as $stuckPost) {
+                    $attempts = ((int) $stuckPost->retry_count) + 1;
+                    $stuckPost->update([
+                        'status' => $attempts >= 3 ? 'failed' : 'scheduled',
+                        'retry_count' => $attempts,
+                        'next_retry_at' => $attempts >= 3 ? null : now()->addMinutes(5),
+                        'processing_started_at' => null,
+                        'error_message' => 'প্রসেসিং টাইমআউট — স্বয়ংক্রিয়ভাবে রিকভার করা হয়েছে।',
+                    ]);
+                }
+            }
+
             $duePosts = SocialScheduledPost::with(['account', 'user'])
                 ->where('status', 'scheduled')
                 ->where(function ($q) use ($force) {
                     if (! $force) {
                         $q->whereNull('scheduled_at')->orWhere('scheduled_at', '<=', now());
+                    }
+                })
+                ->where(function ($q) use ($force) {
+                    if (! $force && Schema::hasColumn('social_scheduled_posts', 'next_retry_at')) {
+                        $q->whereNull('next_retry_at')->orWhere('next_retry_at', '<=', now());
                     }
                 })
                 ->orderBy('scheduled_at')
@@ -381,7 +449,7 @@ class SocialAutomationEngine
                 ."Output strictly in 3 labeled lines in pure Bengali:\n"
                 ."HEADLINE: (short punchy title, max 8 words)\n"
                 ."BODY: (2 short meaningful sentences for the poster card, max 28 words)\n"
-                ."HASHTAGS: (4 relevant hashtags like #ATRBD #BanglaQuote)";
+                .'HASHTAGS: (4 relevant hashtags like #ATRBD #BanglaQuote)';
 
             $res = $ai->generateText($prompt, 320);
             if ($res['ok'] && ! empty($res['text'])) {

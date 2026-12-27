@@ -36,6 +36,10 @@ class DatabaseAutoHealService
             Schema::hasTable('social_accounts') &&
             Schema::hasTable('social_scheduled_posts') &&
             Schema::hasTable('social_auto_rules') &&
+            Schema::hasTable('cron_job_logs') &&
+            Schema::hasColumn('social_accounts', 'token_status') &&
+            Schema::hasColumn('social_scheduled_posts', 'source_hash') &&
+            Schema::hasColumn('social_scheduled_posts', 'retry_count') &&
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('users', 'phone') &&
             Schema::hasColumn('users', 'permissions') &&
@@ -902,6 +906,54 @@ class DatabaseAutoHealService
                     $table->string('last_status', 40)->nullable();
                     $table->text('last_message')->nullable();
                     $table->unsignedInteger('total_posts')->default(0);
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (Schema::hasTable('social_accounts')) {
+                Schema::table('social_accounts', function (Blueprint $table) {
+                    if (! Schema::hasColumn('social_accounts', 'token_status')) {
+                        $table->string('token_status', 30)->default('active')->index();
+                    }
+                    if (! Schema::hasColumn('social_accounts', 'granted_scopes')) {
+                        $table->json('granted_scopes')->nullable();
+                    }
+                    if (! Schema::hasColumn('social_accounts', 'last_health_check_at')) {
+                        $table->timestamp('last_health_check_at')->nullable();
+                    }
+                });
+            }
+            if (Schema::hasTable('social_scheduled_posts')) {
+                Schema::table('social_scheduled_posts', function (Blueprint $table) {
+                    if (! Schema::hasColumn('social_scheduled_posts', 'source_hash')) {
+                        $table->string('source_hash', 64)->nullable()->index();
+                    }
+                    if (! Schema::hasColumn('social_scheduled_posts', 'retry_count')) {
+                        $table->unsignedTinyInteger('retry_count')->default(0);
+                    }
+                    if (! Schema::hasColumn('social_scheduled_posts', 'next_retry_at')) {
+                        $table->timestamp('next_retry_at')->nullable()->index();
+                    }
+                    if (! Schema::hasColumn('social_scheduled_posts', 'processing_started_at')) {
+                        $table->timestamp('processing_started_at')->nullable();
+                    }
+                });
+            }
+            if (! Schema::hasTable('cron_job_logs')) {
+                Schema::create('cron_job_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('job_key', 60)->index();
+                    $table->string('trigger_source', 30)->default('scheduler');
+                    $table->string('status', 20)->default('success')->index();
+                    $table->unsignedInteger('duration_ms')->default(0);
+                    $table->unsignedInteger('processed_count')->default(0);
+                    $table->unsignedInteger('failed_count')->default(0);
+                    $table->text('summary')->nullable();
+                    $table->text('error_message')->nullable();
+                    $table->timestamp('ran_at')->index();
                     $table->timestamps();
                 });
             }

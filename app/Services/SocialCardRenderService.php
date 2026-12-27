@@ -301,12 +301,15 @@ class SocialCardRenderService
         $bgDark = imagecolorallocate($img, 15, 23, 42);
         imagefill($img, 0, 0, $bgDark);
 
-        // Fetch & cover-crop article photo onto top 65%
+        // Fetch & cover-crop article photo onto top 65% (SSRF-safe public URL check)
         $photoHeight = 680;
         $drawnPhoto = false;
-        if ($remoteImageUrl && filter_var($remoteImageUrl, FILTER_VALIDATE_URL)) {
+        if ($remoteImageUrl && app(NewsArticleExtractorService::class)->isPublicHttpUrl($remoteImageUrl)) {
             try {
-                $resp = Http::withHeaders(['User-Agent' => 'ATRBDBot/1.0'])->timeout(10)->get($remoteImageUrl);
+                $resp = Http::withOptions(['allow_redirects' => false, 'force_ip_resolve' => 'v4'])
+                    ->withHeaders(['User-Agent' => 'ATRBDBot/1.0'])
+                    ->timeout(10)
+                    ->get($remoteImageUrl);
                 if ($resp->successful() && strlen($resp->body()) > 512) {
                     $src = @imagecreatefromstring($resp->body());
                     if ($src) {

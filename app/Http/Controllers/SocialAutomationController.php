@@ -10,6 +10,7 @@ use App\Models\UserSubscription;
 use App\Services\AiProviderService;
 use App\Services\AiUsageService;
 use App\Services\BangladeshDailyDataService;
+use App\Services\CronRunnerService;
 use App\Services\DatabaseAutoHealService;
 use App\Services\MetaGraphService;
 use App\Services\SocialAutomationEngine;
@@ -18,7 +19,6 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -219,6 +219,8 @@ class SocialAutomationController extends Controller
                     'ig_username' => $p['ig_username'],
                     'is_active' => true,
                     'is_default' => ! $hasDefault && $count === 0,
+                    'token_status' => 'active',
+                    'meta' => ! empty($p['fb_user_id']) ? ['fb_user_id' => $p['fb_user_id']] : null,
                     'last_error' => null,
                 ]
             );
@@ -473,7 +475,7 @@ class SocialAutomationController extends Controller
         }
 
         $post = SocialScheduledPost::with('account')->where('user_id', Auth::id())->findOrFail($id);
-        $res = $this->engine->publishScheduledPost($post);
+        $res = $this->engine->publishScheduledPost($post, true);
 
         return $res['ok']
             ? back()->with('success', '🚀 '.$res['message'])
@@ -595,9 +597,9 @@ class SocialAutomationController extends Controller
 
     /**
      * Secure Token-Protected Web-Cron Endpoint (/cron/social-autopost?token=...).
-     * Works effortlessly with cPanel Cron curl or free cron-job.org every 5 minutes!
+     * Works effortlessly with cPanel Cron curl, aaPanel, or cron-job.org every 5 minutes with overlap mutex & persistent logs!
      */
-    public function cronRun(Request $request): JsonResponse
+    public function cronRun(Request $request, CronRunnerService $runner): JsonResponse
     {
         DatabaseAutoHealService::ensureExtendedSchema();
 
@@ -608,22 +610,63 @@ class SocialAutomationController extends Controller
             return response()->json(['ok' => false, 'message' => 'Unauthorized cron token.'], 403);
         }
 
-        $socialResult = $this->engine->runDueJobs(false);
+        $job = (string) $request->query('job', 'all');
+        $res = $runner->runJob($job, 'web_cron', false);
 
-        try {
-            Artisan::call('daily-card:autopost');
-        } catch (\Throwable) {
+        return response()->json([
+            'ok' => $res['ok'],
+            'job' => $res['job'],
+            'status' => $res['status'],
+            'duration_ms' => $res['duration_ms'],
+            'ran_at' => now('Asia/Dhaka')->toDateTimeString(),
+            'summary' => $res['summary'],
+            'error' => $res['error'],
+        ], $res['status'] === 'failed' ? 500 : 200);
+    }
+
+    /**
+     * Meta App Compliance: Deauthorize Callback URL (POST signed_request).
+     */
+    public function handleMetaDeauthorize(Request $request): JsonResponse
+    {
+        $signed = (string) $request->input('signed_request', '');
+        $payload = $this->meta->parseSignedRequest($signed);
+        if (! $payload || empty($payload['user_id'])) {
+            return response()->json(['ok' => false, 'message' => 'Invalid signed_request.'], 400);
         }
 
-        try {
-            Artisan::call('news-pilot:sync');
-        } catch (\Throwable) {
+        $fbUserId = (string) $payload['user_id'];
+        if (Schema::hasTable('social_accounts')) {
+            SocialAccount::where('meta->fb_user_id', $fbUserId)->update([
+                'is_active' => false,
+                'token_status' => 'deauthorized',
+                'last_error' => 'Meta থেকে অ্যাপটি আন-অথরাইজ করা হয়েছে।',
+            ]);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Meta App Compliance: Data Deletion Request Callback URL (POST signed_request).
+     */
+    public function handleMetaDataDeletion(Request $request): JsonResponse
+    {
+        $signed = (string) $request->input('signed_request', '');
+        $payload = $this->meta->parseSignedRequest($signed);
+        if (! $payload || empty($payload['user_id'])) {
+            return response()->json(['ok' => false, 'message' => 'Invalid signed_request.'], 400);
+        }
+
+        $fbUserId = (string) $payload['user_id'];
+        $code = 'del_'.Str::random(16);
+        if (Schema::hasTable('social_accounts')) {
+            SocialAccount::where('meta->fb_user_id', $fbUserId)->delete();
         }
 
         return response()->json([
-            'ok' => true,
-            'ran_at' => now('Asia/Dhaka')->toDateTimeString(),
-            'social' => $socialResult,
+            'url' => url('/privacy?deletion_code='.$code),
+            'confirmation_code' => $code,
         ]);
     }
 

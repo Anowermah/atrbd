@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\PlatformSetting;
+use App\Models\SocialAccount;
 use App\Models\UserNewsBrand;
 use Illuminate\Support\Facades\Http;
 
@@ -113,7 +115,7 @@ class DailyAutoPostService
         $cardRender = app(SocialCardRenderService::class)->renderDailyCard(
             $payload['bundle'],
             $brand->org_name ?: 'ATRBD',
-            (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a'),
+            (string) PlatformSetting::get('primary_color', '#0a6b0a'),
             $cards
         );
         $cardFilePath = $cardRender['ok'] ? $cardRender['path'] : null;
@@ -151,36 +153,27 @@ class DailyAutoPostService
             }
         }
 
-        // 2. Facebook Page Graph API (upload HD PNG card to /photos when available, else /feed)
+        // 2. Facebook Page Graph API (unified via MetaGraphService for appsecret_proof & consistent errors)
         $fbPageId = trim((string) ($brand->fb_page_id ?? ''));
         $fbToken = trim((string) ($brand->fb_page_access_token ?? ''));
         if ($fbPageId !== '' && $fbToken !== '') {
             try {
-                $graphVersion = app(MetaGraphService::class)->graphVersion();
-                if ($cardFilePath && is_file($cardFilePath)) {
-                    $res = Http::withOptions(['force_ip_resolve' => 'v4'])
-                        ->timeout(35)
-                        ->attach('source', file_get_contents($cardFilePath), basename($cardFilePath))
-                        ->post("https://graph.facebook.com/{$graphVersion}/{$fbPageId}/photos", [
-                            'caption' => $payload['message'],
-                            'published' => 'true',
-                            'access_token' => $fbToken,
-                        ]);
-                } else {
-                    $res = Http::withOptions(['force_ip_resolve' => 'v4'])
-                        ->timeout(15)
-                        ->asForm()
-                        ->post("https://graph.facebook.com/{$graphVersion}/{$fbPageId}/feed", [
-                            'message' => $payload['message'],
-                            'link' => $payload['card_url'],
-                            'access_token' => $fbToken,
-                        ]);
-                }
+                $meta = app(MetaGraphService::class);
+                $tempAccount = new SocialAccount([
+                    'platform' => 'facebook_page',
+                    'account_id' => $fbPageId,
+                    'account_name' => $brand->org_name ?: 'Facebook Page',
+                ]);
+                $tempAccount->access_token = $fbToken;
 
-                if ($res->successful() && ($res->json('id') || $res->json('post_id'))) {
+                $fbRes = ($cardFilePath && is_file($cardFilePath))
+                    ? $meta->publishPhoto($tempAccount, $cardFilePath, $payload['message'])
+                    : $meta->publishText($tempAccount, $payload['message'], $payload['card_url']);
+
+                if ($fbRes['ok']) {
                     $sentChannels[] = 'Facebook Page';
                 } else {
-                    $errors[] = 'Facebook: '.(string) ($res->json('error.message') ?: 'HTTP '.$res->status());
+                    $errors[] = $fbRes['message'];
                 }
             } catch (\Throwable $e) {
                 $errors[] = 'Facebook: '.$e->getMessage();

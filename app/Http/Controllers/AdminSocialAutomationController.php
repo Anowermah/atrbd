@@ -2,18 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CronJobLog;
 use App\Models\PlatformSetting;
 use App\Models\SocialAccount;
 use App\Models\SocialAutoRule;
 use App\Models\SocialScheduledPost;
+use App\Services\CronRunnerService;
 use App\Services\DatabaseAutoHealService;
+use App\Services\MetaGraphService;
 use App\Services\SocialAutomationEngine;
 use App\Services\SocialCardRenderService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -39,8 +42,12 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
         ];
     }
 
-    public function index(SocialCardRenderService $renderer): Response
-    {
+    public function index(
+        Request $request,
+        SocialCardRenderService $renderer,
+        MetaGraphService $meta,
+        CronRunnerService $cronRunner
+    ): Response {
         DatabaseAutoHealService::ensureExtendedSchema();
 
         $cronToken = trim((string) PlatformSetting::get('cron_secret_token', ''));
@@ -49,8 +56,13 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
             PlatformSetting::set('cron_secret_token', $cronToken, 'string');
         }
 
+        $postFilter = (string) $request->query('status', 'all');
+        if (! in_array($postFilter, ['all', 'scheduled', 'processing', 'published', 'failed'], true)) {
+            $postFilter = 'all';
+        }
+
         $accounts = Schema::hasTable('social_accounts')
-            ? SocialAccount::with('user:id,name,email')->latest()->take(50)->get()->map(fn (SocialAccount $a) => [
+            ? SocialAccount::with('user:id,name,email')->latest()->take(100)->get()->map(fn (SocialAccount $a) => [
                 'id' => $a->id,
                 'user_name' => $a->user?->name ?: 'Unknown',
                 'user_email' => $a->user?->email ?: '',
@@ -59,13 +71,17 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
                 'avatar_url' => $a->avatar_url,
                 'ig_username' => $a->ig_username,
                 'is_active' => (bool) $a->is_active,
+                'token_status' => (string) ($a->token_status ?? 'active'),
+                'token_expires_at' => $a->token_expires_at?->setTimezone('Asia/Dhaka')->format('d M Y'),
+                'granted_scopes' => is_array($a->granted_scopes) ? $a->granted_scopes : [],
+                'last_health_check_at' => $a->last_health_check_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
                 'last_posted_at' => $a->last_posted_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
                 'last_error' => $a->last_error,
             ])
             : collect();
 
         $rules = Schema::hasTable('social_auto_rules')
-            ? SocialAutoRule::with(['user:id,name', 'account:id,account_name'])->latest()->take(50)->get()->map(fn (SocialAutoRule $r) => [
+            ? SocialAutoRule::with(['user:id,name', 'account:id,account_name'])->latest()->take(100)->get()->map(fn (SocialAutoRule $r) => [
                 'id' => $r->id,
                 'user_name' => $r->user?->name ?: 'Unknown',
                 'account_name' => $r->account?->account_name ?: '-',
@@ -81,8 +97,13 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
             ])
             : collect();
 
-        $recentPosts = Schema::hasTable('social_scheduled_posts')
-            ? SocialScheduledPost::with(['user:id,name', 'account:id,account_name'])->latest()->take(30)->get()->map(fn (SocialScheduledPost $p) => [
+        $recentPosts = collect();
+        if (Schema::hasTable('social_scheduled_posts')) {
+            $pq = SocialScheduledPost::with(['user:id,name', 'account:id,account_name'])->latest();
+            if ($postFilter !== 'all') {
+                $pq->where('status', $postFilter);
+            }
+            $recentPosts = $pq->take(60)->get()->map(fn (SocialScheduledPost $p) => [
                 'id' => $p->id,
                 'user_name' => $p->user?->name ?: 'Unknown',
                 'account_name' => $p->account?->account_name ?: '-',
@@ -90,10 +111,27 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
                 'source_type' => $p->source_type,
                 'title' => $p->title,
                 'status' => $p->status,
+                'retry_count' => (int) ($p->retry_count ?? 0),
+                'next_retry_at' => $p->next_retry_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
                 'scheduled_at' => $p->scheduled_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
                 'published_at' => $p->published_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
                 'remote_permalink' => $p->remote_permalink,
                 'error_message' => $p->error_message,
+            ]);
+        }
+
+        $cronLogs = Schema::hasTable('cron_job_logs')
+            ? CronJobLog::latest('ran_at')->take(30)->get()->map(fn (CronJobLog $l) => [
+                'id' => $l->id,
+                'job_key' => $l->job_key,
+                'trigger_source' => $l->trigger_source,
+                'status' => $l->status,
+                'duration_ms' => (int) $l->duration_ms,
+                'processed_count' => (int) $l->processed_count,
+                'failed_count' => (int) $l->failed_count,
+                'summary' => $l->summary,
+                'error_message' => $l->error_message,
+                'ran_at' => $l->ran_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i:s A'),
             ])
             : collect();
 
@@ -101,6 +139,7 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
             'accounts' => Schema::hasTable('social_accounts') ? SocialAccount::count() : 0,
             'activeRules' => Schema::hasTable('social_auto_rules') ? SocialAutoRule::where('is_active', true)->count() : 0,
             'scheduledPosts' => Schema::hasTable('social_scheduled_posts') ? SocialScheduledPost::where('status', 'scheduled')->count() : 0,
+            'processingPosts' => Schema::hasTable('social_scheduled_posts') ? SocialScheduledPost::where('status', 'processing')->count() : 0,
             'publishedPosts' => Schema::hasTable('social_scheduled_posts') ? SocialScheduledPost::where('status', 'published')->count() : 0,
             'failedPosts' => Schema::hasTable('social_scheduled_posts') ? SocialScheduledPost::where('status', 'failed')->count() : 0,
         ];
@@ -109,17 +148,28 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
 
         return Inertia::render('Admin/SocialAutomation', [
             'isSuperAdmin' => (bool) Auth::user()?->isSuperAdmin(),
+            'postFilter' => $postFilter,
             'settings' => [
                 'social_automation_enabled' => (bool) PlatformSetting::get('social_automation_enabled', true),
                 'social_automation_require_pro' => (bool) PlatformSetting::get('social_automation_require_pro', true),
+                'cron_social_enabled' => (bool) PlatformSetting::get('cron_social_enabled', true),
+                'cron_daily_enabled' => (bool) PlatformSetting::get('cron_daily_enabled', true),
+                'cron_news_pilot_enabled' => (bool) PlatformSetting::get('cron_news_pilot_enabled', true),
                 'meta_app_id' => (string) PlatformSetting::get('meta_app_id', ''),
-                'has_meta_app_secret' => $metaSecret !== '',
-                'meta_graph_version' => (string) PlatformSetting::get('meta_graph_version', 'v21.0'),
+                'effective_meta_app_id' => $meta->appId(),
+                'has_meta_app_secret' => $metaSecret !== '' || $meta->appSecret() !== '',
+                'credentials_source' => $meta->credentialsSource(),
+                'meta_graph_version' => $meta->graphVersion(),
                 'oauth_callback_url' => route('social.meta.callback'),
+                'deauthorize_url' => route('social.meta.deauthorize'),
+                'data_deletion_url' => route('social.meta.data-deletion'),
                 'cron_web_url' => route('cron.social-autopost', ['token' => $cronToken]),
                 'cron_last_run_at' => (string) PlatformSetting::get('cron_last_run_at', ''),
                 'cron_last_summary' => (string) PlatformSetting::get('cron_last_summary', ''),
             ],
+            'cronHealth' => $cronRunner->healthStatus(),
+            'cronLogs' => $cronLogs,
+            'mediaStats' => $cronRunner->mediaStorageStats(),
             'capabilities' => [
                 'gd' => $renderer->hasGd(),
                 'banglaFont' => $renderer->boldFontPath() !== null,
@@ -137,6 +187,9 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
         $validated = $request->validate([
             'social_automation_enabled' => ['required', 'boolean'],
             'social_automation_require_pro' => ['required', 'boolean'],
+            'cron_social_enabled' => ['nullable', 'boolean'],
+            'cron_daily_enabled' => ['nullable', 'boolean'],
+            'cron_news_pilot_enabled' => ['nullable', 'boolean'],
             'meta_app_id' => ['nullable', 'string', 'max:120'],
             'meta_app_secret' => ['nullable', 'string', 'max:255'],
             'meta_graph_version' => ['required', 'string', 'regex:/^v\d+\.\d+$/'],
@@ -144,6 +197,15 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
 
         PlatformSetting::set('social_automation_enabled', (bool) $validated['social_automation_enabled'], 'boolean');
         PlatformSetting::set('social_automation_require_pro', (bool) $validated['social_automation_require_pro'], 'boolean');
+        if (array_key_exists('cron_social_enabled', $validated)) {
+            PlatformSetting::set('cron_social_enabled', (bool) $validated['cron_social_enabled'], 'boolean');
+        }
+        if (array_key_exists('cron_daily_enabled', $validated)) {
+            PlatformSetting::set('cron_daily_enabled', (bool) $validated['cron_daily_enabled'], 'boolean');
+        }
+        if (array_key_exists('cron_news_pilot_enabled', $validated)) {
+            PlatformSetting::set('cron_news_pilot_enabled', (bool) $validated['cron_news_pilot_enabled'], 'boolean');
+        }
         PlatformSetting::set('meta_app_id', trim((string) ($validated['meta_app_id'] ?? '')), 'string');
         PlatformSetting::set('meta_graph_version', $validated['meta_graph_version'], 'string');
 
@@ -153,7 +215,12 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
 
         PlatformSetting::clearCache();
 
-        return back()->with('success', 'সোশ্যাল অটোমেশন ও Meta App সেটিংস সফলভাবে সংরক্ষিত হয়েছে!');
+        return back()->with('success', 'সোশ্যাল অটোমেশন, ক্রন ও Meta App সেটিংস সফলভাবে সংরক্ষিত হয়েছে!');
+    }
+
+    public function testMeta(MetaGraphService $meta): JsonResponse
+    {
+        return response()->json($meta->testAppCredentials());
     }
 
     public function regenerateCronToken(): RedirectResponse
@@ -168,20 +235,108 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
         return back()->with('success', 'নতুন সিকিউর Web-Cron টোকেন তৈরি হয়েছে।');
     }
 
-    public function runCronNow(SocialAutomationEngine $engine): RedirectResponse
+    public function runCronNow(CronRunnerService $cronRunner): RedirectResponse
     {
-        $res = $engine->runDueJobs(false);
+        $res = $cronRunner->runJob('all', 'admin', false);
 
-        try {
-            Artisan::call('daily-card:autopost');
-        } catch (\Throwable) {
+        return $res['ok']
+            ? back()->with('success', '✅ ক্রন সম্পন্ন ('.$res['duration_ms'].'ms): '.$res['summary'])
+            : back()->with('error', '❌ ক্রন ত্রুটি: '.($res['error'] ?: $res['summary']));
+    }
+
+    public function runJob(string $job, CronRunnerService $cronRunner): RedirectResponse
+    {
+        $allowed = ['social', 'daily', 'news_pilot', 'all'];
+        if (! in_array($job, $allowed, true)) {
+            abort(404);
         }
 
-        try {
-            Artisan::call('news-pilot:sync');
-        } catch (\Throwable) {
-        }
+        $res = $cronRunner->runJob($job, 'admin', false);
 
-        return back()->with('success', '✅ ক্রন সফলভাবে চলেছে! '.$res['summary']);
+        return $res['ok']
+            ? back()->with('success', "✅ [{$job}] সম্পন্ন ({$res['duration_ms']}ms): {$res['summary']}")
+            : back()->with('error', "❌ [{$job}] ত্রুটি: ".($res['error'] ?: $res['summary']));
+    }
+
+    public function toggleAccount(int $id): RedirectResponse
+    {
+        $account = SocialAccount::findOrFail($id);
+        $account->update(['is_active' => ! $account->is_active]);
+
+        return back()->with('success', $account->is_active ? 'পেজটি সক্রিয় করা হয়েছে।' : 'পেজটি সাময়িকভাবে নিষ্ক্রিয় করা হয়েছে।');
+    }
+
+    public function checkAccountToken(int $id, MetaGraphService $meta): JsonResponse
+    {
+        $account = SocialAccount::findOrFail($id);
+
+        return response()->json($meta->debugToken($account));
+    }
+
+    public function destroyAccount(int $id): RedirectResponse
+    {
+        $account = SocialAccount::findOrFail($id);
+        $name = $account->account_name;
+        $account->delete();
+
+        return back()->with('success', "\"{$name}\" পেজটি সংযোগ বিচ্ছিন্ন করা হয়েছে।");
+    }
+
+    public function toggleRule(int $id): RedirectResponse
+    {
+        $rule = SocialAutoRule::findOrFail($id);
+        $rule->update(['is_active' => ! $rule->is_active]);
+
+        return back()->with('success', $rule->is_active ? 'অটো-রুল চালু করা হয়েছে।' : 'অটো-রুল বন্ধ করা হয়েছে।');
+    }
+
+    public function runRuleNow(int $id, SocialAutomationEngine $engine): RedirectResponse
+    {
+        $rule = SocialAutoRule::with('account')->findOrFail($id);
+        $res = $engine->executeRule($rule);
+
+        return $res['ok']
+            ? back()->with('success', '🚀 '.$res['message'])
+            : back()->with('error', '❌ '.$res['message']);
+    }
+
+    public function destroyRule(int $id): RedirectResponse
+    {
+        $rule = SocialAutoRule::findOrFail($id);
+        $rule->delete();
+
+        return back()->with('success', 'অটো-রুলটি মুছে ফেলা হয়েছে।');
+    }
+
+    public function retryPost(int $id, SocialAutomationEngine $engine): RedirectResponse
+    {
+        $post = SocialScheduledPost::with('account')->findOrFail($id);
+        $res = $engine->publishScheduledPost($post, true);
+
+        return $res['ok']
+            ? back()->with('success', '🚀 রিট্রাই সফল: '.$res['message'])
+            : back()->with('error', '❌ রিট্রাই ব্যর্থ: '.$res['message']);
+    }
+
+    public function destroyPost(int $id): RedirectResponse
+    {
+        $post = SocialScheduledPost::findOrFail($id);
+        $post->delete();
+
+        return back()->with('success', 'পোস্ট রেকর্ডটি মুছে ফেলা হয়েছে।');
+    }
+
+    public function cleanupMedia(Request $request, CronRunnerService $cronRunner): JsonResponse
+    {
+        $days = (int) $request->input('days', 30);
+        $res = $cronRunner->cleanupOldMedia($days);
+
+        return response()->json([
+            'success' => true,
+            'deleted_files' => $res['deleted_files'],
+            'freed_mb' => $res['freed_mb'],
+            'stats' => $cronRunner->mediaStorageStats(),
+            'message' => "{$res['deleted_files']}টি পুরোনো ফাইল মুছে {$res['freed_mb']} MB জায়গা খালি করা হয়েছে।",
+        ]);
     }
 }

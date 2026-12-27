@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\PlatformSetting;
 use App\Models\SocialAccount;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Http;
 
 class MetaGraphService
@@ -17,12 +18,230 @@ class MetaGraphService
 
     public function appId(): string
     {
-        return trim((string) PlatformSetting::get('meta_app_id', ''));
+        $meta = trim((string) PlatformSetting::get('meta_app_id', ''));
+        if ($meta !== '') {
+            return $meta;
+        }
+        $fb = trim((string) PlatformSetting::get('facebook_app_id', ''));
+        if ($fb !== '') {
+            return $fb;
+        }
+
+        return trim((string) config('services.facebook.client_id', ''));
     }
 
     public function appSecret(): string
     {
-        return trim((string) PlatformSetting::get('meta_app_secret', ''));
+        $meta = trim((string) PlatformSetting::get('meta_app_secret', ''));
+        if ($meta !== '') {
+            return $meta;
+        }
+        $fb = trim((string) PlatformSetting::get('facebook_app_secret', ''));
+        if ($fb !== '') {
+            return $fb;
+        }
+
+        return trim((string) config('services.facebook.client_secret', ''));
+    }
+
+    public function credentialsSource(): string
+    {
+        if (trim((string) PlatformSetting::get('meta_app_id', '')) !== '' && trim((string) PlatformSetting::get('meta_app_secret', '')) !== '') {
+            return 'meta';
+        }
+        if (trim((string) PlatformSetting::get('facebook_app_id', '')) !== '' && trim((string) PlatformSetting::get('facebook_app_secret', '')) !== '') {
+            return 'facebook_login';
+        }
+        if (trim((string) config('services.facebook.client_id', '')) !== '' && trim((string) config('services.facebook.client_secret', '')) !== '') {
+            return 'env';
+        }
+
+        return 'none';
+    }
+
+    /**
+     * Append HMAC-SHA256 appsecret_proof for hardened Graph API requests.
+     *
+     * @param  array<string, mixed>  $params
+     * @return array<string, mixed>
+     */
+    public function withProof(array $params, string $accessToken): array
+    {
+        $params['access_token'] = $accessToken;
+        $secret = $this->appSecret();
+        if ($secret !== '' && $accessToken !== '') {
+            $params['appsecret_proof'] = hash_hmac('sha256', $accessToken, $secret);
+        }
+
+        return $params;
+    }
+
+    /**
+     * 1-Click Live Verification of Meta App ID + App Secret via client_credentials grant.
+     *
+     * @return array{ok: bool, message: string, source: string, graph_version: string}
+     */
+    public function testAppCredentials(): array
+    {
+        $source = $this->credentialsSource();
+        $v = $this->graphVersion();
+
+        if (! $this->isOAuthConfigured()) {
+            return [
+                'ok' => false,
+                'source' => 'none',
+                'graph_version' => $v,
+                'message' => 'Meta App ID ও App Secret কনফিগার করা হয়নি।',
+            ];
+        }
+
+        try {
+            $resp = Http::withOptions(['force_ip_resolve' => 'v4'])
+                ->timeout(12)
+                ->get("https://graph.facebook.com/{$v}/oauth/access_token", [
+                    'client_id' => $this->appId(),
+                    'client_secret' => $this->appSecret(),
+                    'grant_type' => 'client_credentials',
+                ]);
+
+            if ($resp->successful() && $resp->json('access_token')) {
+                return [
+                    'ok' => true,
+                    'source' => $source,
+                    'graph_version' => $v,
+                    'message' => "✅ Meta Graph API ({$v}) সংযোগ সফল! App ID ও App Secret সঠিক আছে।",
+                ];
+            }
+
+            return [
+                'ok' => false,
+                'source' => $source,
+                'graph_version' => $v,
+                'message' => 'Meta যাচাই ব্যর্থ: '.(string) ($resp->json('error.message') ?: 'HTTP '.$resp->status()),
+            ];
+        } catch (\Throwable $e) {
+            return [
+                'ok' => false,
+                'source' => $source,
+                'graph_version' => $v,
+                'message' => 'Meta সংযোগ ত্রুটি: '.$e->getMessage(),
+            ];
+        }
+    }
+
+    /**
+     * Inspect a connected SocialAccount's token validity, expiry date & granted scopes via /debug_token.
+     *
+     * @return array{ok: bool, is_valid: bool, token_status: string, expires_at: string|null, scopes: list<string>, message: string}
+     */
+    public function debugToken(SocialAccount $account): array
+    {
+        $v = $this->graphVersion();
+        $token = (string) $account->access_token;
+
+        if ($token === '') {
+            $account->update([
+                'token_status' => 'expired',
+                'last_error' => 'টোকেন খালি বা ডিক্রিপ্ট করা যায়নি।',
+                'last_health_check_at' => now(),
+            ]);
+
+            return ['ok' => false, 'is_valid' => false, 'token_status' => 'expired', 'expires_at' => null, 'scopes' => [], 'message' => 'টোকেন খালি বা অবৈধ।'];
+        }
+
+        try {
+            $appToken = $this->isOAuthConfigured() ? ($this->appId().'|'.$this->appSecret()) : $token;
+            $resp = Http::withOptions(['force_ip_resolve' => 'v4'])
+                ->timeout(12)
+                ->get("https://graph.facebook.com/{$v}/debug_token", [
+                    'input_token' => $token,
+                    'access_token' => $appToken,
+                ]);
+
+            $data = $resp->json('data');
+            if (! $resp->successful() || ! is_array($data)) {
+                $verify = $this->verifyPageToken($account->account_id, $token);
+                $status = $verify['ok'] ? 'active' : 'expired';
+                $account->update([
+                    'token_status' => $status,
+                    'last_error' => $verify['ok'] ? null : ($verify['error'] ?? 'টোকেন যাচাই ব্যর্থ'),
+                    'last_health_check_at' => now(),
+                ]);
+
+                return [
+                    'ok' => $verify['ok'],
+                    'is_valid' => $verify['ok'],
+                    'token_status' => $status,
+                    'expires_at' => null,
+                    'scopes' => [],
+                    'message' => $verify['ok'] ? 'পেজ টোকেন সক্রিয় আছে।' : ($verify['error'] ?? 'টোকেন মেয়াদোত্তীর্ণ বা বাতিল।'),
+                ];
+            }
+
+            $isValid = (bool) ($data['is_valid'] ?? false);
+            $expiresTs = (int) ($data['expires_at'] ?? 0);
+            $scopes = array_values(array_map('strval', is_array($data['scopes'] ?? null) ? $data['scopes'] : []));
+            $expiresAt = $expiresTs > 0 ? Carbon::createFromTimestamp($expiresTs) : null;
+
+            $status = 'active';
+            if (! $isValid) {
+                $status = 'expired';
+            } elseif ($expiresAt && $expiresAt->isPast()) {
+                $status = 'expired';
+            } elseif ($expiresAt && $expiresAt->diffInDays(now()) <= 7) {
+                $status = 'expiring';
+            }
+
+            $missingScopes = array_values(array_diff(['pages_manage_posts'], $scopes));
+            $errMsg = ! $isValid
+                ? (string) ($data['error']['message'] ?? 'টোকেন আর বৈধ নয়।')
+                : ($scopes !== [] && $missingScopes !== [] ? 'অনুপস্থিত পারমিশন: '.implode(', ', $missingScopes) : null);
+
+            $account->update([
+                'token_status' => $status,
+                'token_expires_at' => $expiresAt,
+                'granted_scopes' => $scopes,
+                'last_health_check_at' => now(),
+                'last_error' => $errMsg,
+            ]);
+
+            return [
+                'ok' => $isValid,
+                'is_valid' => $isValid,
+                'token_status' => $status,
+                'expires_at' => $expiresAt?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
+                'scopes' => $scopes,
+                'message' => $isValid
+                    ? ($expiresAt ? "সক্রিয় (মেয়াদ: {$expiresAt->setTimezone('Asia/Dhaka')->format('d M Y')})" : 'সক্রিয় (Never-expiring Page Token)')
+                    : ($errMsg ?: 'টোকেন মেয়াদোত্তীর্ণ বা বাতিল হয়েছে।'),
+            ];
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'is_valid' => false, 'token_status' => 'unknown', 'expires_at' => null, 'scopes' => [], 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Verify and decode Meta Deauthorize / Data Deletion signed_request payload.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function parseSignedRequest(string $signedRequest): ?array
+    {
+        $secret = $this->appSecret();
+        if ($secret === '' || ! str_contains($signedRequest, '.')) {
+            return null;
+        }
+
+        [$encodedSig, $payload] = explode('.', $signedRequest, 2);
+        $sig = base64_decode(strtr($encodedSig, '-_', '+/'), true);
+        $expectedSig = hash_hmac('sha256', $payload, $secret, true);
+        if (! is_string($sig) || ! hash_equals($expectedSig, $sig)) {
+            return null;
+        }
+
+        $decoded = json_decode((string) base64_decode(strtr($payload, '-_', '+/'), true), true);
+
+        return is_array($decoded) ? $decoded : null;
     }
 
     public function isOAuthConfigured(): bool
@@ -98,14 +317,25 @@ class MetaGraphService
                 $userToken = (string) $longResp->json('access_token');
             }
 
+            // 2b. Fetch Facebook User ID (for Meta Deauthorize / Data Deletion matching)
+            $fbUserId = null;
+            try {
+                $meResp = Http::withOptions(['force_ip_resolve' => 'v4'])
+                    ->timeout(10)
+                    ->get("https://graph.facebook.com/{$v}/me", $this->withProof(['fields' => 'id'], $userToken));
+                if ($meResp->successful() && $meResp->json('id')) {
+                    $fbUserId = (string) $meResp->json('id');
+                }
+            } catch (\Throwable) {
+            }
+
             // 3. Fetch Managed Pages + Linked Instagram Business Accounts
             $pagesResp = Http::withOptions(['force_ip_resolve' => 'v4'])
                 ->timeout(15)
-                ->get("https://graph.facebook.com/{$v}/me/accounts", [
+                ->get("https://graph.facebook.com/{$v}/me/accounts", $this->withProof([
                     'fields' => 'id,name,username,access_token,picture.type(large){url},instagram_business_account{id,username}',
                     'limit' => 50,
-                    'access_token' => $userToken,
-                ]);
+                ], $userToken));
 
             if (! $pagesResp->successful()) {
                 return [
@@ -129,6 +359,7 @@ class MetaGraphService
                     'access_token' => (string) $p['access_token'],
                     'ig_account_id' => $p['instagram_business_account']['id'] ?? null,
                     'ig_username' => $p['instagram_business_account']['username'] ?? null,
+                    'fb_user_id' => $fbUserId,
                 ];
             }
 
@@ -150,10 +381,9 @@ class MetaGraphService
         try {
             $resp = Http::withOptions(['force_ip_resolve' => 'v4'])
                 ->timeout(12)
-                ->get("https://graph.facebook.com/{$v}/".urlencode($pageId), [
+                ->get("https://graph.facebook.com/{$v}/".urlencode($pageId), $this->withProof([
                     'fields' => 'id,name,username,picture.type(large){url},instagram_business_account{id,username}',
-                    'access_token' => $accessToken,
-                ]);
+                ], $accessToken));
 
             if (! $resp->successful() || ! $resp->json('id')) {
                 return [
@@ -198,11 +428,10 @@ class MetaGraphService
                 $resp = Http::withOptions(['force_ip_resolve' => 'v4'])
                     ->timeout(45)
                     ->attach('source', file_get_contents($localFile), basename($localFile))
-                    ->post($endpoint, [
+                    ->post($endpoint, $this->withProof([
                         'caption' => $caption,
                         'published' => 'true',
-                        'access_token' => $account->access_token,
-                    ]);
+                    ], $account->access_token));
             } else {
                 $publicUrl = str_starts_with($mediaUrlOrPath, 'http')
                     ? $mediaUrlOrPath
@@ -211,12 +440,11 @@ class MetaGraphService
                 $resp = Http::withOptions(['force_ip_resolve' => 'v4'])
                     ->timeout(30)
                     ->asForm()
-                    ->post($endpoint, [
+                    ->post($endpoint, $this->withProof([
                         'url' => $publicUrl,
                         'caption' => $caption,
                         'published' => 'true',
-                        'access_token' => $account->access_token,
-                    ]);
+                    ], $account->access_token));
             }
 
             if (! $resp->successful()) {
@@ -263,6 +491,7 @@ class MetaGraphService
         }
 
         try {
+            $payload = $this->withProof($payload, $account->access_token);
             $resp = Http::withOptions(['force_ip_resolve' => 'v4'])
                 ->timeout(20)
                 ->asForm()
@@ -441,18 +670,20 @@ class MetaGraphService
 
             $creationId = (string) $createResp->json('id');
 
-            // Reels need a brief processing pause before publish
+            // Poll Instagram container processing status instead of blind sleep(3)
             if ($mediaType === 'reel') {
-                sleep(3);
+                $ready = $this->waitForIgContainer($v, $creationId, $account->access_token);
+                if (! $ready['ok']) {
+                    return ['ok' => false, 'post_id' => null, 'message' => $ready['message']];
+                }
             }
 
             $pubResp = Http::withOptions(['force_ip_resolve' => 'v4'])
                 ->timeout(30)
                 ->asForm()
-                ->post("https://graph.facebook.com/{$v}/{$account->ig_account_id}/media_publish", [
+                ->post("https://graph.facebook.com/{$v}/{$account->ig_account_id}/media_publish", $this->withProof([
                     'creation_id' => $creationId,
-                    'access_token' => $account->access_token,
-                ]);
+                ], $account->access_token));
 
             if (! $pubResp->successful() || ! $pubResp->json('id')) {
                 return [
@@ -472,6 +703,44 @@ class MetaGraphService
         }
     }
 
+    /**
+     * Poll Instagram media container status_code until FINISHED or ERROR.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    private function waitForIgContainer(string $version, string $creationId, string $accessToken, int $maxAttempts = 8): array
+    {
+        for ($i = 0; $i < $maxAttempts; $i++) {
+            $statusResp = Http::withOptions(['force_ip_resolve' => 'v4'])
+                ->timeout(15)
+                ->get("https://graph.facebook.com/{$version}/{$creationId}", $this->withProof([
+                    'fields' => 'status_code,status',
+                ], $accessToken));
+
+            if ($statusResp->successful()) {
+                $code = strtoupper((string) ($statusResp->json('status_code') ?: ''));
+                if ($code === 'FINISHED' || $code === 'PUBLISHED') {
+                    return ['ok' => true, 'message' => 'Container ready'];
+                }
+                if ($code === 'ERROR' || $code === 'EXPIRED') {
+                    return [
+                        'ok' => false,
+                        'message' => 'Instagram Reels প্রসেসিং ব্যর্থ: '.(string) ($statusResp->json('status') ?: $code),
+                    ];
+                }
+            }
+
+            if ($i < $maxAttempts - 1) {
+                usleep(2000000);
+            }
+        }
+
+        return [
+            'ok' => false,
+            'message' => 'Instagram Reels প্রসেসিং সময়সীমা অতিক্রম করেছে — পরে স্বয়ংক্রিয়ভাবে রিট্রাই করা হবে।',
+        ];
+    }
+
     public function postComment(string $objectId, string $accessToken, string $comment): void
     {
         try {
@@ -479,10 +748,9 @@ class MetaGraphService
             Http::withOptions(['force_ip_resolve' => 'v4'])
                 ->timeout(10)
                 ->asForm()
-                ->post("https://graph.facebook.com/{$v}/{$objectId}/comments", [
+                ->post("https://graph.facebook.com/{$v}/{$objectId}/comments", $this->withProof([
                     'message' => $comment,
-                    'access_token' => $accessToken,
-                ]);
+                ], $accessToken));
         } catch (\Throwable) {
             // Best-effort first comment
         }
