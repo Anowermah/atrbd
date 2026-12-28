@@ -49,23 +49,42 @@ class HeroSlide extends Model
     ];
 
     /**
-     * Scope for active slides within valid date range
+     * Scope for active slides within valid date range (Asia/Dhaka aware).
      */
     public function scopeActive(Builder $query): Builder
     {
-        $now = now();
+        $now = now('Asia/Dhaka');
 
         return $query->where('is_active', true)
             ->where(function ($q) use ($now) {
                 $q->whereNull('start_date')
-                    ->orWhere('start_date', '<=', $now->copy()->endOfDay());
+                    ->orWhere('start_date', '<=', $now->copy()->endOfDay()->toDateTimeString());
             })
             ->where(function ($q) use ($now) {
                 $q->whereNull('end_date')
-                    ->orWhere('end_date', '>=', $now->copy()->startOfDay());
+                    ->orWhere('end_date', '>=', $now->copy()->startOfDay()->toDateTimeString());
             })
             ->orderBy('order', 'asc')
             ->orderBy('id', 'desc');
+    }
+
+    /**
+     * Safely delete an uploaded hero slide file stored under /storage/hero_slides/ (never touches shared /frames/).
+     */
+    public static function cleanupUploadedImage(?string $url): void
+    {
+        $clean = trim((string) $url);
+        if (! str_starts_with($clean, '/storage/hero_slides/')) {
+            return;
+        }
+
+        $filename = basename(substr($clean, strlen('/storage/hero_slides/')));
+        if ($filename === '' || str_contains($filename, '..')) {
+            return;
+        }
+
+        @unlink(storage_path('app/public/hero_slides/'.$filename));
+        @unlink(public_path('storage/hero_slides/'.$filename));
     }
 
     /**

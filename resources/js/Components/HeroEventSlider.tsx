@@ -15,7 +15,9 @@ export interface HeroSlideData {
     badge_text?: string;
     badge_text_bn?: string;
     image_url: string;
-    secondary_image_url?: string;
+    thumb_url?: string | null;
+    secondary_image_url?: string | null;
+    secondary_thumb_url?: string | null;
     cta_text?: string;
     cta_text_bn?: string;
     cta_link?: string;
@@ -49,6 +51,13 @@ export default function HeroEventSlider({
 
     const validSlides = slides.filter(s => s.is_active !== false);
     const total = validSlides.length;
+
+    // Keep current index within bounds if slide count shrinks
+    useEffect(() => {
+        if (current >= total && total > 0) {
+            setCurrent(0);
+        }
+    }, [current, total]);
 
     // Next / Prev slide handlers
     const nextSlide = useCallback(() => {
@@ -227,11 +236,12 @@ export default function HeroEventSlider({
     const ctaLink = activeSlide.cta_link || '/explore';
     const secondaryCtaLink = activeSlide.secondary_cta_link || '/campaigns/create';
 
-    const mainImageUrl = mainImgFailed[activeSlide.id] 
-        ? '/storage/frames/bangladesh-independence.png' 
-        : (activeSlide.image_url || '/storage/frames/bangladesh-independence.png');
+    const mainImageUrl = mainImgFailed[activeSlide.id]
+        ? '/storage/frames/bangladesh-independence.png'
+        : (activeSlide.thumb_url || activeSlide.image_url || '/storage/frames/bangladesh-independence.png');
 
-    const hasSecondaryImage = Boolean(activeSlide.secondary_image_url && !secImgFailed[activeSlide.id]);
+    const secondaryImageUrl = activeSlide.secondary_thumb_url || activeSlide.secondary_image_url || '';
+    const hasSecondaryImage = Boolean(secondaryImageUrl && !secImgFailed[activeSlide.id]);
 
     return (
         <section 
@@ -278,6 +288,9 @@ export default function HeroEventSlider({
                             <img
                                 src={mainImageUrl}
                                 alt={titleText}
+                                loading={current === 0 ? 'eager' : 'lazy'}
+                                decoding="async"
+                                fetchPriority={current === 0 ? 'high' : 'auto'}
                                 className="w-full h-full object-contain drop-shadow-sm"
                                 onError={() => setMainImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
                             />
@@ -339,6 +352,9 @@ export default function HeroEventSlider({
                                     <img
                                         src={mainImageUrl}
                                         alt={titleText}
+                                        loading={current === 0 ? 'eager' : 'lazy'}
+                                        decoding="async"
+                                        fetchPriority={current === 0 ? 'high' : 'auto'}
                                         className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
                                         onError={() => setMainImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
                                     />
@@ -364,14 +380,16 @@ export default function HeroEventSlider({
                                         }}
                                     >
                                         <img
-                                            src={activeSlide.secondary_image_url}
-                                            alt={titleText}
+                                            src={secondaryImageUrl}
+                                            alt={`${titleText} — preview`}
+                                            loading="lazy"
+                                            decoding="async"
                                             className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
                                             onError={() => setSecImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
                                         />
                                     </div>
-                                    <div className="absolute -top-3 -right-3 bg-white px-3 py-1.5 rounded-full shadow-md border border-slate-100 text-[11px] font-bold text-violet-600 flex items-center gap-1">
-                                        <Star className="w-3.5 h-3.5 fill-violet-500" />
+                                    <div className="absolute -top-3 -right-3 bg-white px-3 py-1.5 rounded-full shadow-md border border-emerald-100 text-[11px] font-bold text-brand-700 flex items-center gap-1">
+                                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
                                         <span>{language === 'bn' ? 'ট্রেন্ডিং' : 'Trending'}</span>
                                     </div>
                                 </Link>
@@ -410,7 +428,7 @@ export default function HeroEventSlider({
                                 <button
                                     type="button"
                                     onClick={prevSlide}
-                                    className="w-8 h-8 rounded-full bg-white hover:bg-violet-50 border border-slate-200 hover:border-violet-300 text-slate-700 hover:text-violet-700 flex items-center justify-center shadow-xs transition-all active:scale-95"
+                                    className="w-8 h-8 rounded-full bg-white hover:bg-emerald-50 border border-slate-200 hover:border-brand-300 text-slate-700 hover:text-brand-700 flex items-center justify-center shadow-xs transition-all active:scale-95"
                                     title="Previous Slide"
                                 >
                                     <ChevronLeft className="w-4 h-4" />
@@ -418,7 +436,7 @@ export default function HeroEventSlider({
                                 <button
                                     type="button"
                                     onClick={nextSlide}
-                                    className="w-8 h-8 rounded-full bg-white hover:bg-violet-50 border border-slate-200 hover:border-violet-300 text-slate-700 hover:text-violet-700 flex items-center justify-center shadow-xs transition-all active:scale-95"
+                                    className="w-8 h-8 rounded-full bg-white hover:bg-emerald-50 border border-slate-200 hover:border-brand-300 text-slate-700 hover:text-brand-700 flex items-center justify-center shadow-xs transition-all active:scale-95"
                                     title="Next Slide"
                                 >
                                     <ChevronRight className="w-4 h-4" />

@@ -111,7 +111,13 @@ function TemplateWireframe({ templateId }: { templateId: HomeLayoutTemplate }) {
     );
 }
 
-export default function HomepageBuilderTab({ config }: { config?: HomeBuilderConfigProp }) {
+export default function HomepageBuilderTab({
+    config,
+    onPrimarySectionSaved,
+}: {
+    config?: HomeBuilderConfigProp;
+    onPrimarySectionSaved?: (primarySection: 'latest' | 'trending') => void;
+}) {
     const isSuperAdmin = Boolean(config?.is_super_admin);
     const templates = config?.templates || [];
     const defaultSections = config?.default_sections || [];
@@ -122,9 +128,11 @@ export default function HomepageBuilderTab({ config }: { config?: HomeBuilderCon
     const [expandedKey, setExpandedKey] = useState<string | null>(null);
     const [saving, setSaving] = useState(false);
     const [resetting, setResetting] = useState(false);
+    const [dirty, setDirty] = useState(false);
     const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
     const enabledCount = useMemo(() => sections.filter((s) => s.enabled).length, [sections]);
+    const NO_LIMIT_KEYS = new Set(['hero_search', 'how_it_works', 'creator_cta']);
 
     const moveSection = (index: number, direction: -1 | 1) => {
         const target = index + direction;
@@ -134,14 +142,17 @@ export default function HomepageBuilderTab({ config }: { config?: HomeBuilderCon
             [next[index], next[target]] = [next[target], next[index]];
             return next;
         });
+        setDirty(true);
     };
 
     const updateSection = (key: string, patch: Partial<HomeSectionConfig>) => {
         setSections((prev) => prev.map((s) => (s.key === key ? { ...s, ...patch } : s)));
+        setDirty(true);
     };
 
     const applyTemplatePreset = (preset: HomeTemplatePreset, reorderSections: boolean) => {
         setSelectedTemplate(preset.id);
+        setDirty(true);
         if (!reorderSections) return;
 
         setSections((prev) => {
@@ -194,6 +205,11 @@ export default function HomepageBuilderTab({ config }: { config?: HomeBuilderCon
             if (res.ok && data?.success) {
                 if (Array.isArray(data.sections)) setSections(data.sections);
                 if (data.template) setSelectedTemplate(data.template);
+                if (data.primary_section) {
+                    setPrimarySection(data.primary_section);
+                    onPrimarySectionSaved?.(data.primary_section);
+                }
+                setDirty(false);
                 setNotice({ type: 'success', text: data.message || 'হোমপেজ লেআউট সংরক্ষিত হয়েছে!' });
             } else {
                 setNotice({ type: 'error', text: data?.message || 'লেআউট সংরক্ষণ করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।' });
@@ -224,7 +240,9 @@ export default function HomepageBuilderTab({ config }: { config?: HomeBuilderCon
             if (res.ok && data?.success) {
                 setSelectedTemplate(data.template || 'minimal_mobile');
                 setPrimarySection(data.primary_section || 'latest');
+                onPrimarySectionSaved?.(data.primary_section || 'latest');
                 setSections(data.sections || defaultSections);
+                setDirty(false);
                 setNotice({ type: 'success', text: data.message || 'ডিফল্ট টেম্পলেটে রিসেট সম্পন্ন হয়েছে!' });
             } else {
                 setNotice({ type: 'error', text: data?.message || 'রিসেট করা যায়নি।' });
@@ -240,9 +258,14 @@ export default function HomepageBuilderTab({ config }: { config?: HomeBuilderCon
         <div className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
                 <div>
-                    <h3 className="text-lg font-black text-gray-900 flex items-center gap-2">
+                    <h3 className="text-lg font-black text-gray-900 flex flex-wrap items-center gap-2">
                         <Layout className="w-5 h-5 text-brand-600" />
                         <span>হোমপেজ বিল্ডার ও লেআউট টেম্পলেট</span>
+                        {dirty && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-extrabold">
+                                অসংরক্ষিত পরিবর্তন আছে
+                            </span>
+                        )}
                     </h3>
                     <p className="text-xs text-gray-500 mt-1">
                         ধাপে ধাপে ফিচার চালু/বন্ধ করুন, সেকশনের ক্রমবিন্যাস সাজান এবং ৩টি রেডি টেম্পলেট থেকে পছন্দমতো লেআউট বেছে নিন বা ডিফল্ট করুন।
@@ -381,7 +404,10 @@ export default function HomepageBuilderTab({ config }: { config?: HomeBuilderCon
                             <span className="font-bold text-slate-600">প্রথম ফ্রেম ট্যাব:</span>
                             <select
                                 value={primarySection}
-                                onChange={(e) => setPrimarySection(e.target.value as 'latest' | 'trending')}
+                                onChange={(e) => {
+                                    setPrimarySection(e.target.value as 'latest' | 'trending');
+                                    setDirty(true);
+                                }}
                                 disabled={!isSuperAdmin}
                                 className="rounded-xl border-gray-200 text-xs font-bold py-1 pr-7"
                             >
@@ -490,21 +516,27 @@ export default function HomepageBuilderTab({ config }: { config?: HomeBuilderCon
                                                     className="w-full rounded-xl border-gray-200 text-xs"
                                                 />
                                             </div>
-                                            <div>
-                                                <label className="font-bold text-slate-700 block mb-1">সর্বোচ্চ আইটেম সংখ্যা</label>
-                                                <input
-                                                    type="number"
-                                                    min={1}
-                                                    max={24}
-                                                    value={section.item_limit}
-                                                    onChange={(e) =>
-                                                        updateSection(section.key, {
-                                                            item_limit: Math.max(1, Math.min(24, Number(e.target.value) || 1)),
-                                                        })
-                                                    }
-                                                    className="w-full rounded-xl border-gray-200 text-xs"
-                                                />
-                                            </div>
+                                            {NO_LIMIT_KEYS.has(section.key) ? (
+                                                <div className="flex items-center px-3 py-2 rounded-xl bg-white border border-dashed border-gray-200 text-[11px] text-slate-500 self-end h-[38px]">
+                                                    আইটেম সংখ্যা প্রযোজ্য নয়
+                                                </div>
+                                            ) : (
+                                                <div>
+                                                    <label className="font-bold text-slate-700 block mb-1">সর্বোচ্চ আইটেম সংখ্যা</label>
+                                                    <input
+                                                        type="number"
+                                                        min={1}
+                                                        max={24}
+                                                        value={section.item_limit}
+                                                        onChange={(e) =>
+                                                            updateSection(section.key, {
+                                                                item_limit: Math.max(1, Math.min(24, Number(e.target.value) || 1)),
+                                                            })
+                                                        }
+                                                        className="w-full rounded-xl border-gray-200 text-xs"
+                                                    />
+                                                </div>
+                                            )}
                                             <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-gray-200 font-bold text-slate-700 cursor-pointer self-end h-[38px]">
                                                 <span>মোবাইলে মিনিমাল</span>
                                                 <input

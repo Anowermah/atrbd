@@ -1029,6 +1029,20 @@ class AdminController extends Controller implements HasMiddleware
             $request->merge(['order' => null]);
         }
 
+        $safeUrlRule = function (string $attribute, mixed $value, \Closure $fail): void {
+            $trimmed = trim((string) $value);
+            if ($trimmed === '') {
+                return;
+            }
+            if (str_starts_with($trimmed, '/') && ! str_starts_with($trimmed, '//')) {
+                return;
+            }
+            if (preg_match('#^https?://#i', $trimmed)) {
+                return;
+            }
+            $fail('লিংকটি অবশ্যই / দিয়ে শুরু অথবা বৈধ http(s):// URL হতে হবে।');
+        };
+
         $request->validate([
             'title' => 'required|string|max:255',
             'title_bn' => 'nullable|string|max:255',
@@ -1037,17 +1051,17 @@ class AdminController extends Controller implements HasMiddleware
             'badge_text' => 'nullable|string|max:100',
             'badge_text_bn' => 'nullable|string|max:100',
             'image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
-            'image_url' => 'nullable|string|max:500',
+            'image_url' => ['nullable', 'string', 'max:500', $safeUrlRule],
             'secondary_image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
-            'secondary_image_url' => 'nullable|string|max:500',
+            'secondary_image_url' => ['nullable', 'string', 'max:500', $safeUrlRule],
             'cta_text' => 'nullable|string|max:100',
             'cta_text_bn' => 'nullable|string|max:100',
-            'cta_link' => 'nullable|string|max:255',
+            'cta_link' => ['nullable', 'string', 'max:255', $safeUrlRule],
             'secondary_cta_text' => 'nullable|string|max:100',
             'secondary_cta_text_bn' => 'nullable|string|max:100',
-            'secondary_cta_link' => 'nullable|string|max:255',
+            'secondary_cta_link' => ['nullable', 'string', 'max:255', $safeUrlRule],
             'theme_gradient' => 'nullable|string|max:50',
-            'order' => 'nullable|integer',
+            'order' => 'nullable|integer|min:0|max:9999',
             'is_active' => 'nullable|boolean',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date',
@@ -1070,7 +1084,7 @@ class AdminController extends Controller implements HasMiddleware
             $imageUrl = '/storage/hero_slides/'.$fileName;
         }
 
-        $secImageUrl = $request->input('secondary_image_url');
+        $secImageUrl = trim((string) $request->input('secondary_image_url', '')) ?: null;
         if ($request->hasFile('secondary_image_file')) {
             $file = $request->file('secondary_image_file');
             $fileName = time().'_sec_slide_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
@@ -1087,7 +1101,9 @@ class AdminController extends Controller implements HasMiddleware
             $secImageUrl = '/storage/hero_slides/'.$fileName;
         }
 
-        $order = $request->filled('order') ? (int) $request->order : 1;
+        $order = $request->filled('order')
+            ? (int) $request->order
+            : ((int) (HeroSlide::max('order') ?? 0) + 1);
 
         HeroSlide::create([
             'title' => $request->title,
@@ -1137,6 +1153,20 @@ class AdminController extends Controller implements HasMiddleware
             $request->merge(['order' => null]);
         }
 
+        $safeUrlRule = function (string $attribute, mixed $value, \Closure $fail): void {
+            $trimmed = trim((string) $value);
+            if ($trimmed === '') {
+                return;
+            }
+            if (str_starts_with($trimmed, '/') && ! str_starts_with($trimmed, '//')) {
+                return;
+            }
+            if (preg_match('#^https?://#i', $trimmed)) {
+                return;
+            }
+            $fail('লিংকটি অবশ্যই / দিয়ে শুরু অথবা বৈধ http(s):// URL হতে হবে।');
+        };
+
         $request->validate([
             'title' => 'required|string|max:255',
             'title_bn' => 'nullable|string|max:255',
@@ -1145,17 +1175,17 @@ class AdminController extends Controller implements HasMiddleware
             'badge_text' => 'nullable|string|max:100',
             'badge_text_bn' => 'nullable|string|max:100',
             'image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
-            'image_url' => 'nullable|string|max:500',
+            'image_url' => ['nullable', 'string', 'max:500', $safeUrlRule],
             'secondary_image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:10240',
-            'secondary_image_url' => 'nullable|string|max:500',
+            'secondary_image_url' => ['nullable', 'string', 'max:500', $safeUrlRule],
             'cta_text' => 'nullable|string|max:100',
             'cta_text_bn' => 'nullable|string|max:100',
-            'cta_link' => 'nullable|string|max:255',
+            'cta_link' => ['nullable', 'string', 'max:255', $safeUrlRule],
             'secondary_cta_text' => 'nullable|string|max:100',
             'secondary_cta_text_bn' => 'nullable|string|max:100',
-            'secondary_cta_link' => 'nullable|string|max:255',
+            'secondary_cta_link' => ['nullable', 'string', 'max:255', $safeUrlRule],
             'theme_gradient' => 'nullable|string|max:50',
-            'order' => 'nullable|integer',
+            'order' => 'nullable|integer|min:0|max:9999',
             'is_active' => 'nullable|boolean',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date',
@@ -1168,15 +1198,20 @@ class AdminController extends Controller implements HasMiddleware
             'secondary_cta_link', 'theme_gradient', 'order', 'start_date', 'end_date',
         ]);
 
+        if ($request->has('order') && $request->input('order') === null) {
+            unset($data['order']);
+        }
+
         if ($request->has('is_active')) {
             $data['is_active'] = $request->boolean('is_active');
         }
 
         if ($request->filled('image_url')) {
-            $data['image_url'] = $request->image_url;
+            $data['image_url'] = trim((string) $request->image_url);
         }
 
         if ($request->hasFile('image_file')) {
+            $oldMain = $slide->image_url;
             $file = $request->file('image_file');
             $fileName = time().'_slide_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
             $file->storeAs('hero_slides', $fileName, 'public');
@@ -1190,13 +1225,21 @@ class AdminController extends Controller implements HasMiddleware
                 @copy($storedPath, $publicDir.'/'.$fileName);
             }
             $data['image_url'] = '/storage/hero_slides/'.$fileName;
+            HeroSlide::cleanupUploadedImage($oldMain);
         }
 
-        if ($request->filled('secondary_image_url')) {
-            $data['secondary_image_url'] = $request->secondary_image_url;
+        if ($request->has('secondary_image_url')) {
+            $secVal = trim((string) $request->input('secondary_image_url', ''));
+            if ($secVal === '' && ! $request->hasFile('secondary_image_file')) {
+                HeroSlide::cleanupUploadedImage($slide->secondary_image_url);
+                $data['secondary_image_url'] = null;
+            } elseif ($secVal !== '') {
+                $data['secondary_image_url'] = $secVal;
+            }
         }
 
         if ($request->hasFile('secondary_image_file')) {
+            $oldSec = $slide->secondary_image_url;
             $file = $request->file('secondary_image_file');
             $fileName = time().'_sec_slide_'.Str::slug($request->title).'.'.$file->getClientOriginalExtension();
             $file->storeAs('hero_slides', $fileName, 'public');
@@ -1210,6 +1253,7 @@ class AdminController extends Controller implements HasMiddleware
                 @copy($storedPath, $publicDir.'/'.$fileName);
             }
             $data['secondary_image_url'] = '/storage/hero_slides/'.$fileName;
+            HeroSlide::cleanupUploadedImage($oldSec);
         }
 
         $slide->update($data);
@@ -1234,10 +1278,16 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function reorderHeroSlides(Request $request)
     {
-        $orders = $request->input('orders', []);
-        foreach ($orders as $id => $order) {
-            HeroSlide::where('id', $id)->update(['order' => (int) $order]);
+        $validated = $request->validate([
+            'orders' => 'required|array|min:1',
+            'orders.*' => 'required|integer|min:0|max:9999',
+        ]);
+
+        foreach ($validated['orders'] as $id => $order) {
+            HeroSlide::whereKey((int) $id)->update(['order' => (int) $order]);
         }
+
+        Cache::forget('home:payload:v1');
 
         return back()->with('success', 'স্লাইডের ক্রম সফলভাবে সংরক্ষিত হয়েছে।');
     }
@@ -1248,6 +1298,8 @@ class AdminController extends Controller implements HasMiddleware
     public function destroyHeroSlide(int $id)
     {
         $slide = HeroSlide::findOrFail($id);
+        HeroSlide::cleanupUploadedImage($slide->image_url);
+        HeroSlide::cleanupUploadedImage($slide->secondary_image_url);
         $slide->delete();
 
         return back()->with('success', 'স্লাইড মুছে ফেলা হয়েছে।');

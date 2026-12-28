@@ -463,6 +463,9 @@ export default function AdminSettings({
         Object.entries(slideForm).forEach(([k, v]) => {
             if (k === 'is_active') {
                 data.append(k, v ? '1' : '0');
+            } else if (k === 'start_date' || k === 'end_date' || k === 'secondary_image_url') {
+                // Always send nullable fields (even empty) so backend can clear existing values
+                data.append(k, v === null || v === undefined ? '' : String(v));
             } else if (v !== null && v !== undefined && v !== '') {
                 data.append(k, String(v));
             }
@@ -706,7 +709,10 @@ export default function AdminSettings({
 
                             {/* TAB 2: Hero & Event Slider */}
                             {activeTab === 'homepage' && (
-                                <HomepageBuilderTab config={homeBuilderConfig} />
+                                <HomepageBuilderTab
+                                    config={homeBuilderConfig}
+                                    onPrimarySectionSaved={(nextPrimary) => handleChange('home_primary_section', nextPrimary)}
+                                />
                             )}
 
                             {/* TAB 2: Hero & Slider */}
@@ -721,7 +727,7 @@ export default function AdminSettings({
                                         <button
                                             type="button"
                                             onClick={openCreateSlideModal}
-                                            className="px-4 py-2 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold text-xs rounded-xl shadow-md shadow-violet-500/20 flex items-center justify-center gap-1.5 transition-all active:scale-95 shrink-0"
+                                            className="px-4 py-2 emerald-gradient hover:opacity-95 text-white font-bold text-xs rounded-xl shadow-md shadow-brand-600/20 flex items-center justify-center gap-1.5 transition-all active:scale-95 shrink-0"
                                         >
                                             <Plus className="w-4 h-4" />
                                             <span>নতুন ইভেন্ট স্লাইড যুক্ত করুন</span>
@@ -756,7 +762,7 @@ export default function AdminSettings({
                                                         onChange={e => handleChange('hero_slider_autoplay', e.target.checked)}
                                                         className="sr-only peer"
                                                     />
-                                                    <div className="w-8 h-4.5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-violet-600"></div>
+                                                    <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-600"></div>
                                                 </label>
                                             </div>
 
@@ -840,9 +846,24 @@ export default function AdminSettings({
                                                             {/* Title & Info */}
                                                             <div className="min-w-0 flex-1">
                                                                 <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-                                                                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-violet-100 text-violet-700">
+                                                                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
                                                                         #{idx + 1}
                                                                     </span>
+                                                                    {(() => {
+                                                                        const nowMs = Date.now();
+                                                                        const startMs = slide.start_date ? new Date(slide.start_date).getTime() : null;
+                                                                        const endMs = slide.end_date ? new Date(slide.end_date).getTime() + 86399000 : null;
+                                                                        if (!slide.is_active) {
+                                                                            return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">বন্ধ</span>;
+                                                                        }
+                                                                        if (endMs && nowMs > endMs) {
+                                                                            return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">মেয়াদোত্তীর্ণ</span>;
+                                                                        }
+                                                                        if (startMs && nowMs < startMs) {
+                                                                            return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">আসন্ন</span>;
+                                                                        }
+                                                                        return <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">চলমান</span>;
+                                                                    })()}
                                                                     {slide.badge_text && (
                                                                         <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/60 truncate max-w-[160px]">
                                                                             {slide.badge_text_bn || slide.badge_text}

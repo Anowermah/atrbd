@@ -186,6 +186,16 @@ class HomeController extends Controller
             }
         }
 
+        $homeLayoutTemplate = PlatformSetting::resolvedHomeLayoutTemplate();
+        $homeSections = PlatformSetting::resolvedHomeSections();
+        $showroomLimit = $latestLimit;
+        foreach ($homeSections as $sec) {
+            if (($sec['key'] ?? '') === 'frames_showroom') {
+                $showroomLimit = max(4, min(24, (int) ($sec['item_limit'] ?? $latestLimit)));
+                break;
+            }
+        }
+
         $editorsChoiceCampaigns = [];
         if (Schema::hasColumn('campaigns', 'is_editors_choice')) {
             $editorsChoiceCampaigns = Campaign::with(['creator', 'category'])
@@ -194,7 +204,7 @@ class HomeController extends Controller
                 ->where('is_editors_choice', true)
                 ->orderByDesc('created_at')
                 ->orderByDesc('supporters_count')
-                ->take(4)
+                ->take($showroomLimit)
                 ->get();
         }
 
@@ -257,8 +267,15 @@ class HomeController extends Controller
             // Keep zero defaults on partial schemas
         }
 
-        $homeLayoutTemplate = PlatformSetting::resolvedHomeLayoutTemplate();
-        $homeSections = PlatformSetting::resolvedHomeSections();
+        $heroSlidesPayload = collect($heroSlides)->map(function ($slide) {
+            $arr = is_array($slide) ? $slide : $slide->toArray();
+            $mainRaw = (string) ($arr['image_url'] ?? '');
+            $secRaw = (string) ($arr['secondary_image_url'] ?? '');
+            $arr['thumb_url'] = $mainRaw !== '' ? MediaThumbnailController::url($mainRaw, 640) : null;
+            $arr['secondary_thumb_url'] = $secRaw !== '' ? MediaThumbnailController::url($secRaw, 640) : null;
+
+            return $arr;
+        })->all();
 
         $attachThumbs = function ($items) {
             return collect($items)->map(function ($c) {
@@ -279,7 +296,7 @@ class HomeController extends Controller
             'tutorialVideos' => is_array($tutorialVideos) ? $tutorialVideos : $tutorialVideos->toArray(),
             'tutorialSectionTitle' => $tutorialSectionTitle,
             'activePolls' => $activePolls,
-            'heroSlides' => $heroSlides->toArray(),
+            'heroSlides' => $heroSlidesPayload,
             'communitySupporters' => $communitySupporters,
             'homeLayoutTemplate' => $homeLayoutTemplate,
             'homeSections' => $homeSections,
