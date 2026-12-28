@@ -6,7 +6,7 @@ import {
     Settings, Wand2, Megaphone, Grid, Layout, RefreshCw, Check,
     Sliders, Globe, ShieldCheck, Plus, Download, Smartphone, Lock,
     Activity, Newspaper, UserCog, CreditCard, Megaphone as SpeakerIcon, Wallet,
-    Package, Mail, MessageSquareText, KeyRound, Crown, UserCheck, CheckCircle2, Share2, Tag
+    Package, Mail, MessageSquareText, KeyRound, Crown, UserCheck, CheckCircle2, Share2, Tag, Bot, Mic
 } from 'lucide-react';
 
 interface DailyVisitorPoint {
@@ -34,6 +34,12 @@ interface QuickSettings {
     news_card_pro_ratios_enabled?: boolean;
     news_card_top10_enabled?: boolean;
     news_card_photo_effects_enabled?: boolean;
+    telegram_bot_enabled?: boolean;
+    whatsapp_bot_enabled?: boolean;
+    telegram_autopost_enabled?: boolean;
+    youtube_autopost_enabled?: boolean;
+    fb_auto_first_comment_enabled?: boolean;
+    ai_voice_studio_enabled?: boolean;
     announcement_enabled: boolean;
     announcement_text: string;
 }
@@ -154,8 +160,10 @@ export default function Overview({
     ];
 
     const quickModules = [
+        { title: 'Telegram ও WhatsApp বট', desc: '২-মুখী ফটোকার্ড বট ও ওয়েবহুক', href: '/admin/bots', icon: Bot, tone: 'bg-sky-50 text-sky-600' },
+        { title: 'বাংলা AI ভয়েস স্টুডিও', desc: 'MP3 TTS ইঞ্জিন ও অডিও লগ', href: '/admin/ai-voice', icon: Mic, tone: 'bg-emerald-50 text-emerald-700' },
         { title: 'নিউজ সাইট চেকার', desc: '/checker অডিট, লিমিট ও লিড', href: '/admin/site-checker', icon: Globe, tone: 'bg-indigo-50 text-indigo-600' },
-        { title: 'সোশ্যাল অটোমেশন ও ক্রন', desc: 'FB পেজ, Reels ও অটো-পোস্ট', href: '/admin/social-automation', icon: Share2, tone: 'bg-blue-50 text-blue-600' },
+        { title: 'সোশ্যাল অটোমেশন ও ক্রন', desc: 'FB, YouTube Shorts, Telegram', href: '/admin/social-automation', icon: Share2, tone: 'bg-blue-50 text-blue-600' },
         { title: 'AI কন্ট্রোল সেন্টার', desc: 'চ্যাটবট, Gemini, ক্যাপশন ও লগ', href: '/admin/ai', icon: Sparkles, tone: 'bg-purple-50 text-purple-600' },
         { title: 'নিউজ ও অটো-পোস্ট হাব', desc: 'টেমপ্লেট, টপ-১০ ও প্রো কার্ড', href: '/admin/photocard-hub?tab=templates', icon: Newspaper, tone: 'bg-rose-50 text-rose-600' },
         ...(isSuperAdmin
@@ -242,6 +250,12 @@ export default function Overview({
         { key: 'news_card_pro_ratios_enabled', title: 'নিউজ কার্ড প্রো রেশিও', subtitle: '16:9 ইউটিউব ও 9:16 রিলস সাইজ', icon: Layout },
         { key: 'news_card_top10_enabled', title: 'রাতের টপ-১০ কার্ড মোড', subtitle: 'এক কার্ডে ১০টি শিরোনাম বুলেটিন', icon: Sparkles },
         { key: 'news_card_photo_effects_enabled', title: 'প্রো ব্লার / B&W ব্যাকড্রপ', subtitle: 'ফটোকার্ডে সিনেমাটিক ছবি ইফেক্ট', icon: Wand2 },
+        { key: 'telegram_bot_enabled', title: 'Telegram ফটোকার্ড বট', subtitle: 'লিংক/ছবি পাঠালেই HD ফটোকার্ড', icon: Bot },
+        { key: 'whatsapp_bot_enabled', title: 'WhatsApp ফটোকার্ড বট', subtitle: 'Meta Cloud API ও কাস্টম গেটওয়ে', icon: MessageSquareText },
+        { key: 'telegram_autopost_enabled', title: 'Telegram চ্যানেল অটো-পোস্ট', subtitle: 'সোশ্যাল অটোমেশনে Telegram চ্যানেল', icon: Share2 },
+        { key: 'youtube_autopost_enabled', title: 'YouTube Shorts অটো-আপলোড', subtitle: 'রিলস ভিডিও সরাসরি YouTube Shorts-এ', icon: Sparkles },
+        { key: 'fb_auto_first_comment_enabled', title: 'FB অটো ফার্স্ট-কমেন্ট', subtitle: 'মূল পোস্টে লিংক না দিয়ে ১ম কমেন্টে', icon: CheckCircle2 },
+        { key: 'ai_voice_studio_enabled', title: 'বাংলা AI ভয়েস স্টুডিও (/ai-voice)', subtitle: 'স্ক্রিপ্ট/নিউজ থেকে MP3 ভয়েসওভার', icon: Mic },
     ];
 
     const maxVisitors = Math.max(1, ...dailyVisitors.map((d) => d.visitors));

@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AdminAccessController;
 use App\Http\Controllers\AdminAiController;
+use App\Http\Controllers\AdminAiVoiceController;
+use App\Http\Controllers\AdminBotController;
 use App\Http\Controllers\AdminCommunityFeedController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminFinanceController;
@@ -14,7 +16,10 @@ use App\Http\Controllers\AdminSocialAutomationController;
 use App\Http\Controllers\AdminSupportController;
 use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
+use App\Http\Controllers\AiVoiceController;
 use App\Http\Controllers\BackgroundRemoverController;
+use App\Http\Controllers\BotHubController;
+use App\Http\Controllers\BotWebhookController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\CommunityHubController;
 use App\Http\Controllers\CreatorStudioController;
@@ -189,7 +194,27 @@ Route::get('/cron/social-autopost', [SocialAutomationController::class, 'cronRun
 Route::get('/checker', [SiteCheckerController::class, 'index'])->name('site-checker.index');
 Route::post('/checker/scan', [SiteCheckerController::class, 'scan'])->middleware('throttle:20,1')->name('site-checker.scan');
 
-// Social Media Automation Studio (Facebook Pages, Instagram Business, Auto-Cards & Reels)
+// Telegram & WhatsApp 2-Way Photocard Bots (Webhooks + User Bot Studio)
+Route::post('/webhooks/telegram/{secret}', [BotWebhookController::class, 'telegram'])->name('webhooks.telegram');
+Route::get('/webhooks/whatsapp', [BotWebhookController::class, 'whatsappVerify'])->name('webhooks.whatsapp.verify');
+Route::post('/webhooks/whatsapp', [BotWebhookController::class, 'whatsappHandle'])->name('webhooks.whatsapp.handle');
+
+Route::get('/bots', [BotHubController::class, 'index'])->name('bots.studio');
+Route::middleware('auth')->prefix('bots')->group(function () {
+    Route::post('/telegram/link', [BotHubController::class, 'generateTelegramLink'])->name('bots.telegram.link');
+    Route::post('/telegram/disconnect', [BotHubController::class, 'disconnectTelegram'])->name('bots.telegram.disconnect');
+    Route::post('/preferences', [BotHubController::class, 'savePreferences'])->name('bots.preferences');
+    Route::post('/logs/{id}/post-fb', [BotHubController::class, 'postLogToFacebook'])->whereNumber('id')->name('bots.logs.post-fb');
+});
+
+// Bangla AI Voice Studio (/ai-voice)
+Route::get('/ai-voice', [AiVoiceController::class, 'index'])->name('ai.voice');
+Route::post('/ai-voice/generate', [AiVoiceController::class, 'generate'])->middleware('throttle:20,1')->name('ai.voice.generate');
+Route::post('/ai-voice/extract-url', [AiVoiceController::class, 'extractFromUrl'])->middleware('throttle:20,1')->name('ai.voice.extract');
+Route::post('/ai-voice/ai-script', [AiVoiceController::class, 'generateReelScript'])->middleware('throttle:20,1')->name('ai.voice.script');
+Route::delete('/ai-voice/{id}', [AiVoiceController::class, 'destroy'])->whereNumber('id')->middleware('auth')->name('ai.voice.destroy');
+
+// Social Media Automation Studio (Facebook Pages, Instagram Business, Telegram Channels, YouTube Shorts & Reels)
 Route::get('/social-automation', [SocialAutomationController::class, 'index'])->name('social.automation');
 Route::post('/social-automation/meta/deauthorize', [SocialAutomationController::class, 'handleMetaDeauthorize'])->name('social.meta.deauthorize');
 Route::post('/social-automation/meta/data-deletion', [SocialAutomationController::class, 'handleMetaDataDeletion'])->name('social.meta.data-deletion');
@@ -197,6 +222,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/social-automation/meta/connect', [SocialAutomationController::class, 'redirectToMeta'])->name('social.meta.connect');
     Route::get('/social-automation/meta/callback', [SocialAutomationController::class, 'handleMetaCallback'])->name('social.meta.callback');
     Route::post('/social-automation/accounts/manual', [SocialAutomationController::class, 'connectManual'])->name('social.accounts.manual');
+    Route::post('/social-automation/accounts/telegram', [SocialAutomationController::class, 'connectTelegramChannel'])->name('social.accounts.telegram');
+    Route::get('/social-automation/youtube/connect', [SocialAutomationController::class, 'redirectToYouTube'])->name('social.youtube.connect');
+    Route::get('/social-automation/youtube/callback', [SocialAutomationController::class, 'handleYouTubeCallback'])->name('social.youtube.callback');
     Route::post('/social-automation/accounts/{id}/default', [SocialAutomationController::class, 'setDefaultAccount'])->whereNumber('id')->name('social.accounts.default');
     Route::delete('/social-automation/accounts/{id}', [SocialAutomationController::class, 'destroyAccount'])->whereNumber('id')->name('social.accounts.destroy');
     Route::post('/social-automation/rules', [SocialAutomationController::class, 'storeRule'])->name('social.rules.store');
@@ -402,6 +430,23 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/site-checker', [AdminSiteCheckerController::class, 'index'])->name('admin.site-checker');
     Route::post('/site-checker/settings', [AdminSiteCheckerController::class, 'saveSettings'])->name('admin.site-checker.settings');
     Route::delete('/site-checker/logs/{id}', [AdminSiteCheckerController::class, 'destroyLog'])->whereNumber('id')->name('admin.site-checker.logs.destroy');
+
+    // Super Admin Telegram & WhatsApp Photocard Bots Control Center
+    Route::get('/bots', [AdminBotController::class, 'index'])->name('admin.bots');
+    Route::post('/bots/telegram', [AdminBotController::class, 'saveTelegram'])->name('admin.bots.telegram');
+    Route::post('/bots/telegram/test', [AdminBotController::class, 'testTelegram'])->name('admin.bots.telegram.test');
+    Route::post('/bots/telegram/webhook', [AdminBotController::class, 'registerTelegramWebhook'])->name('admin.bots.telegram.webhook');
+    Route::post('/bots/telegram/webhook-info', [AdminBotController::class, 'inspectTelegramWebhook'])->name('admin.bots.telegram.webhook-info');
+    Route::post('/bots/whatsapp', [AdminBotController::class, 'saveWhatsApp'])->name('admin.bots.whatsapp');
+    Route::post('/bots/whatsapp/test', [AdminBotController::class, 'testWhatsApp'])->name('admin.bots.whatsapp.test');
+    Route::post('/bots/connections/{id}/block', [AdminBotController::class, 'toggleBlockConnection'])->whereNumber('id')->name('admin.bots.connections.block');
+    Route::delete('/bots/logs/{id}', [AdminBotController::class, 'destroyLog'])->whereNumber('id')->name('admin.bots.logs.destroy');
+
+    // Super Admin Bangla AI Voice Studio Control Center
+    Route::get('/ai-voice', [AdminAiVoiceController::class, 'index'])->name('admin.ai-voice');
+    Route::post('/ai-voice/settings', [AdminAiVoiceController::class, 'saveSettings'])->name('admin.ai-voice.settings');
+    Route::post('/ai-voice/test', [AdminAiVoiceController::class, 'testVoice'])->name('admin.ai-voice.test');
+    Route::delete('/ai-voice/logs/{id}', [AdminAiVoiceController::class, 'destroyLog'])->whereNumber('id')->name('admin.ai-voice.logs.destroy');
     Route::get('/backup/sql', [AdminGrowthController::class, 'downloadSqlBackup'])->name('admin.backup.sql');
     Route::get('/backup/settings-json', [AdminGrowthController::class, 'downloadSettingsBackup'])->name('admin.backup.settings-json');
 

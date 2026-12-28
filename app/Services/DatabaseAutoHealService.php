@@ -41,6 +41,9 @@ class DatabaseAutoHealService
             Schema::hasColumn('social_scheduled_posts', 'source_hash') &&
             Schema::hasColumn('social_scheduled_posts', 'retry_count') &&
             Schema::hasTable('site_check_logs') &&
+            Schema::hasTable('bot_connections') &&
+            Schema::hasTable('bot_card_logs') &&
+            Schema::hasTable('ai_voice_generations') &&
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('users', 'phone') &&
             Schema::hasColumn('users', 'permissions') &&
@@ -979,6 +982,69 @@ class DatabaseAutoHealService
                     $table->unsignedInteger('response_ms')->default(0);
                     $table->json('report_json')->nullable();
                     $table->string('ip_address', 64)->nullable()->index();
+                    $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        try {
+            if (! Schema::hasTable('bot_connections')) {
+                Schema::create('bot_connections', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->unique();
+                    $table->string('telegram_chat_id', 64)->nullable()->unique();
+                    $table->string('telegram_username', 100)->nullable();
+                    $table->string('telegram_first_name', 120)->nullable();
+                    $table->string('whatsapp_phone', 32)->nullable()->index();
+                    $table->string('link_token', 64)->nullable()->index();
+                    $table->timestamp('link_token_expires_at')->nullable();
+                    $table->string('default_style', 32)->default('breaking');
+                    $table->string('brand_name', 120)->nullable();
+                    $table->string('theme_color', 20)->default('#b91c1c');
+                    $table->unsignedBigInteger('auto_post_account_id')->nullable();
+                    $table->boolean('is_active')->default(true)->index();
+                    $table->boolean('is_blocked')->default(false)->index();
+                    $table->unsignedInteger('cards_generated_count')->default(0);
+                    $table->timestamp('last_interaction_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+            if (! Schema::hasTable('bot_card_logs')) {
+                Schema::create('bot_card_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('platform', 24)->index();
+                    $table->string('sender_id', 80)->index();
+                    $table->string('sender_name', 120)->nullable();
+                    $table->string('input_type', 24)->default('text');
+                    $table->text('input_preview')->nullable();
+                    $table->string('headline', 300)->nullable();
+                    $table->string('source_url', 600)->nullable();
+                    $table->string('source_image_path', 600)->nullable();
+                    $table->string('style', 32)->default('breaking');
+                    $table->string('card_url', 500)->nullable();
+                    $table->boolean('posted_to_facebook')->default(false);
+                    $table->string('fb_post_id', 120)->nullable();
+                    $table->string('status', 24)->default('success')->index();
+                    $table->string('error_message', 500)->nullable();
+                    $table->timestamps();
+                });
+            }
+            if (! Schema::hasTable('ai_voice_generations')) {
+                Schema::create('ai_voice_generations', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->string('title', 200)->nullable();
+                    $table->text('script_text');
+                    $table->unsignedInteger('char_count')->default(0);
+                    $table->string('voice_preset', 80)->default('সংবাদ পাঠক (পুরুষ)');
+                    $table->string('provider', 40)->default('free_bangla')->index();
+                    $table->string('model', 80)->nullable();
+                    $table->string('audio_url', 500)->nullable();
+                    $table->unsignedInteger('duration_sec')->default(0);
+                    $table->string('status', 24)->default('success')->index();
+                    $table->string('error_message', 500)->nullable();
                     $table->timestamps();
                 });
             }

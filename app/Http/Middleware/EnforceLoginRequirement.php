@@ -92,6 +92,7 @@ class EnforceLoginRequirement
             'auth/otp/*',
             'payments/callback/*',
             'api/v1/news-card/webhook',
+            'webhooks/*',
             'storage/*',
             'up',
             'sitemap.xml',

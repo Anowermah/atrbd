@@ -35,10 +35,10 @@ class SocialAutomationEngine
             $post->update([
                 'status' => 'failed',
                 'processing_started_at' => null,
-                'error_message' => 'যুক্ত ফেসবুক পেজটি নিষ্ক্রিয় বা পাওয়া যায়নি।',
+                'error_message' => 'যুক্ত সোশ্যাল অ্যাকাউন্ট/চ্যানেলটি নিষ্ক্রিয় বা পাওয়া যায়নি।',
             ]);
 
-            return ['ok' => false, 'message' => 'যুক্ত ফেসবুক পেজটি নিষ্ক্রিয় বা পাওয়া যায়নি।'];
+            return ['ok' => false, 'message' => 'যুক্ত সোশ্যাল অ্যাকাউন্ট/চ্যানেলটি নিষ্ক্রিয় বা পাওয়া যায়নি।'];
         }
 
         if ($isManualAttempt) {
@@ -52,18 +52,90 @@ class SocialAutomationEngine
             'error_message' => null,
         ]);
 
-        if ($post->media_type === 'reel' && ! empty($post->media_url)) {
-            $res = $this->meta->publishReel($account, $post->media_url, $post->caption, $post->first_comment);
-        } elseif ($post->media_type === 'photo' && ! empty($post->media_url)) {
-            $res = $this->meta->publishPhoto($account, $post->media_url, $post->caption, $post->first_comment);
-        } else {
-            $res = $this->meta->publishText($account, $post->caption, null, $post->first_comment);
-        }
-
         $extraMsg = '';
-        if ($res['ok'] && in_array($post->platform, ['instagram_business', 'both'], true) && ! empty($account->ig_account_id) && ! empty($post->media_url)) {
-            $igRes = $this->meta->publishInstagram($account, $post->media_type === 'reel' ? 'reel' : 'photo', $post->media_url, $post->caption);
-            $extraMsg = $igRes['ok'] ? ' + Instagram-এও পোস্ট হয়েছে।' : ' (Instagram ত্রুটি: '.$igRes['message'].')';
+
+        if ($account->platform === 'telegram_channel') {
+            if (! (bool) PlatformSetting::get('telegram_autopost_enabled', true)) {
+                $res = ['ok' => false, 'post_id' => null, 'permalink' => null, 'message' => 'সুপার অ্যাডমিন Telegram অটো-পোস্ট সাময়িকভাবে বন্ধ রেখেছেন।'];
+            } else {
+                $tg = app(TelegramBotService::class);
+                $tgToken = trim((string) $account->access_token) ?: null;
+                $tgCaption = trim($post->caption.(! empty($post->first_comment) ? "\n\n".$post->first_comment : ''));
+                if ($post->media_type === 'reel' && ! empty($post->media_url)) {
+                    $tgRes = $tg->sendVideo($account->account_id, $post->media_url, $tgCaption, $tgToken);
+                } elseif ($post->media_type === 'photo' && ! empty($post->media_url)) {
+                    $tgRes = $tg->sendPhoto($account->account_id, $post->media_url, $tgCaption, null, $tgToken);
+                } else {
+                    $tgRes = $tg->sendMessage($account->account_id, $tgCaption, null, $tgToken);
+                }
+                $cleanHandle = ltrim($account->account_id, '@');
+                $permalink = (! str_starts_with($account->account_id, '-') && ! empty($tgRes['message_id']))
+                    ? "https://t.me/{$cleanHandle}/{$tgRes['message_id']}"
+                    : null;
+                $res = [
+                    'ok' => $tgRes['ok'],
+                    'post_id' => $tgRes['message_id'],
+                    'permalink' => $permalink,
+                    'message' => $tgRes['ok'] ? 'Telegram চ্যানেলে সফলভাবে প্রকাশিত হয়েছে!' : ('Telegram ত্রুটি: '.($tgRes['error'] ?: 'Unknown error')),
+                ];
+            }
+        } elseif ($account->platform === 'youtube_channel') {
+            if (! (bool) PlatformSetting::get('youtube_autopost_enabled', true)) {
+                $res = ['ok' => false, 'post_id' => null, 'permalink' => null, 'message' => 'সুপার অ্যাডমিন YouTube Shorts অটো-পোস্ট সাময়িকভাবে বন্ধ রেখেছেন।'];
+            } else {
+                $videoPath = null;
+                if (! empty($post->media_url)) {
+                    $localMedia = $this->meta->resolveLocalStoragePath($post->media_url);
+                    if ($localMedia && is_file($localMedia)) {
+                        if (str_ends_with(strtolower($localMedia), '.mp4')) {
+                            $videoPath = $localMedia;
+                        } else {
+                            // Auto-convert HD PNG card (+ optional AI TTS voice) to 9:16 MP4 Short via FFmpeg
+                            $voicePath = (bool) PlatformSetting::get('social_reels_ai_voice_enabled', true)
+                                ? $this->trySynthesizeVoiceForReel(trim(($post->title ?: '').'. '.mb_substr(strip_tags($post->caption), 0, 220)))
+                                : null;
+                            $reelGen = $this->renderer->renderReelFromCard($localMedia, 10, $voicePath, true);
+                            if ($reelGen['ok'] && ! empty($reelGen['path'])) {
+                                $videoPath = $reelGen['path'];
+                            }
+                        }
+                    }
+                }
+
+                if (! $videoPath) {
+                    $res = [
+                        'ok' => false,
+                        'post_id' => null,
+                        'permalink' => null,
+                        'message' => 'YouTube Shorts আপলোডের জন্য MP4 ভিডিও অথবা সার্ভারে FFmpeg থাকা প্রয়োজন।',
+                    ];
+                } else {
+                    $ytDesc = trim($post->caption.(! empty($post->first_comment) ? "\n\n".$post->first_comment : ''));
+                    $res = app(YouTubeService::class)->uploadShort(
+                        $account,
+                        $videoPath,
+                        $post->title ?: mb_substr($post->caption, 0, 80) ?: 'ATRBD News Short',
+                        $ytDesc
+                    );
+                }
+            }
+        } else {
+            $effectiveFirstComment = (bool) PlatformSetting::get('fb_auto_first_comment_enabled', true)
+                ? $post->first_comment
+                : null;
+
+            if ($post->media_type === 'reel' && ! empty($post->media_url)) {
+                $res = $this->meta->publishReel($account, $post->media_url, $post->caption, $effectiveFirstComment);
+            } elseif ($post->media_type === 'photo' && ! empty($post->media_url)) {
+                $res = $this->meta->publishPhoto($account, $post->media_url, $post->caption, $effectiveFirstComment);
+            } else {
+                $res = $this->meta->publishText($account, $post->caption, null, $effectiveFirstComment);
+            }
+
+            if ($res['ok'] && in_array($post->platform, ['instagram_business', 'both'], true) && ! empty($account->ig_account_id) && ! empty($post->media_url)) {
+                $igRes = $this->meta->publishInstagram($account, $post->media_type === 'reel' ? 'reel' : 'photo', $post->media_url, $post->caption);
+                $extraMsg = $igRes['ok'] ? ' + Instagram-এও পোস্ট হয়েছে।' : ' (Instagram ত্রুটি: '.$igRes['message'].')';
+            }
         }
 
         if ($res['ok']) {
@@ -222,7 +294,8 @@ class SocialAutomationEngine
             $dateBn = now('Asia/Dhaka')->format('d M Y');
             $title = $picked['title'];
             $caption = "📰 {$picked['title']}\n\n".($picked['summary'] ? mb_substr($picked['summary'], 0, 260)."\n\n" : '').'#BangladeshNews #BreakingNews #ATRBD';
-            $firstComment = $rule->add_first_comment_link ? 'বিস্তারিত পড়ুন: '.$picked['link'] : null;
+            $fbFirstTpl = (string) PlatformSetting::get('fb_default_first_comment_template', 'বিস্তারিত পড়ুন লিংকে: {link}');
+            $firstComment = $rule->add_first_comment_link ? str_replace('{link}', (string) $picked['link'], $fbFirstTpl) : null;
             $cardRender = $this->renderer->renderNewsCard($picked['title'], $photoUrl, $brandName, $themeHex, $dateBn);
         }
 

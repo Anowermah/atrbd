@@ -91,6 +91,13 @@ interface Props {
     posts: PostItem[];
     districts: { slug: string; name_bn: string; name_en?: string }[];
     metaOAuthConfigured: boolean;
+    youtubeOAuthConfigured?: boolean;
+    telegramAutoPostEnabled?: boolean;
+    youtubeAutoPostEnabled?: boolean;
+    fbAutoFirstCommentEnabled?: boolean;
+    fbDefaultFirstCommentTemplate?: string;
+    platformTelegramBotConfigured?: boolean;
+    platformTelegramBotUsername?: string;
     requirePro: boolean;
     hasActivePro: boolean;
     capabilities: { gd: boolean; ffmpeg: boolean; aiConfigured: boolean };
@@ -127,6 +134,11 @@ export default function AutomationHub({
     posts = [],
     districts = [],
     metaOAuthConfigured,
+    youtubeOAuthConfigured = false,
+    telegramAutoPostEnabled = true,
+    youtubeAutoPostEnabled = true,
+    platformTelegramBotConfigured = false,
+    platformTelegramBotUsername = '',
     requirePro,
     hasActivePro,
     capabilities,
@@ -157,6 +169,13 @@ export default function AutomationHub({
         page_id: '',
         access_token: '',
         custom_name: '',
+    });
+
+    // 1b. Telegram Channel Connect Form
+    const telegramForm = useForm({
+        channel_name: '',
+        channel_id: '',
+        bot_token: '',
     });
 
     // 2. Recurring Auto-Post Rule Form
@@ -401,7 +420,7 @@ export default function AutomationHub({
                         {/* Navigation Tabs */}
                         <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-2 flex flex-wrap gap-1.5">
                             {([
-                                { id: 'accounts', label: `১. ফেসবুক পেজ (${accounts.length})`, icon: Link2 },
+                                { id: 'accounts', label: `১. পেজ ও চ্যানেল (${accounts.length})`, icon: Link2 },
                                 { id: 'rules', label: `২. অটো-ডিজাইন রুল (${rules.length})`, icon: RefreshCw },
                                 { id: 'compose', label: '৩. পোস্ট ও রিলস শিডিউল', icon: Send },
                                 { id: 'queue', label: `৪. কিউ ও হিস্টোরি (${posts.length})`, icon: Calendar },
@@ -512,6 +531,96 @@ export default function AutomationHub({
                                             {manualForm.processing ? 'যাচাই হচ্ছে...' : 'যাচাই করে পেজ যুক্ত করুন'}
                                         </button>
                                     </form>
+
+                                    {/* YouTube Shorts Channel Connect */}
+                                    {youtubeAutoPostEnabled && (
+                                        <div className="bg-white rounded-[24px] border border-rose-200/80 shadow-card p-6 space-y-3">
+                                            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                                <Video className="w-4 h-4 text-rose-600" /> YouTube Shorts চ্যানেল কানেক্ট
+                                            </h3>
+                                            <p className="text-xs text-slate-600 leading-relaxed">
+                                                Google OAuth দিয়ে আপনার YouTube চ্যানেল যুক্ত করুন — অটো তৈরি ৯:১৬ রিলস ও AI বাংলা ভয়েস ভিডিও সরাসরি YouTube Shorts-এ আপলোড হবে।
+                                            </p>
+                                            {youtubeOAuthConfigured ? (
+                                                <a
+                                                    href="/social-automation/youtube/connect"
+                                                    className="w-full py-2.5 px-4 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-sm"
+                                                >
+                                                    <Video className="w-4 h-4" />
+                                                    <span>Google দিয়ে YouTube চ্যানেল যুক্ত করুন</span>
+                                                </a>
+                                            ) : (
+                                                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-semibold">
+                                                    সুপার অ্যাডমিন `/admin/social-automation` থেকে Google/YouTube Client ID সেট করলেই ১-ক্লিক YouTube Shorts সংযোগ চালু হবে।
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {/* Telegram Channel Auto-Post Connect */}
+                                    {telegramAutoPostEnabled && (
+                                        <form
+                                            onSubmit={(e) => {
+                                                e.preventDefault();
+                                                telegramForm.post('/social-automation/accounts/telegram', {
+                                                    preserveScroll: true,
+                                                    onSuccess: () => telegramForm.reset(),
+                                                });
+                                            }}
+                                            className="bg-white rounded-[24px] border border-sky-200/80 shadow-card p-6 space-y-3 text-xs"
+                                        >
+                                            <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                                <Send className="w-4 h-4 text-sky-600" /> Telegram চ্যানেল / গ্রুপ যুক্ত করুন
+                                            </h3>
+                                            <p className="text-[11px] text-slate-600 leading-relaxed">
+                                                {platformTelegramBotUsername
+                                                    ? `আপনার Telegram চ্যানেলে @${platformTelegramBotUsername}-কে Admin বানান, অথবা নিজস্ব Bot Token দিন।`
+                                                    : 'আপনার Telegram চ্যানেলের @username বা Chat ID ও Bot Token দিয়ে অটো-পোস্ট চালু করুন।'}
+                                            </p>
+                                            <div>
+                                                <label className="block font-extrabold text-slate-700 mb-1">চ্যানেলের নাম *</label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={telegramForm.data.channel_name}
+                                                    onChange={(e) => telegramForm.setData('channel_name', e.target.value)}
+                                                    placeholder="যেমন: ATRBD Breaking News"
+                                                    className="w-full rounded-xl border-slate-200 text-xs"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block font-extrabold text-slate-700 mb-1">Channel @username বা Chat ID *</label>
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={telegramForm.data.channel_id}
+                                                    onChange={(e) => telegramForm.setData('channel_id', e.target.value)}
+                                                    placeholder="@mynewschannel অথবা -1001234567890"
+                                                    className="w-full rounded-xl border-slate-200 font-mono text-xs"
+                                                />
+                                            </div>
+                                            <div>
+                                                <label className="block font-extrabold text-slate-700 mb-1">
+                                                    নিজস্ব Bot Token {platformTelegramBotConfigured ? '(ঐচ্ছিক — খালি রাখলে প্ল্যাটফর্ম বট চলবে)' : '*'}
+                                                </label>
+                                                <input
+                                                    type="password"
+                                                    required={!platformTelegramBotConfigured}
+                                                    value={telegramForm.data.bot_token}
+                                                    onChange={(e) => telegramForm.setData('bot_token', e.target.value)}
+                                                    placeholder="123456789:AAF..."
+                                                    className="w-full rounded-xl border-slate-200 font-mono text-xs"
+                                                />
+                                            </div>
+                                            <button
+                                                type="submit"
+                                                disabled={telegramForm.processing}
+                                                className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-sm disabled:opacity-60"
+                                            >
+                                                {telegramForm.processing ? 'যাচাই হচ্ছে...' : 'যাচাই করে Telegram চ্যানেল যুক্ত করুন'}
+                                            </button>
+                                        </form>
+                                    )}
                                 </div>
 
                                 {/* Right: Connected Pages List */}

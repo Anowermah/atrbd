@@ -97,6 +97,17 @@ interface Props {
         cron_news_pilot_enabled: boolean;
         social_reels_ai_voice_enabled?: boolean;
         social_queue_async_enabled?: boolean;
+        telegram_autopost_enabled?: boolean;
+        fb_auto_first_comment_enabled?: boolean;
+        fb_default_first_comment_template?: string;
+        youtube_autopost_enabled?: boolean;
+        youtube_autopost_require_pro?: boolean;
+        youtube_client_id?: string;
+        effective_youtube_client_id?: string;
+        has_youtube_client_secret?: boolean;
+        youtube_credentials_source?: string;
+        youtube_default_privacy?: string;
+        youtube_callback_url?: string;
         queue_driver?: string;
         meta_app_id: string;
         effective_meta_app_id: string;
@@ -182,6 +193,14 @@ export default function AdminSocialAutomation({
         cron_news_pilot_enabled: settings.cron_news_pilot_enabled,
         social_reels_ai_voice_enabled: settings.social_reels_ai_voice_enabled !== false,
         social_queue_async_enabled: Boolean(settings.social_queue_async_enabled),
+        telegram_autopost_enabled: settings.telegram_autopost_enabled !== false,
+        fb_auto_first_comment_enabled: settings.fb_auto_first_comment_enabled !== false,
+        fb_default_first_comment_template: settings.fb_default_first_comment_template || 'বিস্তারিত পড়ুন লিংকে: {link}',
+        youtube_autopost_enabled: settings.youtube_autopost_enabled !== false,
+        youtube_autopost_require_pro: settings.youtube_autopost_require_pro !== false,
+        youtube_client_id: settings.youtube_client_id || '',
+        youtube_client_secret: '',
+        youtube_default_privacy: settings.youtube_default_privacy || 'public',
         meta_app_id: settings.meta_app_id || '',
         meta_app_secret: '',
         meta_graph_version: settings.meta_graph_version || 'v21.0',
@@ -544,9 +563,12 @@ export default function AdminSocialAutomation({
                             {/* OAuth & Compliance URLs */}
                             <div className="space-y-2 p-3 rounded-2xl bg-slate-50 border border-slate-200">
                                 {[
-                                    { key: 'oauth', label: 'Valid OAuth Redirect URI', url: settings.oauth_callback_url },
+                                    { key: 'oauth', label: 'Meta Valid OAuth Redirect URI', url: settings.oauth_callback_url },
                                     { key: 'deauth', label: 'Deauthorize Callback URL', url: settings.deauthorize_url },
                                     { key: 'deletion', label: 'Data Deletion Request URL', url: settings.data_deletion_url },
+                                    ...(settings.youtube_callback_url
+                                        ? [{ key: 'yt_oauth', label: 'YouTube Shorts OAuth Redirect URI (Google Cloud)', url: settings.youtube_callback_url }]
+                                        : []),
                                 ].map((item) => (
                                     <div key={item.key} className="space-y-0.5">
                                         <span className="text-[10px] font-extrabold text-slate-600 block">{item.label}:</span>
@@ -562,6 +584,78 @@ export default function AdminSocialAutomation({
                                         </div>
                                     </div>
                                 ))}
+                            </div>
+
+                            {/* Package A & B: Facebook First-Comment, Telegram Channel & YouTube Shorts Controls */}
+                            <div className="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200/80 space-y-3">
+                                <div className="text-xs font-black text-indigo-950">
+                                    Facebook অটো ফার্স্ট-কমেন্ট, Telegram চ্যানেল ও YouTube Shorts কন্ট্রোল
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-indigo-100 font-bold cursor-pointer">
+                                        <span>FB অটো ফার্স্ট-কমেন্ট চালু</span>
+                                        <input type="checkbox" checked={form.data.fb_auto_first_comment_enabled} onChange={(e) => form.setData('fb_auto_first_comment_enabled', e.target.checked)} className="rounded text-brand-600" />
+                                    </label>
+                                    <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-indigo-100 font-bold cursor-pointer">
+                                        <span>Telegram চ্যানেল অটো-পোস্ট</span>
+                                        <input type="checkbox" checked={form.data.telegram_autopost_enabled} onChange={(e) => form.setData('telegram_autopost_enabled', e.target.checked)} className="rounded text-sky-600" />
+                                    </label>
+                                    <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-indigo-100 font-bold cursor-pointer">
+                                        <span>YouTube Shorts অটো-আপলোড</span>
+                                        <input type="checkbox" checked={form.data.youtube_autopost_enabled} onChange={(e) => form.setData('youtube_autopost_enabled', e.target.checked)} className="rounded text-rose-600" />
+                                    </label>
+                                    <label className="flex items-center justify-between p-2.5 rounded-xl bg-white border border-indigo-100 font-bold cursor-pointer">
+                                        <span>YouTube Shorts শুধু PRO</span>
+                                        <input type="checkbox" checked={form.data.youtube_autopost_require_pro} onChange={(e) => form.setData('youtube_autopost_require_pro', e.target.checked)} className="rounded text-amber-600" />
+                                    </label>
+                                </div>
+
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">ডিফল্ট Facebook ফার্স্ট-কমেন্ট টেমপ্লেট ({'{link}'} অটো বসবে)</label>
+                                    <input
+                                        type="text"
+                                        value={form.data.fb_default_first_comment_template}
+                                        onChange={(e) => form.setData('fb_default_first_comment_template', e.target.value)}
+                                        className="w-full rounded-xl border-slate-200 bg-white text-xs"
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <div>
+                                        <label className="block font-extrabold text-slate-700 mb-1">YouTube Client ID (ফাঁকা রাখলে Google Login-এরটা চলবে)</label>
+                                        <input
+                                            type="text"
+                                            value={form.data.youtube_client_id}
+                                            onChange={(e) => form.setData('youtube_client_id', e.target.value)}
+                                            placeholder={settings.effective_youtube_client_id || 'Google OAuth Client ID'}
+                                            className="w-full rounded-xl border-slate-200 bg-white font-mono text-[11px]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-extrabold text-slate-700 mb-1">
+                                            YouTube Secret {settings.has_youtube_client_secret ? '(সেভ আছে)' : ''}
+                                        </label>
+                                        <input
+                                            type="password"
+                                            value={form.data.youtube_client_secret}
+                                            onChange={(e) => form.setData('youtube_client_secret', e.target.value)}
+                                            placeholder="ঐচ্ছিক"
+                                            className="w-full rounded-xl border-slate-200 bg-white font-mono text-[11px]"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-extrabold text-slate-700 mb-1">YouTube Shorts প্রাইভেসি</label>
+                                        <select
+                                            value={form.data.youtube_default_privacy}
+                                            onChange={(e) => form.setData('youtube_default_privacy', e.target.value)}
+                                            className="w-full rounded-xl border-slate-200 bg-white text-xs font-bold"
+                                        >
+                                            <option value="public">Public (সবার জন্য)</option>
+                                            <option value="unlisted">Unlisted</option>
+                                            <option value="private">Private</option>
+                                        </select>
+                                    </div>
+                                </div>
                             </div>
 
                             <div className="flex justify-end">

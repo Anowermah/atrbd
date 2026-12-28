@@ -14,6 +14,7 @@ use App\Services\DatabaseAutoHealService;
 use App\Services\MetaGraphService;
 use App\Services\SocialAutomationEngine;
 use App\Services\SocialCardRenderService;
+use App\Services\YouTubeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -147,6 +148,8 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
         ];
 
         $metaSecret = (string) PlatformSetting::get('meta_app_secret', '');
+        $ytService = app(YouTubeService::class);
+        $ytSecret = (string) PlatformSetting::get('youtube_client_secret', '');
 
         return Inertia::render('Admin/SocialAutomation', [
             'isSuperAdmin' => (bool) Auth::user()?->isSuperAdmin(),
@@ -159,6 +162,17 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
                 'cron_news_pilot_enabled' => (bool) PlatformSetting::get('cron_news_pilot_enabled', true),
                 'social_reels_ai_voice_enabled' => (bool) PlatformSetting::get('social_reels_ai_voice_enabled', true),
                 'social_queue_async_enabled' => (bool) PlatformSetting::get('social_queue_async_enabled', false),
+                'telegram_autopost_enabled' => (bool) PlatformSetting::get('telegram_autopost_enabled', true),
+                'fb_auto_first_comment_enabled' => (bool) PlatformSetting::get('fb_auto_first_comment_enabled', true),
+                'fb_default_first_comment_template' => (string) PlatformSetting::get('fb_default_first_comment_template', 'বিস্তারিত পড়ুন লিংকে: {link}'),
+                'youtube_autopost_enabled' => (bool) PlatformSetting::get('youtube_autopost_enabled', true),
+                'youtube_autopost_require_pro' => (bool) PlatformSetting::get('youtube_autopost_require_pro', true),
+                'youtube_client_id' => (string) PlatformSetting::get('youtube_client_id', ''),
+                'effective_youtube_client_id' => $ytService->clientId(),
+                'has_youtube_client_secret' => $ytSecret !== '' || $ytService->clientSecret() !== '',
+                'youtube_credentials_source' => $ytService->credentialsSource(),
+                'youtube_default_privacy' => (string) PlatformSetting::get('youtube_default_privacy', 'public'),
+                'youtube_callback_url' => route('social.youtube.callback'),
                 'queue_driver' => (string) config('queue.default', 'sync'),
                 'meta_app_id' => (string) PlatformSetting::get('meta_app_id', ''),
                 'effective_meta_app_id' => $meta->appId(),
@@ -197,6 +211,14 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
             'cron_news_pilot_enabled' => ['nullable', 'boolean'],
             'social_reels_ai_voice_enabled' => ['nullable', 'boolean'],
             'social_queue_async_enabled' => ['nullable', 'boolean'],
+            'telegram_autopost_enabled' => ['nullable', 'boolean'],
+            'fb_auto_first_comment_enabled' => ['nullable', 'boolean'],
+            'fb_default_first_comment_template' => ['nullable', 'string', 'max:300'],
+            'youtube_autopost_enabled' => ['nullable', 'boolean'],
+            'youtube_autopost_require_pro' => ['nullable', 'boolean'],
+            'youtube_client_id' => ['nullable', 'string', 'max:200'],
+            'youtube_client_secret' => ['nullable', 'string', 'max:255'],
+            'youtube_default_privacy' => ['nullable', 'in:public,unlisted,private'],
             'meta_app_id' => ['nullable', 'string', 'max:120'],
             'meta_app_secret' => ['nullable', 'string', 'max:255'],
             'meta_graph_version' => ['required', 'string', 'regex:/^v\d+\.\d+$/'],
@@ -224,6 +246,30 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
 
         if ($request->filled('meta_app_secret')) {
             PlatformSetting::set('meta_app_secret', trim((string) $validated['meta_app_secret']), 'string');
+        }
+        if (array_key_exists('telegram_autopost_enabled', $validated)) {
+            PlatformSetting::set('telegram_autopost_enabled', (bool) $validated['telegram_autopost_enabled'], 'boolean');
+        }
+        if (array_key_exists('fb_auto_first_comment_enabled', $validated)) {
+            PlatformSetting::set('fb_auto_first_comment_enabled', (bool) $validated['fb_auto_first_comment_enabled'], 'boolean');
+        }
+        if (array_key_exists('fb_default_first_comment_template', $validated)) {
+            PlatformSetting::set('fb_default_first_comment_template', trim((string) ($validated['fb_default_first_comment_template'] ?? '')) ?: 'বিস্তারিত পড়ুন লিংকে: {link}', 'string');
+        }
+        if (array_key_exists('youtube_autopost_enabled', $validated)) {
+            PlatformSetting::set('youtube_autopost_enabled', (bool) $validated['youtube_autopost_enabled'], 'boolean');
+        }
+        if (array_key_exists('youtube_autopost_require_pro', $validated)) {
+            PlatformSetting::set('youtube_autopost_require_pro', (bool) $validated['youtube_autopost_require_pro'], 'boolean');
+        }
+        if (array_key_exists('youtube_client_id', $validated)) {
+            PlatformSetting::set('youtube_client_id', trim((string) ($validated['youtube_client_id'] ?? '')), 'string');
+        }
+        if ($request->filled('youtube_client_secret')) {
+            PlatformSetting::set('youtube_client_secret', trim((string) $validated['youtube_client_secret']), 'string');
+        }
+        if (! empty($validated['youtube_default_privacy'])) {
+            PlatformSetting::set('youtube_default_privacy', $validated['youtube_default_privacy'], 'string');
         }
 
         PlatformSetting::clearCache();

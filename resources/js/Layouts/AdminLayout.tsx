@@ -50,6 +50,8 @@ import {
     Tag,
     LifeBuoy,
     Camera,
+    Bot,
+    Mic,
 } from 'lucide-react';
 
 const FONT_OPTIONS = [
@@ -255,8 +257,10 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             items: [
                 ...(canAdmin('manage_settings')
                     ? [
-                        { href: '/admin/site-checker', label: 'নিউজ সাইট চেকার', icon: Globe },
+                        { href: '/admin/bots', label: 'Telegram ও WhatsApp বট', icon: Bot },
+                        { href: '/admin/ai-voice', label: 'বাংলা AI ভয়েস স্টুডিও', icon: Mic },
                         { href: '/admin/social-automation', label: 'সোশ্যাল অটোমেশন ও ক্রন', icon: Share2 },
+                        { href: '/admin/site-checker', label: 'নিউজ সাইট চেকার', icon: Globe },
                         { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
                     ]
                     : []),
@@ -482,8 +486,10 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'হোমপেজ বিল্ডার ও ৩টি টেম্পলেট', keywords: 'homepage builder layout template order section হোমপেজ টেম্পলেট', href: '/admin/settings?tab=homepage', icon: Layers },
             { label: 'রিপোর্ট ও মডারেশন', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert },
             { label: 'ভিজিটর অ্যানালিটিক্স', keywords: 'analytics traffic visitors stats', href: '/admin/analytics', icon: BarChart3 },
+            { label: 'Telegram ও WhatsApp ফটোকার্ড বট কন্ট্রোল', keywords: 'telegram whatsapp bot webhook photocard বট টেলিগ্রাম হোয়াটসঅ্যাপ', href: '/admin/bots', icon: Bot },
+            { label: 'বাংলা AI ভয়েস স্টুডিও ও TTS কন্ট্রোল', keywords: 'ai voice tts bangla mp3 audio speech ভয়েস অডিও', href: '/admin/ai-voice', icon: Mic },
             { label: 'নিউজ সাইট চেকার ও অডিট লিড (/checker)', keywords: 'site checker audit seo rss portal lead নিউজ সাইট চেকার অডিট', href: '/admin/site-checker', icon: Globe },
-            { label: 'সোশ্যাল অটোমেশন, Facebook/Reels ও ক্রন', keywords: 'social automation facebook page reels instagram cron autopost সোশ্যাল অটোমেশন ক্রন', href: '/admin/social-automation', icon: Share2 },
+            { label: 'সোশ্যাল অটোমেশন, Facebook/Reels, YouTube Shorts ও ক্রন', keywords: 'social automation facebook page reels youtube shorts telegram cron autopost সোশ্যাল অটোমেশন ইউটিউব ক্রন', href: '/admin/social-automation', icon: Share2 },
             { label: 'ATRBD AI কন্ট্রোল সেন্টার ও Gemini', keywords: 'ai gemini chatbot studio assistant caption headline এআই জেমিনি চ্যাটবট', href: '/admin/ai', icon: Sparkles },
             { label: 'নিউজ কার্ড ও ডেইলি অটো-পোস্ট হাব', keywords: 'news card template top10 ratio backdrop daily autopost নিউজ কার্ড টপ ১০', href: '/admin/photocard-hub?tab=templates', icon: Newspaper },
             { label: 'কমিউনিটি ফিড মডারেশন', keywords: 'community feed supporter photos gallery approve কমিউনিটি ফিড', href: '/admin/community-feed', icon: Camera },
