@@ -1,5 +1,5 @@
 /* ATRBD PWA Service Worker (Laravel + Inertia.js Safe) */
-const SW_VERSION = 'v5';
+const SW_VERSION = 'v6';
 const STATIC_CACHE = `atrbd-static-${SW_VERSION}`;
 const MEDIA_CACHE = `atrbd-media-${SW_VERSION}`;
 const MAX_MEDIA_ENTRIES = 60;
@@ -218,4 +218,50 @@ self.addEventListener('fetch', (event) => {
             )
         );
     }
+});
+
+// 6. Web Push Notification receiver & safe same-origin click navigation
+self.addEventListener('push', (event) => {
+    let payload = {};
+    try {
+        payload = event.data ? event.data.json() : {};
+    } catch {
+        payload = { title: 'ATRBD', body: event.data ? event.data.text() : '' };
+    }
+
+    const title = String(payload.title || 'ATRBD');
+    const rawUrl = String(payload.url || payload.link || '/notifications');
+    const safeUrl = rawUrl.startsWith('/') && !rawUrl.startsWith('//') ? rawUrl : '/notifications';
+
+    event.waitUntil(
+        self.registration.showNotification(title, {
+            body: String(payload.body || payload.message || ''),
+            icon: '/icons/icon-192.png?v=4',
+            badge: '/icons/icon-192.png?v=4',
+            data: { url: safeUrl },
+        })
+    );
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const rawUrl = String(event.notification?.data?.url || '/notifications');
+    const targetUrl = rawUrl.startsWith('/') && !rawUrl.startsWith('//')
+        ? new URL(rawUrl, self.location.origin).href
+        : new URL('/notifications', self.location.origin).href;
+
+    event.waitUntil(
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+            for (const client of windowClients) {
+                if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+                    client.focus();
+                    if ('navigate' in client) {
+                        return client.navigate(targetUrl);
+                    }
+                    return undefined;
+                }
+            }
+            return self.clients.openWindow ? self.clients.openWindow(targetUrl) : undefined;
+        })
+    );
 });

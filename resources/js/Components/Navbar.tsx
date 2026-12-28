@@ -7,7 +7,7 @@ import { useLanguage } from '@/Context/LanguageContext';
 import { usePwa } from '@/lib/pwa';
 import {
     Search, Sparkles, LayoutDashboard, Image, Bookmark, Settings,
-    ShieldCheck, LogOut, ChevronDown, Plus, Scissors, Newspaper, Bell, UserCog, CheckCheck, Smartphone
+    ShieldCheck, LogOut, ChevronDown, Plus, Scissors, Newspaper, Bell, UserCog, CheckCheck, Smartphone, X
 } from 'lucide-react';
 
 interface NavbarProps {
@@ -38,6 +38,8 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     }, [url]);
     const [liveUnread, setLiveUnread] = useState<number>(notifications_summary?.unreadCount || 0);
     const [liveNotifs, setLiveNotifs] = useState<any[]>(notifications_summary?.items || []);
+    const [toastNotif, setToastNotif] = useState<any | null>(null);
+    const lastTopNotifIdRef = useRef<number>(Number(notifications_summary?.items?.[0]?.id || 0));
 
     useEffect(() => {
         setLiveUnread(notifications_summary?.unreadCount || 0);
@@ -73,7 +75,36 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                 if (!res.ok) return;
                 const data = await res.json();
                 if (typeof data.unreadCount === 'number') setLiveUnread(data.unreadCount);
-                if (Array.isArray(data.items)) setLiveNotifs(data.items);
+                if (Array.isArray(data.items)) {
+                    setLiveNotifs(data.items);
+                    const top = data.items[0];
+                    if (top && !top.read_at && Number(top.id) > lastTopNotifIdRef.current && lastTopNotifIdRef.current > 0) {
+                        setToastNotif(top);
+                        window.setTimeout(() => setToastNotif((cur: any) => (cur?.id === top.id ? null : cur)), 6500);
+                        if (
+                            user?.notification_preferences?.browser_alerts &&
+                            typeof window !== 'undefined' &&
+                            'Notification' in window &&
+                            window.Notification.permission === 'granted'
+                        ) {
+                            try {
+                                const pop = new window.Notification(top.title || 'ATRBD', {
+                                    body: top.message || '',
+                                    icon: '/icons/icon-192.png?v=4',
+                                });
+                                pop.onclick = () => {
+                                    window.focus();
+                                    router.visit(top.link || '/notifications');
+                                };
+                            } catch {
+                                // Ignore notification API error
+                            }
+                        }
+                    }
+                    if (top?.id) {
+                        lastTopNotifIdRef.current = Math.max(lastTopNotifIdRef.current, Number(top.id));
+                    }
+                }
             } catch {
                 // Silent poll fallback
             }
@@ -85,17 +116,22 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     const unreadCount = liveUnread;
     const recentNotifs = liveNotifs;
 
-    const handleNotificationClick = (n: any) => {
+    const handleNotificationClick = async (n: any) => {
         setNotifOpen(false);
+        setToastNotif(null);
         if (!n.read_at) {
             setLiveUnread((prev) => Math.max(0, prev - 1));
             setLiveNotifs((prev) => prev.map((it) => (it.id === n.id ? { ...it, read_at: new Date().toISOString() } : it)));
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            fetch(`/notifications/${n.id}/read`, {
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
-                keepalive: true,
-            }).catch(() => {});
+            try {
+                await fetch(`/notifications/${n.id}/read`, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                    keepalive: true,
+                });
+            } catch {
+                // Proceed smoothly
+            }
         }
         router.visit(n.link || '/notifications');
     };
@@ -583,6 +619,31 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
             </div>
         </header>
         <GlobalSearchModal open={searchModalOpen} onClose={() => setSearchModalOpen(false)} />
+
+        {/* Live In-App Notification Toast */}
+        {toastNotif && (
+            <div className="fixed bottom-20 sm:bottom-5 left-4 z-50 max-w-xs w-[calc(100vw-2rem)] bg-white rounded-2xl border border-emerald-200 shadow-2xl p-3.5 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-xl emerald-gradient text-white flex items-center justify-center shrink-0">
+                    <Bell className="w-4 h-4" />
+                </div>
+                <button
+                    type="button"
+                    onClick={() => handleNotificationClick(toastNotif)}
+                    className="text-left min-w-0 flex-1"
+                >
+                    <p className="text-xs font-black text-slate-900 line-clamp-1">{toastNotif.title}</p>
+                    <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5">{toastNotif.message}</p>
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setToastNotif(null)}
+                    className="p-1 text-slate-400 hover:text-slate-700 shrink-0"
+                    aria-label="বন্ধ করুন"
+                >
+                    <X className="w-3.5 h-3.5" />
+                </button>
+            </div>
+        )}
         </>
     );
 }

@@ -353,9 +353,10 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             icon: Users,
                             badge: adminBadges?.pendingKyc || 0,
                             badgeColor: 'amber' as const,
-                            matchPaths: ['/admin/users', '/admin/photocard-hub?tab=finance', '/admin/access-control'],
+                            matchPaths: ['/admin/users', '/admin/photocard-hub?tab=finance', '/admin/access-control', '/admin/notifications'],
                             subTabs: [
                                 ...(canAdmin('manage_users') ? [{ href: '/admin/users', label: 'সব ইউজার' }] : []),
+                                ...(canAdmin('manage_users') ? [{ href: '/admin/notifications', label: 'ইন-অ্যাপ নোটিশ' }] : []),
                                 ...(canAdmin('manage_kyc_support') ? [{ href: '/admin/photocard-hub?tab=finance', label: 'KYC', badge: adminBadges?.pendingKyc || 0 }] : []),
                                 ...(isSuperAdmin ? [{ href: '/admin/access-control', label: 'এক্সেস রোল', badge: adminBadges?.pendingCreatorApps || 0 }] : []),
                             ],

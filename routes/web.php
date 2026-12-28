@@ -11,6 +11,7 @@ use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminGrowthController;
 use App\Http\Controllers\AdminInviteController;
 use App\Http\Controllers\AdminMailController;
+use App\Http\Controllers\AdminNotificationController;
 use App\Http\Controllers\AdminPhotocardHubController;
 use App\Http\Controllers\AdminSiteCheckerController;
 use App\Http\Controllers\AdminSmsController;
@@ -384,7 +385,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/support/{id}/close', [SupportTicketController::class, 'close'])->whereNumber('id')->name('dashboard.support.close');
     Route::get('/refer', [DashboardController::class, 'refer'])->name('refer');
     Route::get('/notifications', [DashboardController::class, 'notifications'])->name('notifications');
-    Route::get('/api/notifications/summary', [DashboardController::class, 'notificationsSummary'])->name('notifications.summary');
+    Route::get('/api/notifications/summary', [DashboardController::class, 'notificationsSummary'])->middleware('throttle:30,1')->name('notifications.summary');
+    Route::post('/notifications/preferences', [DashboardController::class, 'updateNotificationPreferences'])->name('notifications.preferences');
     Route::post('/notifications/{id}/read', [DashboardController::class, 'markNotificationRead'])->whereNumber('id')->name('notifications.read');
     Route::delete('/notifications/{id}', [DashboardController::class, 'destroyNotification'])->whereNumber('id')->name('notifications.destroy');
     Route::post('/notifications/clear-read', [DashboardController::class, 'clearReadNotifications'])->name('notifications.clear-read');
@@ -526,6 +528,11 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/access-control/xp-gift', [GamificationController::class, 'giftUser'])->name('admin.xp.gift');
     Route::post('/access-control/invites', [AdminInviteController::class, 'store'])->name('admin.invites.store');
     Route::post('/access-control/invites/{id}/revoke', [AdminInviteController::class, 'revoke'])->whereNumber('id')->name('admin.invites.revoke');
+
+    // In-App Notification Broadcast Center & Read Analytics
+    Route::get('/notifications', [AdminNotificationController::class, 'index'])->name('admin.notifications');
+    Route::post('/notifications/broadcast', [AdminNotificationController::class, 'broadcast'])->name('admin.notifications.broadcast');
+    Route::delete('/notifications/broadcasts/{id}', [AdminNotificationController::class, 'destroyBroadcast'])->whereNumber('id')->name('admin.notifications.destroy');
     Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
     Route::post('/users/{id}/toggle-phone-verification', [AdminController::class, 'togglePhoneVerification'])->name('admin.users.toggle-phone');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');

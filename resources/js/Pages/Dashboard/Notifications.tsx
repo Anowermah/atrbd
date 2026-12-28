@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import DashboardNav from '@/Components/DashboardNav';
@@ -14,6 +14,10 @@ import {
     Trash2,
     Check,
     ExternalLink,
+    Award,
+    Users,
+    Sparkles,
+    Settings2,
 } from 'lucide-react';
 
 interface NotifItem {
@@ -38,6 +42,12 @@ interface Props {
     filter?: string;
     unreadCount?: number;
     totalCount?: number;
+    preferences?: {
+        profile: boolean;
+        followers: boolean;
+        promotions: boolean;
+        browser_alerts: boolean;
+    };
 }
 
 function getNotifVisual(type?: string) {
@@ -46,6 +56,16 @@ function getNotifVisual(type?: string) {
             return { icon: Wallet, cls: 'bg-emerald-50 text-brand-700 border-emerald-200' };
         case 'kyc':
             return { icon: ShieldCheck, cls: 'bg-sky-50 text-sky-700 border-sky-200' };
+        case 'profile':
+        case 'xp':
+        case 'badge':
+        case 'creator':
+            return { icon: Award, cls: 'bg-amber-50 text-amber-700 border-amber-200' };
+        case 'follow':
+        case 'followers':
+            return { icon: Users, cls: 'bg-violet-50 text-violet-700 border-violet-200' };
+        case 'promo':
+            return { icon: Sparkles, cls: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200' };
         case 'success':
             return { icon: CheckCircle2, cls: 'bg-teal-50 text-teal-700 border-teal-200' };
         case 'warning':
@@ -57,16 +77,26 @@ function getNotifVisual(type?: string) {
     }
 }
 
-export default function Notifications({ notifications, filter = 'all', unreadCount = 0, totalCount = 0 }: Props) {
+export default function Notifications({
+    notifications,
+    filter = 'all',
+    unreadCount = 0,
+    totalCount = 0,
+    preferences = { profile: true, followers: true, promotions: true, browser_alerts: false },
+}: Props) {
     const { flash } = usePage().props as any;
     const list: NotifItem[] = Array.isArray(notifications) ? notifications : notifications?.data || [];
     const links: PaginationLink[] = Array.isArray(notifications) ? [] : notifications?.links || [];
+    const [showPrefs, setShowPrefs] = useState(false);
+    const [prefs, setPrefs] = useState(preferences);
+    const [savingPrefs, setSavingPrefs] = useState(false);
 
     const filters = [
         { id: 'all', label: `সব (${totalCount})` },
         { id: 'unread', label: `অপঠিত (${unreadCount})` },
         { id: 'wallet', label: 'ওয়ালেট ও আয়' },
         { id: 'kyc', label: 'KYC ভেরিফিকেশন' },
+        { id: 'profile', label: 'প্রোফাইল ও ব্যাজ' },
         { id: 'system', label: 'সিস্টেম ও নোটিশ' },
     ];
 
@@ -74,20 +104,47 @@ export default function Notifications({ notifications, filter = 'all', unreadCou
         router.get('/notifications', { filter: next }, { preserveState: true, preserveScroll: true });
     };
 
-    const handleOpenNotification = (n: NotifItem) => {
+    const handleOpenNotification = async (n: NotifItem) => {
         if (!n.read_at) {
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-            fetch(`/notifications/${n.id}/read`, {
-                method: 'POST',
-                headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
-                keepalive: true,
-            }).catch(() => {});
+            try {
+                await fetch(`/notifications/${n.id}/read`, {
+                    method: 'POST',
+                    headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                    keepalive: true,
+                });
+            } catch {
+                // Continue navigation even if network flickers
+            }
         }
         if (n.link) {
             router.visit(n.link);
-        } else if (!n.read_at) {
-            router.post(`/notifications/${n.id}/read`, {}, { preserveScroll: true });
+        } else {
+            router.reload({ only: ['notifications', 'unreadCount', 'totalCount', 'notifications_summary'] });
         }
+    };
+
+    const handleToggleBrowserAlerts = async () => {
+        if (prefs.browser_alerts) {
+            setPrefs((p) => ({ ...p, browser_alerts: false }));
+            return;
+        }
+        if (typeof window !== 'undefined' && 'Notification' in window) {
+            const perm = await window.Notification.requestPermission();
+            if (perm !== 'granted') {
+                alert('ব্রাউজার নটিফিকেশন চালু করতে অনুগ্রহ করে Allow অনুমতি দিন।');
+                return;
+            }
+        }
+        setPrefs((p) => ({ ...p, browser_alerts: true }));
+    };
+
+    const handleSavePrefs = () => {
+        setSavingPrefs(true);
+        router.post('/notifications/preferences', prefs, {
+            preserveScroll: true,
+            onFinish: () => setSavingPrefs(false),
+        });
     };
 
     return (
@@ -132,6 +189,13 @@ export default function Notifications({ notifications, filter = 'all', unreadCou
                         )}
                         <button
                             type="button"
+                            onClick={() => setShowPrefs((v) => !v)}
+                            className="px-3.5 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1.5"
+                        >
+                            <Settings2 className="w-3.5 h-3.5" /> পছন্দসমূহ
+                        </button>
+                        <button
+                            type="button"
                             onClick={() => {
                                 if (confirm('পড়া হয়ে যাওয়া সব নটিফিকেশন মুছে ফেলবেন?')) {
                                     router.post('/notifications/clear-read', {}, { preserveScroll: true });
@@ -143,6 +207,59 @@ export default function Notifications({ notifications, filter = 'all', unreadCou
                         </button>
                     </div>
                 </div>
+
+                {/* User Notification Preferences */}
+                {showPrefs && (
+                    <div className="bg-white rounded-[24px] border border-emerald-200 shadow-card p-5 space-y-4">
+                        <div>
+                            <h2 className="text-sm font-black text-slate-900">নটিফিকেশন পছন্দসমূহ</h2>
+                            <p className="text-xs text-slate-500">ওয়ালেট, KYC ও নিরাপত্তা অ্যালার্ট সবসময় চালু থাকে; বাকিগুলো নিজের মতো নিয়ন্ত্রণ করুন।</p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {[
+                                { key: 'profile' as const, label: 'প্রোফাইল, XP ও ব্যাজ আপডেট' },
+                                { key: 'followers' as const, label: 'নতুন ফলোয়ার ও মাইলস্টোন' },
+                                { key: 'promotions' as const, label: 'অ্যাডমিন নোটিশ ও অফার' },
+                            ].map((item) => (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    onClick={() => setPrefs((p) => ({ ...p, [item.key]: !p[item.key] }))}
+                                    className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs font-extrabold ${
+                                        prefs[item.key] ? 'bg-emerald-50 border-emerald-300 text-brand-900' : 'bg-slate-50 border-slate-200 text-slate-500'
+                                    }`}
+                                >
+                                    <span>{item.label}</span>
+                                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] ${prefs[item.key] ? 'emerald-gradient text-white' : 'bg-slate-200 text-slate-600'}`}>
+                                        {prefs[item.key] ? 'চালু' : 'বন্ধ'}
+                                    </span>
+                                </button>
+                            ))}
+                            <button
+                                type="button"
+                                onClick={handleToggleBrowserAlerts}
+                                className={`p-3.5 rounded-2xl border flex items-center justify-between text-xs font-extrabold ${
+                                    prefs.browser_alerts ? 'bg-emerald-50 border-emerald-300 text-brand-900' : 'bg-slate-50 border-slate-200 text-slate-500'
+                                }`}
+                            >
+                                <span>ব্রাউজার পপআপ অ্যালার্ট (Opt-in)</span>
+                                <span className={`px-2.5 py-0.5 rounded-full text-[10px] ${prefs.browser_alerts ? 'emerald-gradient text-white' : 'bg-slate-200 text-slate-600'}`}>
+                                    {prefs.browser_alerts ? 'চালু' : 'বন্ধ'}
+                                </span>
+                            </button>
+                        </div>
+                        <div className="flex justify-end">
+                            <button
+                                type="button"
+                                disabled={savingPrefs}
+                                onClick={handleSavePrefs}
+                                className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50"
+                            >
+                                {savingPrefs ? 'সেভ হচ্ছে...' : 'পছন্দসমূহ সেভ করুন'}
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {/* Filter Tabs */}
                 <div className="bg-white rounded-[20px] p-2 border border-emerald-100 shadow-card flex items-center gap-1.5 overflow-x-auto">

@@ -519,8 +519,10 @@ class DashboardController extends Controller
                 $q->where('type', 'wallet');
             } elseif ($filter === 'kyc') {
                 $q->where('type', 'kyc');
+            } elseif ($filter === 'profile') {
+                $q->whereIn('type', ['profile', 'xp', 'badge', 'creator', 'follow', 'followers']);
             } elseif ($filter === 'system') {
-                $q->whereNotIn('type', ['wallet', 'kyc']);
+                $q->whereNotIn('type', ['wallet', 'kyc', 'profile', 'xp', 'badge', 'creator', 'follow', 'followers']);
             }
 
             $items = $q->paginate(20)->withQueryString();
@@ -536,7 +538,27 @@ class DashboardController extends Controller
             'filter' => $filter,
             'unreadCount' => $unreadCount,
             'totalCount' => $totalCount,
+            'preferences' => UserNotification::resolvePreferences(Auth::user()),
         ]);
+    }
+
+    /**
+     * Save user's opt-in notification channel preferences.
+     */
+    public function updateNotificationPreferences(Request $request): RedirectResponse
+    {
+        if (! Schema::hasColumn('users', 'notification_preferences')) {
+            return back()->with('error', 'নটিফিকেশন প্রিফারেন্স কলামটি এখনো তৈরি হয়নি।');
+        }
+
+        $clean = [];
+        foreach (array_keys(UserNotification::DEFAULT_PREFERENCES) as $key) {
+            $clean[$key] = $request->boolean($key);
+        }
+
+        $request->user()->forceFill(['notification_preferences' => $clean])->save();
+
+        return back()->with('success', 'নটিফিকেশন পছন্দসমূহ সফলভাবে সংরক্ষিত হয়েছে!');
     }
 
     /**
@@ -579,6 +601,7 @@ class DashboardController extends Controller
                 ->where('user_id', Auth::id())
                 ->whereNull('read_at')
                 ->update(['read_at' => now()]);
+            UserNotification::forgetCache((int) Auth::id());
         }
 
         if (request()->expectsJson()) {
@@ -594,9 +617,10 @@ class DashboardController extends Controller
     public function destroyNotification(int $id): RedirectResponse|JsonResponse
     {
         if (Schema::hasTable('user_notifications')) {
-            UserNotification::where('id', $id)
-                ->where('user_id', Auth::id())
+            UserNotification::where('user_id', Auth::id())
+                ->where('id', $id)
                 ->delete();
+            UserNotification::forgetCache((int) Auth::id());
         }
 
         if (request()->expectsJson()) {
@@ -615,6 +639,7 @@ class DashboardController extends Controller
             UserNotification::where('user_id', Auth::id())
                 ->whereNotNull('read_at')
                 ->delete();
+            UserNotification::forgetCache((int) Auth::id());
         }
 
         return back()->with('success', 'পড়া হয়ে যাওয়া সব নটিফিকেশন মুছে ফেলা হয়েছে।');
@@ -629,6 +654,7 @@ class DashboardController extends Controller
             UserNotification::where('user_id', Auth::id())
                 ->whereNull('read_at')
                 ->update(['read_at' => now()]);
+            UserNotification::forgetCache((int) Auth::id());
         }
 
         if (request()->expectsJson()) {
