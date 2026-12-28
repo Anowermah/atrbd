@@ -428,6 +428,11 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/social-automation/posts/{id}/retry', [AdminSocialAutomationController::class, 'retryPost'])->whereNumber('id')->name('admin.social-automation.posts.retry');
     Route::delete('/social-automation/posts/{id}', [AdminSocialAutomationController::class, 'destroyPost'])->whereNumber('id')->name('admin.social-automation.posts.destroy');
     Route::post('/social-automation/cleanup-media', [AdminSocialAutomationController::class, 'cleanupMedia'])->name('admin.social-automation.cleanup-media');
+    Route::get('/social-automation/linkedin/connect', [AdminSocialAutomationController::class, 'redirectToLinkedIn'])->name('admin.social-automation.linkedin.connect');
+    Route::get('/social-automation/linkedin/callback', [AdminSocialAutomationController::class, 'handleLinkedInCallback'])->name('admin.social-automation.linkedin.callback');
+    Route::post('/social-automation/promo/generate', [AdminSocialAutomationController::class, 'generatePromo'])->name('admin.social-automation.promo.generate');
+    Route::post('/social-automation/promo/rerender', [AdminSocialAutomationController::class, 'rerenderPromo'])->name('admin.social-automation.promo.rerender');
+    Route::post('/social-automation/promo/schedule', [AdminSocialAutomationController::class, 'schedulePromo'])->name('admin.social-automation.promo.schedule');
     Route::get('/site-checker', [AdminSiteCheckerController::class, 'index'])->name('admin.site-checker');
     Route::post('/site-checker/settings', [AdminSiteCheckerController::class, 'saveSettings'])->name('admin.site-checker.settings');
     Route::delete('/site-checker/logs/{id}', [AdminSiteCheckerController::class, 'destroyLog'])->whereNumber('id')->name('admin.site-checker.logs.destroy');

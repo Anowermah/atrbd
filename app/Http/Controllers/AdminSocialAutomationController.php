@@ -11,10 +11,14 @@ use App\Models\SocialAutoRule;
 use App\Models\SocialScheduledPost;
 use App\Services\CronRunnerService;
 use App\Services\DatabaseAutoHealService;
+use App\Services\LinkedInService;
 use App\Services\MetaGraphService;
+use App\Services\PromoCardRenderService;
+use App\Services\PromoContentService;
 use App\Services\SocialAutomationEngine;
 use App\Services\SocialCardRenderService;
 use App\Services\YouTubeService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -150,10 +154,30 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
         $metaSecret = (string) PlatformSetting::get('meta_app_secret', '');
         $ytService = app(YouTubeService::class);
         $ytSecret = (string) PlatformSetting::get('youtube_client_secret', '');
+        $liService = app(LinkedInService::class);
+        $liSecret = (string) PlatformSetting::get('linkedin_client_secret', '');
+
+        $connectedTargets = Schema::hasTable('social_accounts')
+            ? SocialAccount::where('is_active', true)
+                ->orderByDesc('is_default')
+                ->orderBy('platform')
+                ->get(['id', 'platform', 'account_name', 'username', 'meta'])
+                ->map(fn (SocialAccount $a) => [
+                    'id' => $a->id,
+                    'platform' => $a->platform,
+                    'account_name' => $a->account_name,
+                    'username' => $a->username,
+                    'author_urn' => (string) ($a->meta['author_urn'] ?? ''),
+                ])
+                ->values()
+            : collect();
 
         return Inertia::render('Admin/SocialAutomation', [
             'isSuperAdmin' => (bool) Auth::user()?->isSuperAdmin(),
             'postFilter' => $postFilter,
+            'promoPresets' => PromoContentService::presets(),
+            'promoThemes' => array_values(PromoCardRenderService::themes()),
+            'connectedTargets' => $connectedTargets,
             'settings' => [
                 'social_automation_enabled' => (bool) PlatformSetting::get('social_automation_enabled', true),
                 'social_automation_require_pro' => (bool) PlatformSetting::get('social_automation_require_pro', true),
@@ -173,6 +197,13 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
                 'youtube_credentials_source' => $ytService->credentialsSource(),
                 'youtube_default_privacy' => (string) PlatformSetting::get('youtube_default_privacy', 'public'),
                 'youtube_callback_url' => route('social.youtube.callback'),
+                'linkedin_autopost_enabled' => (bool) PlatformSetting::get('linkedin_autopost_enabled', true),
+                'linkedin_client_id' => (string) PlatformSetting::get('linkedin_client_id', ''),
+                'effective_linkedin_client_id' => $liService->clientId(),
+                'has_linkedin_client_secret' => $liSecret !== '' || $liService->clientSecret() !== '',
+                'linkedin_default_org_urn' => (string) PlatformSetting::get('linkedin_default_org_urn', ''),
+                'linkedin_callback_url' => route('admin.social-automation.linkedin.callback'),
+                'linkedin_configured' => $liService->isOAuthConfigured(),
                 'queue_driver' => (string) config('queue.default', 'sync'),
                 'meta_app_id' => (string) PlatformSetting::get('meta_app_id', ''),
                 'effective_meta_app_id' => $meta->appId(),
@@ -219,6 +250,10 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
             'youtube_client_id' => ['nullable', 'string', 'max:200'],
             'youtube_client_secret' => ['nullable', 'string', 'max:255'],
             'youtube_default_privacy' => ['nullable', 'in:public,unlisted,private'],
+            'linkedin_autopost_enabled' => ['nullable', 'boolean'],
+            'linkedin_client_id' => ['nullable', 'string', 'max:200'],
+            'linkedin_client_secret' => ['nullable', 'string', 'max:255'],
+            'linkedin_default_org_urn' => ['nullable', 'string', 'max:160'],
             'meta_app_id' => ['nullable', 'string', 'max:120'],
             'meta_app_secret' => ['nullable', 'string', 'max:255'],
             'meta_graph_version' => ['required', 'string', 'regex:/^v\d+\.\d+$/'],
@@ -270,6 +305,18 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
         }
         if (! empty($validated['youtube_default_privacy'])) {
             PlatformSetting::set('youtube_default_privacy', $validated['youtube_default_privacy'], 'string');
+        }
+        if (array_key_exists('linkedin_autopost_enabled', $validated)) {
+            PlatformSetting::set('linkedin_autopost_enabled', (bool) $validated['linkedin_autopost_enabled'], 'boolean');
+        }
+        if (array_key_exists('linkedin_client_id', $validated)) {
+            PlatformSetting::set('linkedin_client_id', trim((string) ($validated['linkedin_client_id'] ?? '')), 'string');
+        }
+        if ($request->filled('linkedin_client_secret')) {
+            PlatformSetting::set('linkedin_client_secret', trim((string) $validated['linkedin_client_secret']), 'string');
+        }
+        if (array_key_exists('linkedin_default_org_urn', $validated)) {
+            PlatformSetting::set('linkedin_default_org_urn', trim((string) ($validated['linkedin_default_org_urn'] ?? '')), 'string');
         }
 
         PlatformSetting::clearCache();
@@ -409,6 +456,251 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
             'freed_mb' => $res['freed_mb'],
             'stats' => $cronRunner->mediaStorageStats(),
             'message' => "{$res['deleted_files']}টি পুরোনো ফাইল মুছে {$res['freed_mb']} MB জায়গা খালি করা হয়েছে।",
+        ]);
+    }
+
+    /**
+     * Step 1: Redirect Super Admin to LinkedIn OAuth authorization page.
+     */
+    public function redirectToLinkedIn(Request $request, LinkedInService $linkedIn): RedirectResponse
+    {
+        if (! $linkedIn->isOAuthConfigured()) {
+            return redirect()
+                ->route('admin.social-automation')
+                ->with('error', 'আগে LinkedIn Client ID ও Client Secret সেভ করুন।');
+        }
+
+        $includeOrg = $request->boolean('org');
+        $state = Str::random(32);
+        $request->session()->put('linkedin_oauth_state', $state);
+
+        return redirect()->away(
+            $linkedIn->buildOAuthUrl(route('admin.social-automation.linkedin.callback'), $state, $includeOrg)
+        );
+    }
+
+    /**
+     * Step 2: Handle LinkedIn OAuth callback and persist encrypted SocialAccount.
+     */
+    public function handleLinkedInCallback(Request $request, LinkedInService $linkedIn): RedirectResponse
+    {
+        DatabaseAutoHealService::ensureExtendedSchema();
+
+        $expectedState = (string) $request->session()->pull('linkedin_oauth_state', '');
+        $receivedState = (string) $request->query('state', '');
+        if ($expectedState === '' || ! hash_equals($expectedState, $receivedState)) {
+            return redirect()
+                ->route('admin.social-automation')
+                ->with('error', 'LinkedIn OAuth সিকিউরিটি যাচাই ব্যর্থ হয়েছে।');
+        }
+
+        if ($request->filled('error')) {
+            return redirect()
+                ->route('admin.social-automation')
+                ->with('error', 'LinkedIn সংযোগ বাতিল হয়েছে: '.(string) $request->query('error'));
+        }
+
+        $code = (string) $request->query('code', '');
+        if ($code === '') {
+            return redirect()
+                ->route('admin.social-automation')
+                ->with('error', 'LinkedIn থেকে অথরাইজেশন কোড পাওয়া যায়নি।');
+        }
+
+        $res = $linkedIn->exchangeCodeForProfile($code, route('admin.social-automation.linkedin.callback'));
+        if (! $res['ok'] || empty($res['profile'])) {
+            return redirect()
+                ->route('admin.social-automation')
+                ->with('error', $res['error'] ?: 'LinkedIn অ্যাকাউন্ট যুক্ত করতে ব্যর্থ হয়েছে।');
+        }
+
+        $p = $res['profile'];
+        SocialAccount::updateOrCreate(
+            [
+                'user_id' => (int) Auth::id(),
+                'platform' => 'linkedin',
+                'account_id' => $p['account_id'],
+            ],
+            [
+                'account_name' => $p['account_name'],
+                'username' => $p['username'] ?: null,
+                'avatar_url' => $p['avatar_url'] ?: null,
+                'access_token' => $p['access_token'],
+                'token_expires_at' => $p['expires_at'],
+                'token_status' => 'active',
+                'is_active' => true,
+                'last_health_check_at' => now(),
+                'last_error' => null,
+                'meta' => [
+                    'author_urn' => $p['author_urn'],
+                ],
+            ]
+        );
+
+        return redirect()
+            ->route('admin.social-automation')
+            ->with('success', "LinkedIn অ্যাকাউন্ট “{$p['account_name']}” সফলভাবে যুক্ত হয়েছে!");
+    }
+
+    /**
+     * Generate a full promo pack (copy + PNG graphics) for Facebook, YouTube & LinkedIn.
+     */
+    public function generatePromo(
+        Request $request,
+        PromoContentService $contentService,
+        PromoCardRenderService $cardRenderer
+    ): JsonResponse {
+        $validated = $request->validate([
+            'feature_key' => ['required', 'string', 'max:40'],
+            'custom_topic' => ['nullable', 'string', 'max:200'],
+            'tone' => ['nullable', 'in:engaging,informative,professional'],
+            'language' => ['nullable', 'in:bn,en'],
+            'theme' => ['nullable', 'string', 'max:40'],
+        ]);
+
+        $pack = $contentService->generatePack(
+            $validated['feature_key'],
+            (string) ($validated['custom_topic'] ?? ''),
+            (string) ($validated['tone'] ?? 'engaging'),
+            (string) ($validated['language'] ?? 'bn'),
+        );
+
+        $theme = ! empty($validated['theme']) && isset(PromoCardRenderService::themes()[$validated['theme']])
+            ? $validated['theme']
+            : $pack['theme'];
+        $pack['theme'] = $theme;
+
+        $cards = $cardRenderer->renderPromoBundle([
+            'badge' => $pack['badge'],
+            'headline' => $pack['headline'],
+            'subtitle' => $pack['subtitle'],
+            'bullets' => $pack['bullets'],
+            'cta_text' => $pack['cta_text'],
+            'display_url' => $pack['display_url'],
+            'theme' => $theme,
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'pack' => $pack,
+            'cards' => $cards,
+        ]);
+    }
+
+    /**
+     * Re-render promotional cards after Super Admin edits text or visual theme.
+     */
+    public function rerenderPromo(Request $request, PromoCardRenderService $cardRenderer): JsonResponse
+    {
+        $validated = $request->validate([
+            'badge' => ['nullable', 'string', 'max:40'],
+            'headline' => ['required', 'string', 'max:120'],
+            'subtitle' => ['nullable', 'string', 'max:200'],
+            'bullets' => ['nullable', 'array', 'max:3'],
+            'bullets.*' => ['nullable', 'string', 'max:100'],
+            'cta_text' => ['nullable', 'string', 'max:40'],
+            'display_url' => ['nullable', 'string', 'max:60'],
+            'theme' => ['required', 'string', 'max:40'],
+        ]);
+
+        $cards = $cardRenderer->renderPromoBundle($validated);
+
+        return response()->json([
+            'ok' => true,
+            'cards' => $cards,
+        ]);
+    }
+
+    /**
+     * Queue or immediately publish promotional posts to selected Facebook, YouTube & LinkedIn accounts.
+     */
+    public function schedulePromo(Request $request, SocialAutomationEngine $engine): JsonResponse
+    {
+        $validated = $request->validate([
+            'targets' => ['required', 'array', 'min:1'],
+            'targets.*.account_id' => ['required', 'integer', 'exists:social_accounts,id'],
+            'targets.*.channel' => ['required', 'in:facebook,youtube,linkedin'],
+            'targets.*.title' => ['nullable', 'string', 'max:120'],
+            'targets.*.caption' => ['required', 'string', 'max:3000'],
+            'targets.*.first_comment' => ['nullable', 'string', 'max:500'],
+            'targets.*.media_url' => ['nullable', 'string', 'max:300'],
+            'publish_mode' => ['required', 'in:now,schedule'],
+            'scheduled_at' => ['nullable', 'date'],
+        ]);
+
+        $scheduledAt = $validated['publish_mode'] === 'schedule' && ! empty($validated['scheduled_at'])
+            ? Carbon::parse($validated['scheduled_at'], 'Asia/Dhaka')->utc()
+            : now();
+
+        $results = [];
+        foreach ($validated['targets'] as $target) {
+            $account = SocialAccount::find((int) $target['account_id']);
+            if (! $account || ! $account->is_active) {
+                $results[] = ['channel' => $target['channel'], 'ok' => false, 'message' => 'অ্যাকাউন্ট নিষ্ক্রিয় বা পাওয়া যায়নি।'];
+
+                continue;
+            }
+
+            $mediaUrl = trim((string) ($target['media_url'] ?? ''));
+            if ($mediaUrl !== '' && ! str_starts_with($mediaUrl, '/storage/social-cards/')) {
+                $results[] = ['channel' => $target['channel'], 'ok' => false, 'message' => 'অবৈধ মিডিয়া লিংক।'];
+
+                continue;
+            }
+
+            $postPlatform = match ($account->platform) {
+                'linkedin' => 'linkedin',
+                'youtube_channel' => 'youtube_channel',
+                'telegram_channel' => 'telegram_channel',
+                default => 'facebook_page',
+            };
+
+            $mediaType = $account->platform === 'youtube_channel'
+                ? 'reel'
+                : ($mediaUrl !== '' ? 'photo' : 'text');
+
+            $post = SocialScheduledPost::create([
+                'user_id' => (int) Auth::id(),
+                'social_account_id' => $account->id,
+                'platform' => $postPlatform,
+                'media_type' => $mediaType,
+                'source_type' => 'promo_studio',
+                'title' => (string) ($target['title'] ?? 'ATRBD Promo'),
+                'caption' => (string) $target['caption'],
+                'first_comment' => ! empty($target['first_comment']) ? (string) $target['first_comment'] : null,
+                'media_url' => $mediaUrl !== '' ? $mediaUrl : null,
+                'scheduled_at' => $scheduledAt,
+                'status' => 'scheduled',
+            ]);
+
+            if ($validated['publish_mode'] === 'now') {
+                $pubRes = $engine->publishScheduledPost($post, true);
+                $results[] = [
+                    'channel' => $target['channel'],
+                    'account_name' => $account->account_name,
+                    'ok' => $pubRes['ok'],
+                    'message' => $pubRes['message'],
+                    'post_id' => $post->id,
+                ];
+            } else {
+                $results[] = [
+                    'channel' => $target['channel'],
+                    'account_name' => $account->account_name,
+                    'ok' => true,
+                    'message' => 'শিডিউল কিউতে যুক্ত হয়েছে!',
+                    'post_id' => $post->id,
+                ];
+            }
+        }
+
+        $anyOk = collect($results)->contains('ok', true);
+
+        return response()->json([
+            'ok' => $anyOk,
+            'results' => $results,
+            'message' => $validated['publish_mode'] === 'now'
+                ? 'পাবলিশিং প্রক্রিয়া সম্পন্ন হয়েছে।'
+                : 'নির্বাচিত প্ল্যাটফর্মগুলোর পোস্ট শিডিউল করা হয়েছে!',
         ]);
     }
 }

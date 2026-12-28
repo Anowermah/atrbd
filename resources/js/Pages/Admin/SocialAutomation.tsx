@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import PromoStudioTab, { ConnectedSocialTarget, PromoPreset, PromoTheme } from '@/Components/PromoStudioTab';
 import {
     Share2,
     Save,
@@ -23,6 +24,7 @@ import {
     ListChecks,
     CalendarClock,
     Wifi,
+    Sparkles,
 } from 'lucide-react';
 
 interface AccountItem {
@@ -108,6 +110,13 @@ interface Props {
         youtube_credentials_source?: string;
         youtube_default_privacy?: string;
         youtube_callback_url?: string;
+        linkedin_autopost_enabled?: boolean;
+        linkedin_client_id?: string;
+        effective_linkedin_client_id?: string;
+        has_linkedin_client_secret?: boolean;
+        linkedin_default_org_urn?: string;
+        linkedin_callback_url?: string;
+        linkedin_configured?: boolean;
         queue_driver?: string;
         meta_app_id: string;
         effective_meta_app_id: string;
@@ -153,9 +162,12 @@ interface Props {
     accounts: AccountItem[];
     rules: RuleItem[];
     recentPosts: PostItem[];
+    promoPresets?: PromoPreset[];
+    promoThemes?: PromoTheme[];
+    connectedTargets?: ConnectedSocialTarget[];
 }
 
-type TabId = 'overview' | 'accounts' | 'rules' | 'posts' | 'cron';
+type TabId = 'overview' | 'promo' | 'accounts' | 'rules' | 'posts' | 'cron';
 
 function getCsrfToken(): string {
     return (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
@@ -173,8 +185,18 @@ export default function AdminSocialAutomation({
     accounts = [],
     rules = [],
     recentPosts = [],
+    promoPresets = [],
+    promoThemes = [],
+    connectedTargets = [],
 }: Props) {
-    const [activeTab, setActiveTab] = useState<TabId>('overview');
+    const [activeTab, setActiveTab] = useState<TabId>(() => {
+        if (typeof window === 'undefined') return 'overview';
+        const param = new URLSearchParams(window.location.search).get('tab');
+        if (param === 'promo' || param === 'accounts' || param === 'rules' || param === 'posts' || param === 'cron') {
+            return param;
+        }
+        return 'overview';
+    });
     const [copiedKey, setCopiedKey] = useState<string | null>(null);
     const [runningCron, setRunningCron] = useState<string | null>(null);
     const [testingMeta, setTestingMeta] = useState(false);
@@ -201,6 +223,10 @@ export default function AdminSocialAutomation({
         youtube_client_id: settings.youtube_client_id || '',
         youtube_client_secret: '',
         youtube_default_privacy: settings.youtube_default_privacy || 'public',
+        linkedin_autopost_enabled: settings.linkedin_autopost_enabled !== false,
+        linkedin_client_id: settings.linkedin_client_id || '',
+        linkedin_client_secret: '',
+        linkedin_default_org_urn: settings.linkedin_default_org_urn || '',
         meta_app_id: settings.meta_app_id || '',
         meta_app_secret: '',
         meta_graph_version: settings.meta_graph_version || 'v21.0',
@@ -220,7 +246,10 @@ export default function AdminSocialAutomation({
         e.preventDefault();
         form.post('/admin/social-automation/settings', {
             preserveScroll: true,
-            onSuccess: () => form.setData('meta_app_secret', ''),
+            onSuccess: () => {
+                form.setData('meta_app_secret', '');
+                form.setData('linkedin_client_secret', '');
+            },
         });
     };
 
@@ -309,7 +338,8 @@ export default function AdminSocialAutomation({
               : 'bg-rose-50 border-rose-200 text-rose-800';
 
     const tabs: { id: TabId; label: string; icon: any; badge?: number }[] = [
-        { id: 'overview', label: 'ওভারভিউ ও Meta OAuth', icon: Share2 },
+        { id: 'overview', label: 'ওভারভিউ ও OAuth', icon: Share2 },
+        { id: 'promo', label: 'প্রমো পোস্ট স্টুডিও', icon: Sparkles },
         { id: 'accounts', label: 'যুক্ত পেজসমূহ', icon: ShieldCheck, badge: accounts.length },
         { id: 'rules', label: 'অটো-রুলসমূহ', icon: ListChecks, badge: rules.length },
         { id: 'posts', label: 'পোস্ট কিউ ও লগ', icon: CalendarClock, badge: recentPosts.length },
@@ -658,6 +688,90 @@ export default function AdminSocialAutomation({
                                 </div>
                             </div>
 
+                            {/* LinkedIn OAuth & Organization Publishing */}
+                            <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <h4 className="text-xs font-black text-sky-950">LinkedIn OAuth ও অটো-পাবলিশিং</h4>
+                                    {settings.linkedin_configured ? (
+                                        <a
+                                            href="/admin/social-automation/linkedin/connect"
+                                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-sky-700 hover:bg-sky-800 text-white text-[11px] font-extrabold"
+                                        >
+                                            <ExternalLink className="w-3 h-3" /> LinkedIn কানেক্ট করুন
+                                        </a>
+                                    ) : (
+                                        <a
+                                            href="https://www.linkedin.com/developers/apps"
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-sky-200 text-sky-800 text-[11px] font-bold"
+                                        >
+                                            <ExternalLink className="w-3 h-3" /> LinkedIn Developers
+                                        </a>
+                                    )}
+                                </div>
+
+                                <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-sky-100 font-bold text-slate-800 cursor-pointer">
+                                    <span>LinkedIn অটো-পোস্ট চালু</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={form.data.linkedin_autopost_enabled}
+                                        onChange={(e) => form.setData('linkedin_autopost_enabled', e.target.checked)}
+                                        className="rounded text-sky-700 focus:ring-sky-600"
+                                    />
+                                </label>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <div>
+                                        <label className="block font-extrabold text-slate-700 mb-1">LinkedIn Client ID</label>
+                                        <input
+                                            type="text"
+                                            value={form.data.linkedin_client_id}
+                                            onChange={(e) => form.setData('linkedin_client_id', e.target.value)}
+                                            placeholder={settings.effective_linkedin_client_id || 'Client ID'}
+                                            className="w-full rounded-xl border-slate-200 bg-white text-xs"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-extrabold text-slate-700 mb-1">
+                                            Client Secret {settings.has_linkedin_client_secret && <span className="text-emerald-700">(সংরক্ষিত)</span>}
+                                        </label>
+                                        <input
+                                            type="password"
+                                            value={form.data.linkedin_client_secret}
+                                            onChange={(e) => form.setData('linkedin_client_secret', e.target.value)}
+                                            placeholder={settings.has_linkedin_client_secret ? '••••••••••••' : 'নতুন Secret লিখুন'}
+                                            className="w-full rounded-xl border-slate-200 bg-white text-xs"
+                                        />
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label className="block font-extrabold text-slate-700 mb-1">Company Page URN (ঐচ্ছিক)</label>
+                                    <input
+                                        type="text"
+                                        value={form.data.linkedin_default_org_urn}
+                                        onChange={(e) => form.setData('linkedin_default_org_urn', e.target.value)}
+                                        placeholder="urn:li:organization:12345678 (ফাঁকা থাকলে ব্যক্তিগত প্রোফাইল)"
+                                        className="w-full rounded-xl border-slate-200 bg-white text-xs"
+                                    />
+                                </div>
+
+                                {settings.linkedin_callback_url && (
+                                    <div className="flex items-center justify-between gap-2 bg-white px-3 py-2 rounded-xl border border-sky-100 text-[11px]">
+                                        <code className="truncate text-slate-700">{settings.linkedin_callback_url}</code>
+                                        <button
+                                            type="button"
+                                            onClick={() => copyText('li-cb', settings.linkedin_callback_url || '')}
+                                            className="text-sky-700 font-bold inline-flex items-center gap-1 shrink-0"
+                                        >
+                                            {copiedKey === 'li-cb' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                                            <span>{copiedKey === 'li-cb' ? 'কপি' : 'কপি'}</span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
                             <div className="flex justify-end">
                                 <button
                                     type="submit"
@@ -764,6 +878,17 @@ export default function AdminSocialAutomation({
                 )}
 
                 {/* TAB 2: Connected Accounts */}
+                {/* TAB: Promo Post & Design Studio (FB, YouTube & LinkedIn) */}
+                {activeTab === 'promo' && (
+                    <PromoStudioTab
+                        presets={promoPresets}
+                        themes={promoThemes}
+                        connectedTargets={connectedTargets}
+                        linkedinConfigured={Boolean(settings.linkedin_configured)}
+                        linkedinCallbackUrl={settings.linkedin_callback_url || ''}
+                    />
+                )}
+
                 {activeTab === 'accounts' && (
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4 text-xs">
                         <h3 className="text-sm font-black text-slate-900">যুক্ত ফেসবুক পেজ ও টোকেন হেলথ ({accounts.length})</h3>

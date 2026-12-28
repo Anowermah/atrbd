@@ -79,6 +79,13 @@ class SocialAutomationEngine
                     'message' => $tgRes['ok'] ? 'Telegram চ্যানেলে সফলভাবে প্রকাশিত হয়েছে!' : ('Telegram ত্রুটি: '.($tgRes['error'] ?: 'Unknown error')),
                 ];
             }
+        } elseif ($account->platform === 'linkedin') {
+            if (! (bool) PlatformSetting::get('linkedin_autopost_enabled', true)) {
+                $res = ['ok' => false, 'post_id' => null, 'permalink' => null, 'message' => 'সুপার অ্যাডমিন LinkedIn অটো-পোস্ট সাময়িকভাবে বন্ধ রেখেছেন।'];
+            } else {
+                $localMedia = ! empty($post->media_url) ? $this->meta->resolveLocalStoragePath($post->media_url) : null;
+                $res = app(LinkedInService::class)->publishPost($account, $post->caption, $localMedia);
+            }
         } elseif ($account->platform === 'youtube_channel') {
             if (! (bool) PlatformSetting::get('youtube_autopost_enabled', true)) {
                 $res = ['ok' => false, 'post_id' => null, 'permalink' => null, 'message' => 'সুপার অ্যাডমিন YouTube Shorts অটো-পোস্ট সাময়িকভাবে বন্ধ রেখেছেন।'];
