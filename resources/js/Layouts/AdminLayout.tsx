@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import PwaInstallBanner from '@/Components/PwaInstallBanner';
+
+const AdminCopilotDrawer = lazy(() => import('@/Components/AdminCopilotDrawer'));
 import {
     LayoutDashboard,
     Users,
@@ -540,6 +542,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'ইউজার ও রোল ম্যানেজমেন্ট', keywords: 'users role verify suspend ban', href: '/admin/users', icon: Users },
             ...(isSuperAdmin
                 ? [
+                    { label: 'Super Admin AI Copilot (অ্যাকশন চ্যাট ও অডিট)', keywords: 'copilot ai chat action cache maintenance report কোপাইলট চ্যাট অ্যাকশন', href: '/admin/copilot', icon: Sparkles },
                     { label: 'রোল ও এক্সেস পারমিশন কন্ট্রোল', keywords: 'access control permissions role admin creator matrix', href: '/admin/access-control', icon: KeyRound },
                     { label: 'ফিন্যান্স, আয়-ব্যয় ও ক্রিয়েটর লেভেল হিসাব', keywords: 'finance accounting ledger commission level payout withdraw revenue bkash balance sheet', href: '/admin/finance', icon: Wallet },
                     { label: 'ইমেইল নোটিশ সেন্টার ও SMTP', keywords: 'email mail notice smtp send bulk users', href: '/admin/emails', icon: Mail },
@@ -1390,6 +1393,13 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* Super Admin AI Copilot Drawer (Step 1 — lazy loaded strictly for Super Admins) */}
+            {isSuperAdmin && (
+                <Suspense fallback={null}>
+                    <AdminCopilotDrawer />
+                </Suspense>
             )}
 
             {/* Offline Indicator & Live PWA Update Toast for Admins */}

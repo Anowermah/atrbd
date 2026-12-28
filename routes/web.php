@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminAiVoiceController;
 use App\Http\Controllers\AdminBotController;
 use App\Http\Controllers\AdminCommunityFeedController;
 use App\Http\Controllers\AdminController;
+use App\Http\Controllers\AdminCopilotController;
 use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminGrowthController;
 use App\Http\Controllers\AdminMailController;
@@ -406,6 +407,13 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/ai/logs/export', [AdminAiController::class, 'exportLogs'])->name('admin.ai.logs.export');
     Route::post('/ai/logs/prune', [AdminAiController::class, 'pruneLogs'])->name('admin.ai.logs.prune');
     Route::post('/ai/logs/clear', [AdminAiController::class, 'clearLogs'])->name('admin.ai.logs.clear');
+
+    // Super Admin AI Copilot (Step 1 — Read reports, navigation & confirm-gated cache/maintenance)
+    Route::get('/copilot', [AdminCopilotController::class, 'index'])->name('admin.copilot');
+    Route::post('/copilot/ask', [AdminCopilotController::class, 'ask'])->name('admin.copilot.ask')->middleware('throttle:40,1');
+    Route::post('/copilot/confirm/{id}', [AdminCopilotController::class, 'confirm'])->whereNumber('id')->name('admin.copilot.confirm')->middleware('throttle:30,1');
+    Route::post('/copilot/cancel/{id}', [AdminCopilotController::class, 'cancel'])->whereNumber('id')->name('admin.copilot.cancel')->middleware('throttle:30,1');
+    Route::get('/copilot/history', [AdminCopilotController::class, 'history'])->name('admin.copilot.history');
 
     // Super Admin Growth, Coupons, Referrals, Watermark & 1-Click DB Backup
     Route::get('/growth', [AdminGrowthController::class, 'index'])->name('admin.growth');
