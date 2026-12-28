@@ -108,6 +108,12 @@ class SecuritySeoAuditTest extends TestCase
         $this->assertStringNotContainsString('9999.5', $html);
         $this->assertStringNotContainsString('admin.copilot.ask', $html);
         $this->assertStringNotContainsString('admin.finance.settings', $html);
+        $this->assertStringContainsString('password.request', $html);
+        $this->assertStringContainsString('password.email', $html);
+        $this->assertStringContainsString('password.store', $html);
+        $this->assertStringContainsString('password.confirm', $html);
+        $this->assertStringContainsString('verification.send', $html);
+        $this->assertStringContainsString('profile.update', $html);
         $this->assertArrayNotHasKey('promo_calendar_plan', PlatformSetting::publicKeyMap());
         $this->assertArrayNotHasKey('home_sections_config', PlatformSetting::publicKeyMap());
     }
