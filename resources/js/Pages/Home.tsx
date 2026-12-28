@@ -63,7 +63,7 @@ const FALLBACK_SECTIONS: HomeSectionConfig[] = [
     { key: 'quick_launcher', enabled: true, label_bn: 'কুইক ফিচার লঞ্চার', label_en: 'Quick Feature Launcher', mobile_compact: true, item_limit: 6 },
     { key: 'frames_showroom', enabled: true, label_bn: 'ফটো ফ্রেম শোরুম', label_en: 'Photo Frames Showroom', mobile_compact: true, item_limit: 8 },
     { key: 'feature_ecosystem', enabled: true, label_bn: 'সব ফিচার ইকোসিস্টেম', label_en: 'Platform Feature Ecosystem', mobile_compact: true, item_limit: 4 },
-    { key: 'utility_tools', enabled: true, label_bn: '১৩+ ফ্রি বাংলাদেশি টুলস', label_en: '13+ Free Bangladesh Tools', mobile_compact: true, item_limit: 13 },
+    { key: 'utility_tools', enabled: true, label_bn: '১৪+ ফ্রি বাংলাদেশি টুলস', label_en: '14+ Free Bangladesh Tools', mobile_compact: true, item_limit: 14 },
     { key: 'categories_strip', enabled: true, label_bn: 'ক্যাটাগরি ডিরেক্টরি', label_en: 'Categories Directory', mobile_compact: true, item_limit: 8 },
     { key: 'how_it_works', enabled: true, label_bn: 'কীভাবে কাজ করে (৩ ধাপ)', label_en: 'How It Works (3 Steps)', mobile_compact: true, item_limit: 3 },
     { key: 'community_hub', enabled: true, label_bn: 'কমিউনিটি, ভিডিও ও পোল', label_en: 'Community, Tutorials & Polls', mobile_compact: true, item_limit: 6 },
@@ -317,7 +317,7 @@ export default function Home({
                                                 </span>
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-emerald-100 shadow-2xs">
                                                     <span className="w-2 h-2 rounded-full bg-teal-500" />
-                                                    {language === 'bn' ? '১৩+ ফ্রি টুলস' : '13+ Free Tools'}
+                                                    {language === 'bn' ? '১৪+ ফ্রি টুলস' : '14+ Free Tools'}
                                                 </span>
                                             </div>
                                         </div>

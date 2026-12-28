@@ -33,6 +33,7 @@ import {
     Ruler,
     Scissors,
     Share2,
+    ShieldCheck,
     Sparkles,
     Star,
     Timer,
@@ -127,6 +128,7 @@ export interface HomeLegacyConfig {
 }
 
 const UTILITY_TOOLS = [
+    { href: '/checker', labelBn: 'সাইট চেকার', labelEn: 'Site Checker', icon: ShieldCheck, color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
     { href: '/remove-bg', labelBn: 'BG রিমুভার', labelEn: 'BG Remover', icon: Scissors, color: 'text-purple-600 bg-purple-50 border-purple-100' },
     { href: '/namaz-time', labelBn: 'নামাজের সময়', labelEn: 'Prayer Times', icon: Clock, color: 'text-emerald-700 bg-emerald-50 border-emerald-100' },
     { href: '/ramadan', labelBn: 'সেহরি ও ইফতার', labelEn: 'Ramadan', icon: Moon, color: 'text-violet-600 bg-violet-50 border-violet-100' },
@@ -196,7 +198,7 @@ export function QuickLauncherSection({
         { href: '/daily-card', titleBn: 'ডেইলি কার্ড', titleEn: 'Daily Card', descBn: '৬৪ জেলার রেডি কার্ড', descEn: '64-District Ready', icon: Calendar, tone: 'bg-sky-50 text-sky-700 border-sky-200/80' },
         { href: '/ai-studio', titleBn: 'AI স্টুডিও', titleEn: 'AI Studio', descBn: 'স্মার্ট ডিজাইন ও টেক্সট', descEn: 'Smart Design AI', icon: Wand2, tone: 'bg-violet-50 text-violet-700 border-violet-200/80' },
         { href: '/remove-bg', titleBn: 'BG রিমুভার', titleEn: 'BG Remover', descBn: '১ ক্লিকে ব্যাকগ্রাউন্ড বাদ', descEn: '1-Click Cutout', icon: Scissors, tone: 'bg-amber-50 text-amber-700 border-amber-200/80' },
-        { href: '/tools', titleBn: '১৩+ ফ্রি টুলস', titleEn: '13+ Free Tools', descBn: 'নামাজ, জমি, GPA, যাকাত', descEn: 'BD Utility Suite', icon: Calculator, tone: 'bg-teal-50 text-teal-700 border-teal-200/80' },
+        { href: '/tools', titleBn: '১৪+ ফ্রি টুলস', titleEn: '14+ Free Tools', descBn: 'সাইট চেকার, নামাজ, জমি, GPA', descEn: 'Site Checker & BD Tools', icon: Calculator, tone: 'bg-teal-50 text-teal-700 border-teal-200/80' },
     ].slice(0, Math.max(3, Math.min(6, section.item_limit || 6)));
 
     const quickPills = [
@@ -622,6 +624,7 @@ export function FeatureEcosystemSection({
                 { href: '/news-card', labelBn: 'কার্ড মেকার', labelEn: 'Maker' },
                 { href: '/news-card/video', labelBn: 'রিলস', labelEn: 'Reels' },
                 { href: '/news-card/auto-news', labelBn: 'অটো-নিউজ', labelEn: 'Auto-News' },
+                { href: '/checker', labelBn: 'সাইট চেকার', labelEn: 'Site Checker' },
             ],
         },
         {
@@ -752,7 +755,7 @@ export function UtilityToolsStripSection({
     template: HomeLayoutTemplate;
     language: string;
 }) {
-    const tools = UTILITY_TOOLS.slice(0, Math.max(4, Math.min(13, section.item_limit || 13)));
+    const tools = UTILITY_TOOLS.slice(0, Math.max(4, Math.min(14, section.item_limit || 14)));
     const compact = section.mobile_compact && template !== 'feature_hub';
 
     return (
@@ -760,7 +763,7 @@ export function UtilityToolsStripSection({
             <div className="flex items-center justify-between gap-2 mb-3.5">
                 <div>
                     <h2 className="text-lg sm:text-xl font-black text-slate-900">
-                        {sectionHeading(section, language, '১৩+ ফ্রি বাংলাদেশি টুলস', '13+ Free Bangladesh Tools')}
+                        {sectionHeading(section, language, '১৪+ ফ্রি বাংলাদেশি টুলস', '14+ Free Bangladesh Tools')}
                     </h2>
                     <p className="text-[11px] text-slate-500 mt-0.5">
                         {language === 'bn' ? 'একদম ফ্রি — কোনো রেজিস্ট্রেশন ছাড়াই দৈনন্দিন দরকারি হিসাব ও সময়সূচি' : 'Free everyday calculators, prayer schedules, calendar & guides'}

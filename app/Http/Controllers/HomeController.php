@@ -297,7 +297,7 @@ class HomeController extends Controller
                 'resourcesCount' => $resourcesCount,
                 'creatorsCount' => $creatorsCount,
                 'pollsCount' => $pollsCount,
-                'toolsCount' => 13,
+                'toolsCount' => 14,
             ],
             'stats' => [
                 'totalSupporters' => $totalSupporters,

@@ -3,10 +3,11 @@ import { Head, Link } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import {
     Calculator, Banknote, Ruler, GraduationCap, HeartHandshake,
-    Clock, Moon, Calendar, Flag, Timer, MapPin, BookOpen, Scissors, Search
+    Clock, Moon, Calendar, Flag, Timer, MapPin, BookOpen, Scissors, Search, ShieldCheck
 } from 'lucide-react';
 
 const TOOL_CARDS = [
+    { href: '/checker', title: 'ফ্রি নিউজ সাইট চেকার ও অডিট রিপোর্ট', desc: 'যেকোনো নিউজ সাইটের SEO, গতি, SSL ও নিরাপত্তা অডিট', icon: ShieldCheck, color: 'text-emerald-700 bg-emerald-50' },
     { href: '/remove-bg', title: 'AI ব্যাকগ্রাউন্ড রিমুভার', desc: '১ ক্লিকে ছবির ব্যাকগ্রাউন্ড সরান', icon: Scissors, color: 'text-purple-600 bg-purple-50' },
     { href: '/tools/age-calculator', title: 'বয়স ক্যালকুলেটর', desc: 'সঠিক বছর, মাস, দিন ও পরবর্তী জন্মদিন', icon: Calculator, color: 'text-blue-600 bg-blue-50' },
     { href: '/tools/taka-in-words', title: 'টাকা কথায় (বাংলা ও ইংরেজি)', desc: 'যেকোনো অঙ্ক বাংলা ও ইংরেজি কথায় রূপান্তর', icon: Banknote, color: 'text-emerald-600 bg-emerald-50' },
@@ -43,7 +44,7 @@ export default function ToolsDirectory() {
                 <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-xs flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">বাংলাদেশি ফ্রি ইউটিলিটি টুলস</h1>
-                        <p className="text-sm text-slate-500 mt-1">দৈনন্দিন হিসাব-নিকাশ, নামাজ-রমজান সময়সূচি, ক্যালেন্ডার ও শিক্ষামূলক ১২+ ফ্রি টুল।</p>
+                        <p className="text-sm text-slate-500 mt-1">দৈনন্দিন হিসাব-নিকাশ, নিউজ সাইট চেকার, নামাজ-রমজান সময়সূচি, ক্যালেন্ডার ও শিক্ষামূলক ১৪টি ফ্রি টুল।</p>
                     </div>
                     <div className="relative">
                         <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

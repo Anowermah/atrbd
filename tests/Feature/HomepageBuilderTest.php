@@ -39,7 +39,7 @@ class HomepageBuilderTest extends TestCase
             ->where('homeSections.0.key', 'hero_search')
             ->where('homeSections.1.key', 'quick_launcher')
             ->has('activePolls', 1)
-            ->where('ecosystemStats.toolsCount', 13)
+            ->where('ecosystemStats.toolsCount', 14)
             ->where('ecosystemStats.pollsCount', 1)
         );
     }
