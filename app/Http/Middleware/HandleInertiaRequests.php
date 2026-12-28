@@ -197,10 +197,11 @@ class HandleInertiaRequests extends Middleware
             'active_campaigns_pool' => function () {
                 try {
                     return Cache::remember(
-                        'active_campaigns_pool',
+                        'active_campaigns_pool_v2',
                         300,
                         fn () => Campaign::where('status', 'published')
-                            ->select('id', 'title', 'title_bn', 'slug', 'frame_url', 'thumbnail_url', 'category_id', 'supporters_count', 'tags')
+                            ->where('visibility', 'public')
+                            ->select('id', 'title', 'title_bn', 'slug', 'frame_url', 'thumbnail_url', 'category_id', 'supporters_count', 'tags', 'slots_config')
                             ->with(['category:id,name,name_bn,slug'])
                             ->orderByDesc('supporters_count')
                             ->take(8)

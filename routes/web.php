@@ -61,6 +61,7 @@ Route::post('/api/ai/caption', [AiStudioController::class, 'generateCaption'])->
 Route::post('/api/ai/headline', [AiStudioController::class, 'generateHeadline'])->name('api.ai.headline')->middleware('throttle:30,1');
 Route::post('/api/ai/poster', [AiStudioController::class, 'generatePoster'])->name('api.ai.poster')->middleware('throttle:30,1');
 Route::post('/api/ai/backdrop', [AiStudioController::class, 'generateBackdrop'])->name('api.ai.backdrop')->middleware('throttle:20,1');
+Route::post('/api/ai/feedback', [AiStudioController::class, 'submitFeedback'])->name('api.ai.feedback')->middleware('throttle:60,1');
 Route::post('/api/ai/campaign-copilot', [AiStudioController::class, 'campaignCopilot'])->name('api.ai.campaign-copilot')->middleware(['auth', 'throttle:25,1']);
 
 // Standalone AI Background Remover Tool & Studio

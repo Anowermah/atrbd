@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AiChatLog;
 use App\Models\Campaign;
 use App\Models\Category;
 use App\Models\DesignResource;
@@ -148,23 +149,39 @@ class AiStudioController extends Controller
         $lower = mb_strtolower($message);
         $actions = [];
 
+        if (preg_match('/(ভয়েস|ভয়েস|voice|অডিও|audio|tts|নারেশন|রেকর্ড|কণ্ঠ)/u', $lower)) {
+            $actions[] = ['label' => 'বাংলা AI ভয়েস স্টুডিও', 'desc' => 'যেকোনো বাংলা লেখা থেকে MP3 ভয়েস বানান', 'href' => '/ai-voice'];
+        }
+        if (preg_match('/(ভিডিও|video|রিল|reel|shorts|শর্টস)/u', $lower)) {
+            $actions[] = ['label' => 'নিউজ ভিডিও রিল মেকার', 'desc' => 'নিউজ ও পোস্ট থেকে ভিডিও রিল তৈরি করুন', 'href' => '/news-card/video'];
+        }
         if (preg_match('/(নিউজ|কার্ড|news|card|হেডলাইন|headline|অটো পোস্ট|autopost)/u', $lower)) {
             $actions[] = ['label' => 'নিউজ কার্ড মেকার', 'desc' => '১ ক্লিকে প্রফেশনাল নিউজ ফটো কার্ড বানান', 'href' => '/news-card/maker'];
         }
         if (preg_match('/(ব্যাকগ্রাউন্ড|background|bg|রিমুভ|remove|কাট)/u', $lower)) {
-            $actions[] = ['label' => 'AI ব্যাকগ্রাউন্ড রিমুভার', 'desc' => 'যেকোনো ছবির ব্যাকগ্রাউন্ড ১ ক্লিকে মুছুন', 'href' => '/tools/bg-remover'];
+            $actions[] = ['label' => 'AI ব্যাকগ্রাউন্ড রিমুভার', 'desc' => 'যেকোনো ছবির ব্যাকগ্রাউন্ড ১ ক্লিকে মুছুন', 'href' => '/remove-bg'];
         }
-        if (preg_match('/(প্যাকেজ|দাম|প্রাইসিং|price|pricing|pro|প্রো|বিকাশ|bkash|সাবস্ক্রিপশন|পেমেন্ট|ক্রেডিট|credit)/u', $lower)) {
-            $actions[] = ['label' => 'প্রাইসিং ও প্যাকেজ', 'desc' => 'সাশ্রয়ী প্রো প্ল্যান ও বিকাশ পেমেন্ট দেখুন', 'href' => '/pricing'];
+        if (preg_match('/(চেকার|checker|অডিট|audit|ওয়েবসাইট|ওয়েবসাইট|এসইও|seo|স্ক্যান|scan|স্পিড|speed)/u', $lower)) {
+            $actions[] = ['label' => 'নিউজ সাইট চেকার', 'desc' => 'ফ্রি ওয়েবসাইট SEO ও স্পিড অডিট রিপোর্ট', 'href' => '/checker'];
+        }
+        if (preg_match('/(ডেইলি|daily|নামাজ|namaz|রামাদান|ramadan|রমজান|ক্যালেন্ডার|calendar|ছুটি|holiday|জেলা|district|আবহাওয়া|weather)/u', $lower)) {
+            $actions[] = ['label' => '৬৪ জেলার ডেইলি কার্ড', 'desc' => 'প্রতিদিনের নামাজ, তারিখ ও আবহাওয়া কার্ড', 'href' => '/daily-card'];
+            $actions[] = ['label' => '১৪+ ইউটিলিটি টুলস', 'desc' => 'নামাজ, ক্যালেন্ডার, ছুটির তালিকা ও আরও টুলস', 'href' => '/tools'];
+        }
+        if (preg_match('/(বট|bot|টেলিগ্রাম|telegram|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ|whatsapp)/u', $lower)) {
+            $actions[] = ['label' => 'ফটোকার্ড বট স্টুডিও', 'desc' => 'টেলিগ্রাম ও হোয়াটসঅ্যাপ থেকে সরাসরি কার্ড বানান', 'href' => '/bots'];
+        }
+        if (preg_match('/(প্যাকেজ|দাম|প্রাইসিং|price|pricing|pro|প্রো|বিকাশ|bkash|সাবস্ক্রিপশন|পেমেন্ট|payment|ক্রেডিট|credit)/u', $lower)) {
+            $actions[] = ['label' => 'প্রাইসিং ও বিকাশ পেমেন্ট', 'desc' => 'সাশ্রয়ী প্রো প্ল্যান ও বিকাশ পেমেন্ট দেখুন', 'href' => '/pricing'];
         }
         if (preg_match('/(রিসোর্স|psd|vector|ai|svg|ফাইল|ডিজাইন ফাইল|resource)/u', $lower)) {
             $actions[] = ['label' => 'ডিজাইন রিসোর্স স্টোর', 'desc' => 'PSD, AI, PNG ও রেডি ডিজাইন ফাইল ডাউনলোড', 'href' => '/design-resources'];
         }
-        if (preg_match('/(ইনকাম|বিক্রি|ক্রিয়েটর|creator|টাকা|উইথড্র|kyc|আপলোড)/u', $lower)) {
+        if (preg_match('/(ইনকাম|বিক্রি|ক্রিয়েটর|ক্রিয়েটর|creator|টাকা|উইথড্র|kyc|আপলোড)/u', $lower)) {
             $actions[] = ['label' => 'ক্রিয়েটর স্টুডিও', 'desc' => 'ডিজাইন আপলোড করে আয় ও উত্তোলন করুন', 'href' => '/creator/studio'];
         }
 
-        return array_slice($actions, 0, 3);
+        return array_slice($actions, 0, 4);
     }
 
     /**
@@ -216,13 +233,14 @@ class AiStudioController extends Controller
 
                 if (! empty($aiResult['ok']) && ! empty($aiResult['text'])) {
                     $updatedQuota = $this->usageService->consumeQuota($request);
-                    $this->usageService->logUsage('chat', $message, (string) $aiResult['text'], $aiResult, $request, 'chat', count($campaigns));
+                    $logId = $this->usageService->logUsage('chat', $message, (string) $aiResult['text'], $aiResult, $request, 'chat', count($campaigns));
 
                     return response()->json([
                         'success' => true,
                         'reply' => $aiResult['text'],
                         'engine' => $aiResult['provider'],
                         'cached' => (bool) ($aiResult['cached'] ?? false),
+                        'log_id' => $logId,
                         'campaigns' => $campaigns,
                         'resources' => $resources,
                         'actions' => $actions,
@@ -237,7 +255,7 @@ class AiStudioController extends Controller
 
             $localReply = $this->generateLocalResponse($message, $campaigns, $resources, $actions, $isBengali);
             $updatedQuota = $this->usageService->consumeQuota($request);
-            $this->usageService->logUsage(
+            $logId = $this->usageService->logUsage(
                 mode: 'chat',
                 prompt: $message,
                 reply: $localReply,
@@ -251,6 +269,7 @@ class AiStudioController extends Controller
                 'success' => true,
                 'reply' => $localReply,
                 'engine' => 'local',
+                'log_id' => $logId,
                 'campaigns' => $campaigns,
                 'resources' => $resources,
                 'actions' => $actions,
@@ -358,11 +377,12 @@ class AiStudioController extends Controller
             }
 
             $updatedQuota = $this->usageService->consumeQuota($request);
-            $this->usageService->logUsage('chat', $message, (string) ($finalResult['text'] ?? ''), $finalResult, $request, 'chat', count($campaigns));
+            $logId = $this->usageService->logUsage('chat', $message, (string) ($finalResult['text'] ?? ''), $finalResult, $request, 'chat', count($campaigns));
 
             $emit('done', [
                 'engine' => $finalResult['provider'],
                 'model' => $finalResult['model'],
+                'log_id' => $logId,
                 'remaining_today' => $updatedQuota['total_remaining'],
             ]);
         }, 200, [
@@ -795,6 +815,38 @@ class AiStudioController extends Controller
     }
 
     /**
+     * Save user thumbs up/down feedback on an AI chat response (/api/ai/feedback).
+     */
+    public function submitFeedback(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'log_id' => ['required', 'integer', 'min:1'],
+            'feedback' => ['required', 'in:up,down'],
+        ]);
+
+        if (! Schema::hasTable('ai_chat_logs') || ! Schema::hasColumn('ai_chat_logs', 'feedback')) {
+            return response()->json(['success' => true, 'saved' => false]);
+        }
+
+        $query = AiChatLog::whereKey((int) $validated['log_id']);
+        if (Auth::check()) {
+            $query->where(function ($q): void {
+                $q->where('user_id', Auth::id())->orWhereNull('user_id');
+            });
+        } else {
+            $query->whereNull('user_id')->where('ip_address', $request->ip());
+        }
+
+        $updated = $query->update(['feedback' => $validated['feedback']]);
+
+        return response()->json([
+            'success' => $updated > 0,
+            'saved' => $updated > 0,
+            'feedback' => $validated['feedback'],
+        ]);
+    }
+
+    /**
      * Prepare system prompt (with dynamic DB RAG context) & conversation turns.
      *
      * @param  array<int, array<string, mixed>>  $history
@@ -980,6 +1032,12 @@ class AiStudioController extends Controller
         }
 
         if (! empty($actions)) {
+            if (preg_match('/(পেমেন্ট|বিকাশ|bkash|payment|প্রাইসিং|দাম|pro|প্রো)/u', $lower)) {
+                return $isBengali
+                    ? 'আপনি বিকাশ (bKash) দিয়ে সহজেই প্রো প্যাকেজ বা AI ক্রেডিট প্যাক কিনতে পারবেন! নিচের লিংকে ক্লিক করে প্ল্যানগুলো দেখুন:'
+                    : 'You can easily subscribe to a PRO plan or buy AI credits using bKash! Check out the plans below:';
+            }
+
             return $isBengali
                 ? 'আপনার প্রয়োজন অনুযায়ী সেরা টুল ও অপশনগুলো নিচে দিয়ে দিলাম—সরাসরি ক্লিক করে শুরু করুন:'
                 : 'Here are the best tools and pages matching your request — click below to get started:';

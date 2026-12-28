@@ -103,7 +103,16 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
         ? (aiSettings.welcome_bn || 'স্বাগতম! আপনি কী ধরণের ফ্রেম, নিউজ কার্ড, ক্যাপশন বা ডিজাইন রিসোর্স খুঁজছেন? আমাকে জানান!')
         : (aiSettings.welcome_en || 'Welcome! What frame, news card, caption, or design resource are you looking for?');
 
-    const [studioTab, setStudioTab] = useState<'chat' | 'poster' | 'caption' | 'headline'>('chat');
+    const resolveInitialTab = (): 'chat' | 'poster' | 'caption' | 'headline' => {
+        if (typeof window === 'undefined') return 'chat';
+        const raw = new URLSearchParams(window.location.search).get('tab');
+        if (raw === 'poster') return 'poster';
+        if (raw === 'caption' && aiSettings.caption_enabled !== false) return 'caption';
+        if (raw === 'headline' && aiSettings.headline_enabled !== false) return 'headline';
+        return 'chat';
+    };
+
+    const [studioTab, setStudioTab] = useState<'chat' | 'poster' | 'caption' | 'headline'>(resolveInitialTab);
     const [remainingToday, setRemainingToday] = useState<number>(aiSettings.remaining_today ?? 30);
 
     // Tab 4: AI Bangla Poster & Quote Card Maker
@@ -131,8 +140,7 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
     ]);
     const [inputValue, setInputValue] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [userPhotoFile, setUserPhotoFile] = useState<File | null>(null);
-    const [userPhotoPreview, setUserPhotoPreview] = useState<string>('');
+    const [photosByMsgId, setPhotosByMsgId] = useState<Record<string, { file: File; url: string }>>({});
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
     // Tab 2: Caption & Poster Copy Generator
@@ -338,8 +346,6 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
     };
 
     const handleSelectCampaign = (campaign: any) => {
-        setUserPhotoFile(null);
-        setUserPhotoPreview('');
         const title = language === 'bn' && campaign.title_bn ? campaign.title_bn : campaign.title;
         setMessages((prev) => [
             ...prev,
@@ -352,6 +358,14 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                 selectedCampaign: campaign,
             },
         ]);
+    };
+
+    const handlePhotoForMessage = (msgId: string, file: File) => {
+        setPhotosByMsgId((prev) => {
+            const existing = prev[msgId];
+            if (existing?.url) URL.revokeObjectURL(existing.url);
+            return { ...prev, [msgId]: { file, url: URL.createObjectURL(file) } };
+        });
     };
 
     const handleGenerateCaptions = async (e: React.FormEvent) => {
@@ -823,12 +837,9 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                                             <div className="w-full max-w-xl bg-white rounded-2xl border border-emerald-200 p-3 shadow-sm">
                                                 <AiFrameMiniStudio
                                                     campaign={msg.selectedCampaign}
-                                                    userPhotoFile={userPhotoFile}
-                                                    userPhotoUrl={userPhotoPreview}
-                                                    onPhotoChange={(file: File) => {
-                                                        setUserPhotoFile(file);
-                                                        setUserPhotoPreview(URL.createObjectURL(file));
-                                                    }}
+                                                    userPhotoFile={photosByMsgId[msg.id]?.file || null}
+                                                    userPhotoUrl={photosByMsgId[msg.id]?.url || ''}
+                                                    onPhotoChange={(file: File) => handlePhotoForMessage(msg.id, file)}
                                                     language={language}
                                                 />
                                             </div>

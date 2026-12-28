@@ -43,6 +43,7 @@ interface AiLogItem {
     estimated_cost_usd?: number;
     latency_ms?: number;
     error_message?: string | null;
+    feedback?: 'up' | 'down' | null;
     matched_count: number;
     ip_address?: string;
     user?: { name: string; email: string } | null;
@@ -64,7 +65,10 @@ interface AiCenterProps {
         avgLatencyMs?: number;
         fallbackCount?: number;
         failedCount?: number;
+        positiveFeedback?: number;
+        negativeFeedback?: number;
     };
+    missingDemand?: { prompt: string; hits: number; last_seen: string }[];
     providerBreakdown?: { engine: string; count: number; tokens: number; cost: number }[];
     logs: AiLogItem[];
     logPagination?: {
@@ -253,6 +257,7 @@ const PROVIDER_CARDS: {
 export default function AiCenter({
     isSuperAdmin,
     stats,
+    missingDemand = [],
     providerBreakdown = [],
     logs = [],
     logPagination = null,
@@ -1087,10 +1092,60 @@ export default function AiCenter({
                                 <div key={card.label} className="bg-white rounded-[20px] border border-emerald-100 shadow-card p-4">
                                     <div className="text-[11px] font-bold text-slate-500">{card.label}</div>
                                     <div className="text-2xl font-black text-slate-900 mt-1">{card.val}</div>
-                                    <div className="text-[10px] font-semibold text-brand-700 mt-0.5">{card.sub}</div>
+                                    <div className="text-[11px] font-semibold text-brand-700 mt-0.5">{card.sub}</div>
                                 </div>
                             ))}
                         </div>
+
+                        {((stats.positiveFeedback || 0) > 0 || (stats.negativeFeedback || 0) > 0) && (
+                            <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-4 flex flex-wrap items-center gap-3 text-xs">
+                                <span className="font-black text-slate-800">ইউজার ফিডব্যাক:</span>
+                                <span className="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 font-bold text-emerald-800">
+                                    👍 সহায়ক: {stats.positiveFeedback || 0}
+                                </span>
+                                <span className="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 font-bold text-rose-700">
+                                    👎 উন্নতি প্রয়োজন: {stats.negativeFeedback || 0}
+                                </span>
+                            </div>
+                        )}
+
+                        {missingDemand.length > 0 && (
+                            <div className="bg-white rounded-[24px] border border-amber-200 shadow-card p-5 space-y-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                            <Search className="w-4 h-4 text-amber-600" />
+                                            মিসিং ডিমান্ড (যেসব ফ্রেম খুঁজে পাওয়া যায়নি)
+                                        </h3>
+                                        <p className="text-[11px] text-slate-500 mt-0.5">
+                                            ইউজাররা যেসব বিষয় চ্যাটে চেয়েও কোনো ফ্রেম পাননি — এগুলো দেখে নতুন ট্রেন্ডিং ফ্রেম তৈরি করুন।
+                                        </p>
+                                    </div>
+                                    <Link
+                                        href="/campaigns/create"
+                                        className="px-3.5 py-1.5 rounded-full emerald-gradient text-white text-xs font-extrabold"
+                                    >
+                                        + নতুন ফ্রেম তৈরি করুন
+                                    </Link>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                    {missingDemand.map((item, idx) => (
+                                        <div
+                                            key={`${item.prompt}-${idx}`}
+                                            className="p-3 rounded-2xl bg-amber-50/50 border border-amber-100 flex items-center justify-between gap-2 text-xs"
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="font-bold text-slate-900 truncate">{item.prompt}</div>
+                                                <div className="text-[11px] text-slate-500">{item.last_seen}</div>
+                                            </div>
+                                            <span className="px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-900 text-[11px] font-black shrink-0">
+                                                {item.hits} বার
+                                            </span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
 
                         {providerBreakdown.length > 0 && (
                             <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card p-4 flex flex-wrap items-center gap-2 text-xs">
@@ -1233,6 +1288,12 @@ export default function AiCenter({
                                                     <span className="text-[11px] font-bold text-slate-700">
                                                         {l.user ? l.user.name : `গেস্ট (${l.ip_address || '-'})`}
                                                     </span>
+                                                    {l.feedback === 'up' && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[11px] font-bold">👍</span>
+                                                    )}
+                                                    {l.feedback === 'down' && (
+                                                        <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[11px] font-bold">👎</span>
+                                                    )}
                                                 </div>
                                                 <span className="text-[10px] text-slate-400">{l.created_at}</span>
                                             </div>

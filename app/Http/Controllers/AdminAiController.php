@@ -11,6 +11,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -77,6 +78,7 @@ class AdminAiController extends Controller implements HasMiddleware
 
         $hasLogs = Schema::hasTable('ai_chat_logs');
         $hasMetrics = $hasLogs && Schema::hasColumn('ai_chat_logs', 'latency_ms');
+        $hasFeedback = $hasLogs && Schema::hasColumn('ai_chat_logs', 'feedback');
         $today = now('Asia/Dhaka')->startOfDay()->utc();
 
         $stats = [
@@ -92,7 +94,29 @@ class AdminAiController extends Controller implements HasMiddleware
             'avgLatencyMs' => $hasMetrics ? (int) round((float) AiChatLog::where('latency_ms', '>', 0)->avg('latency_ms')) : 0,
             'fallbackCount' => $hasMetrics ? AiChatLog::where('fallback_used', true)->count() : 0,
             'failedCount' => $hasMetrics ? AiChatLog::where('status', 'failed')->count() : 0,
+            'positiveFeedback' => $hasFeedback ? AiChatLog::where('feedback', 'up')->count() : 0,
+            'negativeFeedback' => $hasFeedback ? AiChatLog::where('feedback', 'down')->count() : 0,
         ];
+
+        $missingDemand = [];
+        if ($hasLogs) {
+            $missingDemand = AiChatLog::query()
+                ->where('mode', 'chat')
+                ->where('matched_count', 0)
+                ->where('prompt', '!=', '')
+                ->selectRaw('prompt, COUNT(*) as hits, MAX(created_at) as last_seen')
+                ->groupBy('prompt')
+                ->orderByDesc('hits')
+                ->orderByDesc('last_seen')
+                ->limit(15)
+                ->get()
+                ->map(fn ($row): array => [
+                    'prompt' => (string) $row->prompt,
+                    'hits' => (int) $row->hits,
+                    'last_seen' => $row->last_seen ? Carbon::parse($row->last_seen)->setTimezone('Asia/Dhaka')->format('d M, h:i A') : '',
+                ])
+                ->all();
+        }
 
         $providerBreakdown = [];
         if ($hasLogs) {
@@ -151,6 +175,7 @@ class AdminAiController extends Controller implements HasMiddleware
                 'estimated_cost_usd' => (float) ($l->estimated_cost_usd ?? 0),
                 'latency_ms' => (int) ($l->latency_ms ?? 0),
                 'error_message' => $l->error_message,
+                'feedback' => $hasFeedback ? $l->feedback : null,
                 'matched_count' => $l->matched_count,
                 'ip_address' => $l->ip_address,
                 'user' => $l->user ? ['name' => $l->user->name, 'email' => $l->user->email] : null,
@@ -164,6 +189,7 @@ class AdminAiController extends Controller implements HasMiddleware
         return Inertia::render('Admin/AiCenter', [
             'isSuperAdmin' => (bool) Auth::user()?->isSuperAdmin(),
             'stats' => $stats,
+            'missingDemand' => $missingDemand,
             'providerBreakdown' => $providerBreakdown,
             'logs' => $logs,
             'logPagination' => $logsPaginator ? [

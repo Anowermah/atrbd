@@ -202,7 +202,7 @@ class AiUsageService
                     }
                 }
 
-                $lines[] = 'Key URLs: /explore (All Frames), /ai-studio (AI Studio), /remove-bg (BG Remover), /news-card/maker (News Card), /news-card/video (Video Reel), /design-resources (PSD/AI Files), /pricing (Plans), /news-card/buy-pack?kind=ai (AI Credit Packs), /creator/studio (Creator Studio)';
+                $lines[] = 'Key URLs: /explore (All Frames), /ai-studio (AI Studio), /ai-voice (Bangla AI Voice Studio), /remove-bg (BG Remover), /news-card/maker (News Card), /news-card/video (Video Reel), /daily-card (64-District Daily Card), /checker (News Site Checker), /bots (Telegram & WhatsApp Bots), /tools (14+ Utility Tools), /design-resources (PSD/AI Files), /pricing (Plans & bKash), /news-card/buy-pack?kind=ai (AI Credit Packs), /creator/studio (Creator Studio)';
             } catch (\Throwable) {
             }
 
@@ -241,10 +241,10 @@ class AiUsageService
         ?Request $request = null,
         string $task = 'default',
         int $matchedCount = 0,
-    ): void {
+    ): ?int {
         try {
             if (! Schema::hasTable('ai_chat_logs')) {
-                return;
+                return null;
             }
 
             $status = ! empty($result['ok'])
@@ -274,8 +274,11 @@ class AiUsageService
                 $payload['error_message'] = ! empty($result['error']) ? mb_strimwidth((string) $result['error'], 0, 400, '...') : null;
             }
 
-            AiChatLog::create($payload);
+            $entry = AiChatLog::create($payload);
+
+            return $entry->id;
         } catch (\Throwable) {
+            return null;
         }
     }
 

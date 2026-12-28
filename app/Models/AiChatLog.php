@@ -25,6 +25,7 @@ class AiChatLog extends Model
         'estimated_cost_usd',
         'latency_ms',
         'error_message',
+        'feedback',
     ];
 
     protected function casts(): array

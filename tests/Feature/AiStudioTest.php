@@ -67,13 +67,13 @@ class AiStudioTest extends TestCase
         ]);
 
         $response = $this->postJson('/api/ai/chat', [
-            'message' => 'জন্মদিনের শুভেচ্ছা ফ্রেম'
+            'message' => 'জন্মদিনের শুভেচ্ছা ফ্রেম',
         ]);
 
         $response->assertStatus(200)
             ->assertJsonPath('success', true)
             ->assertJsonStructure(['success', 'reply', 'campaigns']);
-            
+
         $this->assertNotEmpty($response->json('reply'));
         $this->assertNotEmpty($response->json('campaigns'));
     }
@@ -81,7 +81,7 @@ class AiStudioTest extends TestCase
     public function test_ai_chat_resilience_when_query_has_no_exact_match(): void
     {
         $response = $this->postJson('/api/ai/chat', [
-            'message' => 'অজানা কোনো ফ্রেমের অনুরোধ'
+            'message' => 'অজানা কোনো ফ্রেমের অনুরোধ',
         ]);
 
         $response->assertStatus(200)
@@ -92,10 +92,71 @@ class AiStudioTest extends TestCase
     public function test_ai_chat_validates_empty_message(): void
     {
         $response = $this->postJson('/api/ai/chat', [
-            'message' => ''
+            'message' => '',
         ]);
 
         $response->assertStatus(422)
             ->assertJsonPath('success', false);
+    }
+
+    public function test_public_key_map_hides_internal_ai_prompts_and_test_messages(): void
+    {
+        PlatformSetting::set('ai_system_prompt', 'SECRET SYSTEM PROMPT', 'string');
+        PlatformSetting::set('ai_knowledge_base', 'INTERNAL KNOWLEDGE', 'string');
+        PlatformSetting::set('ai_last_test_message', 'INTERNAL DIAGNOSTIC', 'string');
+
+        $public = PlatformSetting::publicKeyMap();
+
+        $this->assertArrayNotHasKey('ai_system_prompt', $public);
+        $this->assertArrayNotHasKey('ai_knowledge_base', $public);
+        $this->assertArrayNotHasKey('ai_last_test_message', $public);
+    }
+
+    public function test_ai_endpoints_enforce_require_login_ai_studio_guard(): void
+    {
+        PlatformSetting::set('require_login_ai_studio', true, 'boolean');
+
+        $this->postJson('/api/ai/chat', ['message' => 'ঈদ ফ্রেম'])
+            ->assertStatus(401)
+            ->assertJsonPath('requires_login', true);
+
+        $this->postJson('/api/ai/chat/stream', ['message' => 'ঈদ ফ্রেম'])
+            ->assertStatus(401)
+            ->assertJsonPath('requires_login', true);
+
+        $this->postJson('/api/ai/caption', ['occasion' => 'ঈদ'])
+            ->assertStatus(401)
+            ->assertJsonPath('requires_login', true);
+    }
+
+    public function test_ai_chat_feedback_smart_actions_and_missing_demand_report(): void
+    {
+        $user = User::factory()->create();
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+
+        $voiceRes = $this->actingAs($user)
+            ->postJson('/api/ai/chat', ['message' => 'বাংলা AI ভয়েস এবং সাইট চেকার ও বট'])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $logId = $voiceRes->json('log_id');
+        $this->assertNotNull($logId);
+
+        $actionHrefs = collect($voiceRes->json('actions'))->pluck('href')->all();
+        $this->assertContains('/ai-voice', $actionHrefs);
+        $this->assertContains('/checker', $actionHrefs);
+        $this->assertContains('/bots', $actionHrefs);
+
+        $this->actingAs($user)
+            ->postJson('/api/ai/feedback', ['log_id' => $logId, 'feedback' => 'up'])
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('feedback', 'up');
+
+        $adminResp = $this->actingAs($superAdmin)->get('/admin/ai');
+        $adminResp->assertStatus(200);
+        $props = $adminResp->viewData('page')['props'] ?? [];
+        $this->assertSame(1, $props['stats']['positiveFeedback'] ?? 0);
+        $this->assertNotEmpty($props['missingDemand'] ?? []);
     }
 }
