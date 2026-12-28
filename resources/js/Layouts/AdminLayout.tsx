@@ -320,10 +320,11 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             href: '/admin/ai',
                             label: 'AI ও ভয়েস',
                             icon: Sparkles,
-                            matchPaths: ['/admin/ai', '/admin/ai-voice'],
+                            matchPaths: ['/admin/ai', '/admin/ai-voice', '/admin/copilot'],
                             subTabs: [
-                                { href: '/admin/ai', label: 'AI স্টুডিও ও চ্যাটবট' },
-                                { href: '/admin/ai-voice', label: 'বাংলা AI ভয়েস' },
+                                { href: '/admin/ai', label: 'AI স্টুডিও' },
+                                { href: '/admin/ai-voice', label: 'বাংলা ভয়েস' },
+                                ...(isSuperAdmin ? [{ href: '/admin/copilot', label: 'AI কোপাইলট' }] : []),
                             ],
                         },
                         {

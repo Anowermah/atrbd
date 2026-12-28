@@ -326,6 +326,11 @@ export default function PhotocardHub({
         sslcommerz_store_id: gatewayConfig.sslcommerz_store_id || '',
         sslcommerz_store_password: '',
         payment_sandbox_mode: gatewayConfig.payment_sandbox_mode ?? false,
+        manual_payment_enabled: gatewayConfig.manual_payment_enabled !== false,
+        manual_payment_bkash_number: gatewayConfig.manual_payment_bkash_number || '',
+        manual_payment_nagad_number: gatewayConfig.manual_payment_nagad_number || '',
+        manual_payment_rocket_number: gatewayConfig.manual_payment_rocket_number || '',
+        manual_payment_instructions: gatewayConfig.manual_payment_instructions || '',
         referral_commission_percent: gatewayConfig.referral_commission_percent ?? 20,
         trial_days_default: gatewayConfig.trial_days_default ?? 5,
         trial_days_referred: gatewayConfig.trial_days_referred ?? 7,
@@ -623,11 +628,13 @@ export default function PhotocardHub({
                                     </a>
                                 </div>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                                 {[
                                     { key: 'news_card_pro_ratios_enabled', label: 'প্রো রেশিও (16:9 ও 9:16)', desc: 'YouTube ও Reels সাইজ' },
                                     { key: 'news_card_top10_enabled', label: 'রাতের টপ-১০ মোড', desc: 'এক কার্ডে ১০ শিরোনাম' },
                                     { key: 'news_card_photo_effects_enabled', label: 'ব্লার ও B&W ব্যাকড্রপ', desc: 'সিনেমাটিক ছবি ইফেক্ট' },
+                                    { key: 'wp_plugin_download_enabled', label: 'WordPress প্লাগইন (.zip)', desc: '১-ক্লিক অটো-পোস্ট প্লাগইন' },
+                                    { key: 'video_mp4_export_enabled', label: 'HD MP4 রিলস এক্সপোর্ট', desc: 'iPhone ও Shorts সাপোর্ট' },
                                 ].map((item) => {
                                     const isOn = pageProps?.platform_settings?.[item.key] !== false;
                                     return (
@@ -1065,9 +1072,10 @@ export default function PhotocardHub({
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                                 {[
-                                    { key: 'bkash_enabled', label: 'bKash', desc: 'বিকাশ পেমেন্ট', active: Boolean(gatewayConfig.bkash_enabled ?? bkashStatus?.enabled) },
-                                    { key: 'nagad_enabled', label: 'Nagad', desc: 'নগদ পেমেন্ট', active: Boolean(gatewayConfig.nagad_enabled) },
-                                    { key: 'rocket_enabled', label: 'Rocket', desc: 'রকেট পেমেন্ট', active: Boolean(gatewayConfig.rocket_enabled) },
+                                    { key: 'bkash_enabled', label: 'bKash', desc: 'বিকাশ মার্চেন্ট', active: Boolean(gatewayConfig.bkash_enabled ?? bkashStatus?.enabled) },
+                                    { key: 'manual_payment_enabled', label: 'Send Money', desc: 'bKash/Nagad TrxID', active: gatewayConfig.manual_payment_enabled !== false },
+                                    { key: 'nagad_enabled', label: 'Nagad', desc: 'নগদ মার্চেন্ট', active: Boolean(gatewayConfig.nagad_enabled) },
+                                    { key: 'rocket_enabled', label: 'Rocket', desc: 'রকেট ব্যাংকিং', active: Boolean(gatewayConfig.rocket_enabled) },
                                     { key: 'sslcommerz_enabled', label: 'SSLCommerz', desc: 'কার্ড / ব্যাংক', active: Boolean(gatewayConfig.sslcommerz_enabled) },
                                     { key: 'wallet_payment_enabled', label: 'Wallet', desc: 'ওয়ালেট ব্যালেন্স', active: gatewayConfig.wallet_payment_enabled !== false },
                                 ].map((gw) => (
@@ -1142,6 +1150,25 @@ export default function PhotocardHub({
                                     API Key এবং SSLCommerz সিক্রেট শুধু Super Admin পরিবর্তন করতে পারবেন।
                                 </p>
                             )}
+
+                            <div className="p-4 rounded-2xl bg-pink-50/40 border border-pink-200/70 space-y-3 text-xs">
+                                <div className="font-black text-slate-900">ম্যানুয়াল Send Money (bKash / Nagad / Rocket) নম্বর সেটআপ</div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-1">bKash নম্বর</label>
+                                        <input type="text" placeholder="017XXXXXXXX" value={settingsForm.data.manual_payment_bkash_number} onChange={(e) => settingsForm.setData('manual_payment_bkash_number', e.target.value)} className="w-full rounded-xl border-slate-200 bg-white font-mono text-xs" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-1">Nagad নম্বর</label>
+                                        <input type="text" placeholder="017XXXXXXXX" value={settingsForm.data.manual_payment_nagad_number} onChange={(e) => settingsForm.setData('manual_payment_nagad_number', e.target.value)} className="w-full rounded-xl border-slate-200 bg-white font-mono text-xs" />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[10px] font-bold text-slate-600 mb-1">Rocket নম্বর</label>
+                                        <input type="text" placeholder="017XXXXXXXX" value={settingsForm.data.manual_payment_rocket_number} onChange={(e) => settingsForm.setData('manual_payment_rocket_number', e.target.value)} className="w-full rounded-xl border-slate-200 bg-white font-mono text-xs" />
+                                    </div>
+                                </div>
+                                <input type="text" placeholder="ইউজারদের জন্য নির্দেশনা..." value={settingsForm.data.manual_payment_instructions} onChange={(e) => settingsForm.setData('manual_payment_instructions', e.target.value)} className="w-full rounded-xl border-slate-200 bg-white text-xs" />
+                            </div>
 
                             <div className="p-3 rounded-xl bg-brand-50/50 border border-emerald-100 flex items-center justify-between text-xs">
                                 <span className="font-bold text-slate-700">রেফারেল কমিশন ও ফ্রি ট্রায়াল দিন:</span>

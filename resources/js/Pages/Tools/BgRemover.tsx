@@ -40,12 +40,14 @@ interface BgRemoverProps {
     categories: Category[];
     featuredCampaigns: Campaign[];
     enableAiBgRemoval: boolean;
+    bgRemoverProvider?: 'browser' | 'removebg';
 }
 
 export default function BgRemover({
     categories = [],
     featuredCampaigns = [],
     enableAiBgRemoval = true,
+    bgRemoverProvider = 'browser',
 }: BgRemoverProps) {
     const { language, t } = useLanguage();
     const { auth, platform_settings } = usePage().props as any;
@@ -401,35 +403,61 @@ export default function BgRemover({
 
             setBgRemovalProgress(40);
 
+            // Optional Super Admin Cloud remove.bg API (with instant fallback to on-device AI)
+            let outputBlob: Blob | null = null;
+            if (bgRemoverProvider === 'removebg') {
+                try {
+                    const csrf = document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content || '';
+                    const fd = new FormData();
+                    fd.append('image', inputBlob, 'photo.png');
+                    const cloudRes = await fetch('/background-remover/cloud', {
+                        method: 'POST',
+                        headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                        body: fd,
+                    });
+                    if (cloudRes.ok) {
+                        const cloudJson = await cloudRes.json();
+                        if (cloudJson?.ok && typeof cloudJson.image_data_url === 'string') {
+                            const dataRes = await fetch(cloudJson.image_data_url);
+                            outputBlob = await dataRes.blob();
+                            setBgRemovalProgress(95);
+                        }
+                    }
+                } catch {
+                    outputBlob = null;
+                }
+            }
+
             // AI Precision Selection: Ultra HD Pro uses 'isnet_fp16' (84MB), Fast uses 'isnet_quint8' (42MB)
             const targetModel = aiQualityMode === 'ultra' ? 'isnet_fp16' : 'isnet_quint8';
-            let outputBlob: Blob;
-            try {
-                outputBlob = await removeBackground(inputBlob, {
-                    model: targetModel,
-                    device: 'cpu',
-                    output: {
-                        format: 'image/png',
-                        quality: 1.0,
-                    },
-                    rescale: true,
-                    progress: (key: string, current: number, total: number) => {
-                        if (total > 0) {
-                            const pct = Math.round(40 + (current / total) * 55);
-                            setBgRemovalProgress(Math.min(97, pct));
-                        }
+            if (!outputBlob) {
+                try {
+                    outputBlob = await removeBackground(inputBlob, {
+                        model: targetModel,
+                        device: 'cpu',
+                        output: {
+                            format: 'image/png',
+                            quality: 1.0,
+                        },
+                        rescale: true,
+                        progress: (key: string, current: number, total: number) => {
+                            if (total > 0) {
+                                const pct = Math.round(40 + (current / total) * 55);
+                                setBgRemovalProgress(Math.min(97, pct));
+                            }
                     },
                 });
-            } catch (initialErr) {
-                console.warn('Primary WASM SIMD run fallback to small model...', initialErr);
-                outputBlob = await removeBackground(inputBlob, {
-                    model: 'isnet_quint8',
-                    output: {
-                        format: 'image/png',
-                        quality: 1.0,
-                    },
-                    rescale: true,
-                });
+                } catch (initialErr) {
+                    console.warn('Primary WASM SIMD run fallback to small model...', initialErr);
+                    outputBlob = await removeBackground(inputBlob, {
+                        model: 'isnet_quint8',
+                        output: {
+                            format: 'image/png',
+                            quality: 1.0,
+                        },
+                        rescale: true,
+                    });
+                }
             }
 
             setBgRemovalProgress(98);

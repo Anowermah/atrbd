@@ -158,6 +158,11 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
                 'rocket_enabled' => (bool) PlatformSetting::get('rocket_enabled', false),
                 'sslcommerz_enabled' => (bool) PlatformSetting::get('sslcommerz_enabled', false),
                 'wallet_payment_enabled' => (bool) PlatformSetting::get('wallet_payment_enabled', true),
+                'manual_payment_enabled' => (bool) PlatformSetting::get('manual_payment_enabled', true),
+                'manual_payment_bkash_number' => (string) PlatformSetting::get('manual_payment_bkash_number', ''),
+                'manual_payment_nagad_number' => (string) PlatformSetting::get('manual_payment_nagad_number', ''),
+                'manual_payment_rocket_number' => (string) PlatformSetting::get('manual_payment_rocket_number', ''),
+                'manual_payment_instructions' => (string) PlatformSetting::get('manual_payment_instructions', ''),
                 'referral_commission_percent' => (int) PlatformSetting::get('referral_commission_percent', 20),
                 'trial_days_default' => (int) PlatformSetting::get('trial_days_default', 5),
                 'trial_days_referred' => (int) PlatformSetting::get('trial_days_referred', 7),
@@ -789,6 +794,21 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
         }
         if ($request->has('wallet_payment_enabled')) {
             PlatformSetting::set('wallet_payment_enabled', $request->boolean('wallet_payment_enabled'), 'boolean');
+        }
+        if ($request->has('manual_payment_enabled')) {
+            PlatformSetting::set('manual_payment_enabled', $request->boolean('manual_payment_enabled'), 'boolean');
+        }
+        if ($request->has('manual_payment_bkash_number')) {
+            PlatformSetting::set('manual_payment_bkash_number', trim((string) $request->input('manual_payment_bkash_number', '')), 'string');
+        }
+        if ($request->has('manual_payment_nagad_number')) {
+            PlatformSetting::set('manual_payment_nagad_number', trim((string) $request->input('manual_payment_nagad_number', '')), 'string');
+        }
+        if ($request->has('manual_payment_rocket_number')) {
+            PlatformSetting::set('manual_payment_rocket_number', trim((string) $request->input('manual_payment_rocket_number', '')), 'string');
+        }
+        if ($request->has('manual_payment_instructions')) {
+            PlatformSetting::set('manual_payment_instructions', trim((string) $request->input('manual_payment_instructions', '')), 'string');
         }
 
         if ($request->filled('referral_commission_percent')) {

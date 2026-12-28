@@ -74,12 +74,15 @@ Route::post('/api/ai/campaign-copilot', [AiStudioController::class, 'campaignCop
 Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
 Route::get('/tools/bg-remover', fn () => redirect()->route('tools.bg-remover', [], 301));
 Route::get('/api/tools/frames-search', [BackgroundRemoverController::class, 'searchFrames'])->name('api.tools.frames-search')->middleware('throttle:60,1');
+Route::post('/background-remover/cloud', [BackgroundRemoverController::class, 'cloudRemove'])->name('bg-remover.cloud')->middleware('throttle:20,1');
 
 // News Photo Card Maker Suite
 Route::get('/news-card', [NewsCardController::class, 'index'])->name('news-card.index');
 Route::get('/news-card/maker', [NewsCardController::class, 'maker'])->name('news-card.maker');
 Route::get('/news-card/templates', fn () => redirect()->route('news-card.index', [], 301));
 Route::get('/news-card/video', [NewsAutomationController::class, 'videoMaker'])->name('news-card.video');
+Route::post('/news-card/video/render-mp4', [NewsCardController::class, 'renderMp4Reel'])->name('news-card.video.render-mp4')->middleware('throttle:15,1');
+Route::get('/news-card/wordpress-plugin/download', [NewsAutomationController::class, 'downloadWordPressPlugin'])->name('news-card.wp-plugin.download');
 Route::get('/news-card/api-docs', [NewsAutomationController::class, 'apiDocs'])->name('news-card.api-docs');
 Route::post('/api/news-card/fetch-url', [NewsCardController::class, 'fetchUrl'])->name('api.news-card.fetch-url')->middleware('throttle:30,1');
 Route::get('/api/news-card/image-proxy', [NewsCardController::class, 'imageProxy'])->name('api.news-card.image-proxy')->middleware('throttle:60,1');
@@ -120,6 +123,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/checkout', fn () => redirect()->route('pricing'));
     Route::post('/checkout', [PaymentController::class, 'checkout'])->name('checkout');
     Route::get('/payments/sandbox/{tx}', [PaymentController::class, 'sandboxCheckout'])->name('payments.sandbox');
+    Route::get('/payments/manual/{tx}', [PaymentController::class, 'manualCheckout'])->name('payments.manual');
+    Route::post('/payments/manual/{tx}', [PaymentController::class, 'submitManualTrx'])->name('payments.manual.submit');
+    Route::get('/payments/invoice/{tx}', [PaymentController::class, 'invoice'])->name('payments.invoice');
 });
 Route::match(['get', 'post'], '/payments/callback/{gateway}', [PaymentController::class, 'callback'])->name('payments.callback');
 
@@ -514,6 +520,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/finance', [AdminFinanceController::class, 'index'])->name('admin.finance');
     Route::post('/finance/settings', [AdminFinanceController::class, 'saveSettings'])->name('admin.finance.settings');
     Route::post('/finance/withdrawals/{id}', [AdminFinanceController::class, 'reviewWithdrawal'])->whereNumber('id')->name('admin.finance.withdrawals.review');
+    Route::post('/finance/manual-payments/{id}', [AdminFinanceController::class, 'reviewManualPayment'])->whereNumber('id')->name('admin.finance.manual-payments.review');
     Route::get('/finance/export-csv', [AdminFinanceController::class, 'exportCsv'])->name('admin.finance.export');
 
     // Super Admin Role & Module Access Control Center

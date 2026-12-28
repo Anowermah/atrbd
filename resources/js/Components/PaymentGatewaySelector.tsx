@@ -1,6 +1,6 @@
 import { CheckCircle2, CreditCard, Lock, Wallet } from 'lucide-react';
 
-export type GatewayId = 'bkash' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet';
+export type GatewayId = 'bkash' | 'manual_mfs' | 'nagad' | 'rocket' | 'sslcommerz' | 'wallet';
 
 export interface GatewayOption {
     id: GatewayId;
@@ -29,6 +29,9 @@ export function buildGatewayOptions({
         if (id === 'bkash') {
             return platformSettings?.bkash_enabled !== false;
         }
+        if (id === 'manual_mfs') {
+            return platformSettings?.manual_payment_enabled !== false;
+        }
         if (id === 'wallet') {
             return platformSettings?.wallet_payment_enabled !== false;
         }
@@ -50,6 +53,12 @@ export function buildGatewayOptions({
             label: 'bKash',
             subtitle: 'তাৎক্ষণিক অনলাইন পেমেন্ট',
             enabled: isEnabled('bkash', true),
+        },
+        {
+            id: 'manual_mfs',
+            label: 'Send Money (TrxID)',
+            subtitle: 'bKash / Nagad / Rocket ম্যানুয়াল',
+            enabled: isEnabled('manual_mfs', true),
         },
         ...(includeWallet
             ? [

@@ -44,6 +44,15 @@ class DatabaseAutoHealService
             Schema::hasTable('bot_connections') &&
             Schema::hasTable('bot_card_logs') &&
             Schema::hasTable('ai_voice_generations') &&
+            Schema::hasTable('admin_copilot_logs') &&
+            Schema::hasTable('gamification_badges') &&
+            Schema::hasTable('user_badges') &&
+            Schema::hasTable('xp_transactions') &&
+            Schema::hasTable('creator_applications') &&
+            Schema::hasTable('role_change_logs') &&
+            Schema::hasColumn('users', 'login_streak') &&
+            Schema::hasColumn('users', 'profile_completed_at') &&
+            Schema::hasColumn('ai_chat_logs', 'feedback') &&
             Schema::hasColumn('users', 'wallet_balance') &&
             Schema::hasColumn('users', 'phone') &&
             Schema::hasColumn('users', 'permissions') &&
@@ -1046,6 +1055,157 @@ class DatabaseAutoHealService
                     $table->string('status', 24)->default('success')->index();
                     $table->string('error_message', 500)->nullable();
                     $table->timestamps();
+                });
+            }
+        } catch (\Throwable) {
+        }
+
+        // Auto-heal Copilot, Gamification, Profile Completion, Creator Applications & Role Audit Logs
+        try {
+            if (Schema::hasTable('ai_chat_logs') && ! Schema::hasColumn('ai_chat_logs', 'feedback')) {
+                Schema::table('ai_chat_logs', function (Blueprint $table) {
+                    $table->string('feedback', 10)->nullable()->index();
+                });
+            }
+
+            if (! Schema::hasTable('admin_copilot_logs')) {
+                Schema::create('admin_copilot_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->nullable()->index();
+                    $table->text('prompt');
+                    $table->string('action_key', 80)->index();
+                    $table->string('action_type', 20)->default('read')->index();
+                    $table->json('params')->nullable();
+                    $table->json('undo_payload')->nullable();
+                    $table->string('status', 20)->default('executed')->index();
+                    $table->text('result_summary')->nullable();
+                    $table->string('engine', 40)->default('local');
+                    $table->timestamp('executed_at')->nullable();
+                    $table->timestamps();
+                });
+            } elseif (! Schema::hasColumn('admin_copilot_logs', 'undo_payload')) {
+                Schema::table('admin_copilot_logs', function (Blueprint $table) {
+                    $table->json('undo_payload')->nullable();
+                });
+            }
+
+            if (Schema::hasTable('users')) {
+                Schema::table('users', function (Blueprint $table) {
+                    if (! Schema::hasColumn('users', 'district')) {
+                        $table->string('district', 100)->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'address')) {
+                        $table->string('address', 255)->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'designation')) {
+                        $table->string('designation', 120)->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'organization')) {
+                        $table->string('organization', 150)->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'gender')) {
+                        $table->string('gender', 30)->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'date_of_birth')) {
+                        $table->date('date_of_birth')->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'profile_completed_at')) {
+                        $table->timestamp('profile_completed_at')->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'profile_reward_claimed_at')) {
+                        $table->timestamp('profile_reward_claimed_at')->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'xp_points')) {
+                        $table->unsignedBigInteger('xp_points')->default(0);
+                    }
+                    if (! Schema::hasColumn('users', 'user_level')) {
+                        $table->unsignedTinyInteger('user_level')->default(1);
+                    }
+                    if (! Schema::hasColumn('users', 'last_daily_xp_at')) {
+                        $table->date('last_daily_xp_at')->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'login_streak')) {
+                        $table->unsignedInteger('login_streak')->default(0);
+                    }
+                    if (! Schema::hasColumn('users', 'longest_streak')) {
+                        $table->unsignedInteger('longest_streak')->default(0);
+                    }
+                    if (! Schema::hasColumn('users', 'profile_reminder_sent_at')) {
+                        $table->timestamp('profile_reminder_sent_at')->nullable();
+                    }
+                });
+            }
+
+            if (! Schema::hasTable('gamification_badges')) {
+                Schema::create('gamification_badges', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('key', 64)->unique();
+                    $table->string('name', 100);
+                    $table->string('name_bn', 120);
+                    $table->string('description_bn', 255)->nullable();
+                    $table->string('category', 40)->default('Beginner');
+                    $table->string('icon', 40)->default('award');
+                    $table->unsignedInteger('points')->default(10);
+                    $table->string('color', 30)->default('emerald');
+                    $table->boolean('is_active')->default(true);
+                    $table->unsignedInteger('sort_order')->default(0);
+                    $table->timestamps();
+                });
+            }
+
+            if (! Schema::hasTable('user_badges')) {
+                Schema::create('user_badges', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id');
+                    $table->unsignedBigInteger('badge_id');
+                    $table->timestamp('awarded_at')->useCurrent();
+                    $table->timestamps();
+                    $table->unique(['user_id', 'badge_id']);
+                });
+            }
+
+            if (! Schema::hasTable('xp_transactions')) {
+                Schema::create('xp_transactions', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('event_key', 64);
+                    $table->integer('points');
+                    $table->string('description_bn', 255);
+                    $table->string('reference_id', 100)->nullable();
+                    $table->timestamp('created_at')->useCurrent();
+                });
+            }
+
+            if (! Schema::hasTable('creator_applications')) {
+                Schema::create('creator_applications', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('user_id')->index();
+                    $table->string('status', 20)->default('pending')->index();
+                    $table->string('category_focus', 100)->nullable();
+                    $table->string('portfolio_url', 255)->nullable();
+                    $table->text('pitch');
+                    $table->string('sample_work_note', 255)->nullable();
+                    $table->unsignedTinyInteger('profile_percent_snapshot')->default(0);
+                    $table->text('admin_note')->nullable();
+                    $table->unsignedBigInteger('reviewed_by_id')->nullable();
+                    $table->timestamp('reviewed_at')->nullable();
+                    $table->timestamps();
+                });
+            }
+
+            if (! Schema::hasTable('role_change_logs')) {
+                Schema::create('role_change_logs', function (Blueprint $table) {
+                    $table->id();
+                    $table->unsignedBigInteger('actor_id')->nullable()->index();
+                    $table->unsignedBigInteger('target_user_id')->index();
+                    $table->string('old_role', 30);
+                    $table->string('new_role', 30);
+                    $table->json('old_permissions')->nullable();
+                    $table->json('new_permissions')->nullable();
+                    $table->string('reason', 255)->nullable();
+                    $table->string('source', 40)->default('access_control');
+                    $table->string('ip_address', 45)->nullable();
+                    $table->timestamp('created_at')->useCurrent();
                 });
             }
         } catch (\Throwable) {

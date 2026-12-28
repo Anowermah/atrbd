@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Models\FinancialLedger;
+use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WalletTransaction;
 use App\Services\FinanceAccountingService;
+use App\Services\PaymentGatewayManager;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -45,13 +47,82 @@ class AdminFinanceController extends Controller implements HasMiddleware
 
         $data = $finance->buildDashboardData($category, $gateway, $search);
 
+        $pendingManualPayments = Schema::hasTable('payment_transactions')
+            ? PaymentTransaction::with('user:id,name,email,phone')
+                ->where('gateway', 'manual_mfs')
+                ->where('status', 'pending_review')
+                ->latest()
+                ->take(50)
+                ->get()
+                ->map(fn (PaymentTransaction $t) => [
+                    'id' => $t->id,
+                    'transaction_id' => $t->transaction_id,
+                    'amount' => (float) $t->amount,
+                    'item_name' => (string) ($t->metadata['item_name'] ?? 'Service'),
+                    'mfs_provider' => (string) ($t->metadata['manual_submission']['mfs_provider'] ?? 'bkash'),
+                    'sender_phone' => (string) ($t->metadata['manual_submission']['sender_phone'] ?? ''),
+                    'trx_id' => (string) ($t->metadata['manual_submission']['trx_id'] ?? $t->gateway_ref ?? ''),
+                    'note' => (string) ($t->metadata['manual_submission']['note'] ?? ''),
+                    'user_name' => $t->user?->name ?: 'User #'.$t->user_id,
+                    'user_email' => $t->user?->email ?: '',
+                    'submitted_at' => $t->updated_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
+                ])
+            : collect();
+
         return Inertia::render('Admin/Finance', array_merge($data, [
+            'pendingManualPayments' => $pendingManualPayments,
             'filters' => [
                 'category' => $category,
                 'gateway' => $gateway,
                 'search' => $search,
             ],
         ]));
+    }
+
+    /**
+     * Super Admin 1-click Approve (activates service + invoice) or Reject a manual bKash/Nagad/Rocket TrxID payment.
+     */
+    public function reviewManualPayment(Request $request, int $id, PaymentGatewayManager $gatewayManager): RedirectResponse
+    {
+        $validated = $request->validate([
+            'action' => ['required', 'in:approve,reject'],
+            'admin_note' => ['nullable', 'string', 'max:250'],
+        ]);
+
+        $tx = PaymentTransaction::where('gateway', 'manual_mfs')->findOrFail($id);
+        if ($tx->status === 'paid') {
+            return back()->with('error', 'এই পেমেন্টটি ইতিমধ্যেই অনুমোদিত হয়েছে।');
+        }
+
+        if ($validated['action'] === 'approve') {
+            $ref = (string) ($tx->gateway_ref ?: ('MANUAL-'.$tx->transaction_id));
+            $gatewayManager->markPaid($tx, $ref);
+
+            if ($tx->user_id) {
+                UserNotification::notifyUser(
+                    (int) $tx->user_id,
+                    'ম্যানুয়াল পেমেন্ট অনুমোদিত হয়েছে!',
+                    'আপনার ৳'.number_format((float) $tx->amount, 0)." পেমেন্ট (TrxID: {$ref}) সফলভাবে যাচাই হয়ে সার্ভিস সক্রিয় হয়েছে।",
+                    'success',
+                    '/payments/invoice/'.$tx->transaction_id
+                );
+            }
+
+            return back()->with('success', "পেমেন্ট ({$tx->transaction_id}) অনুমোদিত হয়ে ইউজারের সার্ভিস স্বয়ংক্রিয়ভাবে সক্রিয় হয়েছে!");
+        }
+
+        $tx->update(['status' => 'rejected']);
+        if ($tx->user_id) {
+            UserNotification::notifyUser(
+                (int) $tx->user_id,
+                'ম্যানুয়াল পেমেন্ট বাতিল হয়েছে',
+                'আপনার জমা দেওয়া TrxID যাচাই করা যায়নি।'.(! empty($validated['admin_note']) ? ' কারণ: '.$validated['admin_note'] : ''),
+                'warning',
+                '/dashboard/transactions'
+            );
+        }
+
+        return back()->with('success', "পেমেন্ট ({$tx->transaction_id}) বাতিল করা হয়েছে।");
     }
 
     /**

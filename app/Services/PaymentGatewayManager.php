@@ -28,6 +28,7 @@ class PaymentGatewayManager
             'rocket' => (bool) PlatformSetting::get('rocket_enabled', false),
             'sslcommerz' => (bool) PlatformSetting::get('sslcommerz_enabled', false),
             'wallet' => (bool) PlatformSetting::get('wallet_payment_enabled', true),
+            'manual_mfs' => (bool) PlatformSetting::get('manual_payment_enabled', true),
             'sandbox' => (bool) PlatformSetting::get('payment_sandbox_mode', false),
             default => false,
         };
@@ -77,6 +78,14 @@ class PaymentGatewayManager
                 'redirect_url' => '',
                 'mode' => 'unavailable',
                 'error' => strtoupper($gateway).' পেমেন্ট মাধ্যমটি বর্তমানে বন্ধ রাখা হয়েছে।',
+                'transaction' => $tx,
+            ];
+        }
+
+        if ($gateway === 'manual_mfs') {
+            return [
+                'redirect_url' => route('payments.manual', ['tx' => $txId]),
+                'mode' => 'manual_mfs',
                 'transaction' => $tx,
             ];
         }

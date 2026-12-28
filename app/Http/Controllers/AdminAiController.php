@@ -66,6 +66,7 @@ class AdminAiController extends Controller implements HasMiddleware
             'claude' => trim((string) PlatformSetting::get('claude_api_key', '')),
             'custom' => trim((string) PlatformSetting::get('ai_custom_api_key', '')),
             'tts' => trim((string) PlatformSetting::get('ai_tts_api_key', '')),
+            'removebg' => trim((string) PlatformSetting::get('removebg_api_key', '')),
         ];
 
         $providerStatus = [];
@@ -235,6 +236,7 @@ class AdminAiController extends Controller implements HasMiddleware
                 'ai_caption_generator_enabled' => (bool) PlatformSetting::get('ai_caption_generator_enabled', true),
                 'ai_news_headline_enabled' => (bool) PlatformSetting::get('ai_news_headline_enabled', true),
                 'enable_ai_bg_removal' => (bool) PlatformSetting::get('enable_ai_bg_removal', true),
+                'bg_remover_provider' => (string) PlatformSetting::get('bg_remover_provider', 'browser'),
                 'ai_auto_center_enabled' => (bool) PlatformSetting::get('ai_auto_center_enabled', true),
                 'ai_image_generation_enabled' => (bool) PlatformSetting::get('ai_image_generation_enabled', false),
                 'ai_tts_provider' => (string) PlatformSetting::get('ai_tts_provider', 'auto'),
@@ -288,6 +290,8 @@ class AdminAiController extends Controller implements HasMiddleware
             'ai_caption_generator_enabled' => ['required', 'boolean'],
             'ai_news_headline_enabled' => ['required', 'boolean'],
             'enable_ai_bg_removal' => ['required', 'boolean'],
+            'bg_remover_provider' => ['nullable', 'in:browser,removebg'],
+            'removebg_api_key' => ['nullable', 'string', 'max:255'],
             'ai_auto_center_enabled' => ['required', 'boolean'],
             'ai_image_generation_enabled' => ['nullable', 'boolean'],
             'ai_tts_provider' => ['nullable', 'in:auto,openai,elevenlabs,custom,browser'],
@@ -373,6 +377,7 @@ class AdminAiController extends Controller implements HasMiddleware
             'claude' => 'claude_api_key',
             'custom' => 'ai_custom_api_key',
             'tts' => 'ai_tts_api_key',
+            'removebg' => 'removebg_api_key',
         ];
         $activeProvider = (string) $validated['ai_provider'];
 
@@ -399,6 +404,7 @@ class AdminAiController extends Controller implements HasMiddleware
             'ai_tts_provider',
             'ai_tts_model',
             'ai_tts_voice',
+            'bg_remover_provider',
         ];
         if ($isSuperAdmin) {
             $modelFields[] = 'ai_custom_base_url';

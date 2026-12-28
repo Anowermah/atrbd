@@ -127,7 +127,7 @@ class PaymentController extends Controller
             'item_type' => 'required|in:plan,campaign,resource,voice_pack,reel_pack,ai_pack',
             'item_id' => 'nullable|integer',
             'quantity' => 'nullable|integer|min:1|max:5000',
-            'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,sandbox,wallet',
+            'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,sandbox,wallet,manual_mfs',
             'coupon_code' => 'nullable|string|max:40',
         ]);
 
@@ -241,7 +241,133 @@ class PaymentController extends Controller
             return Inertia::location($init['redirect_url']);
         }
 
+        if ($init['mode'] === 'manual_mfs') {
+            return redirect()->route('payments.manual', ['tx' => $init['transaction']->transaction_id]);
+        }
+
         return redirect()->away($init['redirect_url']);
+    }
+
+    /**
+     * Manual Send Money (bKash / Nagad / Rocket) TrxID submission page.
+     */
+    public function manualCheckout(string $tx): Response|RedirectResponse
+    {
+        if (! (bool) PlatformSetting::get('manual_payment_enabled', true)) {
+            return redirect()->route('pricing')->with('error', 'ম্যানুয়াল Send Money পেমেন্ট বর্তমানে বন্ধ রয়েছে।');
+        }
+
+        $transaction = PaymentTransaction::where('transaction_id', $tx)
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+
+        if ($transaction->status === 'paid') {
+            return redirect()->route('payments.invoice', ['tx' => $transaction->transaction_id]);
+        }
+
+        return Inertia::render('Pricing/ManualCheckout', [
+            'transaction' => [
+                'transaction_id' => $transaction->transaction_id,
+                'amount' => (float) $transaction->amount,
+                'status' => $transaction->status,
+                'item_name' => (string) ($transaction->metadata['item_name'] ?? 'ATRBD Service'),
+                'manual_submission' => $transaction->metadata['manual_submission'] ?? null,
+            ],
+            'manualConfig' => [
+                'bkash' => trim((string) PlatformSetting::get('manual_payment_bkash_number', '')),
+                'nagad' => trim((string) PlatformSetting::get('manual_payment_nagad_number', '')),
+                'rocket' => trim((string) PlatformSetting::get('manual_payment_rocket_number', '')),
+                'instructions' => (string) PlatformSetting::get('manual_payment_instructions', ''),
+            ],
+        ]);
+    }
+
+    /**
+     * Submit Sender Phone + TrxID for Super Admin manual verification.
+     */
+    public function submitManualTrx(Request $request, string $tx): RedirectResponse
+    {
+        $transaction = PaymentTransaction::where('transaction_id', $tx)
+            ->where('user_id', Auth::id())
+            ->firstOrFail();
+
+        if ($transaction->status === 'paid') {
+            return redirect()->route('payments.invoice', ['tx' => $transaction->transaction_id]);
+        }
+
+        $validated = $request->validate([
+            'mfs_provider' => ['required', 'in:bkash,nagad,rocket'],
+            'sender_phone' => ['required', 'string', 'min:10', 'max:20'],
+            'trx_id' => ['required', 'string', 'min:5', 'max:60'],
+            'note' => ['nullable', 'string', 'max:250'],
+        ]);
+
+        $meta = is_array($transaction->metadata) ? $transaction->metadata : [];
+        $meta['manual_submission'] = [
+            'mfs_provider' => $validated['mfs_provider'],
+            'sender_phone' => trim($validated['sender_phone']),
+            'trx_id' => strtoupper(trim($validated['trx_id'])),
+            'note' => trim((string) ($validated['note'] ?? '')),
+            'submitted_at' => now()->toDateTimeString(),
+        ];
+
+        $transaction->update([
+            'status' => 'pending_review',
+            'gateway_ref' => strtoupper(trim($validated['trx_id'])),
+            'metadata' => $meta,
+        ]);
+
+        \App\Models\UserNotification::notifyAdmins(
+            'নতুন ম্যানুয়াল পেমেন্ট যাচাইয়ের আবেদন',
+            Auth::user()->name.' ('.strtoupper($validated['mfs_provider']).' · TrxID: '.strtoupper(trim($validated['trx_id'])).') — ৳'.number_format((float) $transaction->amount, 0),
+            'payment',
+            '/admin/finance'
+        );
+
+        return back()->with('success', '✅ আপনার TrxID জমা হয়েছে! সুপার অ্যাডমিন যাচাই করে শীঘ্রই সার্ভিস সক্রিয় করে দেবেন।');
+    }
+
+    /**
+     * Branded Printable PDF Invoice for any paid transaction (/payments/invoice/{tx}).
+     */
+    public function invoice(string $tx): Response
+    {
+        $transaction = PaymentTransaction::with('user:id,name,email,phone,address,district')
+            ->where('transaction_id', $tx)
+            ->firstOrFail();
+
+        $user = Auth::user();
+        if (! $user || ((int) $transaction->user_id !== (int) $user->id && ! $user->isAdmin())) {
+            abort(403, 'Unauthorized invoice access.');
+        }
+
+        return Inertia::render('Pricing/Invoice', [
+            'invoice' => [
+                'transaction_id' => $transaction->transaction_id,
+                'gateway' => $transaction->gateway,
+                'gateway_ref' => $transaction->gateway_ref,
+                'amount' => (float) $transaction->amount,
+                'original_amount' => (float) ($transaction->metadata['original_amount'] ?? $transaction->amount),
+                'discount_amount' => (float) ($transaction->metadata['discount_amount'] ?? 0),
+                'coupon_code' => $transaction->metadata['coupon_code'] ?? null,
+                'item_name' => (string) ($transaction->metadata['item_name'] ?? 'ATRBD Digital Service'),
+                'status' => $transaction->status,
+                'paid_at' => ($transaction->paid_at ?: $transaction->updated_at)?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
+                'customer' => [
+                    'name' => $transaction->user?->name ?: ($transaction->metadata['customer_name'] ?? 'Customer'),
+                    'email' => $transaction->user?->email ?: ($transaction->metadata['customer_email'] ?? ''),
+                    'phone' => $transaction->user?->phone ?: ($transaction->metadata['customer_phone'] ?? ''),
+                    'address' => trim(($transaction->user?->address ?? '').' '.($transaction->user?->district ?? '')),
+                ],
+            ],
+            'company' => [
+                'name' => (string) PlatformSetting::get('site_name', 'ATRBD'),
+                'email' => (string) PlatformSetting::get('contact_email', 'info@atrbd.com'),
+                'phone' => (string) PlatformSetting::get('contact_phone', '+880 1777-028791'),
+                'address' => (string) PlatformSetting::get('contact_address', 'শিলন্দা, শিয়ালকোল, সিরাজগঞ্জ'),
+                'website' => rtrim((string) config('app.url', 'https://atrbd.com'), '/'),
+            ],
+        ]);
     }
 
     /**

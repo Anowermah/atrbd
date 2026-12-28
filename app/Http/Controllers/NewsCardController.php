@@ -489,6 +489,65 @@ class NewsCardController extends Controller
     }
 
     /**
+     * Render a server-side H.264/AAC MP4 vertical Reel (iPhone / Safari / Facebook / YouTube Shorts compatible)
+     * from the 9:16 canvas snapshot PNG + optional cloud Bangla AI MP3 voiceover.
+     */
+    public function renderMp4Reel(Request $request): JsonResponse
+    {
+        if (! (bool) PlatformSetting::get('video_mp4_export_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return response()->json(['ok' => false, 'message' => 'সার্ভার MP4 রিল এক্সপোর্ট বর্তমানে বন্ধ রয়েছে।'], 403);
+        }
+
+        $validated = $request->validate([
+            'image_data_url' => ['required', 'string'],
+            'audio_url' => ['nullable', 'string', 'max:500'],
+            'duration_sec' => ['nullable', 'integer', 'min:5', 'max:30'],
+        ]);
+
+        if (! str_starts_with($validated['image_data_url'], 'data:image/')) {
+            return response()->json(['ok' => false, 'message' => 'সঠিক ছবির ফরম্যাট পাওয়া যায়নি।'], 422);
+        }
+
+        $raw = explode(',', $validated['image_data_url'], 2)[1] ?? '';
+        $binary = base64_decode($raw, true);
+        if ($binary === false || strlen($binary) < 512) {
+            return response()->json(['ok' => false, 'message' => 'ক্যানভাস ছবি ডিকোড করা যায়নি।'], 422);
+        }
+
+        $dir = storage_path('app/public/social-cards');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        $framePath = $dir.'/reel_src_'.time().'_'.uniqid().'.png';
+        file_put_contents($framePath, $binary);
+
+        $voicePath = null;
+        if (! empty($validated['audio_url'])) {
+            $voicePath = app(\App\Services\MetaGraphService::class)->resolveLocalStoragePath((string) $validated['audio_url']);
+        }
+
+        $duration = (int) ($validated['duration_sec'] ?? 10);
+        $renderer = app(\App\Services\SocialCardRenderService::class);
+        $res = $renderer->renderReelFromCard($framePath, $duration, $voicePath, true);
+        @unlink($framePath);
+
+        if (! $res['ok'] || empty($res['url'])) {
+            return response()->json([
+                'ok' => false,
+                'ffmpeg_available' => (bool) ($res['ffmpeg_available'] ?? false),
+                'message' => $res['error'] ?: 'সার্ভারে FFmpeg না থাকায় MP4 তৈরি করা যায়নি—উপরের ব্রাউজার WEBM ডাউনলোড ব্যবহার করুন।',
+            ], 422);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'url' => $res['url'],
+            'has_audio' => (bool) ($res['has_audio'] ?? false),
+            'message' => '✅ H.264 MP4 রিলস ভিডিও তৈরি হয়েছে (iPhone, Facebook ও YouTube Shorts-এ ১০০% সাপোর্টেড)!',
+        ]);
+    }
+
+    /**
      * @return array<int, int>
      */
     private function getFavoriteTemplateIds(): array

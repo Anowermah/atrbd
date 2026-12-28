@@ -201,11 +201,12 @@ export default function AdminFinance({
     creators = [],
     pendingWithdrawals = [],
     completedWithdrawals = [],
+    pendingManualPayments = [],
     ledgers = [],
     recentPayments = [],
     financeConfig,
     filters,
-}: Props) {
+}: Props & { pendingManualPayments?: any[] }) {
     const initialTab: FinanceTab = useMemo(() => {
         if (typeof window !== 'undefined') {
             const p = new URLSearchParams(window.location.search);
@@ -359,6 +360,47 @@ export default function AdminFinance({
             <Head title="ফিন্যান্স ও হিসাব-নিকাশ | ATRBD Super Admin" />
 
             <div className="space-y-5">
+                {pendingManualPayments.length > 0 && (
+                    <div className="bg-amber-50/80 rounded-[24px] border border-amber-200 p-5 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                            <h3 className="text-sm font-black text-amber-950">
+                                পেন্ডিং ম্যানুয়াল Send Money (TrxID) পেমেন্ট ({pendingManualPayments.length}টি)
+                            </h3>
+                            <span className="text-[11px] font-bold text-amber-800">অনুমোদন করলেই সার্ভিস ও ইনভয়েস অটো চালু হবে</span>
+                        </div>
+                        <div className="space-y-2">
+                            {pendingManualPayments.map((mp: any) => (
+                                <div key={mp.id} className="p-3.5 rounded-2xl bg-white border border-amber-200/80 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                    <div className="space-y-0.5">
+                                        <div className="font-black text-slate-900">
+                                            {mp.user_name} <span className="font-normal text-slate-500">({mp.user_email})</span> — <span className="text-brand-700">৳{Math.round(Number(mp.amount))}</span>
+                                        </div>
+                                        <div className="text-[11px] text-slate-600">
+                                            {mp.item_name} · <strong className="uppercase">{mp.mfs_provider}</strong> · সেন্ডার: <span className="font-mono font-bold">{mp.sender_phone}</span> · TrxID: <span className="font-mono font-black text-slate-900">{mp.trx_id}</span> · {mp.submitted_at}
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(`/admin/finance/manual-payments/${mp.id}`, { action: 'approve' }, { preserveScroll: true })}
+                                            className="px-3.5 py-1.5 rounded-full emerald-gradient text-white text-[11px] font-extrabold"
+                                        >
+                                            ✓ অনুমোদন
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(`/admin/finance/manual-payments/${mp.id}`, { action: 'reject' }, { preserveScroll: true })}
+                                            className="px-3.5 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-[11px] font-extrabold"
+                                        >
+                                            বাতিল
+                                        </button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                )}
+
                 {/* Top 5 Balance-Sheet KPI Cards */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                     <div className="bg-white rounded-[24px] p-5 border border-emerald-100 shadow-card">

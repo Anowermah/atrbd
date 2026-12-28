@@ -129,6 +129,22 @@ export default function Transactions({
                                     <div className="flex items-center gap-2">
                                         <span className="font-black text-slate-900">৳{Math.round(Number(pt.amount))}</span>
                                         {statusBadge(pt.status)}
+                                        {pt.status === 'paid' && (
+                                            <Link
+                                                href={`/payments/invoice/${pt.transaction_id}`}
+                                                className="px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 hover:bg-brand-100 text-[10px] font-extrabold"
+                                            >
+                                                ইনভয়েস PDF
+                                            </Link>
+                                        )}
+                                        {pt.gateway === 'manual_mfs' && (pt.status === 'pending' || pt.status === 'pending_review') && (
+                                            <Link
+                                                href={`/payments/manual/${pt.transaction_id}`}
+                                                className="px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 text-[10px] font-extrabold"
+                                            >
+                                                TrxID দেখুন
+                                            </Link>
+                                        )}
                                     </div>
                                 </div>
                             ))}
