@@ -167,21 +167,35 @@ export default function HeroEventSlider({
 
     const activeSlide = validSlides[current] || validSlides[0];
 
-    // Theme gradient mapping
-    const getThemeGlow = (theme?: string) => {
+    // Theme pastel surface gradient (light, breathable, dark-mode safe)
+    const getThemeSurface = (theme?: string) => {
         switch (theme) {
-            case 'emerald':
-                return 'from-emerald-500/15 via-red-500/10 to-teal-500/15';
             case 'amber':
-                return 'from-amber-500/20 via-orange-500/15 to-yellow-500/10';
+                return 'from-amber-100/75 via-orange-50/55 to-[#f0fdf4] dark:from-amber-950/35 dark:via-slate-900 dark:to-slate-950';
             case 'crimson':
-                return 'from-rose-500/20 via-red-600/15 to-amber-500/10';
+                return 'from-rose-100/75 via-pink-50/55 to-[#f0fdf4] dark:from-rose-950/35 dark:via-slate-900 dark:to-slate-950';
             case 'ocean':
-                return 'from-blue-500/20 via-sky-500/15 to-indigo-500/10';
+                return 'from-sky-100/80 via-cyan-50/60 to-[#f0fdf4] dark:from-sky-950/35 dark:via-slate-900 dark:to-slate-950';
             case 'sunset':
-                return 'from-orange-500/20 via-pink-500/15 to-purple-500/10';
-            default: // violet
-                return 'from-violet-500/20 via-indigo-500/15 to-purple-500/10';
+                return 'from-orange-100/75 via-rose-50/55 to-[#f0fdf4] dark:from-orange-950/35 dark:via-slate-900 dark:to-slate-950';
+            default: // emerald / violet
+                return 'from-emerald-100/80 via-teal-50/60 to-[#f0fdf4] dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-950';
+        }
+    };
+
+    // Fast radial-gradient aurora colors (no heavy filter: blur() cost on mobile)
+    const getOrbColors = (theme?: string): [string, string] => {
+        switch (theme) {
+            case 'amber':
+                return ['rgba(251, 191, 36, 0.28)', 'rgba(249, 115, 22, 0.18)'];
+            case 'crimson':
+                return ['rgba(251, 113, 133, 0.26)', 'rgba(244, 63, 94, 0.16)'];
+            case 'ocean':
+                return ['rgba(56, 189, 248, 0.28)', 'rgba(20, 184, 166, 0.18)'];
+            case 'sunset':
+                return ['rgba(251, 146, 60, 0.26)', 'rgba(236, 72, 153, 0.16)'];
+            default:
+                return ['rgba(16, 185, 129, 0.26)', 'rgba(45, 212, 191, 0.20)'];
         }
     };
 
@@ -243,20 +257,33 @@ export default function HeroEventSlider({
     const secondaryImageUrl = activeSlide.secondary_thumb_url || activeSlide.secondary_image_url || '';
     const hasSecondaryImage = Boolean(secondaryImageUrl && !secImgFailed[activeSlide.id]);
 
+    const [orbA, orbB] = getOrbColors(activeSlide.theme_gradient);
+    const delayMs = Math.max(3000, (interval || 5) * 1000);
+
     return (
-        <section 
+        <section
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="relative overflow-hidden pt-4 pb-6 sm:pt-10 sm:pb-14 lg:pt-12 lg:pb-16 bg-gradient-to-b from-brand-50/40 via-white to-[#F8F9FC] transition-colors duration-700 select-none"
+            className={`relative overflow-hidden pt-5 pb-10 sm:pt-10 sm:pb-16 lg:pt-12 lg:pb-20 bg-gradient-to-br ${getThemeSurface(activeSlide.theme_gradient)} transition-colors duration-700 select-none`}
         >
-            {/* Dynamic decorative backdrop glow */}
-            <div 
-                className={`absolute top-6 left-1/2 -translate-x-1/2 w-[700px] sm:w-[900px] h-[350px] sm:h-[450px] bg-gradient-to-tr ${getThemeGlow(activeSlide.theme_gradient)} blur-3xl -z-10 rounded-full transition-all duration-700 pointer-events-none`} 
+            {/* Subtle geometric dot grid texture (GPU cheap, zero images) */}
+            <div className="hero-dot-grid absolute inset-0 z-0 pointer-events-none" aria-hidden="true" />
+
+            {/* Lightweight radial-gradient aurora orbs (proper z-0 so visible above section bg!) */}
+            <div
+                className="hero-orb-a absolute -top-24 -right-20 w-[340px] h-[340px] sm:w-[540px] sm:h-[540px] rounded-full z-0 pointer-events-none"
+                style={{ background: `radial-gradient(circle, ${orbA} 0%, transparent 70%)` }}
+                aria-hidden="true"
+            />
+            <div
+                className="hero-orb-b absolute -bottom-24 -left-20 w-[300px] h-[300px] sm:w-[460px] sm:h-[460px] rounded-full z-0 pointer-events-none"
+                style={{ background: `radial-gradient(circle, ${orbB} 0%, transparent 70%)` }}
+                aria-hidden="true"
             />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
                 {/* Carousel Card & Slide Content with Smooth Transition Key */}
                 <div 
                     key={`hero-slide-${activeSlide.id}-${current}`}
@@ -283,7 +310,7 @@ export default function HeroEventSlider({
                         {/* Compact Mobile Frame Preview Thumbnail */}
                         <Link
                             href={ctaLink}
-                            className="sm:hidden mx-auto w-36 aspect-square rounded-2xl bg-white p-2 shadow-md border border-slate-100 flex items-center justify-center"
+                            className="hero-frame-float sm:hidden mx-auto w-36 aspect-square rounded-2xl bg-white p-2 shadow-lg ring-1 ring-emerald-200/70 flex items-center justify-center"
                         >
                             <img
                                 src={mainImageUrl}
@@ -337,7 +364,7 @@ export default function HeroEventSlider({
                             {/* Main Frame Showcase (Clickable) */}
                             <Link
                                 href={ctaLink}
-                                className={`w-56 sm:w-64 aspect-square rounded-3xl bg-white p-3.5 shadow-2xl border border-slate-100 transition-all duration-300 z-20 block group cursor-pointer ${
+                                className={`hero-frame-float w-56 sm:w-64 aspect-square rounded-3xl bg-white p-3.5 shadow-2xl border border-white/80 ring-1 ring-emerald-200/60 transition-transform duration-300 z-20 block group cursor-pointer ${
                                     hasSecondaryImage ? 'absolute top-0 right-4 rotate-6 hover:rotate-0 hover:scale-105' : 'relative hover:scale-105'
                                 }`}
                             >
@@ -401,21 +428,37 @@ export default function HeroEventSlider({
                 {/* Slider Controls: Arrows & Navigation Indicators */}
                 {total > 1 && (
                     <div className="mt-3 sm:mt-8 pt-2.5 sm:pt-4 border-t border-slate-200/60 flex items-center justify-between">
-                        {/* Slide Dots */}
+                        {/* Slide Dots with animated GPU auto-progress bar */}
                         <div className="flex items-center gap-2">
-                            {validSlides.map((s, idx) => (
-                                <button
-                                    key={s.id}
-                                    type="button"
-                                    onClick={() => setCurrent(idx)}
-                                    className={`transition-all duration-300 ${
-                                        idx === current
-                                            ? 'w-7 sm:w-9 h-2 rounded-full bg-brand-600 shadow-xs'
-                                            : 'w-2 h-2 rounded-full bg-slate-300 hover:bg-slate-400'
-                                    }`}
-                                    title={`Slide ${idx + 1}`}
-                                />
-                            ))}
+                            {validSlides.map((s, idx) => {
+                                const isActive = idx === current;
+                                return (
+                                    <button
+                                        key={s.id}
+                                        type="button"
+                                        onClick={() => setCurrent(idx)}
+                                        className={`relative overflow-hidden rounded-full transition-all duration-300 ${
+                                            isActive
+                                                ? 'w-10 sm:w-12 h-2.5 bg-slate-900/15 dark:bg-white/20'
+                                                : 'w-2.5 h-2.5 bg-slate-400/45 hover:bg-slate-500/70'
+                                        }`}
+                                        title={`Slide ${idx + 1}`}
+                                        aria-label={`Slide ${idx + 1}`}
+                                    >
+                                        {isActive && (
+                                            <span
+                                                key={`prog-${activeSlide.id}-${current}-${autoplay && !isPaused ? 'run' : 'pause'}`}
+                                                className="hero-progress-bar absolute inset-0 rounded-full emerald-gradient"
+                                                style={{
+                                                    animationDuration: `${delayMs}ms`,
+                                                    animationPlayState: autoplay && !isPaused ? 'running' : 'paused',
+                                                    transform: autoplay ? undefined : 'scaleX(1)',
+                                                }}
+                                            />
+                                        )}
+                                    </button>
+                                );
+                            })}
                         </div>
 
                         {/* Number counter & Left/Right Arrows */}
@@ -446,6 +489,17 @@ export default function HeroEventSlider({
                     </div>
                 )}
             </div>
+
+            {/* Subtle zero-cost bottom curve blending hero tint into page canvas */}
+            <svg
+                viewBox="0 0 1440 48"
+                fill="none"
+                preserveAspectRatio="none"
+                className="absolute bottom-0 left-0 right-0 w-full h-6 sm:h-9 pointer-events-none z-10 text-[#f0fdf4] dark:text-slate-950"
+                aria-hidden="true"
+            >
+                <path d="M0 24C240 52 480 4 720 22C960 40 1200 10 1440 28V48H0V24Z" fill="currentColor" fillOpacity="0.9" />
+            </svg>
         </section>
     );
 }

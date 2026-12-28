@@ -316,3 +316,85 @@ html.dark textarea {
     color: #f1f5f9;
     border-color: #334155;
 }
+
+/* ==========================================================================
+   Lightweight GPU-only Hero Slider Aurora & Progress Animations (0 KB JS)
+   ========================================================================== */
+
+@keyframes heroDriftA {
+    0%, 100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+        transform: translate3d(24px, -16px, 0) scale(1.06);
+    }
+}
+
+@keyframes heroDriftB {
+    0%, 100% {
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+        transform: translate3d(-22px, 14px, 0) scale(1.05);
+    }
+}
+
+@keyframes heroFloat {
+    0%, 100% {
+        transform: translate3d(0, 0, 0);
+    }
+    50% {
+        transform: translate3d(0, -8px, 0);
+    }
+}
+
+@keyframes heroProgressFill {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+.hero-dot-grid {
+    background-image: radial-gradient(rgba(10, 107, 10, 0.14) 1.15px, transparent 1.15px);
+    background-size: 22px 22px;
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.65), transparent 95%);
+    -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.65), transparent 95%);
+}
+
+html.dark .hero-dot-grid {
+    background-image: radial-gradient(rgba(52, 211, 153, 0.16) 1.15px, transparent 1.15px);
+}
+
+.hero-orb-a {
+    animation: heroDriftA 14s ease-in-out infinite;
+    will-change: transform;
+}
+
+.hero-orb-b {
+    animation: heroDriftB 18s ease-in-out infinite;
+    will-change: transform;
+}
+
+.hero-frame-float {
+    animation: heroFloat 5.5s ease-in-out infinite;
+    will-change: transform;
+}
+
+.hero-progress-bar {
+    transform-origin: left center;
+    animation-name: heroProgressFill;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero-orb-a,
+    .hero-orb-b,
+    .hero-frame-float,
+    .hero-progress-bar {
+        animation: none !important;
+    }
+}
