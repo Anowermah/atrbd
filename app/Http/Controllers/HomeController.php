@@ -111,14 +111,48 @@ class HomeController extends Controller
         $totalSupporters = CampaignSupporter::count() + 54000;
         $totalCampaigns = Campaign::where('status', 'published')->count();
 
-        // Safe defensive loading for hero slides
+        // Safe defensive loading for manual hero slides
         try {
             HeroSlide::ensureTableExists();
-            $heroSlides = Schema::hasTable('hero_slides')
+            $manualHeroSlides = Schema::hasTable('hero_slides')
                 ? HeroSlide::active()->get()
                 : collect([]);
         } catch (\Throwable $e) {
-            $heroSlides = collect([]);
+            $manualHeroSlides = collect([]);
+        }
+
+        $sliderMode = (string) PlatformSetting::get('hero_slider_mode', 'hybrid');
+        if (! in_array($sliderMode, ['hybrid', 'auto', 'manual'], true)) {
+            $sliderMode = 'hybrid';
+        }
+        $autoSource = (string) PlatformSetting::get('hero_slider_auto_source', 'pinned_latest');
+        if (! in_array($autoSource, ['pinned_latest', 'latest', 'trending', 'featured'], true)) {
+            $autoSource = 'pinned_latest';
+        }
+        $autoLimit = max(1, min(10, (int) PlatformSetting::get('hero_slider_auto_limit', 4)));
+        $autoIncludePro = (bool) PlatformSetting::get('hero_slider_auto_include_pro', true);
+
+        $manualSlidesPayload = collect($manualHeroSlides)->map(function ($slide) {
+            $arr = is_array($slide) ? $slide : $slide->toArray();
+            $mainRaw = (string) ($arr['image_url'] ?? '');
+            $secRaw = (string) ($arr['secondary_image_url'] ?? '');
+            $arr['thumb_url'] = $mainRaw !== '' ? MediaThumbnailController::url($mainRaw, 640) : null;
+            $arr['secondary_thumb_url'] = $secRaw !== '' ? MediaThumbnailController::url($secRaw, 640) : null;
+            $arr['is_auto'] = false;
+
+            return $arr;
+        })->values()->all();
+
+        if ($sliderMode === 'manual') {
+            $heroSlidesPayload = $manualSlidesPayload;
+        } else {
+            $existingLinks = $sliderMode === 'hybrid'
+                ? array_values(array_filter(array_map(fn ($s) => trim((string) ($s['cta_link'] ?? '')), $manualSlidesPayload)))
+                : [];
+            $autoSlidesPayload = $this->buildAutoHeroSlides($existingLinks, $autoLimit, $autoSource, $autoIncludePro);
+            $heroSlidesPayload = $sliderMode === 'auto'
+                ? $autoSlidesPayload
+                : array_merge($manualSlidesPayload, $autoSlidesPayload);
         }
 
         // Community Showcase Supporters for Homepage Live Feed (Privacy-safe, file-verified, deduplicated & Bengali-localized)
@@ -267,16 +301,6 @@ class HomeController extends Controller
             // Keep zero defaults on partial schemas
         }
 
-        $heroSlidesPayload = collect($heroSlides)->map(function ($slide) {
-            $arr = is_array($slide) ? $slide : $slide->toArray();
-            $mainRaw = (string) ($arr['image_url'] ?? '');
-            $secRaw = (string) ($arr['secondary_image_url'] ?? '');
-            $arr['thumb_url'] = $mainRaw !== '' ? MediaThumbnailController::url($mainRaw, 640) : null;
-            $arr['secondary_thumb_url'] = $secRaw !== '' ? MediaThumbnailController::url($secRaw, 640) : null;
-
-            return $arr;
-        })->all();
-
         $attachThumbs = function ($items) {
             return collect($items)->map(function ($c) {
                 $arr = is_array($c) ? $c : $c->toArray();
@@ -321,6 +345,140 @@ class HomeController extends Controller
                 'totalCampaigns' => $totalCampaigns,
             ],
         ];
+    }
+
+    /**
+     * Build automatic Hero Slider items from live published & public campaigns.
+     *
+     * @param  list<string>  $existingLinks
+     * @return list<array<string, mixed>>
+     */
+    private function buildAutoHeroSlides(array $existingLinks, int $limit, string $source, bool $includePro): array
+    {
+        if (! Schema::hasTable('campaigns')) {
+            return [];
+        }
+
+        try {
+            $query = Campaign::with(['category:id,name,name_bn'])
+                ->where('status', 'published')
+                ->where('visibility', 'public');
+
+            if (! $includePro) {
+                if (Schema::hasColumn('campaigns', 'is_premium')) {
+                    $query->where(function ($q) {
+                        $q->whereNull('is_premium')->orWhere('is_premium', false);
+                    });
+                }
+                if (Schema::hasColumn('campaigns', 'price')) {
+                    $query->where(function ($q) {
+                        $q->whereNull('price')->orWhere('price', '<=', 0);
+                    });
+                }
+            }
+
+            $hasPinned = Schema::hasColumn('campaigns', 'is_pinned');
+            if ($source === 'pinned_latest') {
+                if ($hasPinned) {
+                    $query->orderByDesc('is_pinned');
+                }
+                $query->orderByDesc('created_at')->orderByDesc('id');
+            } elseif ($source === 'trending') {
+                $query->orderByDesc('is_trending')->orderByDesc('supporters_count')->orderByDesc('created_at');
+            } elseif ($source === 'featured') {
+                $query->orderByDesc('is_featured')->orderByDesc('created_at')->orderByDesc('id');
+            } else {
+                $query->orderByDesc('created_at')->orderByDesc('id');
+            }
+
+            $candidates = $query->take($limit + count($existingLinks) + 6)->get();
+            $normalizedLinks = [];
+            foreach ($existingLinks as $lnk) {
+                $clean = rtrim(strtolower(trim($lnk)), '/');
+                if ($clean !== '') {
+                    $normalizedLinks[$clean] = true;
+                }
+            }
+
+            $themes = ['emerald', 'ocean', 'amber', 'crimson'];
+            $result = [];
+            $i = 0;
+
+            foreach ($candidates as $camp) {
+                $slug = trim((string) $camp->slug);
+                if ($slug === '') {
+                    continue;
+                }
+
+                $targetPath = '/campaigns/'.$slug;
+                $editorPath = $targetPath.'/editor';
+                if (isset($normalizedLinks[strtolower($targetPath)]) || isset($normalizedLinks[strtolower($editorPath)])) {
+                    continue;
+                }
+
+                $rawImg = (string) ($camp->thumbnail_url ?: $camp->frame_url ?: '');
+                if ($rawImg === '') {
+                    continue;
+                }
+                $imageUrl = str_starts_with($rawImg, 'http') || str_starts_with($rawImg, '/') ? $rawImg : '/'.$rawImg;
+                $isPro = (bool) ($camp->is_premium ?? false) || (float) ($camp->price ?? 0) > 0;
+                $isPinned = $hasPinned && (bool) ($camp->is_pinned ?? false);
+                $isTrending = (bool) ($camp->is_trending ?? false);
+
+                if ($isPro) {
+                    $badgeEn = 'PRO Frame · ৳'.(int) round((float) ($camp->price ?: 30));
+                    $badgeBn = 'PRO ফ্রেম · ৳'.(int) round((float) ($camp->price ?: 30));
+                } elseif ($isPinned) {
+                    $badgeEn = 'Featured Spotlight';
+                    $badgeBn = 'পিন করা বিশেষ ফ্রেম';
+                } elseif ($isTrending) {
+                    $badgeEn = 'Trending Now';
+                    $badgeBn = 'ট্রেন্ডিং ফ্রেম';
+                } else {
+                    $badgeEn = 'New Release';
+                    $badgeBn = 'নতুন যুক্ত ফ্রেম';
+                }
+
+                $titleEn = (string) ($camp->title ?: 'Popular Photo Frame');
+                $titleBn = (string) ($camp->title_bn ?: $titleEn);
+                $subEn = trim(strip_tags((string) ($camp->description ?? '')));
+                $subBn = trim(strip_tags((string) ($camp->description_bn ?? '')));
+
+                $result[] = [
+                    'id' => -1000 - (int) $camp->id,
+                    'title' => $titleEn,
+                    'title_bn' => $titleBn,
+                    'subtitle' => $subEn !== '' ? mb_strimwidth($subEn, 0, 150, '...') : 'Upload your photo and download this campaign frame in Ultra HD PNG in seconds.',
+                    'subtitle_bn' => $subBn !== '' ? mb_strimwidth($subBn, 0, 150, '...') : 'নিজের ছবি বসিয়ে ১ ক্লিকে আল্ট্রা-HD PNG ফ্রেম তৈরি করুন ও শেয়ার করুন।',
+                    'badge_text' => $badgeEn,
+                    'badge_text_bn' => $badgeBn,
+                    'image_url' => $imageUrl,
+                    'thumb_url' => MediaThumbnailController::url($imageUrl, 640),
+                    'secondary_image_url' => null,
+                    'secondary_thumb_url' => null,
+                    'cta_text' => 'Use This Frame',
+                    'cta_text_bn' => 'এই ফ্রেমে ছবি বানান',
+                    'cta_link' => $targetPath,
+                    'secondary_cta_text' => 'Explore All Frames',
+                    'secondary_cta_text_bn' => 'সব ফ্রেম দেখুন',
+                    'secondary_cta_link' => '/explore',
+                    'theme_gradient' => $themes[$i % count($themes)],
+                    'order' => 100 + $i,
+                    'is_active' => true,
+                    'is_auto' => true,
+                ];
+
+                $normalizedLinks[strtolower($targetPath)] = true;
+                $i++;
+                if (count($result) >= $limit) {
+                    break;
+                }
+            }
+
+            return $result;
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     /**

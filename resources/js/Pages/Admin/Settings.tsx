@@ -71,6 +71,10 @@ export default function AdminSettings({
         hero_slider_enabled: settings.hero_slider_enabled !== false,
         hero_slider_autoplay: settings.hero_slider_autoplay !== false,
         hero_slider_interval: settings.hero_slider_interval || 5,
+        hero_slider_mode: settings.hero_slider_mode || 'hybrid',
+        hero_slider_auto_source: settings.hero_slider_auto_source || 'pinned_latest',
+        hero_slider_auto_limit: Number(settings.hero_slider_auto_limit || 4),
+        hero_slider_auto_include_pro: settings.hero_slider_auto_include_pro !== false,
         hero_badge: settings.hero_badge || '✨ The #1 Campaign Frame Platform',
         hero_title: settings.hero_title || 'Create Stunning Campaign Frames in Seconds',
         hero_subtitle: settings.hero_subtitle || 'Support campaigns, celebrate occasions, and personalize custom photo frames effortlessly.',
@@ -779,6 +783,77 @@ export default function AdminSettings({
                                                     <option value={7}>৭ সেকেন্ড</option>
                                                     <option value={10}>১০ সেকেন্ড</option>
                                                 </select>
+                                            </div>
+                                        </div>
+
+                                        {/* Automatic Hero Slides from New Campaigns */}
+                                        <div className="pt-3 border-t border-emerald-200/70 space-y-3 text-xs">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <span className="font-black text-emerald-950 block">অটোমেটিক ইভেন্ট হিরো স্লাইডার (নতুন ফ্রেম অটো-যুক্ত)</span>
+                                                    <span className="text-[11px] text-emerald-800/80">
+                                                        সাইটে নতুন ফ্রেম পাবলিশ হলেই ক্রন জব ছাড়াই স্বয়ংক্রিয়ভাবে হিরো স্লাইডারে চলে আসবে
+                                                    </span>
+                                                </div>
+                                                <button
+                                                    type="submit"
+                                                    disabled={saving}
+                                                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full emerald-gradient text-white text-[11px] font-extrabold shadow-xs disabled:opacity-50"
+                                                >
+                                                    <Save className="w-3 h-3" />
+                                                    <span>{saving ? 'সংরক্ষণ হচ্ছে...' : 'স্লাইডার সেটিংস সেভ'}</span>
+                                                </button>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                                <div>
+                                                    <label className="font-bold text-slate-700 block mb-1">স্লাইডার মোড</label>
+                                                    <select
+                                                        value={formData.hero_slider_mode}
+                                                        onChange={e => handleChange('hero_slider_mode', e.target.value)}
+                                                        className="w-full rounded-xl border-emerald-200 bg-white text-xs font-bold"
+                                                    >
+                                                        <option value="hybrid">ম্যানুয়াল + অটো (প্রস্তাবিত ★)</option>
+                                                        <option value="auto">সম্পূর্ণ অটোমেটিক</option>
+                                                        <option value="manual">শুধু ম্যানুয়াল</option>
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label className="font-bold text-slate-700 block mb-1">অটো স্লাইড সোর্স</label>
+                                                    <select
+                                                        value={formData.hero_slider_auto_source}
+                                                        onChange={e => handleChange('hero_slider_auto_source', e.target.value)}
+                                                        className="w-full rounded-xl border-emerald-200 bg-white text-xs font-bold"
+                                                    >
+                                                        <option value="pinned_latest">পিন করা আগে, তারপর নতুন</option>
+                                                        <option value="latest">সর্বশেষ নতুন ফ্রেম</option>
+                                                        <option value="trending">ট্রেন্ডিং ফ্রেম</option>
+                                                        <option value="featured">ফিচার্ড ফ্রেম</option>
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label className="font-bold text-slate-700 block mb-1">অটো স্লাইড সংখ্যা</label>
+                                                    <select
+                                                        value={formData.hero_slider_auto_limit}
+                                                        onChange={e => handleChange('hero_slider_auto_limit', Number(e.target.value))}
+                                                        className="w-full rounded-xl border-emerald-200 bg-white text-xs font-bold"
+                                                    >
+                                                        <option value={2}>২টি</option>
+                                                        <option value={3}>৩টি</option>
+                                                        <option value={4}>৪টি (প্রস্তাবিত ★)</option>
+                                                        <option value={6}>৬টি</option>
+                                                        <option value={8}>৮টি</option>
+                                                    </select>
+                                                </div>
+                                                <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-emerald-200 font-bold text-slate-800 cursor-pointer self-end h-[38px]">
+                                                    <span>PRO ফ্রেমসহ</span>
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={Boolean(formData.hero_slider_auto_include_pro)}
+                                                        onChange={e => handleChange('hero_slider_auto_include_pro', e.target.checked)}
+                                                        className="rounded text-brand-600 focus:ring-brand-500"
+                                                    />
+                                                </label>
                                             </div>
                                         </div>
                                     </div>

@@ -903,6 +903,18 @@ class AdminController extends Controller implements HasMiddleware
                 $val = PlatformSetting::normalizeHomeSections($val);
             }
 
+            if ($key === 'hero_slider_mode') {
+                $val = in_array((string) $val, ['hybrid', 'auto', 'manual'], true) ? (string) $val : 'hybrid';
+            }
+
+            if ($key === 'hero_slider_auto_source') {
+                $val = in_array((string) $val, ['pinned_latest', 'latest', 'trending', 'featured'], true) ? (string) $val : 'pinned_latest';
+            }
+
+            if ($key === 'hero_slider_auto_limit') {
+                $val = max(1, min(10, (int) $val));
+            }
+
             if (in_array($key, ['google_client_secret', 'facebook_app_secret', 'gemini_api_key', 'openai_api_key', 'groq_api_key', 'openrouter_api_key', 'deepseek_api_key', 'claude_api_key', 'ai_custom_api_key', 'ai_tts_api_key', 'bulksms_api_key'], true) && trim((string) $val) === '') {
                 continue;
             }
