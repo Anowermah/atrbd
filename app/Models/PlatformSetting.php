@@ -52,6 +52,7 @@ class PlatformSetting extends Model
         'whatsapp_verify_token',
         'whatsapp_custom_api_token',
         'youtube_client_secret',
+        'removebg_api_key',
     ];
 
     protected $fillable = [
@@ -132,6 +133,13 @@ class PlatformSetting extends Model
             'allow_creator_frame_uploads' => true,
             'allow_creator_resource_uploads' => true,
             'allow_creator_paid_uploads' => true,
+            'news_monitor_enabled' => true,
+            'news_monitor_cache_minutes' => 5,
+            'news_monitor_max_items' => 80,
+            'bulk_studio_enabled' => true,
+            'bulk_studio_max_rows' => 100,
+            'bulk_studio_require_pro' => false,
+            'bulk_studio_allow_custom_bg' => true,
             'default_admin_permissions' => [
                 'manage_campaigns' => true,
                 'manage_categories' => true,
@@ -296,6 +304,18 @@ class PlatformSetting extends Model
             'ai_voice_max_chars_pro' => 3000,
             'ai_voice_daily_limit_free' => 10,
             'ai_voice_daily_limit_pro' => 100,
+
+            // Polish & Production Completeness Controls
+            'wp_plugin_download_enabled' => true,
+            'video_mp4_export_enabled' => true,
+            'manual_payment_enabled' => true,
+            'manual_payment_bkash_number' => '01777028791',
+            'manual_payment_nagad_number' => '',
+            'manual_payment_rocket_number' => '',
+            'manual_payment_instructions' => 'উপরের পার্সোনাল/মার্চেন্ট নম্বরে Send Money করে আপনার প্রেরক নম্বর ও Transaction ID (TrxID) নিচে সাবমিট করুন। সুপার অ্যাডমিন যাচাই করে ৫–১৫ মিনিটের মধ্যে সার্ভিস সক্রিয় করবেন।',
+            'bg_remover_provider' => 'browser', // browser | removebg
+            'removebg_api_key' => '',
+            'bg_remover_require_pro' => false,
             'pack_pricing' => [
                 'voice_10' => 50,
                 'voice_20' => 95,

@@ -165,6 +165,47 @@ class AdminCommunityFeedController extends Controller implements HasMiddleware
         return back()->with('success', "{$count}টি পেন্ডিং ছবি একসাথে অনুমোদন করা হয়েছে!");
     }
 
+    /**
+     * Bulk publish, hide, feature, or delete selected community photos.
+     */
+    public function bulkAction(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['integer'],
+            'action' => ['required', 'in:publish,hide,feature,delete'],
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $validated['ids'])));
+        $action = (string) $validated['action'];
+
+        if ($action === 'delete') {
+            $items = CampaignSupporter::whereIn('id', $ids)->get();
+            foreach ($items as $item) {
+                $photoUrl = (string) ($item->photo_url ?? '');
+                if (str_starts_with($photoUrl, '/storage/supporters/')) {
+                    $rel = ltrim(substr($photoUrl, strlen('/storage/')), '/');
+                    @unlink(public_path('storage/'.$rel));
+                    @unlink(storage_path('app/public/'.$rel));
+                }
+                $item->delete();
+            }
+
+            return back()->with('success', count($items).'টি ছবি একসাথে ডিলিট করা হয়েছে।');
+        }
+
+        if ($action === 'feature') {
+            $count = CampaignSupporter::whereIn('id', $ids)->update(['is_featured' => true, 'status' => 'published']);
+
+            return back()->with('success', "{$count}টি ছবি একসাথে ফিচার্ড করা হয়েছে!");
+        }
+
+        $status = $action === 'hide' ? 'hidden' : 'published';
+        $count = CampaignSupporter::whereIn('id', $ids)->update(['status' => $status]);
+
+        return back()->with('success', "{$count}টি ছবির স্ট্যাটাস আপডেট করা হয়েছে।");
+    }
+
     public function destroy(int $id): RedirectResponse
     {
         $item = CampaignSupporter::findOrFail($id);

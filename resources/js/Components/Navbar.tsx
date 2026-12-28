@@ -237,6 +237,8 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                         className="absolute left-0 top-10 w-60 bg-white rounded-2xl border border-emerald-100 shadow-2xl p-2 z-50 space-y-0.5 text-xs font-bold text-slate-700"
                                     >
                                         <Link href="/social-automation" className="block px-3 py-2 rounded-xl bg-emerald-50/80 text-brand-700 hover:bg-brand-100 font-extrabold">সোশ্যাল অটো-পোস্ট (FB / Reels)</Link>
+                                        <Link href="/monitor" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">📡 নিউজরুম লাইভ মনিটর</Link>
+                                        <Link href="/bulk-studio" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">🪪 বাল্ক সার্টিফিকেট / আইডি কার্ড</Link>
                                         <Link href="/checker" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">🔍 ফ্রি নিউজ সাইট চেকার</Link>
                                         <Link href="/bots" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">🤖 Telegram ও WhatsApp বট</Link>
                                         <Link href="/ai-voice" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">🎙️ বাংলা AI ভয়েস স্টুডিও</Link>

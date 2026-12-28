@@ -4,6 +4,7 @@ use App\Http\Controllers\AdminAccessController;
 use App\Http\Controllers\AdminAiController;
 use App\Http\Controllers\AdminAiVoiceController;
 use App\Http\Controllers\AdminBotController;
+use App\Http\Controllers\AdminBulkStudioController;
 use App\Http\Controllers\AdminCommunityFeedController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AdminCopilotController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminGrowthController;
 use App\Http\Controllers\AdminInviteController;
 use App\Http\Controllers\AdminMailController;
+use App\Http\Controllers\AdminNewsMonitorController;
 use App\Http\Controllers\AdminNotificationController;
 use App\Http\Controllers\AdminPhotocardHubController;
 use App\Http\Controllers\AdminSiteCheckerController;
@@ -25,6 +27,7 @@ use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BackgroundRemoverController;
 use App\Http\Controllers\BotHubController;
 use App\Http\Controllers\BotWebhookController;
+use App\Http\Controllers\BulkStudioController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\CommunityHubController;
 use App\Http\Controllers\CreatorApplicationController;
@@ -36,6 +39,7 @@ use App\Http\Controllers\HomeController;
 use App\Http\Controllers\MediaThumbnailController;
 use App\Http\Controllers\NewsAutomationController;
 use App\Http\Controllers\NewsCardController;
+use App\Http\Controllers\NewsMonitorController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\ProfileController;
@@ -54,6 +58,11 @@ use Illuminate\Support\Facades\Route;
 
 // Public Pages
 Route::get('/', [HomeController::class, 'index'])->name('home');
+
+// Newsroom Live Monitor & Bulk Certificate/ID/Frame Studio
+Route::get('/monitor', [NewsMonitorController::class, 'index'])->name('news-monitor.index');
+Route::get('/monitor/feed', [NewsMonitorController::class, 'feed'])->middleware('throttle:30,1')->name('news-monitor.feed');
+Route::get('/bulk-studio', [BulkStudioController::class, 'index'])->name('bulk-studio.index');
 Route::get('/explore', [CampaignController::class, 'index'])->name('campaigns.explore');
 Route::get('/trending', [CampaignController::class, 'trending'])->name('campaigns.trending');
 Route::get('/categories', [CampaignController::class, 'categories'])->name('campaigns.categories');
@@ -75,12 +84,15 @@ Route::post('/api/ai/campaign-copilot', [AiStudioController::class, 'campaignCop
 Route::get('/remove-bg', [BackgroundRemoverController::class, 'index'])->name('tools.bg-remover');
 Route::get('/tools/bg-remover', fn () => redirect()->route('tools.bg-remover', [], 301));
 Route::get('/api/tools/frames-search', [BackgroundRemoverController::class, 'searchFrames'])->name('api.tools.frames-search')->middleware('throttle:60,1');
+Route::post('/background-remover/cloud', [BackgroundRemoverController::class, 'cloudRemove'])->name('bg-remover.cloud')->middleware('throttle:20,1');
 
 // News Photo Card Maker Suite
 Route::get('/news-card', [NewsCardController::class, 'index'])->name('news-card.index');
 Route::get('/news-card/maker', [NewsCardController::class, 'maker'])->name('news-card.maker');
 Route::get('/news-card/templates', fn () => redirect()->route('news-card.index', [], 301));
 Route::get('/news-card/video', [NewsAutomationController::class, 'videoMaker'])->name('news-card.video');
+Route::post('/news-card/video/render-mp4', [NewsCardController::class, 'renderMp4Reel'])->name('news-card.video.render-mp4')->middleware('throttle:15,1');
+Route::get('/news-card/wordpress-plugin/download', [NewsAutomationController::class, 'downloadWordPressPlugin'])->name('news-card.wp-plugin.download');
 Route::get('/news-card/api-docs', [NewsAutomationController::class, 'apiDocs'])->name('news-card.api-docs');
 Route::post('/api/news-card/fetch-url', [NewsCardController::class, 'fetchUrl'])->name('api.news-card.fetch-url')->middleware('throttle:30,1');
 Route::get('/api/news-card/image-proxy', [NewsCardController::class, 'imageProxy'])->name('api.news-card.image-proxy')->middleware('throttle:60,1');
@@ -121,6 +133,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/checkout', fn () => redirect()->route('pricing'));
     Route::post('/checkout', [PaymentController::class, 'checkout'])->name('checkout');
     Route::get('/payments/sandbox/{tx}', [PaymentController::class, 'sandboxCheckout'])->name('payments.sandbox');
+    Route::get('/payments/manual/{tx}', [PaymentController::class, 'manualCheckout'])->name('payments.manual');
+    Route::post('/payments/manual/{tx}', [PaymentController::class, 'submitManualTrx'])->name('payments.manual.submit');
+    Route::get('/payments/invoice/{tx}', [PaymentController::class, 'invoice'])->name('payments.invoice');
 });
 Route::match(['get', 'post'], '/payments/callback/{gateway}', [PaymentController::class, 'callback'])->name('payments.callback');
 
@@ -409,6 +424,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/profile/logout-others', [AdminController::class, 'logoutOtherSessions'])->name('admin.profile.logout-others');
 
     Route::get('/users', [AdminController::class, 'users'])->name('admin.users');
+    Route::post('/users/bulk', [AdminController::class, 'bulkActionUsers'])->name('admin.users.bulk');
     Route::get('/users/{id}', [AdminController::class, 'showUser'])->name('admin.users.show');
     Route::put('/users/{id}', [AdminController::class, 'updateUserProfile'])->name('admin.users.update');
     Route::post('/users/{id}/wallet-adjust', [AdminController::class, 'adjustUserWallet'])->name('admin.users.wallet-adjust');
@@ -516,6 +532,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/finance', [AdminFinanceController::class, 'index'])->name('admin.finance');
     Route::post('/finance/settings', [AdminFinanceController::class, 'saveSettings'])->name('admin.finance.settings');
     Route::post('/finance/withdrawals/{id}', [AdminFinanceController::class, 'reviewWithdrawal'])->whereNumber('id')->name('admin.finance.withdrawals.review');
+    Route::post('/finance/manual-payments/{id}', [AdminFinanceController::class, 'reviewManualPayment'])->whereNumber('id')->name('admin.finance.manual-payments.review');
     Route::get('/finance/export-csv', [AdminFinanceController::class, 'exportCsv'])->name('admin.finance.export');
 
     // Super Admin Role & Module Access Control Center
@@ -545,11 +562,13 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/community-feed', [AdminCommunityFeedController::class, 'index'])->name('admin.community-feed');
     Route::post('/community-feed/settings', [AdminCommunityFeedController::class, 'updateSettings'])->name('admin.community-feed.settings');
     Route::post('/community-feed/approve-all', [AdminCommunityFeedController::class, 'approveAllPending'])->name('admin.community-feed.approve-all');
+    Route::post('/community-feed/bulk', [AdminCommunityFeedController::class, 'bulkAction'])->name('admin.community-feed.bulk');
     Route::post('/community-feed/{id}/status', [AdminCommunityFeedController::class, 'updateStatus'])->whereNumber('id')->name('admin.community-feed.status');
     Route::post('/community-feed/{id}/feature', [AdminCommunityFeedController::class, 'toggleFeatured'])->whereNumber('id')->name('admin.community-feed.feature');
     Route::delete('/community-feed/{id}', [AdminCommunityFeedController::class, 'destroy'])->whereNumber('id')->name('admin.community-feed.destroy');
 
     Route::get('/campaigns', [AdminController::class, 'campaigns'])->name('admin.campaigns');
+    Route::post('/campaigns/bulk', [AdminController::class, 'bulkActionCampaigns'])->name('admin.campaigns.bulk');
     Route::post('/campaigns/{id}/feature', [AdminController::class, 'toggleCampaignFeature'])->name('admin.campaigns.feature');
     Route::post('/campaigns/{id}/trending', [AdminController::class, 'toggleCampaignTrending'])->name('admin.campaigns.trending');
     Route::post('/campaigns/{id}/pin', [AdminController::class, 'toggleCampaignPin'])->name('admin.campaigns.pin');
@@ -601,6 +620,19 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
 
     // PhotoCard Hub Admin Controls
     Route::get('/photocard-hub', [AdminPhotocardHubController::class, 'index'])->name('admin.photocard-hub');
+
+    // Newsroom Live Monitor Admin Controls
+    Route::get('/news-monitor', [AdminNewsMonitorController::class, 'index'])->name('admin.news-monitor');
+    Route::post('/news-monitor/settings', [AdminNewsMonitorController::class, 'saveSettings'])->name('admin.news-monitor.settings');
+    Route::post('/news-monitor/sources', [AdminNewsMonitorController::class, 'addSource'])->name('admin.news-monitor.sources.add');
+    Route::post('/news-monitor/sources/{id}/toggle', [AdminNewsMonitorController::class, 'toggleSource'])->name('admin.news-monitor.sources.toggle');
+    Route::delete('/news-monitor/sources/{id}', [AdminNewsMonitorController::class, 'deleteSource'])->name('admin.news-monitor.sources.delete');
+    Route::post('/news-monitor/reset-defaults', [AdminNewsMonitorController::class, 'resetDefaults'])->name('admin.news-monitor.reset');
+    Route::post('/news-monitor/clear-cache', [AdminNewsMonitorController::class, 'clearCache'])->name('admin.news-monitor.clear-cache');
+
+    // Bulk Certificate/ID/Frame Studio Admin Controls
+    Route::get('/bulk-studio', [AdminBulkStudioController::class, 'index'])->name('admin.bulk-studio');
+    Route::post('/bulk-studio/settings', [AdminBulkStudioController::class, 'saveSettings'])->name('admin.bulk-studio.settings');
     Route::post('/photocard-hub/polls', [AdminPhotocardHubController::class, 'storePoll'])->name('admin.photocard-hub.polls.store');
     Route::post('/photocard-hub/polls/{id}/toggle', [AdminPhotocardHubController::class, 'togglePoll'])->whereNumber('id')->name('admin.photocard-hub.polls.toggle');
     Route::delete('/photocard-hub/polls/{id}', [AdminPhotocardHubController::class, 'destroyPoll'])->whereNumber('id')->name('admin.photocard-hub.polls.destroy');

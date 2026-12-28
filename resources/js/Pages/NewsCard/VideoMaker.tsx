@@ -72,6 +72,9 @@ export default function VideoMaker({
     const [isRecording, setIsRecording] = useState(false);
     const [progress, setProgress] = useState(0);
     const [videoUrl, setVideoUrl] = useState<string | null>(null);
+    const [mp4Url, setMp4Url] = useState<string | null>(null);
+    const [isRenderingMp4, setIsRenderingMp4] = useState(false);
+    const [mp4Error, setMp4Error] = useState<string | null>(null);
 
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const micRecorderRef = useRef<MediaRecorder | null>(null);
@@ -591,15 +594,79 @@ export default function VideoMaker({
                         </div>
                     )}
 
-                    <button
-                        type="button"
-                        onClick={handleGenerateReel}
-                        disabled={isRecording}
-                        className="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-sm flex items-center justify-center gap-2 shadow-md"
-                    >
-                        {isRecording ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                        <span>{isRecording ? `ভিডিও তৈরি হচ্ছে... ${progress}%` : 'ভিডিও তৈরি করুন'}</span>
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <button
+                            type="button"
+                            onClick={handleGenerateReel}
+                            disabled={isRecording}
+                            className="w-full py-3.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
+                        >
+                            {isRecording ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                            <span>{isRecording ? `তৈরি হচ্ছে... ${progress}%` : 'ব্রাউজার ভিডিও (WEBM)'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            disabled={isRenderingMp4}
+                            onClick={async () => {
+                                if (!canvasRef.current) return;
+                                setIsRenderingMp4(true);
+                                setMp4Error(null);
+                                try {
+                                    const dataUrl = canvasRef.current.toDataURL('image/png');
+                                    const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content || '';
+                                    const resp = await fetch('/news-card/video/render-mp4', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+                                        body: JSON.stringify({
+                                            image_data_url: dataUrl,
+                                            audio_url: cloudAudioUrl || undefined,
+                                            duration_sec: durationSec,
+                                        }),
+                                    });
+                                    const json = await resp.json();
+                                    if (json.ok && json.url) {
+                                        setMp4Url(json.url);
+                                    } else {
+                                        setMp4Error(json.message || 'MP4 রেন্ডার করা যায়নি।');
+                                    }
+                                } catch {
+                                    setMp4Error('MP4 সার্ভারে সংযোগ ব্যর্থ হয়েছে।');
+                                } finally {
+                                    setIsRenderingMp4(false);
+                                }
+                            }}
+                            className="w-full py-3.5 rounded-2xl emerald-gradient text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md disabled:opacity-60"
+                        >
+                            {isRenderingMp4 ? <Loader2 className="w-4 h-4 animate-spin" /> : <Video className="w-4 h-4" />}
+                            <span>{isRenderingMp4 ? 'HD MP4 রেন্ডার হচ্ছে...' : 'HD MP4 রিলস (iPhone/Shorts)'}</span>
+                        </button>
+                    </div>
+
+                    {mp4Error && (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold">
+                            {mp4Error}
+                        </div>
+                    )}
+
+                    {mp4Url && (
+                        <div className="p-4 rounded-2xl bg-brand-50 border border-emerald-200 space-y-3">
+                            <div className="text-xs font-black text-brand-800">✅ H.264 MP4 রিলস প্রস্তুত (iPhone, Facebook Reels ও YouTube Shorts)</div>
+                            <video src={mp4Url} controls className="w-full max-h-80 rounded-xl bg-black" />
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <a href={mp4Url} download="atrbd-news-reel.mp4" className="py-2.5 px-3 rounded-xl emerald-gradient text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
+                                    <Download className="w-4 h-4" />
+                                    <span>HD MP4 ডাউনলোড</span>
+                                </a>
+                                <Link
+                                    href={`/social-automation?tab=compose&media_type=reel&media_url=${encodeURIComponent(mp4Url)}&title=${encodeURIComponent(headline)}&caption=${encodeURIComponent(voiceScript || headline)}`}
+                                    className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold flex items-center justify-center gap-1.5"
+                                >
+                                    <Share2 className="w-4 h-4" />
+                                    <span>FB Reels / YouTube Shorts পোস্ট</span>
+                                </Link>
+                            </div>
+                        </div>
+                    )}
 
                     {videoUrl && (
                         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3">

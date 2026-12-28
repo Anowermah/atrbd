@@ -202,16 +202,7 @@ class PlatformStarterDataService
             return;
         }
 
-        $videos = [
-            ['title' => 'How to Frame Your Photo in 10 Seconds', 'title_bn' => '১০ সেকেন্ডে ফটো ফ্রেম তৈরি করার নিয়ম', 'video_url' => 'https://www.youtube.com/embed/dQw4w9WgXcQ', 'duration' => '02:15', 'category' => 'frame', 'sort_order' => 1],
-            ['title' => 'Create News Cards Directly from Article URL', 'title_bn' => 'নিউজ লিংক দিয়ে অটো ফটো কার্ড বানানোর নিয়ম', 'video_url' => 'https://www.youtube.com/embed/dQw4w9WgXcQ', 'duration' => '03:40', 'category' => 'news-card', 'sort_order' => 2],
-            ['title' => 'AI Background Removal & Studio Polish Guide', 'title_bn' => 'AI দিয়ে ছবির ব্যাকগ্রাউন্ড রিমুভ ও ব্লার গাইড', 'video_url' => 'https://www.youtube.com/embed/dQw4w9WgXcQ', 'duration' => '02:50', 'category' => 'ai', 'sort_order' => 3],
-        ];
-
-        foreach ($videos as $v) {
-            TutorialVideo::create($v);
-        }
-
+        // Do not seed placeholder YouTube demo links — Super Admin adds real official tutorials via /admin/photocard-hub?tab=community
         PlatformSetting::set('tutorials_seeded', true, 'boolean');
     }
 

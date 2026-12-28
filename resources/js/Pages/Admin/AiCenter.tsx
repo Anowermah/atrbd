@@ -102,6 +102,7 @@ interface AiCenterProps {
         ai_caption_generator_enabled: boolean;
         ai_news_headline_enabled: boolean;
         enable_ai_bg_removal: boolean;
+        bg_remover_provider?: 'browser' | 'removebg';
         ai_auto_center_enabled: boolean;
         ai_image_generation_enabled?: boolean;
         ai_tts_provider?: string;
@@ -291,6 +292,8 @@ export default function AiCenter({
         ai_caption_generator_enabled: aiConfig.ai_caption_generator_enabled,
         ai_news_headline_enabled: aiConfig.ai_news_headline_enabled,
         enable_ai_bg_removal: aiConfig.enable_ai_bg_removal,
+        bg_remover_provider: aiConfig.bg_remover_provider || 'browser',
+        removebg_api_key: '',
         ai_auto_center_enabled: aiConfig.ai_auto_center_enabled,
         ai_image_generation_enabled: aiConfig.ai_image_generation_enabled ?? false,
         ai_tts_provider: aiConfig.ai_tts_provider || 'auto',
@@ -976,6 +979,35 @@ export default function AiCenter({
                                                 </label>
                                             );
                                         })}
+                                    </div>
+
+                                    {/* Cloud BG Remover Engine (remove.bg optional boost) */}
+                                    <div className="pt-3 border-t border-emerald-50 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                        <div>
+                                            <label className="block font-extrabold text-slate-700 mb-1">ব্যাকগ্রাউন্ড রিমুভার ইঞ্জিন</label>
+                                            <select
+                                                value={form.data.bg_remover_provider}
+                                                onChange={(e) => form.setData('bg_remover_provider', e.target.value as 'browser' | 'removebg')}
+                                                className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                            >
+                                                <option value="browser">অন-ডিভাইস ব্রাউজার AI (ফ্রি · আনলিমিটেড)</option>
+                                                <option value="removebg">Cloud remove.bg API (স্টুডিও HD + অটো ফলব্যাক)</option>
+                                            </select>
+                                        </div>
+                                        {isSuperAdmin && (
+                                            <div>
+                                                <label className="block font-extrabold text-slate-700 mb-1">
+                                                    remove.bg API Key {providerStatus.removebg?.has_key ? `(সেভ করা: ${providerStatus.removebg.masked_key})` : '(ঐচ্ছিক)'}
+                                                </label>
+                                                <input
+                                                    type="password"
+                                                    value={form.data.removebg_api_key}
+                                                    onChange={(e) => form.setData('removebg_api_key', e.target.value)}
+                                                    placeholder={providerStatus.removebg?.has_key ? 'পরিবর্তন করতে নতুন Key লিখুন...' : 'remove.bg X-Api-Key...'}
+                                                    className="w-full rounded-2xl border-slate-200 font-mono text-xs"
+                                                />
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             </div>

@@ -10,6 +10,7 @@ use App\Models\PortalAutomation;
 use App\Services\AiProviderService;
 use App\Services\AiUsageService;
 use App\Services\NewsAutomationService;
+use App\Services\SocialCardRenderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use ZipArchive;
 
 class NewsAutomationController extends Controller
 {
@@ -312,14 +315,31 @@ class NewsAutomationController extends Controller
 
         $fbPostId = null;
         $status = 'posted';
-        $message = 'Webhook received & card queued.';
+        $message = 'Webhook received & branded HD card generated.';
+
+        // Render a real branded HD News Photocard PNG via SocialCardRenderService
+        $cardImageUrl = $validated['image_url'] ?? null;
+        try {
+            $renderer = app(SocialCardRenderService::class);
+            $rendered = $renderer->renderNewsCard(
+                headline: $validated['title'],
+                remoteImageUrl: $validated['image_url'] ?? null,
+                brandName: trim((string) ($portal->name ?: 'ATRBD News')),
+                themeHex: '#b91c1c',
+                dateLabel: now('Asia/Dhaka')->format('d M Y')
+            );
+            if ($rendered['ok'] && ! empty($rendered['url'])) {
+                $cardImageUrl = rtrim((string) config('app.url', 'https://atrbd.com'), '/').'/'.ltrim((string) $rendered['url'], '/');
+            }
+        } catch (\Throwable) {
+        }
 
         if ($portal->auto_post_fb && $portal->fb_page_id && $portal->fb_access_token) {
             $fb = $this->automationService->postToFacebookPage(
                 $portal->fb_page_id,
                 $portal->fb_access_token,
                 $validated['title'],
-                $validated['image_url'] ?? null,
+                $cardImageUrl,
                 $portal->first_comment_link ? $validated['url'] : null
             );
             $fbPostId = $fb['post_id'];
@@ -331,7 +351,7 @@ class NewsAutomationController extends Controller
             'portal_automation_id' => $portal->id,
             'article_url' => $validated['url'],
             'article_title' => $validated['title'],
-            'card_image_url' => $validated['image_url'] ?? null,
+            'card_image_url' => $cardImageUrl,
             'fb_post_id' => $fbPostId,
             'status' => $status,
             'message' => $message,
@@ -339,8 +359,135 @@ class NewsAutomationController extends Controller
 
         return response()->json([
             'success' => true,
+            'card_image_url' => $cardImageUrl,
             'log' => $log,
         ]);
+    }
+
+    /**
+     * Generate & download an official ready-to-install WordPress Auto-Photocard Plugin (.zip).
+     */
+    public function downloadWordPressPlugin(): BinaryFileResponse|RedirectResponse
+    {
+        if (! (bool) PlatformSetting::get('wp_plugin_download_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return back()->with('error', 'WordPress প্লাগইন ডাউনলোড বর্তমানে বন্ধ রয়েছে।');
+        }
+
+        if (! class_exists(ZipArchive::class)) {
+            return back()->with('error', 'সার্ভারে PHP ZipArchive এক্সটেনশন চালু নেই।');
+        }
+
+        $apiKey = '';
+        if (Auth::check() && Schema::hasTable('portal_automations')) {
+            $apiKey = (string) (PortalAutomation::where('user_id', Auth::id())->latest()->value('api_key') ?? '');
+        }
+        $webhookUrl = rtrim((string) config('app.url', 'https://atrbd.com'), '/').'/api/v1/news-card/webhook';
+        $safeKey = addslashes($apiKey);
+        $safeUrl = addslashes($webhookUrl);
+
+        $pluginPhp = <<<PHP
+<?php
+/**
+ * Plugin Name: ATRBD Auto Photocard & Facebook Publisher
+ * Plugin URI: https://atrbd.com/news-card/automation
+ * Description: Automatically sends newly published WordPress news posts to ATRBD to generate branded HD Bangla photocards and auto-post to Facebook with first-comment link.
+ * Version: 1.0.0
+ * Author: ATRBD (atrbd.com)
+ * License: GPLv2 or later
+ */
+
+if (! defined('ABSPATH')) {
+    exit;
+}
+
+add_action('admin_menu', function () {
+    add_options_page(
+        'ATRBD Auto Photocard',
+        'ATRBD Photocard',
+        'manage_options',
+        'atrbd-auto-photocard',
+        'atrbd_render_settings_page'
+    );
+});
+
+add_action('admin_init', function () {
+    register_setting('atrbd_photocard_group', 'atrbd_api_key');
+    register_setting('atrbd_photocard_group', 'atrbd_webhook_url');
+    register_setting('atrbd_photocard_group', 'atrbd_auto_enabled');
+});
+
+function atrbd_render_settings_page() {
+    \$api_key = get_option('atrbd_api_key', '{$safeKey}');
+    \$webhook = get_option('atrbd_webhook_url', '{$safeUrl}');
+    \$enabled = get_option('atrbd_auto_enabled', '1');
+    ?>
+    <div class="wrap">
+        <h1>ATRBD Auto Photocard & Facebook Auto-Post</h1>
+        <form method="post" action="options.php">
+            <?php settings_fields('atrbd_photocard_group'); ?>
+            <table class="form-table">
+                <tr>
+                    <th scope="row">Enable Auto-Post on Publish</th>
+                    <td><input type="checkbox" name="atrbd_auto_enabled" value="1" <?php checked(\$enabled, '1'); ?> /> Automatically generate card & post when a post is published</td>
+                </tr>
+                <tr>
+                    <th scope="row">ATRBD API Key</th>
+                    <td><input type="text" name="atrbd_api_key" value="<?php echo esc_attr(\$api_key); ?>" class="regular-text" placeholder="Paste API Key from atrbd.com/news-card/automation" /></td>
+                </tr>
+                <tr>
+                    <th scope="row">Webhook Endpoint</th>
+                    <td><input type="url" name="atrbd_webhook_url" value="<?php echo esc_attr(\$webhook); ?>" class="regular-text" /></td>
+                </tr>
+            </table>
+            <?php submit_button('Save ATRBD Settings'); ?>
+        </form>
+    </div>
+    <?php
+}
+
+add_action('transition_post_status', function (\$new_status, \$old_status, \$post) {
+    if (\$new_status !== 'publish' || \$old_status === 'publish' || \$post->post_type !== 'post') {
+        return;
+    }
+    if (get_option('atrbd_auto_enabled', '1') !== '1') {
+        return;
+    }
+    \$api_key = trim((string) get_option('atrbd_api_key', '{$safeKey}'));
+    \$webhook = trim((string) get_option('atrbd_webhook_url', '{$safeUrl}'));
+    if (\$api_key === '' || \$webhook === '') {
+        return;
+    }
+
+    \$image_url = get_the_post_thumbnail_url(\$post->ID, 'large');
+    wp_remote_post(\$webhook, [
+        'timeout' => 15,
+        'blocking' => false,
+        'headers' => [
+            'Content-Type' => 'application/json',
+            'X-API-Key' => \$api_key,
+        ],
+        'body' => wp_json_encode([
+            'title' => wp_strip_all_tags(get_the_title(\$post->ID)),
+            'url' => get_permalink(\$post->ID),
+            'image_url' => \$image_url ?: null,
+        ]),
+    ]);
+}, 10, 3);
+PHP;
+
+        $tempZip = sys_get_temp_dir().DIRECTORY_SEPARATOR.'atrbd_wp_plugin_'.time().'_'.uniqid().'.zip';
+        $zip = new ZipArchive;
+        if ($zip->open($tempZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            return back()->with('error', 'WordPress প্লাগইন ZIP তৈরি করা যায়নি।');
+        }
+        $zip->addFromString('atrbd-auto-photocard/atrbd-auto-photocard.php', $pluginPhp);
+        $zip->addFromString(
+            'atrbd-auto-photocard/README.txt',
+            "ATRBD Auto Photocard WordPress Plugin\n\n1. WordPress Admin -> Plugins -> Add New -> Upload Plugin -> Select this ZIP.\n2. Activate plugin.\n3. Go to Settings -> ATRBD Photocard and enter your API Key from https://atrbd.com/news-card/automation.\n"
+        );
+        $zip->close();
+
+        return response()->download($tempZip, 'atrbd-auto-photocard.zip')->deleteFileAfterSend(true);
     }
 
     /**

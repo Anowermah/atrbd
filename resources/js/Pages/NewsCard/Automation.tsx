@@ -2,7 +2,7 @@ import React from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { Bot, RefreshCw, Globe, Code2, CheckCircle2 } from 'lucide-react';
+import { Bot, RefreshCw, Globe, Code2, CheckCircle2, Download } from 'lucide-react';
 
 interface PortalItem {
     id: number;
@@ -50,7 +50,14 @@ export default function Automation({ portals }: { portals: PortalItem[] }) {
                             WordPress, RSS, বা Webhook API দিয়ে নিউজ প্রকাশ হওয়া মাত্র অটো কার্ড তৈরি ও Facebook Page-এ পোস্ট (ফার্স্ট কমেন্টে লিংকসহ)।
                         </p>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
+                        <a
+                            href="/news-card/wordpress-plugin/download"
+                            className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm"
+                        >
+                            <Download className="w-4 h-4" />
+                            <span>WordPress প্লাগইন (.zip)</span>
+                        </a>
                         <Link href="/news-card/auto-news" className="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold">
                             Auto News (AI)
                         </Link>
