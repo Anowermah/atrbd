@@ -460,7 +460,14 @@ class AdminController extends Controller implements HasMiddleware
         return Inertia::render('Admin/Users', [
             'users' => $users,
             'summary' => $summary,
-            'filters' => $request->only(['search', 'role', 'status', 'verified', 'profile', 'sort']),
+            'filters' => [
+                'search' => (string) $request->input('search', ''),
+                'role' => (string) $request->input('role', ''),
+                'status' => (string) $request->input('status', ''),
+                'verified' => (string) $request->input('verified', ''),
+                'profile' => (string) $request->input('profile', ''),
+                'sort' => (string) $request->input('sort', ''),
+            ],
         ]);
     }
 
@@ -699,7 +706,13 @@ class AdminController extends Controller implements HasMiddleware
             'campaigns' => $campaigns,
             'categories' => $categories,
             'stats' => $stats,
-            'filters' => $request->only(['search', 'status', 'category_id', 'pricing', 'curate']),
+            'filters' => [
+                'search' => (string) $request->input('search', ''),
+                'status' => (string) $request->input('status', ''),
+                'category_id' => (string) $request->input('category_id', ''),
+                'pricing' => (string) $request->input('pricing', ''),
+                'curate' => (string) $request->input('curate', ''),
+            ],
         ]);
     }
 

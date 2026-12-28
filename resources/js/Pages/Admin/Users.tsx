@@ -81,12 +81,13 @@ export default function UsersPage({
     const isSuperAdmin = auth?.user?.role === 'super_admin';
     const currentUserId = auth?.user?.id;
 
-    const [search, setSearch] = useState(filters.search || '');
-    const [role, setRole] = useState(filters.role || '');
-    const [status, setStatus] = useState(filters.status || '');
-    const [verified, setVerified] = useState(filters.verified || '');
-    const [profileFilter, setProfileFilter] = useState(filters.profile || '');
-    const [sortBy, setSortBy] = useState(filters.sort || '');
+    const safeFilters = filters && typeof filters === 'object' && !Array.isArray(filters) ? filters : {};
+    const [search, setSearch] = useState(typeof safeFilters.search === 'string' ? safeFilters.search : '');
+    const [role, setRole] = useState(typeof safeFilters.role === 'string' ? safeFilters.role : '');
+    const [status, setStatus] = useState(typeof safeFilters.status === 'string' ? safeFilters.status : '');
+    const [verified, setVerified] = useState(typeof safeFilters.verified === 'string' ? safeFilters.verified : '');
+    const [profileFilter, setProfileFilter] = useState(typeof safeFilters.profile === 'string' ? safeFilters.profile : '');
+    const [sortBy, setSortBy] = useState(typeof safeFilters.sort === 'string' ? safeFilters.sort : '');
 
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
