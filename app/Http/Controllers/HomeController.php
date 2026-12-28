@@ -9,12 +9,32 @@ use App\Models\HeroSlide;
 use App\Models\PlatformSetting;
 use App\Models\TutorialVideo;
 use App\Services\PlatformStarterDataService;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 class HomeController extends Controller
 {
     public function index()
+    {
+        $builder = function (): array {
+            return $this->buildHomePayload();
+        };
+
+        $payload = app()->runningUnitTests()
+            ? $builder()
+            : Cache::remember('home:payload:v1', 60, $builder);
+
+        return Inertia::render('Home', $payload);
+    }
+
+    /**
+     * Build homepage payload once per cache window with fast WebP thumb_url values.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildHomePayload(): array
     {
         $categories = Category::withCount(['campaigns' => function ($q) {
             $q->where('status', 'published')->where('visibility', 'public');
@@ -143,6 +163,7 @@ class HomeController extends Controller
                         'campaign_id' => $s->campaign_id,
                         'supporter_name' => $displayName,
                         'photo_url' => $resolvedUrl,
+                        'thumb_url' => MediaThumbnailController::url($resolvedUrl, 360),
                         'likes_count' => (int) ($s->likes_count ?? 0),
                         'is_featured' => (bool) ($s->is_featured ?? false),
                         'campaign_title' => $s->campaign ? ($s->campaign->title_bn ?: $s->campaign->title) : 'Campaign',
@@ -193,15 +214,25 @@ class HomeController extends Controller
             $tutorialVideos = [];
         }
 
-        return Inertia::render('Home', [
-            'categories' => $categories,
-            'trendingCampaigns' => $trendingCampaigns,
-            'featuredCampaigns' => $featuredCampaigns,
-            'recentCampaigns' => $recentCampaigns,
-            'editorsChoiceCampaigns' => $editorsChoiceCampaigns,
-            'tutorialVideos' => $tutorialVideos,
+        $attachThumbs = function ($items) {
+            return collect($items)->map(function ($c) {
+                $arr = is_array($c) ? $c : $c->toArray();
+                $raw = $arr['thumbnail_url'] ?? $arr['frame_url'] ?? '';
+                $arr['thumb_url'] = MediaThumbnailController::url($raw, 480);
+
+                return $arr;
+            })->all();
+        };
+
+        return [
+            'categories' => $categories->toArray(),
+            'trendingCampaigns' => $attachThumbs($trendingCampaigns),
+            'featuredCampaigns' => $attachThumbs($featuredCampaigns),
+            'recentCampaigns' => $attachThumbs($recentCampaigns),
+            'editorsChoiceCampaigns' => $attachThumbs($editorsChoiceCampaigns),
+            'tutorialVideos' => is_array($tutorialVideos) ? $tutorialVideos : $tutorialVideos->toArray(),
             'tutorialSectionTitle' => $tutorialSectionTitle,
-            'heroSlides' => $heroSlides,
+            'heroSlides' => $heroSlides->toArray(),
             'communitySupporters' => $communitySupporters,
             'homeConfig' => [
                 'primary_section' => $primarySection,
@@ -216,7 +247,7 @@ class HomeController extends Controller
                 'totalSupporters' => $totalSupporters,
                 'totalCampaigns' => $totalCampaigns,
             ],
-        ]);
+        ];
     }
 
     /**
@@ -264,7 +295,7 @@ class HomeController extends Controller
     /**
      * Friendly Bengali relative time string for homepage Live Community Feed.
      */
-    private function banglaDiffForHumans(?\Carbon\CarbonInterface $dt): string
+    private function banglaDiffForHumans(?CarbonInterface $dt): string
     {
         if (! $dt) {
             return 'সম্প্রতি';

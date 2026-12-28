@@ -6,6 +6,7 @@ use App\Models\SiteVisit;
 use Closure;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -126,6 +127,17 @@ class TrackSiteVisit
             return;
         }
 
+        if (! app()->runningUnitTests()) {
+            try {
+                if (Cache::get('atrbd:has_site_visits_table')) {
+                    self::$tableChecked = true;
+
+                    return;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
         if (! Schema::hasTable('site_visits')) {
             Schema::create('site_visits', function (Blueprint $table) {
                 $table->id();
@@ -138,6 +150,13 @@ class TrackSiteVisit
 
                 $table->unique(['visitor_hash', 'visit_date', 'path'], 'site_visits_unique_daily_path');
             });
+        }
+
+        if (! app()->runningUnitTests()) {
+            try {
+                Cache::put('atrbd:has_site_visits_table', true, 86400);
+            } catch (\Throwable) {
+            }
         }
 
         self::$tableChecked = true;

@@ -199,7 +199,7 @@ export default function Home({
             '/storage/frames/bangladesh-independence.png',
             '/storage/frames/graduation-2026.png',
         ];
-        const raw = item?.thumbnail_url || item?.frame_url || fallbackImgs[idx];
+        const raw = item?.thumb_url || item?.thumbnail_url || item?.frame_url || fallbackImgs[idx];
         const src = raw.startsWith('http') || raw.startsWith('/') ? raw : '/' + raw;
         return {
             title: item ? (language === 'bn' && item.title_bn ? item.title_bn : item.title) : 'Popular Frame',
@@ -736,7 +736,7 @@ export default function Home({
                                     >
                                         <div className="w-full aspect-square overflow-hidden bg-slate-50 relative">
                                             <img
-                                                src={supporter.photo_url}
+                                                src={(supporter as any).thumb_url || supporter.photo_url}
                                                 alt={supporter.supporter_name}
                                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                                 loading="lazy"

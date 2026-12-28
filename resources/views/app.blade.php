@@ -170,10 +170,49 @@
             height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
             <!-- End Google Tag Manager (noscript) -->
         @endif
-        <!-- Lightweight Non-Blocking Top Progress Indicator (SEO & LCP Friendly) -->
-        <div id="initial-page-loader" aria-hidden="true" style="position:fixed;top:0;left:0;right:0;height:3px;z-index:99999;pointer-events:none;background:transparent;overflow:hidden;transition:opacity 0.2s ease-out;">
-            <div style="height:100%;width:45%;background:linear-gradient(90deg,{{ e($uiPrimaryColor) }},#34d399,{{ e($uiSecondaryColor) }});animation:ffBar 1.1s ease-in-out infinite;border-radius:0 999px 999px 0;"></div>
-            <style>@keyframes ffBar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}</style>
+        <!-- Attractive Lightweight Non-Blocking ATRBD Branded Loader (60fps CSS/SVG, Auto-Hides Fast) -->
+        <div id="initial-page-loader" aria-hidden="true" style="position:fixed;inset:0;z-index:99999;pointer-events:none;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 42%,rgba(240,253,244,0.88),rgba(236,253,245,0.62));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);transition:opacity 0.28s cubic-bezier(.4,0,.2,1),transform 0.28s ease;">
+            <!-- Top Shimmer Progress Bar -->
+            <div style="position:fixed;top:0;left:0;right:0;height:3.5px;background:rgba(16,185,129,0.14);overflow:hidden;">
+                <div style="height:100%;width:45%;background:linear-gradient(90deg,{{ e($uiPrimaryColor) }},#34d399,#fbbf24,{{ e($uiSecondaryColor) }});animation:atrbdBar 1.05s cubic-bezier(.4,0,.2,1) infinite;border-radius:0 999px 999px 0;"></div>
+            </div>
+            <!-- Glassmorphic Branded Emblem Card -->
+            <div style="display:flex;flex-direction:column;align-items:center;gap:14px;padding:24px 32px;border-radius:26px;background:rgba(255,255,255,0.82);border:1px solid rgba(16,185,129,0.22);box-shadow:0 20px 50px -15px rgba(6,78,59,0.22),0 0 0 1px rgba(255,255,255,0.8) inset;font-family:'Bornomala','Hind Siliguri','Inter',system-ui,sans-serif;">
+                <div style="position:relative;width:72px;height:72px;display:flex;align-items:center;justify-content:center;">
+                    <span style="position:absolute;inset:0;border-radius:999px;border:3px solid rgba(16,185,129,0.14);border-top-color:{{ e($uiPrimaryColor) }};border-right-color:#34d399;animation:atrbdSpin 0.9s linear infinite;"></span>
+                    <span style="position:absolute;inset:8px;border-radius:999px;border:2px dashed rgba(251,191,36,0.75);animation:atrbdSpinRev 2.6s linear infinite;"></span>
+                    <div style="width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,{{ e($uiPrimaryColor) }},{{ e($uiSecondaryColor) }});display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px -4px rgba(10,107,10,0.45);animation:atrbdPulse 1.6s ease-in-out infinite;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                            <path d="M12 4.5L6.5 19H9.3L10.5 15.6H13.5L14.7 19H17.5L12 4.5ZM11.2 13.2L12 10.7L12.8 13.2H11.2Z" fill="#ffffff"/>
+                            <circle cx="18.2" cy="6.2" r="2" fill="#fbbf24"/>
+                        </svg>
+                    </div>
+                </div>
+                <div style="text-align:center;">
+                    <div style="font-size:15px;font-weight:800;letter-spacing:0.06em;color:#064e3b;line-height:1.1;">{{ e($siteName) }}</div>
+                    <div style="font-size:11px;font-weight:600;color:#047857;margin-top:4px;display:flex;align-items:center;justify-content:center;gap:4px;">
+                        <span>লোড হচ্ছে</span>
+                        <span style="display:inline-flex;gap:3px;margin-left:2px;">
+                            <i style="width:4px;height:4px;border-radius:999px;background:#10b981;animation:atrbdDot 1.1s infinite ease-in-out 0s;"></i>
+                            <i style="width:4px;height:4px;border-radius:999px;background:#10b981;animation:atrbdDot 1.1s infinite ease-in-out 0.18s;"></i>
+                            <i style="width:4px;height:4px;border-radius:999px;background:#fbbf24;animation:atrbdDot 1.1s infinite ease-in-out 0.36s;"></i>
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <style>
+                @keyframes atrbdBar{0%{transform:translateX(-100%)}100%{transform:translateX(260%)}}
+                @keyframes atrbdSpin{to{transform:rotate(360deg)}}
+                @keyframes atrbdSpinRev{to{transform:rotate(-360deg)}}
+                @keyframes atrbdPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+                @keyframes atrbdDot{0%,80%,100%{transform:translateY(0);opacity:.45}40%{transform:translateY(-3.5px);opacity:1}}
+            </style>
+            <script>
+                setTimeout(function(){
+                    var el=document.getElementById('initial-page-loader');
+                    if(el){el.style.opacity='0';setTimeout(function(){if(el.parentNode)el.parentNode.removeChild(el);},300);}
+                },2200);
+            </script>
         </div>
 
         @inertia

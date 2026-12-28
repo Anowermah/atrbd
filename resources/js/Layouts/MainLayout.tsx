@@ -1,15 +1,17 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { usePage } from '@inertiajs/react';
 import Navbar from '@/Components/Navbar';
 import Footer from '@/Components/Footer';
 import MobileBottomNav from '@/Components/MobileBottomNav';
-import AiChatWidget from '@/Components/AiChatWidget';
 import AdSlot from '@/Components/AdSlot';
-import AdPopupModal from '@/Components/AdPopupModal';
-import StickyFooterAd from '@/Components/StickyFooterAd';
-import PwaInstallBanner from '@/Components/PwaInstallBanner';
-import GoogleOneTap from '@/Components/GoogleOneTap';
 import { Megaphone, X } from 'lucide-react';
+
+// Lazy-load non-critical floating widgets so initial page render stays ultra-fast
+const AiChatWidget = lazy(() => import('@/Components/AiChatWidget'));
+const AdPopupModal = lazy(() => import('@/Components/AdPopupModal'));
+const StickyFooterAd = lazy(() => import('@/Components/StickyFooterAd'));
+const PwaInstallBanner = lazy(() => import('@/Components/PwaInstallBanner'));
+const GoogleOneTap = lazy(() => import('@/Components/GoogleOneTap'));
 
 interface MainLayoutProps {
     children: React.ReactNode;
@@ -37,7 +39,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                     </div>
                 )}
                 {hasAnnouncement && (
-                    <aside 
+                    <aside
                         aria-label="Announcement"
                         className="bg-gradient-to-r from-[#0a6b0a] via-[#065f46] to-[#047857] text-white text-xs font-semibold px-4 py-2 flex items-center justify-between shadow-xs"
                     >
@@ -70,19 +72,22 @@ export default function MainLayout({ children }: MainLayoutProps) {
             </main>
             <Footer />
             <MobileBottomNav />
-            {!isAiStudioPage && !isEditorPage && !isBgRemoverPage && <AiChatWidget />}
 
-            {/* Interstitial Popup & Sticky Footer Floating Ads */}
-            {!isEditorPage && !isBgRemoverPage && (
-                <>
-                    <AdPopupModal />
-                    <StickyFooterAd />
-                </>
-            )}
+            <Suspense fallback={null}>
+                {!isAiStudioPage && !isEditorPage && !isBgRemoverPage && <AiChatWidget />}
 
-            {/* PWA Install & Offline Banner */}
-            <PwaInstallBanner />
-            <GoogleOneTap />
+                {/* Interstitial Popup & Sticky Footer Floating Ads */}
+                {!isEditorPage && !isBgRemoverPage && (
+                    <>
+                        <AdPopupModal />
+                        <StickyFooterAd />
+                    </>
+                )}
+
+                {/* PWA Install & Offline Banner */}
+                <PwaInstallBanner />
+                <GoogleOneTap />
+            </Suspense>
         </div>
     );
 }

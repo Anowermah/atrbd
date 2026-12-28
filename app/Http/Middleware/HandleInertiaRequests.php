@@ -59,16 +59,29 @@ class HandleInertiaRequests extends Middleware
                     } catch (\Throwable) {
                     }
 
-                    if (Schema::hasTable('purchased_items')) {
-                        try {
-                            $purchasedCampaignIds = PurchasedItem::where('user_id', $u->id)
+                    $purchasedCacheKey = "inertia:purchased_campaigns:{$u->id}";
+                    $purchasedCampaignIds = ! app()->runningUnitTests()
+                        ? Cache::remember($purchasedCacheKey, 30, function () use ($u): array {
+                            if (! Schema::hasTable('purchased_items')) {
+                                return [];
+                            }
+                            try {
+                                return PurchasedItem::where('user_id', $u->id)
+                                    ->where('purchasable_type', Campaign::class)
+                                    ->pluck('purchasable_id')
+                                    ->map(fn ($id) => (int) $id)
+                                    ->all();
+                            } catch (\Throwable) {
+                                return [];
+                            }
+                        })
+                        : (Schema::hasTable('purchased_items')
+                            ? PurchasedItem::where('user_id', $u->id)
                                 ->where('purchasable_type', Campaign::class)
                                 ->pluck('purchasable_id')
                                 ->map(fn ($id) => (int) $id)
-                                ->all();
-                        } catch (\Throwable) {
-                        }
-                    }
+                                ->all()
+                            : []);
 
                     $arr['is_pro'] = $isPro;
                     $arr['purchased_campaign_ids'] = $purchasedCampaignIds;
@@ -85,17 +98,26 @@ class HandleInertiaRequests extends Middleware
             ],
             'notifications_summary' => function () use ($request) {
                 $user = $request->user();
-                if (! $user || ! Schema::hasTable('user_notifications')) {
+                if (! $user) {
                     return ['unreadCount' => 0, 'items' => []];
                 }
-                try {
-                    return [
-                        'unreadCount' => UserNotification::where('user_id', $user->id)->whereNull('read_at')->count(),
-                        'items' => UserNotification::where('user_id', $user->id)->latest()->take(6)->get(),
-                    ];
-                } catch (\Throwable) {
-                    return ['unreadCount' => 0, 'items' => []];
-                }
+                $loader = function () use ($user) {
+                    if (! Schema::hasTable('user_notifications')) {
+                        return ['unreadCount' => 0, 'items' => []];
+                    }
+                    try {
+                        return [
+                            'unreadCount' => UserNotification::where('user_id', $user->id)->whereNull('read_at')->count(),
+                            'items' => UserNotification::where('user_id', $user->id)->latest()->take(6)->get(),
+                        ];
+                    } catch (\Throwable) {
+                        return ['unreadCount' => 0, 'items' => []];
+                    }
+                };
+
+                return app()->runningUnitTests()
+                    ? $loader()
+                    : Cache::remember("inertia:notif:{$user->id}", 20, $loader);
             },
             'platform_settings' => fn () => PlatformSetting::publicKeyMap(),
             'admin_badges' => function () use ($request) {
@@ -104,60 +126,73 @@ class HandleInertiaRequests extends Middleware
                     return null;
                 }
 
-                try {
-                    $pendingReports = Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0;
-                    $pendingCampaigns = Schema::hasTable('campaigns') ? Campaign::where('status', 'pending')->count() : 0;
-                    $pendingResources = Schema::hasTable('design_resources') ? DesignResource::where('status', 'pending')->count() : 0;
-                    $pendingKyc = Schema::hasTable('kyc_verifications') ? KycVerification::where('status', 'pending')->count() : 0;
-                    $pendingWithdrawals = Schema::hasTable('wallet_transactions')
-                        ? WalletTransaction::where('type', 'withdraw')->where('status', 'pending')->count()
-                        : 0;
-                    $openTickets = Schema::hasTable('support_tickets')
-                        ? SupportTicket::whereIn('status', ['open', 'in_progress'])->count()
-                        : 0;
-                    $pendingSupporters = Schema::hasTable('campaign_supporters')
-                        ? CampaignSupporter::where('status', 'pending')->whereNotNull('photo_url')->where('photo_url', '!=', '')->count()
-                        : 0;
+                $loader = function () {
+                    try {
+                        $pendingReports = Schema::hasTable('reports') ? Report::where('status', 'pending')->count() : 0;
+                        $pendingCampaigns = Schema::hasTable('campaigns') ? Campaign::where('status', 'pending')->count() : 0;
+                        $pendingResources = Schema::hasTable('design_resources') ? DesignResource::where('status', 'pending')->count() : 0;
+                        $pendingKyc = Schema::hasTable('kyc_verifications') ? KycVerification::where('status', 'pending')->count() : 0;
+                        $pendingWithdrawals = Schema::hasTable('wallet_transactions')
+                            ? WalletTransaction::where('type', 'withdraw')->where('status', 'pending')->count()
+                            : 0;
+                        $openTickets = Schema::hasTable('support_tickets')
+                            ? SupportTicket::whereIn('status', ['open', 'in_progress'])->count()
+                            : 0;
+                        $pendingSupporters = Schema::hasTable('campaign_supporters')
+                            ? CampaignSupporter::where('status', 'pending')->whereNotNull('photo_url')->where('photo_url', '!=', '')->count()
+                            : 0;
 
-                    return [
-                        'pendingReports' => $pendingReports,
-                        'pendingCampaigns' => $pendingCampaigns,
-                        'pendingResources' => $pendingResources,
-                        'pendingKyc' => $pendingKyc,
-                        'pendingWithdrawals' => $pendingWithdrawals,
-                        'openTickets' => $openTickets,
-                        'pendingSupporters' => $pendingSupporters,
-                        'pendingHubTasks' => $pendingKyc + $pendingWithdrawals,
-                        'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals + $openTickets + $pendingSupporters,
-                    ];
-                } catch (\Throwable $e) {
-                    return [
-                        'pendingReports' => 0,
-                        'pendingCampaigns' => 0,
-                        'pendingResources' => 0,
-                        'pendingKyc' => 0,
-                        'pendingWithdrawals' => 0,
-                        'openTickets' => 0,
-                        'pendingSupporters' => 0,
-                        'pendingHubTasks' => 0,
-                        'totalPending' => 0,
-                    ];
-                }
+                        return [
+                            'pendingReports' => $pendingReports,
+                            'pendingCampaigns' => $pendingCampaigns,
+                            'pendingResources' => $pendingResources,
+                            'pendingKyc' => $pendingKyc,
+                            'pendingWithdrawals' => $pendingWithdrawals,
+                            'openTickets' => $openTickets,
+                            'pendingSupporters' => $pendingSupporters,
+                            'pendingHubTasks' => $pendingKyc + $pendingWithdrawals,
+                            'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals + $openTickets + $pendingSupporters,
+                        ];
+                    } catch (\Throwable $e) {
+                        return [
+                            'pendingReports' => 0,
+                            'pendingCampaigns' => 0,
+                            'pendingResources' => 0,
+                            'pendingKyc' => 0,
+                            'pendingWithdrawals' => 0,
+                            'openTickets' => 0,
+                            'pendingSupporters' => 0,
+                            'pendingHubTasks' => 0,
+                            'totalPending' => 0,
+                        ];
+                    }
+                };
+
+                return app()->runningUnitTests()
+                    ? $loader()
+                    : Cache::remember('inertia:admin_badges', 30, $loader);
             },
             'active_ads' => function () use ($request) {
-                try {
-                    if (! Schema::hasTable('advertisements')) {
+                $user = $request->user();
+                $audienceKey = $user ? ($user->isAdmin() ? 'admin' : ($user->hasActiveProSubscription() ? 'pro' : 'user')) : 'guest';
+                $loader = function () use ($user) {
+                    try {
+                        if (! Schema::hasTable('advertisements')) {
+                            return (object) [];
+                        }
+                        $ads = Advertisement::active()
+                            ->forAudience($user)
+                            ->get();
+
+                        return $ads->groupBy('slot');
+                    } catch (\Throwable $e) {
                         return (object) [];
                     }
-                    $user = $request->user();
-                    $ads = Advertisement::active()
-                        ->forAudience($user)
-                        ->get();
+                };
 
-                    return $ads->groupBy('slot');
-                } catch (\Throwable $e) {
-                    return (object) [];
-                }
+                return app()->runningUnitTests()
+                    ? $loader()
+                    : Cache::remember("inertia:ads:{$audienceKey}", 60, $loader);
             },
             'active_campaigns_pool' => function () {
                 try {

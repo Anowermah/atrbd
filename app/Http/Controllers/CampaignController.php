@@ -41,6 +41,7 @@ class CampaignController extends Controller
             'tier' => $tier,
             'sort' => $sort,
         ], 12);
+        $this->attachCampaignThumbs($campaigns->getCollection());
 
         $categories = Category::orderBy('order')->get();
         $activeCategory = $catSlug !== '' ? $categories->firstWhere('slug', $catSlug) : null;
@@ -74,6 +75,7 @@ class CampaignController extends Controller
             'tier' => $tier,
             'sort' => $sort,
         ], 12);
+        $this->attachCampaignThumbs($campaigns->getCollection());
 
         $categories = Category::orderBy('order')->get();
 
@@ -101,6 +103,7 @@ class CampaignController extends Controller
             ->where('is_trending', true)
             ->orderByDesc('supporters_count')
             ->paginate(12);
+        $this->attachCampaignThumbs($campaigns->getCollection());
 
         return Inertia::render('Campaigns/Trending', [
             'campaigns' => $campaigns,
@@ -167,6 +170,7 @@ class CampaignController extends Controller
             ->where('visibility', 'public')
             ->take(3)
             ->get();
+        $this->attachCampaignThumbs($relatedCampaigns);
 
         // Community Showcase Supporters
         CampaignSupporter::ensureTableExists();
@@ -245,6 +249,17 @@ class CampaignController extends Controller
             'canManageShowcase' => Auth::check() && (Auth::id() === $campaign->creator_id || Auth::user()->isAdmin()),
             'relatedCampaigns' => $relatedCampaigns,
         ]);
+    }
+
+    /**
+     * Attach lightweight WebP thumb_url attributes to a collection of Campaign models.
+     */
+    private function attachCampaignThumbs($campaigns): void
+    {
+        foreach ($campaigns as $campaign) {
+            $raw = $campaign->thumbnail_url ?: $campaign->frame_url;
+            $campaign->setAttribute('thumb_url', MediaThumbnailController::url($raw, 480));
+        }
     }
 
     /**

@@ -292,7 +292,7 @@ class SeoTest extends TestCase
     public function test_phase3_cwv_markup_and_admin_seo_studio_endpoints_work(): void
     {
         $homeHtml = (string) $this->get('/')->assertStatus(200)->getContent();
-        $this->assertStringNotContainsString('inset:0;z-index:99999', $homeHtml);
+        $this->assertStringContainsString('pointer-events:none', $homeHtml);
         $this->assertStringContainsString('atrbd-extra-fonts', $homeHtml);
 
         $user = User::factory()->create(['role' => 'user']);

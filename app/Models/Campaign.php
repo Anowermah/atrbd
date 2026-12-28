@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Cache;
 
 class Campaign extends Model
 {
@@ -14,8 +15,14 @@ class Campaign extends Model
 
     protected static function booted(): void
     {
-        static::saved(fn () => SitemapController::clearCache());
-        static::deleted(fn () => SitemapController::clearCache());
+        static::saved(function (): void {
+            SitemapController::clearCache();
+            Cache::forget('home:payload:v1');
+        });
+        static::deleted(function (): void {
+            SitemapController::clearCache();
+            Cache::forget('home:payload:v1');
+        });
     }
 
     protected $fillable = [

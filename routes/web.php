@@ -20,6 +20,7 @@ use App\Http\Controllers\CreatorStudioController;
 use App\Http\Controllers\DailyCardController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\MediaThumbnailController;
 use App\Http\Controllers\NewsAutomationController;
 use App\Http\Controllers\NewsCardController;
 use App\Http\Controllers\PaymentController;
@@ -44,6 +45,7 @@ Route::get('/categories', [CampaignController::class, 'categories'])->name('camp
 Route::get('/how-it-works', [StaticPageController::class, 'howItWorks'])->name('how-it-works');
 Route::get('/ai-studio', [AiStudioController::class, 'index'])->name('ai.studio');
 Route::get('/api/search/global', [SearchController::class, 'global'])->name('api.search.global')->middleware('throttle:60,1');
+Route::get('/media/thumb', [MediaThumbnailController::class, 'show'])->name('media.thumb');
 Route::post('/api/ai/search', [AiStudioController::class, 'search'])->name('api.ai.search')->middleware('throttle:60,1');
 Route::post('/api/ai/chat', [AiStudioController::class, 'chat'])->name('api.ai.chat')->middleware('throttle:60,1');
 Route::post('/api/ai/chat/stream', [AiStudioController::class, 'chatStream'])->name('api.ai.chat.stream')->middleware('throttle:60,1');

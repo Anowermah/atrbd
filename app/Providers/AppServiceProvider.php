@@ -2,7 +2,17 @@
 
 namespace App\Providers;
 
+use App\Models\Advertisement;
+use App\Models\Campaign;
+use App\Models\CampaignSupporter;
+use App\Models\Category;
+use App\Models\HeroSlide;
+use App\Models\User;
+use App\Services\DatabaseAutoHealService;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
@@ -14,10 +24,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        // Safe session fallback: if database session table is missing, gracefully use file driver
-        if (config('session.driver') === 'database') {
+        // Safe session fallback checked once via cache (avoids Schema::hasTable DB hit on every request)
+        if (config('session.driver') === 'database' && ! app()->runningUnitTests()) {
             try {
-                if (!Schema::hasTable('sessions')) {
+                $hasSessions = Cache::remember('atrbd:has_sessions_table', 86400, fn () => Schema::hasTable('sessions'));
+                if (! $hasSessions) {
                     config(['session.driver' => 'file']);
                 }
             } catch (\Throwable $e) {
@@ -31,12 +42,18 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Vite::prefetch(concurrency: 3);
+        Vite::prefetch(concurrency: 2);
 
-        // Auto-heal missing database tables (Web requests only, never in console)
-        if (!app()->runningInConsole()) {
+        // Auto-heal missing database tables once per 24h (never hammer DB with 30+ Schema checks per HTTP request!)
+        if (! app()->runningInConsole() && ! app()->runningUnitTests()) {
             try {
-                if (!Schema::hasTable('generated_photos')) {
+                if (Cache::get('atrbd:schema_boot_healed_v2')) {
+                    return;
+                }
+            } catch (\Throwable) {
+            }
+            try {
+                if (! Schema::hasTable('generated_photos')) {
                     Schema::create('generated_photos', function (Blueprint $table) {
                         $table->id();
                         $table->unsignedBigInteger('user_id')->nullable()->index();
@@ -47,10 +64,11 @@ class AppServiceProvider extends ServiceProvider
                         $table->timestamps();
                     });
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             try {
-                if (!Schema::hasTable('saved_campaigns')) {
+                if (! Schema::hasTable('saved_campaigns')) {
                     Schema::create('saved_campaigns', function (Blueprint $table) {
                         $table->id();
                         $table->unsignedBigInteger('user_id')->index();
@@ -59,14 +77,16 @@ class AppServiceProvider extends ServiceProvider
                         $table->unique(['user_id', 'campaign_id']);
                     });
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             try {
-                \App\Models\CampaignSupporter::ensureTableExists();
-            } catch (\Throwable $e) {}
+                CampaignSupporter::ensureTableExists();
+            } catch (\Throwable $e) {
+            }
 
             try {
-                if (!Schema::hasTable('campaign_frames')) {
+                if (! Schema::hasTable('campaign_frames')) {
                     Schema::create('campaign_frames', function (Blueprint $table) {
                         $table->id();
                         $table->unsignedBigInteger('campaign_id')->index();
@@ -78,10 +98,11 @@ class AppServiceProvider extends ServiceProvider
                         $table->timestamps();
                     });
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             try {
-                if (!Schema::hasTable('gallery_posts')) {
+                if (! Schema::hasTable('gallery_posts')) {
                     Schema::create('gallery_posts', function (Blueprint $table) {
                         $table->id();
                         $table->unsignedBigInteger('campaign_id')->index();
@@ -92,10 +113,11 @@ class AppServiceProvider extends ServiceProvider
                         $table->timestamps();
                     });
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             try {
-                if (!Schema::hasTable('platform_settings')) {
+                if (! Schema::hasTable('platform_settings')) {
                     Schema::create('platform_settings', function (Blueprint $table) {
                         $table->id();
                         $table->string('key')->unique();
@@ -104,153 +126,161 @@ class AppServiceProvider extends ServiceProvider
                         $table->timestamps();
                     });
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             // Auto-heal missing hero_slides table
             try {
-                \App\Models\HeroSlide::ensureTableExists();
+                HeroSlide::ensureTableExists();
                 if (Schema::hasTable('hero_slides')) {
-                    \Illuminate\Support\Facades\DB::table('hero_slides')
+                    DB::table('hero_slides')
                         ->where('secondary_image_url', 'like', '%victory-day%')
                         ->update(['secondary_image_url' => '/storage/frames/tech-summit-2026.png']);
-                    \Illuminate\Support\Facades\DB::table('hero_slides')
+                    DB::table('hero_slides')
                         ->where('image_url', 'like', '%victory-day%')
                         ->update(['image_url' => '/storage/frames/bangladesh-independence.png']);
-                    \Illuminate\Support\Facades\DB::table('hero_slides')
+                    DB::table('hero_slides')
                         ->where('secondary_image_url', 'like', '%birthday-celebration%')
                         ->update(['secondary_image_url' => '/storage/frames/bangladesh-independence.png']);
-                    \Illuminate\Support\Facades\DB::table('hero_slides')
+                    DB::table('hero_slides')
                         ->where('image_url', 'like', '%birthday-celebration%')
                         ->update(['image_url' => '/storage/frames/graduation-2026.png']);
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             // Auto-heal missing advertisements table on shared hosting/cPanel
             try {
-                \App\Models\Advertisement::ensureTableExists();
-            } catch (\Throwable $e) {}
+                Advertisement::ensureTableExists();
+            } catch (\Throwable $e) {
+            }
 
             // Auto-heal missing Twibbonize columns on campaigns table
             try {
                 if (Schema::hasTable('campaigns')) {
-                    if (!Schema::hasColumn('campaigns', 'caption_template')) {
+                    if (! Schema::hasColumn('campaigns', 'caption_template')) {
                         Schema::table('campaigns', function (Blueprint $table) {
                             $table->text('caption_template')->nullable();
                         });
                     }
-                    if (!Schema::hasColumn('campaigns', 'action_link_url')) {
+                    if (! Schema::hasColumn('campaigns', 'action_link_url')) {
                         Schema::table('campaigns', function (Blueprint $table) {
                             $table->string('action_link_url')->nullable();
                         });
                     }
-                    if (!Schema::hasColumn('campaigns', 'action_link_text')) {
+                    if (! Schema::hasColumn('campaigns', 'action_link_text')) {
                         Schema::table('campaigns', function (Blueprint $table) {
                             $table->string('action_link_text')->nullable();
                         });
                     }
-                    if (!Schema::hasColumn('campaigns', 'slots_config')) {
+                    if (! Schema::hasColumn('campaigns', 'slots_config')) {
                         Schema::table('campaigns', function (Blueprint $table) {
                             $table->json('slots_config')->nullable();
                         });
                     }
-                    if (!Schema::hasColumn('campaigns', 'enable_showcase')) {
+                    if (! Schema::hasColumn('campaigns', 'enable_showcase')) {
                         Schema::table('campaigns', function (Blueprint $table) {
                             $table->boolean('enable_showcase')->default(true);
                         });
                     }
-                    if (!Schema::hasColumn('campaigns', 'showcase_mode')) {
+                    if (! Schema::hasColumn('campaigns', 'showcase_mode')) {
                         Schema::table('campaigns', function (Blueprint $table) {
                             $table->string('showcase_mode', 50)->default('instant');
                         });
                     }
                 }
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('Campaigns schema auto-heal: ' . $e->getMessage());
+                Log::warning('Campaigns schema auto-heal: '.$e->getMessage());
             }
 
             // Auto-heal missing showcase columns on campaign_supporters table
             try {
                 if (Schema::hasTable('campaign_supporters')) {
-                    if (!Schema::hasColumn('campaign_supporters', 'photo_url')) {
+                    if (! Schema::hasColumn('campaign_supporters', 'photo_url')) {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->string('photo_url', 500)->nullable();
                         });
                     }
-                    if (!Schema::hasColumn('campaign_supporters', 'status')) {
+                    if (! Schema::hasColumn('campaign_supporters', 'status')) {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->string('status', 50)->default('published')->index();
                         });
                     }
-                    if (!Schema::hasColumn('campaign_supporters', 'likes_count')) {
+                    if (! Schema::hasColumn('campaign_supporters', 'likes_count')) {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->integer('likes_count')->default(0);
                         });
                     }
-                    if (!Schema::hasColumn('campaign_supporters', 'is_featured')) {
+                    if (! Schema::hasColumn('campaign_supporters', 'is_featured')) {
                         Schema::table('campaign_supporters', function (Blueprint $table) {
                             $table->boolean('is_featured')->default(false);
                         });
                     }
                 }
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::warning('Supporters schema auto-heal: ' . $e->getMessage());
+                Log::warning('Supporters schema auto-heal: '.$e->getMessage());
             }
 
             // Ensure any existing supporters with empty/null status are published
             try {
                 if (Schema::hasTable('campaign_supporters')) {
-                    \Illuminate\Support\Facades\DB::table('campaign_supporters')
+                    DB::table('campaign_supporters')
                         ->whereNull('status')
                         ->orWhere('status', '')
                         ->update(['status' => 'published']);
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             try {
                 if (Schema::hasTable('campaigns')) {
-                    \Illuminate\Support\Facades\DB::table('campaigns')
+                    DB::table('campaigns')
                         ->whereNull('showcase_mode')
                         ->orWhere('showcase_mode', '')
                         ->update(['showcase_mode' => 'instant']);
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             try {
                 if (Schema::hasTable('campaign_frames')) {
                     Schema::table('campaign_frames', function (Blueprint $table) {
-                        if (!Schema::hasColumn('campaign_frames', 'slots_config')) {
+                        if (! Schema::hasColumn('campaign_frames', 'slots_config')) {
                             $table->json('slots_config')->nullable();
                         }
                     });
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             // Auto-heal missing creator verification column on users table
             try {
                 if (Schema::hasTable('users')) {
                     Schema::table('users', function (Blueprint $table) {
-                        if (!Schema::hasColumn('users', 'is_verified')) {
+                        if (! Schema::hasColumn('users', 'is_verified')) {
                             $table->boolean('is_verified')->default(false);
                         }
                     });
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
 
             // Auto-heal all Photocard, News Card, Pricing, Resources, Polls, Tutorials,
             // Exam Routines, Wallet, KYC & Notification tables on cPanel shared hosting
             try {
-                \App\Services\DatabaseAutoHealService::ensureExtendedSchema();
-            } catch (\Throwable $e) {}
+                DatabaseAutoHealService::ensureExtendedSchema();
+            } catch (\Throwable $e) {
+            }
 
             // Auto-heal default event poster campaign if missing
             try {
-                if (Schema::hasTable('campaigns') && !\App\Models\Campaign::where('slug', 'jumar-khutbah-event-poster')->exists()) {
-                    $creator = \App\Models\User::first();
-                    $category = \App\Models\Category::first();
+                if (Schema::hasTable('campaigns') && ! Campaign::where('slug', 'jumar-khutbah-event-poster')->exists()) {
+                    $creator = User::first();
+                    $category = Category::first();
                     $frameUrl = '/storage/frames/juma-khutbah-template.png';
 
                     if ($creator && $category) {
-                        \App\Models\Campaign::create([
+                        Campaign::create([
                             'creator_id' => $creator->id,
                             'category_id' => $category->id,
                             'title' => 'Juma\'ar Khutbah & Event Poster',
@@ -275,7 +305,13 @@ class AppServiceProvider extends ServiceProvider
                         ]);
                     }
                 }
-            } catch (\Throwable $e) {}
+            } catch (\Throwable $e) {
+            }
+
+            try {
+                Cache::put('atrbd:schema_boot_healed_v2', true, 86400);
+            } catch (\Throwable) {
+            }
         }
     }
 }

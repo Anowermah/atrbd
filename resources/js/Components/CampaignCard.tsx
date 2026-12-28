@@ -12,6 +12,7 @@ export interface CampaignData {
     description_bn?: string;
     frame_url: string;
     thumbnail_url?: string;
+    thumb_url?: string;
     campaign_type: string;
     is_trending: boolean;
     is_featured: boolean;
@@ -51,7 +52,7 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
     const title = language === 'bn' && campaign.title_bn ? campaign.title_bn : campaign.title;
     const categoryName = language === 'bn' && campaign.category?.name_bn ? campaign.category.name_bn : campaign.category?.name;
 
-    const rawImg = campaign.thumbnail_url || campaign.frame_url || '';
+    const rawImg = campaign.thumb_url || campaign.thumbnail_url || campaign.frame_url || '';
     const imageUrl = rawImg ? (rawImg.startsWith('http') || rawImg.startsWith('/') ? rawImg : '/' + rawImg) : '';
 
     const handleToggleSave = (e: React.MouseEvent) => {
