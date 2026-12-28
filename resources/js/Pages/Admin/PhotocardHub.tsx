@@ -633,6 +633,68 @@ export default function PhotocardHub({
                 {/* TAB 2: NEWS TEMPLATES & PORTAL AUTOMATION */}
                 {activeTab === 'templates' && (
                     <div className="space-y-6">
+                        {/* News Card Pro & Automation 1-Click Master Switches */}
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h2 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                        <Sparkles className="w-4 h-4 text-brand-600" /> নিউজ কার্ড প্রো ফিচার ও অটোমেশন কন্ট্রোল
+                                    </h2>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">
+                                        নিউজ কার্ড মেকারের প্রো রেশিও, রাতের টপ-১০ মোড ও ব্যাকড্রপ ইফেক্ট ১ ক্লিকে নিয়ন্ত্রণ করুন
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <a
+                                        href="/admin/social-automation"
+                                        className="px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-xs font-extrabold"
+                                    >
+                                        সোশ্যাল অটোমেশন ও ক্রন →
+                                    </a>
+                                    <a
+                                        href="/admin/site-checker"
+                                        className="px-3 py-1.5 rounded-full bg-emerald-50 text-brand-700 border border-emerald-200 hover:bg-emerald-100 text-xs font-extrabold"
+                                    >
+                                        নিউজ সাইট চেকার →
+                                    </a>
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                {[
+                                    { key: 'news_card_pro_ratios_enabled', label: 'প্রো রেশিও (16:9 ও 9:16)', desc: 'YouTube ও Reels/Shorts সাইজ' },
+                                    { key: 'news_card_top10_enabled', label: 'রাতের টপ-১০ কার্ড মোড', desc: 'এক কার্ডে ১০টি শিরোনাম' },
+                                    { key: 'news_card_photo_effects_enabled', label: 'প্রো ব্লার ও B&W ব্যাকড্রপ', desc: 'সিনেমাটিক ছবি ইফেক্ট' },
+                                    { key: 'social_automation_enabled', label: 'সোশ্যাল অটোমেশন স্টুডিও', desc: 'FB পেজ, Reels ও অটো-পোস্ট' },
+                                ].map((item) => {
+                                    const isOn = pageProps?.platform_settings?.[item.key] !== false;
+                                    return (
+                                        <button
+                                            key={item.key}
+                                            type="button"
+                                            onClick={() =>
+                                                router.post('/admin/quick-toggle', { key: item.key, value: !isOn }, { preserveScroll: true })
+                                            }
+                                            className={`p-3 rounded-2xl border text-left flex items-center justify-between gap-2 transition-all ${
+                                                isOn ? 'bg-emerald-50/70 border-emerald-200' : 'bg-slate-50 border-slate-200'
+                                            }`}
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="text-xs font-extrabold text-slate-900 truncate">{item.label}</div>
+                                                <div className="text-[10px] text-slate-500 truncate">{item.desc}</div>
+                                            </div>
+                                            <span
+                                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                                                    isOn ? 'bg-brand-600 text-white' : 'bg-slate-200 text-slate-600'
+                                                }`}
+                                            >
+                                                {isOn ? 'চালু' : 'বন্ধ'}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();

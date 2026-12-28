@@ -8,6 +8,7 @@ use App\Http\Controllers\AdminFinanceController;
 use App\Http\Controllers\AdminGrowthController;
 use App\Http\Controllers\AdminMailController;
 use App\Http\Controllers\AdminPhotocardHubController;
+use App\Http\Controllers\AdminSiteCheckerController;
 use App\Http\Controllers\AdminSmsController;
 use App\Http\Controllers\AdminSocialAutomationController;
 use App\Http\Controllers\AdminSupportController;
@@ -27,6 +28,7 @@ use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\PhoneVerificationController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SearchController;
+use App\Http\Controllers\SiteCheckerController;
 use App\Http\Controllers\SitemapController;
 use App\Http\Controllers\SocialAutomationController;
 use App\Http\Controllers\StaticPageController;
@@ -182,6 +184,10 @@ Route::get('/pwa/manifest.webmanifest', [AdminGrowthController::class, 'manifest
 
 // Secure Token-Protected Web-Cron for Social Media & Daily Auto-Posting
 Route::get('/cron/social-autopost', [SocialAutomationController::class, 'cronRun'])->name('cron.social-autopost');
+
+// Public Free News Site Checker & PDF Audit Report (/checker)
+Route::get('/checker', [SiteCheckerController::class, 'index'])->name('site-checker.index');
+Route::post('/checker/scan', [SiteCheckerController::class, 'scan'])->middleware('throttle:20,1')->name('site-checker.scan');
 
 // Social Media Automation Studio (Facebook Pages, Instagram Business, Auto-Cards & Reels)
 Route::get('/social-automation', [SocialAutomationController::class, 'index'])->name('social.automation');
@@ -393,6 +399,9 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/social-automation/posts/{id}/retry', [AdminSocialAutomationController::class, 'retryPost'])->whereNumber('id')->name('admin.social-automation.posts.retry');
     Route::delete('/social-automation/posts/{id}', [AdminSocialAutomationController::class, 'destroyPost'])->whereNumber('id')->name('admin.social-automation.posts.destroy');
     Route::post('/social-automation/cleanup-media', [AdminSocialAutomationController::class, 'cleanupMedia'])->name('admin.social-automation.cleanup-media');
+    Route::get('/site-checker', [AdminSiteCheckerController::class, 'index'])->name('admin.site-checker');
+    Route::post('/site-checker/settings', [AdminSiteCheckerController::class, 'saveSettings'])->name('admin.site-checker.settings');
+    Route::delete('/site-checker/logs/{id}', [AdminSiteCheckerController::class, 'destroyLog'])->whereNumber('id')->name('admin.site-checker.logs.destroy');
     Route::get('/backup/sql', [AdminGrowthController::class, 'downloadSqlBackup'])->name('admin.backup.sql');
     Route::get('/backup/settings-json', [AdminGrowthController::class, 'downloadSettingsBackup'])->name('admin.backup.settings-json');
 

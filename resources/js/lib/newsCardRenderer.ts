@@ -25,12 +25,13 @@ export interface NewsCardPayload {
     logoImg?: HTMLImageElement | null;
     sponsorAdImg?: HTMLImageElement | null;
     photos?: HTMLImageElement[];
-    ratio: '4:5' | '1:1';
+    ratio: '4:5' | '1:1' | '16:9' | '9:16';
+    photoEffect?: 'none' | 'blur_backdrop' | 'bw_dramatic';
     fontFamily: string;
     primaryColor?: string;
     highlightColor?: string;
     useBrandColors?: boolean;
-    moduleType: 'standard' | 'breaking' | 'quote' | 'obituary' | 'poll' | 'score' | 'talkshow';
+    moduleType: 'standard' | 'breaking' | 'quote' | 'obituary' | 'poll' | 'score' | 'talkshow' | 'top10';
     moduleData?: {
         quoteAuthor?: string;
         pollOptionA?: string;
@@ -40,6 +41,7 @@ export interface NewsCardPayload {
         scoreLabel?: string;
         talkshowGuest?: string;
         talkshowTime?: string;
+        top10Items?: string;
     };
     showDate?: boolean;
     showWatermark?: boolean;
@@ -114,8 +116,15 @@ export function renderNewsCardToCanvas(
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const width = 1080;
-    const height = payload.ratio === '4:5' ? 1350 : 1080;
+    const width = payload.ratio === '16:9' ? 1280 : 1080;
+    const height =
+        payload.ratio === '4:5'
+            ? 1350
+            : payload.ratio === '16:9'
+              ? 720
+              : payload.ratio === '9:16'
+                ? 1920
+                : 1080;
     canvas.width = width;
     canvas.height = height;
 
@@ -132,13 +141,18 @@ export function renderNewsCardToCanvas(
     ctx.fillRect(0, 0, width, height);
 
     const photos = payload.photos || [];
-    const isNoPhoto = template.is_no_photo || photos.length === 0;
+    const isTop10 = payload.moduleType === 'top10';
+    const isNoPhoto = isTop10 || template.is_no_photo || photos.length === 0;
     const isDarkTheme = tplBg.toLowerCase() !== '#ffffff' && tplBg.toLowerCase() !== '#faf8f5' && tplBg.toLowerCase() !== '#fffbeb';
 
     // 2. Photo Zone (Single or Multi-Photo up to 4)
     if (!isNoPhoto) {
-        const isFullBleed = layout.includes('full_bleed') || layout.includes('split_overlay') || layout.includes('dark_glass');
-        const photoH = isFullBleed ? Math.round(height * 0.66) : Math.round(height * 0.50);
+        const isFullBleed = layout.includes('full_bleed') || layout.includes('split_overlay') || layout.includes('dark_glass') || payload.ratio === '16:9';
+        const photoH = payload.ratio === '16:9'
+            ? height
+            : isFullBleed
+              ? Math.round(height * 0.66)
+              : Math.round(height * 0.50);
         const padX = isFullBleed ? 0 : 44;
         const padY = isFullBleed ? 0 : 110;
         const boxW = width - padX * 2;
@@ -151,8 +165,36 @@ export function renderNewsCardToCanvas(
             ctx.clip();
         }
 
+        const effect = payload.photoEffect || 'none';
+        if (effect === 'bw_dramatic') {
+            ctx.filter = 'grayscale(100%) contrast(118%)';
+        }
+
         if (photos.length === 1) {
-            drawCoverImage(ctx, photos[0], padX, padY, boxW, boxH);
+            if (effect === 'blur_backdrop') {
+                ctx.save();
+                ctx.filter = 'blur(18px) brightness(0.65)';
+                drawCoverImage(ctx, photos[0], padX - 24, padY - 24, boxW + 48, boxH + 48);
+                ctx.restore();
+                // Draw sharp centered foreground photo with soft shadow
+                const fgScale = Math.min((boxW * 0.84) / Math.max(1, photos[0].width), (boxH * 0.88) / Math.max(1, photos[0].height));
+                const fgW = photos[0].width * fgScale;
+                const fgH = photos[0].height * fgScale;
+                const fgX = padX + (boxW - fgW) / 2;
+                const fgY = padY + (boxH - fgH) / 2;
+                ctx.save();
+                ctx.shadowColor = 'rgba(0,0,0,0.45)';
+                ctx.shadowBlur = 24;
+                if (typeof ctx.roundRect === 'function') {
+                    ctx.beginPath();
+                    ctx.roundRect(fgX, fgY, fgW, fgH, 22);
+                    ctx.clip();
+                }
+                ctx.drawImage(photos[0], fgX, fgY, fgW, fgH);
+                ctx.restore();
+            } else {
+                drawCoverImage(ctx, photos[0], padX, padY, boxW, boxH);
+            }
         } else if (photos.length === 2) {
             const halfW = (boxW - 8) / 2;
             drawCoverImage(ctx, photos[0], padX, padY, halfW, boxH);
@@ -216,7 +258,9 @@ export function renderNewsCardToCanvas(
         ? '🔴 ব্রেকিং নিউজ'
         : payload.moduleType === 'obituary'
             ? '🕯️ শোক সংবাদ'
-            : (payload.categoryBadge?.trim() || 'সংবাদ');
+            : payload.moduleType === 'top10'
+                ? '📰 রাতের সেরা শিরোনাম'
+                : (payload.categoryBadge?.trim() || 'সংবাদ');
 
     ctx.font = `800 24px ${fontStack}`;
     const badgeW = Math.min(340, ctx.measureText(badgeLabel).width + 44);
@@ -236,13 +280,86 @@ export function renderNewsCardToCanvas(
     ctx.restore();
 
     // 4. Headline & Module Content Block
+    if (isTop10) {
+        const topTitleY = 148;
+        drawStyledTextLine(ctx, payload.headline || 'আজকের সেরা *১০টি* শিরোনাম', width / 2, topTitleY, {
+            fontWeight: 800,
+            fontSize: payload.ratio === '16:9' ? 40 : 48,
+            fontFamily,
+            color: textColor,
+            highlightColor: highlight,
+            align: 'center',
+        });
+
+        const rawItems = (payload.moduleData?.top10Items || '')
+            .split('\n')
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .slice(0, payload.ratio === '16:9' ? 5 : 10);
+        const list = rawItems.length > 0
+            ? rawItems
+            : [
+                'সারা দেশে ডিজিটাল সেবা সম্প্রসারণে নতুন উদ্যোগ',
+                'আবহাওয়া অধিদপ্তরের আগামী ২৪ ঘণ্টার পূর্বাভাস',
+                'জাতীয় ক্রিকেট দলের নতুন সিরিজের সূচি ঘোষণা',
+                'শিক্ষাপ্রতিষ্ঠানে প্রযুক্তি ল্যাব স্থাপনের ঘোষণা',
+                'রাজধানীতে যানজট নিরসনে নতুন ট্রাফিক পরিকল্পনা',
+            ];
+
+        const availH = height - 290;
+        const rowH = Math.min(92, Math.floor(availH / Math.max(1, list.length)));
+        const bnNums = ['১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯', '১০'];
+        const listFontSize = rowH < 64 ? 22 : 26;
+
+        list.forEach((item, idx) => {
+            const ry = 200 + idx * rowH;
+            ctx.save();
+            ctx.fillStyle = isDarkTheme ? 'rgba(255,255,255,0.09)' : '#F8FAFC';
+            ctx.strokeStyle = isDarkTheme ? 'rgba(255,255,255,0.16)' : '#E2E8F0';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(52, ry, width - 104, rowH - 12, 16);
+            } else {
+                ctx.rect(52, ry, width - 104, rowH - 12);
+            }
+            ctx.fill();
+            ctx.stroke();
+
+            // Number pill
+            ctx.fillStyle = accent;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === 'function') {
+                ctx.roundRect(66, ry + 8, 48, rowH - 28, 12);
+            } else {
+                ctx.rect(66, ry + 8, 48, rowH - 28);
+            }
+            ctx.fill();
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = `800 ${listFontSize}px ${fontStack}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(bnNums[idx] || String(idx + 1), 90, ry + (rowH - 12) / 2 + 1);
+
+            ctx.fillStyle = isDarkTheme ? '#FFFFFF' : '#0F172A';
+            ctx.font = `700 ${listFontSize}px ${fontStack}`;
+            ctx.textAlign = 'left';
+            const maxChars = payload.ratio === '16:9' ? 68 : 48;
+            const clipped = item.length > maxChars ? `${item.slice(0, maxChars - 1)}…` : item;
+            ctx.fillText(clipped, 130, ry + (rowH - 12) / 2 + 1);
+            ctx.restore();
+        });
+    } else {
     const textStartY = isNoPhoto
         ? Math.round(height * 0.28)
-        : (layout.includes('full_bleed') || layout.includes('split_overlay') || layout.includes('dark_glass')
+        : payload.ratio === '16:9'
+          ? Math.round(height * 0.56)
+          : (layout.includes('full_bleed') || layout.includes('split_overlay') || layout.includes('dark_glass')
             ? Math.round(height * 0.60)
             : Math.round(height * 0.65));
 
-    const headlineFontSize = isNoPhoto ? 64 : 54;
+    const headlineFontSize = payload.ratio === '16:9' ? 46 : (isNoPhoto ? 64 : 54);
     const lineHeight = Math.round(headlineFontSize * 1.32);
     const headlineLines = wrapStyledLines(
         ctx,
@@ -338,6 +455,7 @@ export function renderNewsCardToCanvas(
         ctx.textBaseline = 'middle';
         ctx.fillText(`${left}   VS   ${right}`, width / 2, moduleY + 39);
         ctx.restore();
+    }
     }
 
     // 5. Footer Strip (Date + Org Domain) or Sponsor Ad Banner

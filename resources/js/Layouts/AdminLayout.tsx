@@ -82,6 +82,7 @@ const TEXT_COLOR_PRESETS = [
 
 const GROUP_ICON_STYLES: Record<string, { tile: string; dot: string }> = {
     dashboard: { tile: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100', dot: 'bg-emerald-500' },
+    automation: { tile: 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100', dot: 'bg-indigo-500' },
     store: { tile: 'bg-violet-50 text-violet-600 group-hover:bg-violet-100', dot: 'bg-violet-500' },
     hub: { tile: 'bg-amber-50 text-amber-600 group-hover:bg-amber-100', dot: 'bg-amber-500' },
     money: { tile: 'bg-teal-50 text-teal-600 group-hover:bg-teal-100', dot: 'bg-teal-500' },
@@ -238,7 +239,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         };
     }, []);
 
-    // Clean 5-group Accordion sidebar navigation (filtered by Super Admin permission controls)
+    // Clean 6-group sidebar navigation (all groups expanded by default so Super Admin sees every control at a glance)
     const navGroups: { id: string; heading: string; items: NavItem[] }[] = [
         {
             id: 'dashboard',
@@ -246,6 +247,22 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             items: [
                 { href: '/admin', label: 'ওভারভিউ', icon: LayoutDashboard, exact: true },
                 ...(canAdmin('view_analytics') ? [{ href: '/admin/analytics', label: 'ভিজিটর রিপোর্ট', icon: BarChart3 }] : []),
+            ],
+        },
+        {
+            id: 'automation',
+            heading: 'অটোমেশন ও AI টুলস',
+            items: [
+                ...(canAdmin('manage_settings')
+                    ? [
+                        { href: '/admin/site-checker', label: 'নিউজ সাইট চেকার', icon: Globe },
+                        { href: '/admin/social-automation', label: 'সোশ্যাল অটোমেশন ও ক্রন', icon: Share2 },
+                        { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
+                    ]
+                    : []),
+                ...(canAdmin('manage_hub_content')
+                    ? [{ href: '/admin/photocard-hub?tab=templates', label: 'নিউজ ও অটো-পোস্ট', icon: Newspaper }]
+                    : []),
             ],
         },
         {
@@ -297,7 +314,6 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 ...(canAdmin('manage_hub_content')
                     ? [
                         { href: '/admin/photocard-hub?tab=plans', label: 'প্ল্যান ও প্রাইসিং', icon: Crown },
-                        { href: '/admin/photocard-hub?tab=templates', label: 'নিউজ ও অটো-পোস্ট', icon: Newspaper },
                         { href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও কমিউনিটি', icon: PlayCircle },
                     ]
                     : []),
@@ -360,19 +376,17 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 ...(isSuperAdmin
                     ? [
                         { href: '/admin/emails', label: 'ইমেইল ও অটো-মেইল', icon: Mail },
-                        { href: '/admin/sms', label: 'SMS সেন্টার', icon: MessageSquareText },
+                        { href: '/admin/sms', label: 'SMS ও OTP সেন্টার', icon: MessageSquareText },
                         { href: '/admin/access-control', label: 'এক্সেস পারমিশন', icon: KeyRound },
                     ]
                     : []),
                 ...(canAdmin('manage_settings')
                     ? [
-                        { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
-                        { href: '/admin/social-automation', label: 'সোশ্যাল অটোমেশন ও ক্রন', icon: Share2 },
                         ...(isSuperAdmin
                             ? [{ href: '/admin/settings?tab=homepage', label: 'হোমপেজ বিল্ডার', icon: Layout }]
                             : []),
-                        { href: '/admin/settings?tab=social', label: 'Google ও Facebook লগইন', icon: KeyRound },
-                        { href: '/admin/growth', label: 'গ্রোথ, কুপন ও ব্যাকআপ', icon: Tag },
+                        { href: '/admin/settings?tab=social', label: 'Google, FB ও OTP লগইন', icon: KeyRound },
+                        { href: '/admin/growth', label: 'গ্রোথ, কুপন ও PWA', icon: Tag },
                         { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },
                     ]
                     : []),
@@ -409,6 +423,11 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
 
     const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
         dashboard: true,
+        automation: true,
+        store: true,
+        hub: true,
+        money: true,
+        system: true,
         [activeGroupId]: true,
     }));
 
@@ -463,8 +482,14 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'হোমপেজ বিল্ডার ও ৩টি টেম্পলেট', keywords: 'homepage builder layout template order section হোমপেজ টেম্পলেট', href: '/admin/settings?tab=homepage', icon: Layers },
             { label: 'রিপোর্ট ও মডারেশন', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert },
             { label: 'ভিজিটর অ্যানালিটিক্স', keywords: 'analytics traffic visitors stats', href: '/admin/analytics', icon: BarChart3 },
+            { label: 'নিউজ সাইট চেকার ও অডিট লিড (/checker)', keywords: 'site checker audit seo rss portal lead নিউজ সাইট চেকার অডিট', href: '/admin/site-checker', icon: Globe },
+            { label: 'সোশ্যাল অটোমেশন, Facebook/Reels ও ক্রন', keywords: 'social automation facebook page reels instagram cron autopost সোশ্যাল অটোমেশন ক্রন', href: '/admin/social-automation', icon: Share2 },
             { label: 'ATRBD AI কন্ট্রোল সেন্টার ও Gemini', keywords: 'ai gemini chatbot studio assistant caption headline এআই জেমিনি চ্যাটবট', href: '/admin/ai', icon: Sparkles },
-            { label: 'Google, One Tap ও Facebook অটো-লগইন', keywords: 'google facebook one tap oauth auto login গুগল ফেসবুক অটো লগইন', href: '/admin/settings?tab=social', icon: KeyRound },
+            { label: 'নিউজ কার্ড ও ডেইলি অটো-পোস্ট হাব', keywords: 'news card template top10 ratio backdrop daily autopost নিউজ কার্ড টপ ১০', href: '/admin/photocard-hub?tab=templates', icon: Newspaper },
+            { label: 'কমিউনিটি ফিড মডারেশন', keywords: 'community feed supporter photos gallery approve কমিউনিটি ফিড', href: '/admin/community-feed', icon: Camera },
+            { label: 'সাপোর্ট টিকিট হেল্প ডেস্ক', keywords: 'support ticket help desk message reply সাপোর্ট টিকিট', href: '/admin/support', icon: LifeBuoy },
+            { label: 'গ্রোথ, কুপন, PWA ও ডাটাবেজ ব্যাকআপ', keywords: 'growth coupon pwa referral watermark backup sql গ্রোথ কুপন ব্যাকআপ', href: '/admin/growth', icon: Tag },
+            { label: 'Google, One Tap, Facebook ও SMS OTP লগইন', keywords: 'google facebook one tap oauth sms otp auto login গুগল ফেসবুক ওটিপি লগইন', href: '/admin/settings?tab=social', icon: KeyRound },
             { label: 'ফিচার সুইচ ও মেইনটেন্যান্স', keywords: 'features maintenance watermark qr switches', href: '/admin/settings?tab=features', icon: Sliders },
             { label: 'SEO ও অ্যানালিটিক্স স্ক্রিপ্ট', keywords: 'seo meta google analytics verification', href: '/admin/settings?tab=seo', icon: Globe },
             { label: 'সব সাইট সেটিংস', keywords: 'settings branding logo color', href: '/admin/settings', icon: Settings },

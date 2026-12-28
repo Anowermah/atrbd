@@ -7,7 +7,7 @@ import { NewsCardPayload, NewsCardTemplateConfig, renderNewsCardToCanvas } from 
 import { QRCodeCanvas } from 'qrcode.react';
 import {
     Link2, Upload, Sparkles, Type, Heart, Download, Package, Video,
-    X, ChevronLeft, ChevronRight, QrCode, Palette, Layers, Loader2, Trash2, Check, Lock, Crown
+    X, ChevronLeft, ChevronRight, QrCode, Palette, Layers, Loader2, Trash2, Check, Lock, Crown, Share2
 } from 'lucide-react';
 
 interface BrandProps {
@@ -108,6 +108,9 @@ export default function NewsCardMaker({
     const isProOrAdmin = Boolean(hasActivePro || auth?.user?.is_pro || auth?.user?.role === 'admin' || auth?.user?.role === 'super_admin');
     const freeWatermarkEnabled = platform_settings?.enable_free_watermark !== false;
     const freeWatermarkText = (platform_settings?.free_watermark_text || 'atrbd.com') as string;
+    const proRatiosEnabled = platform_settings?.news_card_pro_ratios_enabled !== false;
+    const top10Enabled = platform_settings?.news_card_top10_enabled !== false;
+    const photoEffectsEnabled = platform_settings?.news_card_photo_effects_enabled !== false;
 
     const [step, setStep] = useState<1 | 2>(1);
     const [articleUrl, setArticleUrl] = useState('');
@@ -128,7 +131,8 @@ export default function NewsCardMaker({
     const [categoryBadge, setCategoryBadge] = useState('জাতীয়');
     const [orgName, setOrgName] = useState(brand?.org_name || 'ATRBD News');
     const [qrLink, setQrLink] = useState('');
-    const [ratio, setRatio] = useState<'4:5' | '1:1'>(brand?.default_ratio || '4:5');
+    const [ratio, setRatio] = useState<'4:5' | '1:1' | '16:9' | '9:16'>(brand?.default_ratio || '4:5');
+    const [photoEffect, setPhotoEffect] = useState<'none' | 'blur_backdrop' | 'bw_dramatic'>('none');
     const [fontFamily, setFontFamily] = useState(brand?.default_font || 'Hind Siliguri');
     const [primaryColor, setPrimaryColor] = useState(brand?.primary_color || '#d32f2f');
     const [highlightColor, setHighlightColor] = useState(brand?.highlight_color || '#facc15');
@@ -142,6 +146,7 @@ export default function NewsCardMaker({
         scoreRight: 'প্রতিপক্ষ: ১৮০/১০',
         talkshowGuest: '',
         talkshowTime: 'রাত ১০টা',
+        top10Items: '',
     });
 
     const [photos, setPhotos] = useState<HTMLImageElement[]>([]);
@@ -195,6 +200,7 @@ export default function NewsCardMaker({
         sponsorAdImg,
         photos,
         ratio,
+        photoEffect,
         fontFamily,
         primaryColor,
         highlightColor,
@@ -677,7 +683,8 @@ export default function NewsCardMaker({
                                         { id: 'poll', label: 'পোল' },
                                         { id: 'score', label: 'স্কোর/ভোট' },
                                         { id: 'talkshow', label: 'টকশো' },
-                                    ] as const).map((m) => (
+                                        ...(top10Enabled ? [{ id: 'top10', label: '📰 রাতের টপ-১০' }] : []),
+                                    ] as { id: NewsCardPayload['moduleType']; label: string }[]).map((m) => (
                                         <button
                                             key={m.id}
                                             type="button"
@@ -718,6 +725,18 @@ export default function NewsCardMaker({
                                         <input type="text" placeholder="সময়..." value={moduleData.talkshowTime} onChange={(e) => setModuleData({ ...moduleData, talkshowTime: e.target.value })} className="rounded-xl border-slate-200 text-xs" />
                                     </div>
                                 )}
+                                {moduleType === 'top10' && (
+                                    <div className="mt-2 space-y-1">
+                                        <label className="text-[11px] font-bold text-slate-600 block">প্রতি লাইনে ১টি শিরোনাম লিখুন (সর্বোচ্চ ১০টি):</label>
+                                        <textarea
+                                            rows={5}
+                                            value={moduleData.top10Items}
+                                            onChange={(e) => setModuleData({ ...moduleData, top10Items: e.target.value })}
+                                            placeholder={'১ম শিরোনাম...\n২য় শিরোনাম...\n৩য় শিরোনাম...'}
+                                            className="w-full rounded-xl border-slate-200 text-xs"
+                                        />
+                                    </div>
+                                )}
                             </div>
 
                             {/* Org, QR, Size, Font & Colors */}
@@ -746,11 +765,40 @@ export default function NewsCardMaker({
                                 </div>
                                 <div>
                                     <label className="text-[11px] font-bold text-slate-700 block mb-1">সাইজ রেশিও</label>
-                                    <div className="grid grid-cols-2 gap-2">
-                                        <button type="button" onClick={() => setRatio('4:5')} className={`py-2 rounded-xl border text-xs font-bold ${ratio === '4:5' ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200'}`}>4:5 ফেসবুক</button>
-                                        <button type="button" onClick={() => setRatio('1:1')} className={`py-2 rounded-xl border text-xs font-bold ${ratio === '1:1' ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200'}`}>1:1 স্কয়ার</button>
+                                    <div className="grid grid-cols-2 gap-1.5">
+                                        <button type="button" onClick={() => setRatio('4:5')} className={`py-1.5 rounded-xl border text-[11px] font-bold ${ratio === '4:5' ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200'}`}>4:5 ফেসবুক</button>
+                                        <button type="button" onClick={() => setRatio('1:1')} className={`py-1.5 rounded-xl border text-[11px] font-bold ${ratio === '1:1' ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200'}`}>1:1 স্কয়ার</button>
+                                        {proRatiosEnabled && (
+                                            <>
+                                                <button type="button" onClick={() => setRatio('16:9')} className={`py-1.5 rounded-xl border text-[11px] font-bold ${ratio === '16:9' ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200'}`}>16:9 ইউটিউব</button>
+                                                <button type="button" onClick={() => setRatio('9:16')} className={`py-1.5 rounded-xl border text-[11px] font-bold ${ratio === '9:16' ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200'}`}>9:16 রিলস</button>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
+                                {photoEffectsEnabled && (
+                                    <div className="sm:col-span-2">
+                                        <label className="text-[11px] font-bold text-slate-700 block mb-1">প্রো ছবি ইফেক্ট (ব্যাকড্রপ)</label>
+                                        <div className="grid grid-cols-3 gap-1.5">
+                                            {([
+                                                { id: 'none', label: 'স্বাভাবিক' },
+                                                { id: 'blur_backdrop', label: '✨ প্রো ব্লার ব্যাকড্রপ' },
+                                                { id: 'bw_dramatic', label: '🖤 সাদাকালো ড্রামাটিক' },
+                                            ] as const).map((ef) => (
+                                                <button
+                                                    key={ef.id}
+                                                    type="button"
+                                                    onClick={() => setPhotoEffect(ef.id)}
+                                                    className={`py-1.5 px-2 rounded-xl border text-[11px] font-bold ${
+                                                        photoEffect === ef.id ? 'border-brand-600 bg-brand-50 text-brand-700' : 'border-slate-200 text-slate-600'
+                                                    }`}
+                                                >
+                                                    {ef.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                             </div>
 
                             <div className="flex flex-wrap items-center gap-4 pt-1">
@@ -910,6 +958,14 @@ export default function NewsCardMaker({
                                         <span>ডাউনলোড (PNG)</span>
                                     </button>
                                 )}
+                                <Link
+                                    href={`/social-automation?tab=compose&title=${encodeURIComponent(headline.replace(/\*/g, ''))}&caption=${encodeURIComponent(`${headline.replace(/\*/g, '')}\n\n${subtitle}`)}`}
+                                    className="px-3.5 py-2.5 rounded-xl emerald-gradient text-white text-xs font-extrabold flex items-center gap-1.5"
+                                    title="ফেসবুক পেজে পোস্ট বা শিডিউল করুন"
+                                >
+                                    <Share2 className="w-4 h-4" />
+                                    <span>অটো-পোস্ট</span>
+                                </Link>
                                 <Link
                                     href={`/news-card/video?headline=${encodeURIComponent(headline)}`}
                                     className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5"

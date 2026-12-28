@@ -6,7 +6,7 @@ import {
     Settings, Wand2, Megaphone, Grid, Layout, RefreshCw, Check,
     Sliders, Globe, ShieldCheck, Plus, Download, Smartphone, Lock,
     Activity, Newspaper, UserCog, CreditCard, Megaphone as SpeakerIcon, Wallet,
-    Package, Mail, MessageSquareText, KeyRound, Crown, UserCheck, CheckCircle2
+    Package, Mail, MessageSquareText, KeyRound, Crown, UserCheck, CheckCircle2, Share2, Tag
 } from 'lucide-react';
 
 interface DailyVisitorPoint {
@@ -28,6 +28,12 @@ interface QuickSettings {
     google_login_enabled: boolean;
     google_one_tap_enabled?: boolean;
     facebook_login_enabled?: boolean;
+    enable_sms_otp_login?: boolean;
+    site_checker_enabled?: boolean;
+    social_automation_enabled?: boolean;
+    news_card_pro_ratios_enabled?: boolean;
+    news_card_top10_enabled?: boolean;
+    news_card_photo_effects_enabled?: boolean;
     announcement_enabled: boolean;
     announcement_text: string;
 }
@@ -148,21 +154,26 @@ export default function Overview({
     ];
 
     const quickModules = [
+        { title: 'নিউজ সাইট চেকার', desc: '/checker অডিট, লিমিট ও লিড', href: '/admin/site-checker', icon: Globe, tone: 'bg-indigo-50 text-indigo-600' },
+        { title: 'সোশ্যাল অটোমেশন ও ক্রন', desc: 'FB পেজ, Reels ও অটো-পোস্ট', href: '/admin/social-automation', icon: Share2, tone: 'bg-blue-50 text-blue-600' },
+        { title: 'AI কন্ট্রোল সেন্টার', desc: 'চ্যাটবট, Gemini, ক্যাপশন ও লগ', href: '/admin/ai', icon: Sparkles, tone: 'bg-purple-50 text-purple-600' },
+        { title: 'নিউজ ও অটো-পোস্ট হাব', desc: 'টেমপ্লেট, টপ-১০ ও প্রো কার্ড', href: '/admin/photocard-hub?tab=templates', icon: Newspaper, tone: 'bg-rose-50 text-rose-600' },
         ...(isSuperAdmin
             ? [{ title: 'ফিন্যান্স ও উইথড্র', desc: 'আয়-ব্যয়, কমিশন ও পেআউট', href: '/admin/finance', icon: Wallet, tone: 'bg-emerald-50 text-brand-700' }]
             : []),
         ...(isSuperAdmin
             ? [{ title: 'bKash ও গেটওয়ে', desc: 'পেমেন্ট গেটওয়ে কন্ট্রোল', href: '/admin/photocard-hub?tab=gateway', icon: CreditCard, tone: 'bg-pink-50 text-pink-600' }]
             : []),
-        { title: 'AI কন্ট্রোল সেন্টার', desc: 'চ্যাটবট, Gemini, ক্যাপশন ও লগ', href: '/admin/ai', icon: Sparkles, tone: 'bg-purple-50 text-purple-600' },
         { title: 'প্ল্যান ও প্রাইসিং', desc: 'সাবস্ক্রিপশন ও ভয়েস প্যাক', href: '/admin/photocard-hub?tab=plans', icon: Crown, tone: 'bg-amber-50 text-amber-600' },
-        { title: 'ডিজাইন রিসোর্স', desc: 'প্রিভিউ, অ্যাপ্রুভাল ও দাম', href: '/admin/photocard-hub?tab=resources', icon: Package, tone: 'bg-purple-50 text-purple-600' },
+        { title: 'ডিজাইন রিসোর্স', desc: 'প্রিভিউ, অ্যাপ্রুভাল ও দাম', href: '/admin/photocard-hub?tab=resources', icon: Package, tone: 'bg-violet-50 text-violet-600' },
         { title: 'KYC ও সাপোর্ট', desc: 'ভেরিফিকেশন ও মেসেজ', href: '/admin/photocard-hub?tab=finance', icon: UserCheck, tone: 'bg-teal-50 text-teal-600' },
+        { title: 'গ্রোথ, কুপন ও PWA', desc: 'কুপন, রেফারেল ও DB ব্যাকআপ', href: '/admin/growth', icon: Tag, tone: 'bg-lime-50 text-lime-700' },
+        { title: 'Google, FB ও OTP লগইন', desc: 'সোশ্যাল ও মোবাইল লগইন সেটআপ', href: '/admin/settings?tab=social', icon: KeyRound, tone: 'bg-cyan-50 text-cyan-700' },
         ...(isSuperAdmin
             ? [
                 { title: 'ইমেইল ও অটো-মেইল', desc: 'নোটিশ, SMTP ও ভেরিফিকেশন', href: '/admin/emails', icon: Mail, tone: 'bg-sky-50 text-sky-600' },
-                { title: 'SMS সেন্টার', desc: 'বাল্ক SMS ও OTP কন্ট্রোল', href: '/admin/sms', icon: MessageSquareText, tone: 'bg-indigo-50 text-indigo-600' },
-                { title: 'এক্সেস পারমিশন', desc: 'অ্যাডমিন ও ক্রিয়েটর রোল', href: '/admin/access-control', icon: KeyRound, tone: 'bg-slate-100 text-slate-700' },
+                { title: 'SMS ও OTP সেন্টার', desc: 'বাল্ক SMS ও OTP লগইন', href: '/admin/sms', icon: MessageSquareText, tone: 'bg-indigo-50 text-indigo-600' },
+                { title: 'এক্সেস পারমিশন', desc: 'অ্যাডমিন ও ক্রিয়েটর রোল', href: '/admin/access-control', icon: ShieldCheck, tone: 'bg-slate-100 text-slate-700' },
             ]
             : [{ title: 'সাইট সেটিংস', desc: 'লোগো, স্লাইডার ও SEO', href: '/admin/settings', icon: Settings, tone: 'bg-slate-100 text-slate-700' }]),
     ];
@@ -225,6 +236,12 @@ export default function Overview({
         { key: 'google_login_enabled', title: 'Google লগইন', subtitle: '১-ক্লিক গুগল সাইন-ইন', icon: Globe },
         { key: 'google_one_tap_enabled', title: 'Google One Tap অটো-লগইন', subtitle: 'ব্রাউজারে সাইন-ইন থাকলে অটো পপআপ', icon: Sparkles },
         { key: 'facebook_login_enabled', title: 'Facebook লগইন', subtitle: '১-ক্লিক ফেসবুক সাইন-ইন', icon: KeyRound },
+        { key: 'enable_sms_otp_login', title: 'মোবাইল SMS OTP লগইন', subtitle: 'পাসওয়ার্ড ছাড়া বাংলা মোবাইল OTP লগইন', icon: Smartphone },
+        { key: 'site_checker_enabled', title: 'নিউজ সাইট চেকার (/checker)', subtitle: 'ফ্রি সাইট অডিট ও PDF রিপোর্ট টুল', icon: Globe },
+        { key: 'social_automation_enabled', title: 'সোশ্যাল অটোমেশন স্টুডিও', subtitle: 'FB পেজ, Reels ও অটো ফটোকার্ড', icon: Sparkles },
+        { key: 'news_card_pro_ratios_enabled', title: 'নিউজ কার্ড প্রো রেশিও', subtitle: '16:9 ইউটিউব ও 9:16 রিলস সাইজ', icon: Layout },
+        { key: 'news_card_top10_enabled', title: 'রাতের টপ-১০ কার্ড মোড', subtitle: 'এক কার্ডে ১০টি শিরোনাম বুলেটিন', icon: Sparkles },
+        { key: 'news_card_photo_effects_enabled', title: 'প্রো ব্লার / B&W ব্যাকড্রপ', subtitle: 'ফটোকার্ডে সিনেমাটিক ছবি ইফেক্ট', icon: Wand2 },
     ];
 
     const maxVisitors = Math.max(1, ...dailyVisitors.map((d) => d.visitors));
