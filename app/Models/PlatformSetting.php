@@ -217,6 +217,11 @@ class PlatformSetting extends Model
             'linkedin_client_id' => '',
             'linkedin_client_secret' => '',
             'linkedin_default_org_urn' => '',
+            'promo_calendar_enabled' => false,
+            'promo_calendar_mode' => 'approval',
+            'promo_calendar_time' => '10:00',
+            'promo_calendar_language' => 'bn',
+            'promo_calendar_plan' => self::defaultPromoWeeklyPlan(),
             'cron_secret_token' => '',
             'cron_last_run_at' => '',
             'cron_last_summary' => '',
@@ -784,5 +789,23 @@ class PlatformSetting extends Model
     public static function resolvedHomeSections(): array
     {
         return static::normalizeHomeSections(static::get('home_sections_config', []));
+    }
+
+    /**
+     * Default 7-day ATRBD promotional rotation schedule.
+     *
+     * @return list<array{day: string, label_bn: string, enabled: bool, feature_key: string, theme: string}>
+     */
+    public static function defaultPromoWeeklyPlan(): array
+    {
+        return [
+            ['day' => 'sun', 'label_bn' => 'রবিবার', 'enabled' => true, 'feature_key' => 'photo_frames', 'theme' => 'emerald_pro'],
+            ['day' => 'mon', 'label_bn' => 'সোমবার', 'enabled' => true, 'feature_key' => 'news_card', 'theme' => 'sunset_bold'],
+            ['day' => 'tue', 'label_bn' => 'মঙ্গলবার', 'enabled' => true, 'feature_key' => 'site_checker', 'theme' => 'midnight_gold'],
+            ['day' => 'wed', 'label_bn' => 'বুধবার', 'enabled' => true, 'feature_key' => 'ai_studio', 'theme' => 'ocean_modern'],
+            ['day' => 'thu', 'label_bn' => 'বৃহস্পতিবার', 'enabled' => true, 'feature_key' => 'daily_card', 'theme' => 'emerald_pro'],
+            ['day' => 'fri', 'label_bn' => 'শুক্রবার', 'enabled' => true, 'feature_key' => 'utility_tools', 'theme' => 'emerald_pro'],
+            ['day' => 'sat', 'label_bn' => 'শনিবার', 'enabled' => true, 'feature_key' => 'pro_bkash', 'theme' => 'midnight_gold'],
+        ];
     }
 }

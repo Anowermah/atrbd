@@ -433,6 +433,11 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/social-automation/promo/generate', [AdminSocialAutomationController::class, 'generatePromo'])->name('admin.social-automation.promo.generate');
     Route::post('/social-automation/promo/rerender', [AdminSocialAutomationController::class, 'rerenderPromo'])->name('admin.social-automation.promo.rerender');
     Route::post('/social-automation/promo/schedule', [AdminSocialAutomationController::class, 'schedulePromo'])->name('admin.social-automation.promo.schedule');
+    Route::post('/social-automation/promo-calendar/settings', [AdminSocialAutomationController::class, 'savePromoCalendarSettings'])->name('admin.social-automation.promo-calendar.settings');
+    Route::post('/social-automation/promo-calendar/generate', [AdminSocialAutomationController::class, 'generatePromoCalendar'])->name('admin.social-automation.promo-calendar.generate');
+    Route::post('/social-automation/promo-calendar/approve-all', [AdminSocialAutomationController::class, 'approveAllPromoDrafts'])->name('admin.social-automation.promo-calendar.approve-all');
+    Route::post('/social-automation/promo-calendar/{id}/approve', [AdminSocialAutomationController::class, 'approvePromoDraft'])->whereNumber('id')->name('admin.social-automation.promo-calendar.approve');
+    Route::delete('/social-automation/promo-calendar/{id}', [AdminSocialAutomationController::class, 'destroyPromoDraft'])->whereNumber('id')->name('admin.social-automation.promo-calendar.destroy');
     Route::get('/site-checker', [AdminSiteCheckerController::class, 'index'])->name('admin.site-checker');
     Route::post('/site-checker/settings', [AdminSiteCheckerController::class, 'saveSettings'])->name('admin.site-checker.settings');
     Route::delete('/site-checker/logs/{id}', [AdminSiteCheckerController::class, 'destroyLog'])->whereNumber('id')->name('admin.site-checker.logs.destroy');

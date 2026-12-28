@@ -13,4 +13,5 @@ Schedule::command('social:autopost')->everyFiveMinutes()->withoutOverlapping();
 Schedule::command('daily-card:autopost')->everyFifteenMinutes()->withoutOverlapping();
 Schedule::command('news-pilot:sync')->everyThirtyMinutes()->withoutOverlapping();
 Schedule::command('social:cleanup --days=30')->dailyAt('03:30')->withoutOverlapping();
+Schedule::command('promo:generate-calendar --days=1')->dailyAt('07:00')->withoutOverlapping();
 Schedule::command('media:warm-thumbs --width=480')->hourly()->withoutOverlapping();

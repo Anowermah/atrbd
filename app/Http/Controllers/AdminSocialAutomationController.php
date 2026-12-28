@@ -13,6 +13,7 @@ use App\Services\CronRunnerService;
 use App\Services\DatabaseAutoHealService;
 use App\Services\LinkedInService;
 use App\Services\MetaGraphService;
+use App\Services\PromoCalendarService;
 use App\Services\PromoCardRenderService;
 use App\Services\PromoContentService;
 use App\Services\SocialAutomationEngine;
@@ -172,12 +173,20 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
                 ->values()
             : collect();
 
+        $calendarService = app(PromoCalendarService::class);
+        $promoCalendarQueue = $calendarService->queuePayload();
+
         return Inertia::render('Admin/SocialAutomation', [
             'isSuperAdmin' => (bool) Auth::user()?->isSuperAdmin(),
             'postFilter' => $postFilter,
             'promoPresets' => PromoContentService::presets(),
             'promoThemes' => array_values(PromoCardRenderService::themes()),
             'connectedTargets' => $connectedTargets,
+            'promoCalendar' => [
+                'settings' => $calendarService->getSettings(),
+                'items' => $promoCalendarQueue['items'],
+                'counts' => $promoCalendarQueue['counts'],
+            ],
             'settings' => [
                 'social_automation_enabled' => (bool) PlatformSetting::get('social_automation_enabled', true),
                 'social_automation_require_pro' => (bool) PlatformSetting::get('social_automation_require_pro', true),
@@ -701,6 +710,163 @@ class AdminSocialAutomationController extends Controller implements HasMiddlewar
             'message' => $validated['publish_mode'] === 'now'
                 ? 'পাবলিশিং প্রক্রিয়া সম্পন্ন হয়েছে।'
                 : 'নির্বাচিত প্ল্যাটফর্মগুলোর পোস্ট শিডিউল করা হয়েছে!',
+        ]);
+    }
+
+    /**
+     * Save 7-day promotional rotation calendar settings.
+     */
+    public function savePromoCalendarSettings(Request $request, PromoCalendarService $calendar): JsonResponse
+    {
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+            'mode' => ['required', 'in:approval,auto'],
+            'time' => ['required', 'string', 'regex:/^\d{2}:\d{2}$/'],
+            'language' => ['required', 'in:bn,en'],
+            'plan' => ['required', 'array', 'min:1'],
+            'plan.*.day' => ['required', 'string', 'max:10'],
+            'plan.*.enabled' => ['required', 'boolean'],
+            'plan.*.feature_key' => ['required', 'string', 'max:40'],
+            'plan.*.theme' => ['required', 'string', 'max:40'],
+        ]);
+
+        $calendar->saveSettings($validated);
+
+        return response()->json([
+            'ok' => true,
+            'settings' => $calendar->getSettings(),
+            'message' => 'সাপ্তাহিক কনটেন্ট ক্যালেন্ডার সেটিংস সফলভাবে সংরক্ষিত হয়েছে!',
+        ]);
+    }
+
+    /**
+     * Generate 7-day or 30-day promo drafts / scheduled posts idempotently.
+     */
+    public function generatePromoCalendar(Request $request, PromoCalendarService $calendar): JsonResponse
+    {
+        $validated = $request->validate([
+            'days' => ['required', 'integer', 'min:1', 'max:30'],
+            'channels' => ['nullable', 'array'],
+            'channels.*' => ['in:facebook,youtube,linkedin'],
+            'mode' => ['nullable', 'in:approval,auto'],
+        ]);
+
+        $res = $calendar->generateDays(
+            (int) $validated['days'],
+            (int) Auth::id(),
+            $validated['channels'] ?? ['facebook', 'youtube', 'linkedin'],
+            $validated['mode'] ?? null
+        );
+        $queue = $calendar->queuePayload();
+
+        return response()->json([
+            'ok' => $res['ok'],
+            'created' => $res['created'],
+            'skipped' => $res['skipped'],
+            'message' => $res['message'],
+            'items' => $queue['items'],
+            'counts' => $queue['counts'],
+        ]);
+    }
+
+    /**
+     * Approve a single promo draft (optionally editing caption, account, or schedule time).
+     */
+    public function approvePromoDraft(Request $request, int $id, PromoCalendarService $calendar): JsonResponse
+    {
+        $post = SocialScheduledPost::findOrFail($id);
+
+        $validated = $request->validate([
+            'social_account_id' => ['nullable', 'integer', 'exists:social_accounts,id'],
+            'title' => ['nullable', 'string', 'max:220'],
+            'caption' => ['nullable', 'string', 'max:3000'],
+            'first_comment' => ['nullable', 'string', 'max:500'],
+            'scheduled_at' => ['nullable', 'date'],
+        ]);
+
+        $accountId = $validated['social_account_id'] ?? $post->social_account_id;
+        $account = $accountId ? SocialAccount::find((int) $accountId) : null;
+        if (! $account || ! $account->is_active) {
+            return response()->json([
+                'ok' => false,
+                'message' => 'অনুমোদন করতে একটি সক্রিয় Facebook, YouTube বা LinkedIn অ্যাকাউন্ট নির্বাচন করুন।',
+            ], 422);
+        }
+
+        $post->update([
+            'social_account_id' => $account->id,
+            'title' => array_key_exists('title', $validated) ? (string) ($validated['title'] ?? $post->title) : $post->title,
+            'caption' => array_key_exists('caption', $validated) ? (string) ($validated['caption'] ?? $post->caption) : $post->caption,
+            'first_comment' => array_key_exists('first_comment', $validated) ? $validated['first_comment'] : $post->first_comment,
+            'scheduled_at' => ! empty($validated['scheduled_at'])
+                ? Carbon::parse($validated['scheduled_at'], 'Asia/Dhaka')->utc()
+                : ($post->scheduled_at ?: now()->addHour()),
+            'status' => 'scheduled',
+            'error_message' => null,
+        ]);
+
+        $queue = $calendar->queuePayload();
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'পোস্টটি অনুমোদিত হয়ে শিডিউল কিউতে যুক্ত হয়েছে!',
+            'items' => $queue['items'],
+            'counts' => $queue['counts'],
+        ]);
+    }
+
+    /**
+     * Bulk-approve all draft promo calendar posts that have an active linked account.
+     */
+    public function approveAllPromoDrafts(PromoCalendarService $calendar): JsonResponse
+    {
+        $drafts = SocialScheduledPost::whereIn('source_type', ['promo_calendar', 'promo_studio'])
+            ->where('status', 'draft')
+            ->get();
+
+        $approved = 0;
+        $skippedNoAccount = 0;
+        foreach ($drafts as $draft) {
+            $acct = $draft->social_account_id ? SocialAccount::find($draft->social_account_id) : null;
+            if (! $acct || ! $acct->is_active) {
+                $skippedNoAccount++;
+
+                continue;
+            }
+            $draft->update([
+                'status' => 'scheduled',
+                'error_message' => null,
+            ]);
+            $approved++;
+        }
+
+        $queue = $calendar->queuePayload();
+
+        return response()->json([
+            'ok' => $approved > 0 || $skippedNoAccount === 0,
+            'approved' => $approved,
+            'skipped_no_account' => $skippedNoAccount,
+            'message' => "{$approved}টি ড্রাফট অনুমোদন ও শিডিউল করা হয়েছে"
+                .($skippedNoAccount > 0 ? " ({$skippedNoAccount}টি অ্যাকাউন্ট যুক্ত না থাকায় ড্রাফটেই রইল)।" : '।'),
+            'items' => $queue['items'],
+            'counts' => $queue['counts'],
+        ]);
+    }
+
+    /**
+     * Delete/reject a promo calendar draft or post.
+     */
+    public function destroyPromoDraft(int $id, PromoCalendarService $calendar): JsonResponse
+    {
+        $post = SocialScheduledPost::whereIn('source_type', ['promo_calendar', 'promo_studio'])->findOrFail($id);
+        $post->delete();
+        $queue = $calendar->queuePayload();
+
+        return response()->json([
+            'ok' => true,
+            'message' => 'ড্রাফটটি বাদ দেওয়া হয়েছে।',
+            'items' => $queue['items'],
+            'counts' => $queue['counts'],
         ]);
     }
 }

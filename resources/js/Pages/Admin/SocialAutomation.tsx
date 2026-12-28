@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PromoStudioTab, { ConnectedSocialTarget, PromoPreset, PromoTheme } from '@/Components/PromoStudioTab';
+import PromoCalendarTab, { PromoCalendarProp } from '@/Components/PromoCalendarTab';
 import {
     Share2,
     Save,
@@ -165,9 +166,10 @@ interface Props {
     promoPresets?: PromoPreset[];
     promoThemes?: PromoTheme[];
     connectedTargets?: ConnectedSocialTarget[];
+    promoCalendar?: PromoCalendarProp;
 }
 
-type TabId = 'overview' | 'promo' | 'accounts' | 'rules' | 'posts' | 'cron';
+type TabId = 'overview' | 'promo' | 'calendar' | 'accounts' | 'rules' | 'posts' | 'cron';
 
 function getCsrfToken(): string {
     return (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
@@ -188,11 +190,12 @@ export default function AdminSocialAutomation({
     promoPresets = [],
     promoThemes = [],
     connectedTargets = [],
+    promoCalendar,
 }: Props) {
     const [activeTab, setActiveTab] = useState<TabId>(() => {
         if (typeof window === 'undefined') return 'overview';
         const param = new URLSearchParams(window.location.search).get('tab');
-        if (param === 'promo' || param === 'accounts' || param === 'rules' || param === 'posts' || param === 'cron') {
+        if (param === 'promo' || param === 'calendar' || param === 'accounts' || param === 'rules' || param === 'posts' || param === 'cron') {
             return param;
         }
         return 'overview';
@@ -340,10 +343,11 @@ export default function AdminSocialAutomation({
     const tabs: { id: TabId; label: string; icon: any; badge?: number }[] = [
         { id: 'overview', label: 'ওভারভিউ ও OAuth', icon: Share2 },
         { id: 'promo', label: 'প্রমো পোস্ট স্টুডিও', icon: Sparkles },
+        { id: 'calendar', label: 'কনটেন্ট ক্যালেন্ডার', icon: CalendarClock, badge: promoCalendar?.counts?.draft || 0 },
         { id: 'accounts', label: 'যুক্ত পেজসমূহ', icon: ShieldCheck, badge: accounts.length },
         { id: 'rules', label: 'অটো-রুলসমূহ', icon: ListChecks, badge: rules.length },
-        { id: 'posts', label: 'পোস্ট কিউ ও লগ', icon: CalendarClock, badge: recentPosts.length },
-        { id: 'cron', label: 'ক্রন লগ ও ডিস্ক', icon: Activity, badge: cronLogs.length },
+        { id: 'posts', label: 'পোস্ট কিউ ও লগ', icon: Activity, badge: recentPosts.length },
+        { id: 'cron', label: 'ক্রন লগ ও ডিস্ক', icon: HardDrive, badge: cronLogs.length },
     ];
 
     const cpanelCmd = '* * * * * cd /home/USERNAME/public_html && php artisan schedule:run >> /dev/null 2>&1';
@@ -886,6 +890,16 @@ export default function AdminSocialAutomation({
                         connectedTargets={connectedTargets}
                         linkedinConfigured={Boolean(settings.linkedin_configured)}
                         linkedinCallbackUrl={settings.linkedin_callback_url || ''}
+                    />
+                )}
+
+                {/* TAB: 7/30-Day Content Calendar & Approval Queue */}
+                {activeTab === 'calendar' && (
+                    <PromoCalendarTab
+                        calendar={promoCalendar}
+                        presets={promoPresets}
+                        themes={promoThemes}
+                        connectedTargets={connectedTargets}
                     />
                 )}
 
