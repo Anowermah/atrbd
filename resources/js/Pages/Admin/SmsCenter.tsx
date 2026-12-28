@@ -45,6 +45,7 @@ interface SmsCenterProps {
     logs: SmsLogItem[];
     smsConfig: {
         enable_sms_verification: boolean;
+        enable_sms_otp_login?: boolean;
         bulksms_sender_id: string;
         bulksms_api_url: string;
         has_api_key: boolean;
@@ -101,6 +102,7 @@ export default function SmsCenter({
 
     const settingsForm = useForm({
         enable_sms_verification: smsConfig.enable_sms_verification ?? true,
+        enable_sms_otp_login: smsConfig.enable_sms_otp_login ?? true,
         bulksms_api_key: '',
         bulksms_sender_id: smsConfig.bulksms_sender_id || '',
         bulksms_api_url: smsConfig.bulksms_api_url || 'https://bulksmsbd.net/api/smsapi',
@@ -543,15 +545,29 @@ export default function SmsCenter({
                                 </p>
                             </div>
 
-                            <label className="flex items-center justify-between p-3.5 rounded-2xl bg-brand-50/70 border border-emerald-100 cursor-pointer text-xs font-bold">
-                                <span className="text-slate-800">ইউজার মোবাইল OTP ভেরিফিকেশন চালু রাখুন</span>
-                                <input
-                                    type="checkbox"
-                                    checked={settingsForm.data.enable_sms_verification}
-                                    onChange={(e) => settingsForm.setData('enable_sms_verification', e.target.checked)}
-                                    className="rounded text-brand-600 focus:ring-brand-600"
-                                />
-                            </label>
+                            <div className="space-y-2.5">
+                                <label className="flex items-center justify-between p-3.5 rounded-2xl bg-brand-50/70 border border-emerald-100 cursor-pointer text-xs font-bold">
+                                    <span className="text-slate-800">ইউজার মোবাইল OTP ভেরিফিকেশন চালু রাখুন</span>
+                                    <input
+                                        type="checkbox"
+                                        checked={settingsForm.data.enable_sms_verification}
+                                        onChange={(e) => settingsForm.setData('enable_sms_verification', e.target.checked)}
+                                        className="rounded text-brand-600 focus:ring-brand-600"
+                                    />
+                                </label>
+                                <label className="flex items-center justify-between p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100 cursor-pointer text-xs font-bold">
+                                    <div>
+                                        <span className="text-slate-800 block">পাসওয়ার্ডবিহীন বাংলা মোবাইল SMS OTP লগইন চালু রাখুন</span>
+                                        <span className="text-[11px] font-normal text-slate-500">লগইন পেজে মোবাইল নম্বর + ৬-ডিজিট OTP দিয়ে সরাসরি লগইন/সাইন-আপ</span>
+                                    </div>
+                                    <input
+                                        type="checkbox"
+                                        checked={settingsForm.data.enable_sms_otp_login}
+                                        onChange={(e) => settingsForm.setData('enable_sms_otp_login', e.target.checked)}
+                                        className="rounded text-indigo-600 focus:ring-indigo-600 shrink-0"
+                                    />
+                                </label>
+                            </div>
 
                             <div className="space-y-3 text-xs">
                                 <div>
