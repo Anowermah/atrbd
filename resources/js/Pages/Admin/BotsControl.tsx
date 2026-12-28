@@ -223,21 +223,17 @@ export default function BotsControl({ settings, stats, connections = [], logs = 
                                 </span>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 <label className="flex items-center justify-between p-3 rounded-2xl bg-sky-50/70 border border-sky-200 font-bold cursor-pointer">
-                                    <span>Telegram ফটোকার্ড বট চালু</span>
+                                    <span>Telegram বট চালু</span>
                                     <input type="checkbox" checked={tgForm.data.telegram_bot_enabled} onChange={(e) => tgForm.setData('telegram_bot_enabled', e.target.checked)} className="rounded text-sky-600" />
                                 </label>
-                                <label className="flex items-center justify-between p-3 rounded-2xl bg-emerald-50/70 border border-emerald-200 font-bold cursor-pointer">
-                                    <span>Telegram চ্যানেল অটো-পোস্ট চালু</span>
-                                    <input type="checkbox" checked={tgForm.data.telegram_autopost_enabled} onChange={(e) => tgForm.setData('telegram_autopost_enabled', e.target.checked)} className="rounded text-brand-600" />
-                                </label>
                                 <label className="flex items-center justify-between p-3 rounded-2xl bg-amber-50/70 border border-amber-200 font-bold cursor-pointer">
-                                    <span>শুধুমাত্র PRO ইউজারদের জন্য</span>
+                                    <span>শুধু PRO</span>
                                     <input type="checkbox" checked={tgForm.data.telegram_bot_require_pro} onChange={(e) => tgForm.setData('telegram_bot_require_pro', e.target.checked)} className="rounded text-amber-600" />
                                 </label>
                                 <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200 font-bold cursor-pointer">
-                                    <span>লিংক ছাড়া গেস্ট ইউজার অনুমোদন</span>
+                                    <span>গেস্ট অনুমোদন</span>
                                     <input type="checkbox" checked={tgForm.data.telegram_bot_allow_guests} onChange={(e) => tgForm.setData('telegram_bot_allow_guests', e.target.checked)} className="rounded text-brand-600" />
                                 </label>
                             </div>

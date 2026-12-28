@@ -920,76 +920,18 @@ export default function AiCenter({
                                     </div>
                                 </div>
 
-                                {/* 2. CLOUD VOICE (TTS) & IMAGE STUDIO CONFIG */}
-                                <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-4 text-xs">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                                            <Volume2 className="w-4 h-4 text-brand-600" /> নিউজ রিল ক্লাউড বাংলা AI ভয়েস (TTS) কনফিগারেশন
-                                        </h3>
-                                        <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
-                                            অটো মোড: OpenAI কী থাকলে স্বয়ংক্রিয়ভাবে চলবে
-                                        </span>
+                                {/* 2. CLOUD VOICE (TTS) — Single-Source Link to /admin/ai-voice */}
+                                <div className="bg-white rounded-[22px] border border-emerald-100 shadow-2xs p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                    <div className="flex items-center gap-2.5">
+                                        <Volume2 className="w-4 h-4 text-brand-600 shrink-0" />
+                                        <span className="font-black text-slate-900">বাংলা AI ভয়েস ও TTS সেটিংস</span>
                                     </div>
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                                        <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">TTS প্রোভাইডার</label>
-                                            <select
-                                                value={form.data.ai_tts_provider}
-                                                onChange={(e) => form.setData('ai_tts_provider', e.target.value)}
-                                                className="w-full rounded-2xl border-slate-200 text-xs font-bold"
-                                            >
-                                                <option value="auto">অটো (OpenAI/Custom থাকলে MP3)</option>
-                                                <option value="openai">OpenAI TTS (tts-1)</option>
-                                                <option value="elevenlabs">ElevenLabs Multilingual</option>
-                                                <option value="custom">Custom TTS API</option>
-                                                <option value="browser">শুধু ব্রাউজার প্রিভিউ (০ খরচ)</option>
-                                            </select>
-                                        </div>
-                                        <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">
-                                                TTS API Key {providerStatus.tts?.has_key ? `(${providerStatus.tts.masked_key})` : '(ঐচ্ছিক)'}
-                                            </label>
-                                            <input
-                                                type="password"
-                                                value={form.data.ai_tts_api_key}
-                                                onChange={(e) => form.setData('ai_tts_api_key', e.target.value)}
-                                                placeholder={providerStatus.tts?.has_key ? 'পরিবর্তন করতে লিখুন...' : 'ফাঁকা থাকলে OpenAI Key নেবে'}
-                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">TTS মডেল</label>
-                                            <input
-                                                type="text"
-                                                value={form.data.ai_tts_model}
-                                                onChange={(e) => form.setData('ai_tts_model', e.target.value)}
-                                                placeholder="tts-1 বা eleven_multilingual_v2"
-                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
-                                            />
-                                        </div>
-                                        <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">ভয়েস / Voice ID</label>
-                                            <input
-                                                type="text"
-                                                value={form.data.ai_tts_voice}
-                                                onChange={(e) => form.setData('ai_tts_voice', e.target.value)}
-                                                placeholder="nova, onyx, বা ElevenLabs ID"
-                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
-                                            />
-                                        </div>
-                                    </div>
-                                    {form.data.ai_tts_provider === 'custom' && (
-                                        <div>
-                                            <label className="block font-extrabold text-slate-700 mb-1">Custom TTS Endpoint URL</label>
-                                            <input
-                                                type="url"
-                                                value={form.data.ai_tts_custom_url}
-                                                onChange={(e) => form.setData('ai_tts_custom_url', e.target.value)}
-                                                placeholder="https://api.example.com/v1/audio/speech"
-                                                className="w-full rounded-2xl border-slate-200 font-mono text-xs"
-                                            />
-                                        </div>
-                                    )}
+                                    <a
+                                        href="/admin/ai-voice"
+                                        className="px-4 py-1.5 rounded-full emerald-gradient text-white text-xs font-extrabold"
+                                    >
+                                        ভয়েস কন্ট্রোল খুলুন →
+                                    </a>
                                 </div>
 
                                 {/* 3. MASTER AI SWITCHES */}

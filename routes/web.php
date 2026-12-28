@@ -14,6 +14,7 @@ use App\Http\Controllers\AdminSiteCheckerController;
 use App\Http\Controllers\AdminSmsController;
 use App\Http\Controllers\AdminSocialAutomationController;
 use App\Http\Controllers\AdminSupportController;
+use App\Http\Controllers\AdminSystemLogController;
 use App\Http\Controllers\AdvertisementController;
 use App\Http\Controllers\AiStudioController;
 use App\Http\Controllers\AiVoiceController;
@@ -447,6 +448,10 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/ai-voice/settings', [AdminAiVoiceController::class, 'saveSettings'])->name('admin.ai-voice.settings');
     Route::post('/ai-voice/test', [AdminAiVoiceController::class, 'testVoice'])->name('admin.ai-voice.test');
     Route::delete('/ai-voice/logs/{id}', [AdminAiVoiceController::class, 'destroyLog'])->whereNumber('id')->name('admin.ai-voice.logs.destroy');
+
+    // Super Admin System Health & Error Log Viewer
+    Route::get('/system-logs', [AdminSystemLogController::class, 'index'])->name('admin.system-logs');
+    Route::post('/system-logs/clear', [AdminSystemLogController::class, 'clearLog'])->name('admin.system-logs.clear');
     Route::get('/backup/sql', [AdminGrowthController::class, 'downloadSqlBackup'])->name('admin.backup.sql');
     Route::get('/backup/settings-json', [AdminGrowthController::class, 'downloadSettingsBackup'])->name('admin.backup.settings-json');
 
