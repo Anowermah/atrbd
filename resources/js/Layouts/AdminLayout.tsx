@@ -455,58 +455,15 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         return 'dashboard';
     }, [url]);
 
-    const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => ({
-        dashboard: true,
-        automation: true,
-        store: true,
-        money: true,
-        system: true,
-        [activeGroupId]: true,
-    }));
-
     const [openSubMenus, setOpenSubMenus] = useState<Record<string, boolean>>(() => ({
         ...(activeNavItem?.href ? { [activeNavItem.href]: true } : {}),
     }));
 
     useEffect(() => {
-        setOpenGroups((prev) => ({
-            ...prev,
-            dashboard: true,
-            [activeGroupId]: true,
-        }));
         if (activeNavItem?.href && activeNavItem.subTabs && activeNavItem.subTabs.length > 0) {
             setOpenSubMenus((prev) => ({ ...prev, [activeNavItem.href]: true }));
         }
-    }, [activeGroupId, activeNavItem?.href]);
-
-    const allExpandableHrefs = useMemo(
-        () => navGroups.flatMap((g) => g.items.filter((i) => i.subTabs && i.subTabs.length > 0).map((i) => i.href)),
-        [navGroups]
-    );
-
-    const isAllExpanded = useMemo(() => {
-        const groupsOpen = navGroups.every((g) => openGroups[g.id] !== false);
-        const subsOpen = allExpandableHrefs.every((h) => Boolean(openSubMenus[h]));
-        return groupsOpen && subsOpen;
-    }, [navGroups, openGroups, allExpandableHrefs, openSubMenus]);
-
-    const toggleExpandAll = () => {
-        const next = !isAllExpanded;
-        const nextGroups: Record<string, boolean> = {};
-        for (const g of navGroups) {
-            nextGroups[g.id] = next ? true : g.id === 'dashboard' || g.id === activeGroupId;
-        }
-        const nextSubs: Record<string, boolean> = {};
-        for (const h of allExpandableHrefs) {
-            nextSubs[h] = next;
-        }
-        setOpenGroups(nextGroups);
-        setOpenSubMenus(nextSubs);
-    };
-
-    const toggleGroup = (id: string) => {
-        setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
-    };
+    }, [activeNavItem?.href]);
 
     const toggleSubMenu = (href: string) => {
         setOpenSubMenus((prev) => ({ ...prev, [href]: !prev[href] }));
@@ -599,274 +556,275 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const handleStopImpersonating = () => router.post('/stop-impersonating');
 
     const renderSidebarContent = (isCompact = false) => (
-        <div className="flex flex-col h-full bg-white border-r border-emerald-100/90 text-slate-700 select-none overflow-hidden">
-            {/* Brand Header */}
-            <div className={`px-3 pt-3.5 pb-3 border-b border-emerald-100/80 shrink-0 transition-all duration-300 ${isCompact ? 'px-2' : ''}`}>
+        <div className="flex flex-col h-full bg-[#f8fbf9] border-r border-slate-200/80 text-slate-700 select-none overflow-hidden">
+            {/* Clean Compact Brand Header */}
+            <div className={`px-3.5 pt-3.5 pb-3 border-b border-slate-200/70 bg-white/75 backdrop-blur-sm shrink-0 transition-all duration-300 ${isCompact ? 'px-2' : ''}`}>
                 <div className={`flex items-center ${isCompact ? 'justify-center' : 'justify-between'} gap-2`}>
                     <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 min-w-0 group">
-                        <div className="w-9 h-9 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-md shadow-brand-600/20 shrink-0 group-hover:scale-105 transition-transform">
+                        <div className="w-8 h-8 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-sm shadow-brand-600/20 shrink-0 group-hover:scale-105 transition-transform">
                             <ShieldCheck className="w-4 h-4" />
                         </div>
                         {!isCompact && (
-                            <div className="min-w-0">
-                                <div className="text-sm font-black text-slate-900 tracking-tight truncate leading-tight">{siteName}</div>
-                                <div className="text-[10px] font-extrabold text-brand-700 uppercase tracking-wide">
-                                    {isSuperAdmin ? 'Super Admin' : 'Admin Panel'}
+                            <div className="min-w-0 leading-none">
+                                <div className="text-[14px] font-black text-slate-900 tracking-tight truncate font-sans">
+                                    {siteName}
+                                </div>
+                                <div className="text-[9.5px] font-bold text-brand-700 uppercase tracking-[0.08em] mt-0.5 font-sans">
+                                    {isSuperAdmin ? 'Super Admin' : 'Admin'}
                                 </div>
                             </div>
                         )}
                     </Link>
 
-                    <button
-                        type="button"
-                        onClick={() => setMobileOpen(false)}
-                        className="lg:hidden p-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition-colors"
-                        aria-label="সাইডবার বন্ধ করুন"
-                    >
-                        <X className="w-4 h-4" />
-                    </button>
+                    {!isCompact && (
+                        <div className="flex items-center gap-1 shrink-0">
+                            <a
+                                href="/"
+                                target="_blank"
+                                rel="noreferrer"
+                                title={isMaintenance ? 'সাইট মেইনটেন্যান্সে আছে' : 'লাইভ সাইট ভিজিট করুন'}
+                                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-bold border transition-colors ${
+                                    isMaintenance
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200/80 hover:bg-emerald-100'
+                                }`}
+                            >
+                                <span className={`w-1.5 h-1.5 rounded-full ${isMaintenance ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
+                                <span>{isMaintenance ? 'বন্ধ' : 'লাইভ'}</span>
+                                <ExternalLink className="w-2.5 h-2.5 opacity-75" />
+                            </a>
+                            <button
+                                type="button"
+                                onClick={() => setMobileOpen(false)}
+                                className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                                aria-label="সাইডবার বন্ধ করুন"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                    )}
                 </div>
 
+                {/* Inline Quick Search Bar (⌘K) */}
                 {!isCompact && (
-                    <div className="mt-2.5 flex items-center justify-between gap-1.5">
-                        <a
-                            href="/"
-                            target="_blank"
-                            rel="noreferrer"
-                            className="flex-1 flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-brand-50/80 hover:bg-brand-50 border border-emerald-100 transition-colors"
-                        >
-                            <span className="flex items-center gap-1.5 text-[11px] font-bold">
-                                <span className={`w-2 h-2 rounded-full ${isMaintenance ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
-                                <span className={isMaintenance ? 'text-amber-800' : 'text-brand-700'}>
-                                    {isMaintenance ? 'বন্ধ' : 'লাইভ'}
-                                </span>
-                            </span>
-                            <ExternalLink className="w-3 h-3 text-brand-700" />
-                        </a>
-                        <button
-                            type="button"
-                            onClick={toggleExpandAll}
-                            className="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-200 text-[10px] font-extrabold text-slate-600 hover:text-brand-700 transition-all shrink-0"
-                            title={isAllExpanded ? 'সব মেনু গুছিয়ে রাখুন' : 'এক ক্লিকে সব মেনু খুলুন'}
-                        >
-                            {isAllExpanded ? 'সব বন্ধ' : 'সব খুলুন'}
-                        </button>
-                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setMobileOpen(false);
+                            setCommandOpen(true);
+                        }}
+                        className="mt-2.5 w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white hover:bg-emerald-50/50 border border-slate-200/90 hover:border-emerald-300/80 text-slate-400 hover:text-slate-600 transition-all shadow-2xs"
+                    >
+                        <span className="flex items-center gap-2 text-[11px] font-semibold">
+                            <Search className="w-3.5 h-3.5 text-slate-400" />
+                            <span>দ্রুত খুঁজুন...</span>
+                        </span>
+                        <kbd className="px-1.5 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[9.5px] font-bold text-slate-500 font-sans">
+                            ⌘K
+                        </kbd>
+                    </button>
                 )}
             </div>
 
-            {/* Smooth Animated Navigation */}
+            {/* Clean 1-Level SaaS Navigation (Static Micro Headings + Smooth Sub-Trees) */}
             <nav
                 onScroll={() => hoveredFlyout && setHoveredFlyout(null)}
-                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-2.5 space-y-2 scrollbar-none"
+                className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-2.5 space-y-3 scrollbar-none"
             >
-                {navGroups.map((group, groupIdx) => {
-                    const isOpen = isCompact || openGroups[group.id] !== false;
-                    const groupPending = group.items.reduce((acc, it) => acc + (it.badge || 0), 0);
-                    const gStyle = GROUP_ICON_STYLES[group.id] || GROUP_ICON_STYLES.dashboard;
-                    return (
-                        <div
-                            key={group.id}
-                            className={`${isCompact && groupIdx > 0 ? 'pt-2 border-t border-emerald-100/80' : ''}`}
-                        >
-                            {!isCompact && (
-                                <button
-                                    type="button"
-                                    onClick={() => toggleGroup(group.id)}
-                                    className="w-full flex items-center justify-between px-2 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-brand-700 hover:bg-brand-50/60 transition-all mb-1"
-                                >
-                                    <span className="flex items-center gap-1.5">
-                                        <span className={`w-1.5 h-1.5 rounded-full ${gStyle.dot}`} />
-                                        <span>{group.heading}</span>
-                                    </span>
-                                    <span className="flex items-center gap-1">
-                                        {!isOpen && groupPending > 0 && (
-                                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">
-                                                {groupPending}
-                                            </span>
-                                        )}
-                                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-0 text-brand-600' : '-rotate-90 text-slate-400'}`} />
-                                    </span>
-                                </button>
-                            )}
+                {navGroups.map((group, groupIdx) => (
+                    <div
+                        key={group.id}
+                        className={`${groupIdx > 0 ? 'pt-2.5 border-t border-slate-200/60' : ''}`}
+                    >
+                        {!isCompact && (
+                            <div className="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-[0.06em] text-slate-400">
+                                {group.heading}
+                            </div>
+                        )}
 
-                            {/* Smooth CSS Grid-Rows Accordion */}
-                            <div
-                                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-                                }`}
-                            >
-                                <div className="overflow-hidden space-y-1">
-                                    {group.items.map((item) => {
-                                        const Icon = item.icon;
-                                        const active = isItemActive(item);
-                                        const hasSubs = Boolean(item.subTabs && item.subTabs.length > 1);
-                                        const subOpen = !isCompact && hasSubs && Boolean(openSubMenus[item.href]);
+                        <div className="space-y-0.5">
+                            {group.items.map((item) => {
+                                const Icon = item.icon;
+                                const active = isItemActive(item);
+                                const hasSubs = Boolean(item.subTabs && item.subTabs.length > 1);
+                                const subOpen = !isCompact && hasSubs && Boolean(openSubMenus[item.href]);
 
-                                        return (
-                                            <div key={item.href}>
-                                                <div
-                                                    onMouseEnter={(e) => {
-                                                        if (!isCompact) return;
-                                                        cancelCloseFlyout();
-                                                        const rect = e.currentTarget.getBoundingClientRect();
-                                                        setHoveredFlyout({ item, top: rect.top + rect.height / 2 });
-                                                    }}
-                                                    onMouseLeave={() => isCompact && scheduleCloseFlyout()}
-                                                    className={`group relative flex items-center ${
-                                                        isCompact ? 'justify-center w-11 h-10 mx-auto' : 'justify-between pl-2 pr-1.5 py-1.5'
-                                                    } rounded-2xl transition-all duration-200 ${
-                                                        active
-                                                            ? 'emerald-gradient text-white shadow-sm shadow-brand-600/20 font-extrabold'
-                                                            : 'text-slate-700 hover:text-brand-700 hover:bg-brand-50/80 font-semibold'
+                                return (
+                                    <div key={item.href}>
+                                        <div
+                                            onMouseEnter={(e) => {
+                                                if (!isCompact) return;
+                                                cancelCloseFlyout();
+                                                const rect = e.currentTarget.getBoundingClientRect();
+                                                setHoveredFlyout({ item, top: rect.top + rect.height / 2 });
+                                            }}
+                                            onMouseLeave={() => isCompact && scheduleCloseFlyout()}
+                                            className={`group relative flex items-center ${
+                                                isCompact ? 'justify-center w-10 h-9 mx-auto' : 'justify-between px-2.5 py-[7px]'
+                                            } rounded-xl transition-all duration-150 ${
+                                                active
+                                                    ? 'bg-emerald-600/[0.11] text-emerald-950 font-extrabold'
+                                                    : 'text-slate-600 hover:text-slate-950 hover:bg-slate-200/50 font-semibold'
+                                            }`}
+                                        >
+                                            {/* Crisp Left Active Indicator Accent */}
+                                            {active && !isCompact && (
+                                                <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-brand-600" />
+                                            )}
+
+                                            <Link
+                                                href={item.href}
+                                                onClick={() => {
+                                                    setMobileOpen(false);
+                                                    setHoveredFlyout(null);
+                                                }}
+                                                className={`flex items-center ${isCompact ? 'justify-center w-full h-full' : 'gap-2.5 flex-1 min-w-0'}`}
+                                            >
+                                                <Icon
+                                                    className={`w-[16px] h-[16px] shrink-0 transition-colors ${
+                                                        active ? 'text-brand-700' : 'text-slate-400 group-hover:text-brand-600'
                                                     }`}
-                                                >
-                                                    <Link
-                                                        href={item.href}
-                                                        onClick={() => {
-                                                            setMobileOpen(false);
-                                                            setHoveredFlyout(null);
-                                                        }}
-                                                        className={`flex items-center ${isCompact ? 'justify-center w-full h-full' : 'gap-2.5 flex-1 min-w-0'}`}
-                                                    >
+                                                />
+                                                {!isCompact && <span className="text-[12.5px] leading-tight truncate">{item.label}</span>}
+                                            </Link>
+
+                                            {!isCompact && (
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                    {item.badge && item.badge > 0 ? (
                                                         <span
-                                                            className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 ${
-                                                                active ? 'bg-white/20 text-white' : gStyle.tile
+                                                            className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-black leading-none ${
+                                                                item.badgeColor === 'rose'
+                                                                    ? 'bg-rose-500 text-white'
+                                                                    : 'bg-amber-100 text-amber-800 border border-amber-200/80'
                                                             }`}
                                                         >
-                                                            <Icon className="w-4 h-4 shrink-0" />
+                                                            {item.badge}
                                                         </span>
-                                                        {!isCompact && <span className="text-xs truncate">{item.label}</span>}
-                                                    </Link>
-
-                                                    {!isCompact && (
-                                                        <div className="flex items-center gap-1 shrink-0">
-                                                            {item.badge && item.badge > 0 ? (
-                                                                <span
-                                                                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
-                                                                        item.badgeColor === 'rose'
-                                                                            ? 'bg-rose-500 text-white'
-                                                                            : active
-                                                                              ? 'bg-amber-300 text-slate-950'
-                                                                              : 'bg-amber-100 text-amber-800'
-                                                                    }`}
-                                                                >
-                                                                    {item.badge}
-                                                                </span>
-                                                            ) : null}
-                                                            {hasSubs && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={(e) => {
-                                                                        e.preventDefault();
-                                                                        e.stopPropagation();
-                                                                        toggleSubMenu(item.href);
-                                                                    }}
-                                                                    className={`p-1 rounded-lg transition-colors ${
-                                                                        active
-                                                                            ? 'hover:bg-white/20 text-white/90'
-                                                                            : 'hover:bg-emerald-100/80 text-slate-400 hover:text-brand-700'
-                                                                    }`}
-                                                                    aria-label="সাব-মেনু খুলুন"
-                                                                >
-                                                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${subOpen ? 'rotate-180' : 'rotate-0'}`} />
-                                                                </button>
-                                                            )}
-                                                        </div>
-                                                    )}
-
-                                                    {isCompact && item.badge && item.badge > 0 ? (
-                                                        <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
                                                     ) : null}
+                                                    {hasSubs && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.preventDefault();
+                                                                e.stopPropagation();
+                                                                toggleSubMenu(item.href);
+                                                            }}
+                                                            className={`p-1 rounded-md transition-colors ${
+                                                                active
+                                                                    ? 'hover:bg-emerald-600/15 text-brand-700'
+                                                                    : 'hover:bg-slate-200/70 text-slate-400 hover:text-slate-700'
+                                                            }`}
+                                                            aria-label="সাব-মেনু খুলুন"
+                                                        >
+                                                            <ChevronRight
+                                                                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                                                    subOpen ? 'rotate-90' : 'rotate-0'
+                                                                }`}
+                                                            />
+                                                        </button>
+                                                    )}
                                                 </div>
+                                            )}
 
-                                                {/* Smooth Inline Sub-Items Dropdown */}
-                                                {!isCompact && hasSubs && (
-                                                    <div
-                                                        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                                                            subOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'
-                                                        }`}
-                                                    >
-                                                        <div className="overflow-hidden">
-                                                            <div className="ml-5 pl-3 border-l-2 border-emerald-100 space-y-0.5 py-0.5">
-                                                                {item.subTabs!.map((sub) => {
-                                                                    const subActive = matchesHref(sub.href, false);
-                                                                    return (
-                                                                        <Link
-                                                                            key={sub.href}
-                                                                            href={sub.href}
-                                                                            onClick={() => setMobileOpen(false)}
-                                                                            className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] transition-all ${
-                                                                                subActive
-                                                                                    ? 'bg-emerald-50 text-brand-700 font-extrabold'
-                                                                                    : 'text-slate-500 hover:text-brand-700 hover:bg-slate-50 font-semibold'
+                                            {isCompact && item.badge && item.badge > 0 ? (
+                                                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-[#f8fbf9]" />
+                                            ) : null}
+                                        </div>
+
+                                        {/* Smooth Inline Sub-Tree */}
+                                        {!isCompact && hasSubs && (
+                                            <div
+                                                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                                                    subOpen ? 'grid-rows-[1fr] opacity-100 mt-0.5' : 'grid-rows-[0fr] opacity-0'
+                                                }`}
+                                            >
+                                                <div className="overflow-hidden">
+                                                    <div className="ml-[18px] pl-3 border-l border-slate-200/90 space-y-0.5 py-0.5">
+                                                        {item.subTabs!.map((sub) => {
+                                                            const subActive = matchesHref(sub.href, false);
+                                                            return (
+                                                                <Link
+                                                                    key={sub.href}
+                                                                    href={sub.href}
+                                                                    onClick={() => setMobileOpen(false)}
+                                                                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11.5px] transition-colors ${
+                                                                        subActive
+                                                                            ? 'bg-white text-brand-700 font-extrabold shadow-2xs ring-1 ring-emerald-200/70'
+                                                                            : 'text-slate-500 hover:text-slate-900 hover:bg-slate-200/45 font-medium'
+                                                                    }`}
+                                                                >
+                                                                    <span className="flex items-center gap-2 truncate">
+                                                                        <span
+                                                                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                                                                subActive ? 'bg-brand-600' : 'bg-slate-300'
                                                                             }`}
-                                                                        >
-                                                                            <span className="truncate">{sub.label}</span>
-                                                                            {sub.badge && sub.badge > 0 ? (
-                                                                                <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">
-                                                                                    {sub.badge}
-                                                                                </span>
-                                                                            ) : null}
-                                                                        </Link>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        </div>
+                                                                        />
+                                                                        <span className="truncate">{sub.label}</span>
+                                                                    </span>
+                                                                    {sub.badge && sub.badge > 0 ? (
+                                                                        <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black leading-none">
+                                                                            {sub.badge}
+                                                                        </span>
+                                                                    ) : null}
+                                                                </Link>
+                                                            );
+                                                        })}
                                                     </div>
-                                                )}
+                                                </div>
                                             </div>
-                                        );
-                                    })}
-                                </div>
-                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
                         </div>
-                    );
-                })}
+                    </div>
+                ))}
             </nav>
 
-            {/* Sidebar Footer: Compact Profile + Actions */}
-            <div className="p-2.5 border-t border-emerald-100/80 space-y-1.5 bg-brand-50/40 shrink-0">
-                <Link
-                    href="/admin/profile"
-                    onClick={() => setMobileOpen(false)}
-                    className={`flex items-center ${isCompact ? 'justify-center p-1' : 'gap-2.5 px-2.5 py-1.5'} rounded-xl bg-white border border-emerald-100 hover:border-brand-400 transition-all shadow-2xs`}
-                    title="অ্যাডমিন প্রোফাইল"
-                >
-                    <div className="w-7 h-7 rounded-full emerald-gradient text-white font-black text-xs flex items-center justify-center shrink-0 overflow-hidden">
-                        {auth?.user?.avatar_url ? (
-                            <img src={auth.user.avatar_url} alt={auth.user.name || 'Admin avatar'} className="w-full h-full object-cover" />
-                        ) : (
-                            auth?.user?.name?.charAt(0)?.toUpperCase() || 'A'
+            {/* Sleek 1-Row Minimal Footer */}
+            <div className="p-2.5 border-t border-slate-200/80 bg-white/80 shrink-0">
+                <div className={`flex items-center ${isCompact ? 'justify-center' : 'justify-between gap-1.5'}`}>
+                    <Link
+                        href="/admin/profile"
+                        onClick={() => setMobileOpen(false)}
+                        className={`flex items-center ${isCompact ? 'justify-center p-1' : 'gap-2.5 flex-1 min-w-0 px-1.5 py-1'} rounded-xl hover:bg-slate-100/80 transition-colors`}
+                        title="অ্যাডমিন প্রোফাইল ও সিকিউরিটি"
+                    >
+                        <div className="w-8 h-8 rounded-full emerald-gradient text-white font-black text-xs flex items-center justify-center shrink-0 overflow-hidden ring-2 ring-emerald-100">
+                            {auth?.user?.avatar_url ? (
+                                <img src={auth.user.avatar_url} alt={auth.user.name || 'Admin avatar'} className="w-full h-full object-cover" />
+                            ) : (
+                                auth?.user?.name?.charAt(0)?.toUpperCase() || 'A'
+                            )}
+                        </div>
+                        {!isCompact && (
+                            <div className="min-w-0 leading-tight">
+                                <div className="text-xs font-extrabold text-slate-900 truncate font-sans">{auth?.user?.name || 'Admin'}</div>
+                                <div className="text-[10px] text-slate-500 font-semibold truncate">প্রোফাইল সেটিংস</div>
+                            </div>
                         )}
-                    </div>
+                    </Link>
+
                     {!isCompact && (
-                        <div className="min-w-0 flex-1">
-                            <div className="text-xs font-extrabold text-slate-900 truncate leading-tight">{auth?.user?.name || 'Admin'}</div>
-                            <div className="text-[10px] text-brand-700 font-semibold truncate">প্রোফাইল →</div>
+                        <div className="flex items-center gap-1 shrink-0">
+                            <Link
+                                href="/dashboard"
+                                title="ইউজার ড্যাশবোর্ডে যান"
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-brand-700 hover:bg-emerald-50 border border-transparent hover:border-emerald-200/70 transition-colors"
+                            >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                            </Link>
+                            <button
+                                type="button"
+                                onClick={handleLogout}
+                                title="লগআউট"
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200/70 transition-colors"
+                            >
+                                <LogOut className="w-3.5 h-3.5" />
+                            </button>
                         </div>
                     )}
-                </Link>
-
-                {!isCompact && (
-                    <div className="grid grid-cols-2 gap-1.5">
-                        <Link
-                            href="/dashboard"
-                            className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-brand-300 text-[11px] font-bold text-slate-700 transition-colors"
-                        >
-                            <ExternalLink className="w-3 h-3 text-brand-600" />
-                            <span>ইউজার</span>
-                        </Link>
-                        <button
-                            type="button"
-                            onClick={handleLogout}
-                            className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-600 border border-rose-200/70 transition-colors"
-                        >
-                            <LogOut className="w-3 h-3" />
-                            <span>লগআউট</span>
-                        </button>
-                    </div>
-                )}
+                </div>
             </div>
         </div>
     );
@@ -935,7 +893,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                 aria-hidden={!mobileOpen}
             >
                 <div
-                    className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs transition-opacity duration-300"
+                    className="fixed inset-0 bg-slate-950/45 backdrop-blur-sm transition-opacity duration-300"
                     onClick={() => setMobileOpen(false)}
                 />
                 <div
