@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import TwoFactorCard from '@/Components/TwoFactorCard';
 import {
     Camera, ShieldCheck, Key, Users, Activity, LogOut, History,
     Save, CheckCircle2, RefreshCw, CreditCard, Lock, Mail, Phone, ExternalLink
@@ -344,6 +345,8 @@ export default function AdminProfile({
                                 </div>
                                 {logoutOthersForm.errors.password && <p className="text-xs text-rose-600">{logoutOthersForm.errors.password}</p>}
                             </form>
+
+                            <TwoFactorCard />
                         </div>
 
                         <div className="lg:col-span-6 bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\LoginHistory;
+use App\Services\TwoFactorService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -37,6 +38,25 @@ class AuthenticatedSessionController extends Controller
     public function store(LoginRequest $request): RedirectResponse
     {
         $request->authenticate();
+
+        $user = Auth::user();
+        if (
+            $user &&
+            Schema::hasColumn('users', 'two_factor_enabled') &&
+            (bool) $user->two_factor_enabled
+        ) {
+            $remember = $request->boolean('remember');
+            $sent = app(TwoFactorService::class)->sendChallengeOtp($user);
+            Auth::guard('web')->logout();
+            $request->session()->regenerate();
+            $request->session()->put([
+                'two_factor_pending_user_id' => $user->id,
+                'two_factor_remember' => $remember,
+                'two_factor_mail_sent' => $sent,
+            ]);
+
+            return redirect()->route('two-factor.challenge');
+        }
 
         $request->session()->regenerate();
 

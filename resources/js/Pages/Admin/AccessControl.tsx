@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
     ShieldCheck,
@@ -18,6 +18,9 @@ import {
     XCircle,
     Award,
     Gift,
+    Link2,
+    Copy,
+    Check,
 } from 'lucide-react';
 
 interface ManagedUser {
@@ -116,6 +119,19 @@ interface BadgeRow {
     is_active: boolean;
 }
 
+interface InviteRow {
+    id: number;
+    email?: string | null;
+    role: 'admin' | 'creator';
+    note?: string | null;
+    status: 'active' | 'accepted' | 'expired' | 'revoked';
+    creator_name: string;
+    accepted_by_name?: string | null;
+    accepted_by_email?: string | null;
+    expires_at: string;
+    accepted_at?: string | null;
+}
+
 interface Props {
     adminPermissionsMeta: Record<string, string>;
     creatorPermissionsMeta: Record<string, string>;
@@ -124,11 +140,12 @@ interface Props {
     applications?: CreatorApplicationItem[];
     roleLogs?: RoleLogItem[];
     badges?: BadgeRow[];
+    invites?: InviteRow[];
     policies: Policies;
     filters: { search: string; role: string };
 }
 
-type AccessTab = 'policies' | 'admins' | 'creators' | 'applications' | 'audit' | 'badges';
+type AccessTab = 'policies' | 'admins' | 'creators' | 'applications' | 'audit' | 'badges' | 'invites';
 
 export default function AdminAccessControl({
     adminPermissionsMeta,
@@ -138,13 +155,16 @@ export default function AdminAccessControl({
     applications = [],
     roleLogs = [],
     badges = [],
+    invites = [],
     policies,
     filters,
 }: Props) {
+    const { flash } = usePage().props as any;
+    const generatedInviteUrl: string = String(flash?.generated_invite_url || '');
     const initialTab = (() => {
         if (typeof window === 'undefined') return 'policies' as AccessTab;
         const t = new URLSearchParams(window.location.search).get('tab');
-        if (t === 'admins' || t === 'creators' || t === 'applications' || t === 'audit' || t === 'badges') return t;
+        if (t === 'admins' || t === 'creators' || t === 'applications' || t === 'audit' || t === 'badges' || t === 'invites') return t;
         return 'policies' as AccessTab;
     })();
     const [activeTab, setActiveTab] = useState<AccessTab>(initialTab);
@@ -152,6 +172,9 @@ export default function AdminAccessControl({
     const [savingBadge, setSavingBadge] = useState(false);
     const [giftForm, setGiftForm] = useState({ user_id: '', points: 50, reason: '', badge_id: '' });
     const [savingGift, setSavingGift] = useState(false);
+    const [inviteForm, setInviteForm] = useState({ role: 'admin', email: '', expires_hours: 72, note: '', permissions: {} as Record<string, boolean> });
+    const [savingInvite, setSavingInvite] = useState(false);
+    const [copiedInvite, setCopiedInvite] = useState(false);
     const [reviewNotes, setReviewNotes] = useState<Record<number, string>>({});
     const [reviewingAppId, setReviewingAppId] = useState<number | null>(null);
 
@@ -320,10 +343,32 @@ export default function AdminAccessControl({
         );
     };
 
+    const handleCreateInvite = (e: React.FormEvent) => {
+        e.preventDefault();
+        setSavingInvite(true);
+        router.post('/admin/access-control/invites', inviteForm, {
+            preserveScroll: true,
+            onSuccess: () => setInviteForm({ role: 'admin', email: '', expires_hours: 72, note: '', permissions: {} }),
+            onFinish: () => setSavingInvite(false),
+        });
+    };
+
+    const handleCopyInvite = async (url: string) => {
+        try {
+            await navigator.clipboard.writeText(url);
+            setCopiedInvite(true);
+            setTimeout(() => setCopiedInvite(false), 1800);
+        } catch {
+            // ignore clipboard failure
+        }
+    };
+
     const pendingAppsCount = applications.filter((a) => a.status === 'pending').length;
+    const activeInvitesCount = invites.filter((i) => i.status === 'active').length;
     const tabs: { id: AccessTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
         { id: 'policies', label: 'গ্লোবাল রোল পলিসি', icon: Sliders },
         { id: 'applications', label: 'ক্রিয়েটর আবেদন', icon: FileCheck2, badge: pendingAppsCount },
+        { id: 'invites', label: 'ইনভাইট লিংক', icon: Link2, badge: activeInvitesCount },
         { id: 'admins', label: 'অ্যাডমিন টিম এক্সেস', icon: ShieldCheck, badge: admins.length },
         { id: 'creators', label: 'ক্রিয়েটর ও ইউজার এক্সেস', icon: Sparkles, badge: creators.length },
         { id: 'badges', label: 'ব্যাজ ও XP ম্যানেজার', icon: Award, badge: badges.length },
@@ -1093,6 +1138,154 @@ export default function AdminAccessControl({
                                     </div>
                                 ))}
                             </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB: SIGNED INVITE LINKS */}
+                {activeTab === 'invites' && (
+                    <div className="space-y-5">
+                        {generatedInviteUrl && (
+                            <div className="rounded-[22px] bg-emerald-50 border border-emerald-300 p-4 space-y-2">
+                                <p className="text-xs font-black text-emerald-950">
+                                    ✅ নতুন ইনভাইট লিংক তৈরি হয়েছে (নিরাপত্তার কারণে এটি একবারই দেখানো হচ্ছে — এখনই কপি করুন):
+                                </p>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <input
+                                        type="text"
+                                        readOnly
+                                        value={generatedInviteUrl}
+                                        className="flex-1 min-w-[220px] rounded-xl border-emerald-200 bg-white font-mono text-xs"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCopyInvite(generatedInviteUrl)}
+                                        className="inline-flex items-center gap-1 px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold"
+                                    >
+                                        {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                                        <span>{copiedInvite ? 'কপি হয়েছে' : 'লিংক কপি'}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        <form onSubmit={handleCreateInvite} className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
+                            <div>
+                                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                    <Link2 className="w-4 h-4 text-brand-600" /> নতুন সাইনড ইনভাইট লিংক তৈরি করুন
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    মেয়াদসহ এক-বারের ব্যবহারযোগ্য লিংক — ডেটাবেসে শুধুমাত্র SHA-256 হ্যাশ সংরক্ষিত থাকে।
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                                <select
+                                    value={inviteForm.role}
+                                    onChange={(e) => setInviteForm((p) => ({ ...p, role: e.target.value, permissions: {} }))}
+                                    className="rounded-xl border-slate-200 text-xs font-bold"
+                                >
+                                    <option value="admin">Admin / মডারেটর</option>
+                                    <option value="creator">Official Creator</option>
+                                </select>
+                                <input
+                                    type="email"
+                                    placeholder="নির্দিষ্ট ইমেইল (ঐচ্ছিক)"
+                                    value={inviteForm.email}
+                                    onChange={(e) => setInviteForm((p) => ({ ...p, email: e.target.value }))}
+                                    className="rounded-xl border-slate-200 text-xs"
+                                />
+                                <select
+                                    value={inviteForm.expires_hours}
+                                    onChange={(e) => setInviteForm((p) => ({ ...p, expires_hours: Number(e.target.value) }))}
+                                    className="rounded-xl border-slate-200 text-xs font-bold"
+                                >
+                                    <option value={24}>২৪ ঘণ্টা মেয়াদ</option>
+                                    <option value={72}>৩ দিন (৭২ ঘণ্টা)</option>
+                                    <option value={168}>৭ দিন</option>
+                                </select>
+                                <input
+                                    type="text"
+                                    placeholder="নোট (যেমন: কনটেন্ট মডারেটর)"
+                                    value={inviteForm.note}
+                                    onChange={(e) => setInviteForm((p) => ({ ...p, note: e.target.value }))}
+                                    className="rounded-xl border-slate-200 text-xs"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                {Object.entries(inviteForm.role === 'admin' ? adminPermissionsMeta : creatorPermissionsMeta).map(([k, label]) => {
+                                    const on = Boolean(inviteForm.permissions[k]);
+                                    return (
+                                        <button
+                                            key={k}
+                                            type="button"
+                                            onClick={() => setInviteForm((p) => ({ ...p, permissions: { ...p.permissions, [k]: !p.permissions[k] } }))}
+                                            className={`px-3 py-2 rounded-xl border text-left text-[11px] font-bold flex items-center justify-between gap-2 ${
+                                                on ? 'bg-emerald-50 border-emerald-300 text-brand-900' : 'bg-slate-50 border-slate-200 text-slate-500'
+                                            }`}
+                                        >
+                                            <span className="truncate">{label}</span>
+                                            <span>{on ? '✓' : '+'}</span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+
+                            <div className="flex justify-end">
+                                <button
+                                    type="submit"
+                                    disabled={savingInvite}
+                                    className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50"
+                                >
+                                    {savingInvite ? 'তৈরি হচ্ছে...' : 'ইনভাইট লিংক তৈরি করুন'}
+                                </button>
+                            </div>
+                        </form>
+
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden">
+                            <div className="p-4 sm:p-5 border-b border-emerald-50 bg-brand-50/30">
+                                <h3 className="text-sm font-black text-slate-900">সকল ইনভাইট লিংক ({invites.length})</h3>
+                            </div>
+                            {invites.length === 0 ? (
+                                <div className="py-10 text-center text-xs text-slate-400">এখনো কোনো ইনভাইট লিংক তৈরি করা হয়নি।</div>
+                            ) : (
+                                <div className="divide-y divide-emerald-50">
+                                    {invites.map((inv) => (
+                                        <div key={inv.id} className="p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                            <div className="space-y-0.5 min-w-0">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 text-[10px] font-black uppercase">{inv.role}</span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                                        inv.status === 'active'
+                                                            ? 'bg-emerald-100 text-brand-800'
+                                                            : inv.status === 'accepted'
+                                                                ? 'bg-blue-100 text-blue-800'
+                                                                : 'bg-rose-100 text-rose-700'
+                                                    }`}>
+                                                        {inv.status}
+                                                    </span>
+                                                    {inv.email && <span className="font-bold text-slate-700">{inv.email}</span>}
+                                                </div>
+                                                <p className="text-[11px] text-slate-500">
+                                                    মেয়াদ: {inv.expires_at}
+                                                    {inv.note ? ` · ${inv.note}` : ''}
+                                                    {inv.accepted_by_email ? ` · গ্রহণকারী: ${inv.accepted_by_email} (${inv.accepted_at})` : ''}
+                                                </p>
+                                            </div>
+                                            {inv.status === 'active' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => router.post(`/admin/access-control/invites/${inv.id}/revoke`, {}, { preserveScroll: true })}
+                                                    className="px-3 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-extrabold hover:bg-rose-100"
+                                                >
+                                                    বাতিল করুন
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     </div>
                 )}

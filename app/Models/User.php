@@ -26,6 +26,10 @@ class User extends Authenticatable implements MustVerifyEmail
         'phone_otp',
         'phone_otp_expires_at',
         'password',
+        'two_factor_enabled',
+        'two_factor_code_hash',
+        'two_factor_expires_at',
+        'two_factor_recovery_codes',
         'google_id',
         'facebook_id',
         'avatar_url',
@@ -62,6 +66,8 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'remember_token',
         'phone_otp',
+        'two_factor_code_hash',
+        'two_factor_recovery_codes',
     ];
 
     protected function casts(): array
@@ -71,6 +77,9 @@ class User extends Authenticatable implements MustVerifyEmail
             'phone_verified_at' => 'datetime',
             'phone_otp_expires_at' => 'datetime',
             'password' => 'hashed',
+            'two_factor_enabled' => 'boolean',
+            'two_factor_expires_at' => 'datetime',
+            'two_factor_recovery_codes' => 'array',
             'is_verified' => 'boolean',
             'social_links' => 'array',
             'date_of_birth' => 'date:Y-m-d',

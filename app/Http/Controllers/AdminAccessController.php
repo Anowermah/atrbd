@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AdminInvite;
 use App\Models\CreatorApplication;
 use App\Models\GamificationBadge;
 use App\Models\PlatformSetting;
@@ -174,6 +175,27 @@ class AdminAccessController extends Controller implements HasMiddleware
             ? GamificationBadge::orderBy('sort_order')->get()
             : collect([]);
 
+        $invites = Schema::hasTable('admin_invites')
+            ? AdminInvite::query()
+                ->with(['creator:id,name', 'acceptedBy:id,name,email'])
+                ->latest()
+                ->limit(40)
+                ->get()
+                ->map(fn (AdminInvite $inv): array => [
+                    'id' => $inv->id,
+                    'email' => $inv->email,
+                    'role' => $inv->role,
+                    'note' => $inv->note,
+                    'status' => $inv->statusLabel(),
+                    'creator_name' => $inv->creator?->name ?? 'Super Admin',
+                    'accepted_by_name' => $inv->acceptedBy?->name,
+                    'accepted_by_email' => $inv->acceptedBy?->email,
+                    'expires_at' => $inv->expires_at->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
+                    'accepted_at' => $inv->accepted_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
+                ])
+                ->values()
+            : [];
+
         return Inertia::render('Admin/AccessControl', [
             'adminPermissionsMeta' => User::ADMIN_PERMISSIONS,
             'creatorPermissionsMeta' => User::CREATOR_PERMISSIONS,
@@ -182,6 +204,7 @@ class AdminAccessController extends Controller implements HasMiddleware
             'applications' => $applications,
             'roleLogs' => $roleLogs,
             'badges' => $badges,
+            'invites' => $invites,
             'policies' => [
                 'default_admin_permissions' => $defaultAdminPerms,
                 'require_campaign_approval' => (bool) PlatformSetting::get('require_campaign_approval', false),

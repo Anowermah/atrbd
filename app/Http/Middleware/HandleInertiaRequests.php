@@ -98,6 +98,8 @@ class HandleInertiaRequests extends Middleware
                 'success' => fn () => $request->session()->get('success'),
                 'error' => fn () => $request->session()->get('error'),
                 'login_required_notice' => fn () => $request->session()->get('login_required_notice'),
+                'two_factor_recovery_codes' => fn () => $request->session()->get('two_factor_recovery_codes'),
+                'generated_invite_url' => fn () => $request->session()->get('generated_invite_url'),
             ],
             'notifications_summary' => function () use ($request) {
                 $user = $request->user();

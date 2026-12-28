@@ -4,6 +4,7 @@ import MainLayout from '@/Layouts/MainLayout';
 import DeleteUserForm from './Partials/DeleteUserForm';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import GamificationCard, { GamificationData } from '@/Components/GamificationCard';
+import TwoFactorCard from '@/Components/TwoFactorCard';
 import { PageProps } from '@/types';
 import {
     User, Briefcase, ShieldCheck, Camera, Lock, CheckCircle2,
@@ -861,6 +862,8 @@ export default function Edit({
                         <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 sm:p-8">
                             <UpdatePasswordForm className="max-w-xl" />
                         </div>
+
+                        <TwoFactorCard />
 
                         <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 sm:p-8 space-y-4">
                             <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
