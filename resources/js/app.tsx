@@ -5,6 +5,7 @@ import { createInertiaApp, router } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { LanguageProvider } from '@/Context/LanguageContext';
+import AppErrorBoundary from '@/Components/AppErrorBoundary';
 
 const appName = import.meta.env.VITE_APP_NAME || 'ATRBD';
 
@@ -58,9 +59,11 @@ createInertiaApp({
         const root = createRoot(el);
 
         root.render(
-            <LanguageProvider>
-                <App {...props} />
-            </LanguageProvider>
+            <AppErrorBoundary>
+                <LanguageProvider>
+                    <App {...props} />
+                </LanguageProvider>
+            </AppErrorBoundary>
         );
 
         // Remove initial page preloader once React mounts

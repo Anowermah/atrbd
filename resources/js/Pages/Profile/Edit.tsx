@@ -228,7 +228,7 @@ export default function Edit({
                         )}
                     </div>
                     <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
-                        হ্যালো, {user?.name?.split(' ')[0]} 👋
+                        হ্যালো, {String(user?.name || 'সদস্য').split(' ')[0]} 👋
                     </h1>
                     <p className="text-xs font-bold text-slate-500">
                         {user?.username ? `@${user.username}` : user?.email}
@@ -317,7 +317,7 @@ export default function Edit({
                                     <p className="text-xs text-slate-500 mt-0.5">
                                         {profileCompletion.is_complete
                                             ? 'আপনার সকল প্রোফাইল তথ্য পূরণ হয়েছে ও আপনি ক্রিয়েটর/লেভেল সুবিধার জন্য এগিয়ে আছেন।'
-                                            : `আর ${profileCompletion.missing.length}টি ধাপ বাকি — ১০০% হলেই বোনাস AI ক্রেডিট, ফ্রি নিউজ কার্ড ও ব্যাজ পাবেন!`}
+                                            : `আর ${Array.isArray(profileCompletion.missing) ? profileCompletion.missing.length : 0}টি ধাপ বাকি — ১০০% হলেই বোনাস AI ক্রেডিট, ফ্রি নিউজ কার্ড ও ব্যাজ পাবেন!`}
                                     </p>
                                 </div>
                             </div>
@@ -335,7 +335,7 @@ export default function Edit({
                             />
                         </div>
 
-                        {profileCompletion.missing.length > 0 && (
+                        {Array.isArray(profileCompletion.missing) && profileCompletion.missing.length > 0 && (
                             <div className="flex flex-wrap gap-2">
                                 {profileCompletion.missing.map((item) => (
                                     <button
@@ -869,7 +869,7 @@ export default function Edit({
                             <h3 className="text-base font-black text-slate-900 flex items-center gap-2">
                                 <History className="w-4 h-4 text-brand-600" /> সাম্প্রতিক লগইন হিস্টোরি
                             </h3>
-                            {loginHistories.length === 0 ? (
+                            {!Array.isArray(loginHistories) || loginHistories.length === 0 ? (
                                 <p className="text-xs text-slate-400">কোনো লগইন হিস্টোরি পাওয়া যায়নি।</p>
                             ) : (
                                 <div className="divide-y divide-emerald-50">

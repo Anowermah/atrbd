@@ -44,7 +44,10 @@ export default function ResourcesIndex({
         includeWallet: Boolean(currentUser),
         walletBalance: Number(currentUser?.wallet_balance || 0),
     });
-    const [search, setSearch] = useState(filters.search || '');
+    const safeFilters = filters && typeof filters === 'object' && !Array.isArray(filters)
+        ? filters
+        : { search: '', category: '', tier: '', sort: 'newest' };
+    const [search, setSearch] = useState(typeof safeFilters.search === 'string' ? safeFilters.search : '');
     const [buyingItem, setBuyingItem] = useState<ResourceItem | null>(null);
     const [selectedGateway, setSelectedGateway] = useState<GatewayId>(() => resolveDefaultGateway(gatewayOptions));
     const [checkingOut, setCheckingOut] = useState(false);
@@ -53,7 +56,7 @@ export default function ResourcesIndex({
     const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'super_admin';
 
     const applyFilter = (patch: Record<string, string>) => {
-        router.get('/design-resources', { ...filters, search, ...patch }, { preserveScroll: true });
+        router.get('/design-resources', { ...safeFilters, search, ...patch }, { preserveScroll: true });
     };
 
     const categories = [
@@ -201,7 +204,7 @@ export default function ResourcesIndex({
                                 </button>
                             ))}
                             <select
-                                value={filters.sort}
+                                value={typeof safeFilters.sort === 'string' ? safeFilters.sort : 'newest'}
                                 onChange={(e) => applyFilter({ sort: e.target.value })}
                                 className="rounded-full border-emerald-200 text-xs font-bold"
                             >

@@ -87,8 +87,17 @@ export default function Notifications({
     const { flash } = usePage().props as any;
     const list: NotifItem[] = Array.isArray(notifications) ? notifications : notifications?.data || [];
     const links: PaginationLink[] = Array.isArray(notifications) ? [] : notifications?.links || [];
+    const safePrefs =
+        preferences && typeof preferences === 'object' && !Array.isArray(preferences)
+            ? {
+                  profile: preferences.profile !== false,
+                  followers: preferences.followers !== false,
+                  promotions: preferences.promotions !== false,
+                  browser_alerts: Boolean(preferences.browser_alerts),
+              }
+            : { profile: true, followers: true, promotions: true, browser_alerts: false };
     const [showPrefs, setShowPrefs] = useState(false);
-    const [prefs, setPrefs] = useState(preferences);
+    const [prefs, setPrefs] = useState(safePrefs);
     const [savingPrefs, setSavingPrefs] = useState(false);
 
     const filters = [
@@ -118,10 +127,26 @@ export default function Notifications({
             }
         }
         if (n.link) {
-            router.visit(n.link);
-        } else {
-            router.reload({ only: ['notifications', 'unreadCount', 'totalCount', 'notifications_summary'] });
+            let target = '';
+            const raw = String(n.link).trim();
+            if (raw.startsWith('/') && !raw.startsWith('//')) {
+                target = raw;
+            } else {
+                try {
+                    const parsed = new URL(raw, window.location.origin);
+                    if (parsed.origin === window.location.origin) {
+                        target = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+                    }
+                } catch {
+                    target = '';
+                }
+            }
+            if (target) {
+                router.visit(target);
+                return;
+            }
         }
+        router.reload({ only: ['notifications', 'unreadCount', 'totalCount', 'notifications_summary'] });
     };
 
     const handleToggleBrowserAlerts = async () => {

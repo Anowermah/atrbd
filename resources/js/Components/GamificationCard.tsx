@@ -119,7 +119,7 @@ export default function GamificationCard({
                                 {data.level_title_bn}
                             </h3>
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-extrabold">
-                                <Zap className="w-3 h-3 text-amber-500" /> {data.xp_points.toLocaleString('en-US')} XP
+                                <Zap className="w-3 h-3 text-amber-500" /> {Number(data.xp_points ?? 0).toLocaleString('en-US')} XP
                             </span>
                             {Number(data.login_streak ?? 0) > 0 && (
                                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-extrabold">
@@ -161,7 +161,7 @@ export default function GamificationCard({
                 </div>
             )}
 
-            {data.badges_enabled && data.badges.length > 0 && (
+            {data.badges_enabled && Array.isArray(data.badges) && data.badges.length > 0 && (
                 <div className={`grid ${compact ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-5'} gap-2.5`}>
                     {data.badges.map((badge) => (
                         <div
@@ -187,7 +187,7 @@ export default function GamificationCard({
                 </div>
             )}
 
-            {data.points_enabled && data.rewards && data.rewards.length > 0 && (
+            {data.points_enabled && Array.isArray(data.rewards) && data.rewards.length > 0 && (
                 <div className="pt-3 border-t border-emerald-50 space-y-2.5">
                     <h4 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
                         <Gift className="w-3.5 h-3.5 text-brand-600" /> XP রিওয়ার্ড স্টোর (রিডিম করুন)
@@ -220,7 +220,7 @@ export default function GamificationCard({
                 </div>
             )}
 
-            {!compact && data.recent_xp && data.recent_xp.length > 0 && (
+            {!compact && Array.isArray(data.recent_xp) && data.recent_xp.length > 0 && (
                 <div className="pt-3 border-t border-emerald-50 space-y-2">
                     <h4 className="text-xs font-black text-slate-800">সাম্প্রতিক XP অর্জন</h4>
                     <div className="divide-y divide-slate-100">

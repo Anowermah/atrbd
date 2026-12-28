@@ -116,6 +116,21 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
     const unreadCount = liveUnread;
     const recentNotifs = liveNotifs;
 
+    const resolveSafeNotifTarget = (raw?: string | null): string => {
+        const val = String(raw || '').trim();
+        if (!val) return '/notifications';
+        if (val.startsWith('/') && !val.startsWith('//')) return val;
+        try {
+            const parsed = new URL(val, window.location.origin);
+            if (parsed.origin === window.location.origin) {
+                return `${parsed.pathname}${parsed.search}${parsed.hash}` || '/notifications';
+            }
+        } catch {
+            // Invalid URL fallback
+        }
+        return '/notifications';
+    };
+
     const handleNotificationClick = async (n: any) => {
         setNotifOpen(false);
         setToastNotif(null);
@@ -133,7 +148,11 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                 // Proceed smoothly
             }
         }
-        router.visit(n.link || '/notifications');
+        const target = resolveSafeNotifTarget(n.link);
+        if (target === url) {
+            return;
+        }
+        router.visit(target);
     };
 
     const handleMarkAllRead = () => {
