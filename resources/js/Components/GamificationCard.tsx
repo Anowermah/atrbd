@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { router } from '@inertiajs/react';
 import {
     Award,
     CheckCircle2,
     Crown,
+    Flame,
+    Gift,
     Image,
     MailCheck,
     PhoneCall,
@@ -42,6 +45,9 @@ export interface GamificationData {
     next_level_xp: number;
     xp_to_next: number;
     progress_percent: number;
+    login_streak?: number;
+    longest_streak?: number;
+    rewards?: { key: string; label_bn: string; desc_bn: string; cost_xp: number }[];
     earned_badges_count: number;
     total_badges_count: number;
     badges: BadgeItem[];
@@ -82,7 +88,22 @@ export default function GamificationCard({
     data?: GamificationData | null;
     compact?: boolean;
 }) {
+    const [redeemingKey, setRedeemingKey] = useState<string | null>(null);
+
     if (!data || !data.enabled) return null;
+
+    const handleRedeem = (rewardKey: string, label: string, cost: number) => {
+        if (!confirm(`${cost} XP খরচ করে "${label}" রিডিম করতে চান?`)) return;
+        setRedeemingKey(rewardKey);
+        router.post(
+            '/dashboard/xp/redeem',
+            { reward_key: rewardKey },
+            {
+                preserveScroll: true,
+                onFinish: () => setRedeemingKey(null),
+            }
+        );
+    };
 
     return (
         <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-4">
@@ -100,6 +121,11 @@ export default function GamificationCard({
                             <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-extrabold">
                                 <Zap className="w-3 h-3 text-amber-500" /> {data.xp_points.toLocaleString('en-US')} XP
                             </span>
+                            {Number(data.login_streak ?? 0) > 0 && (
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-extrabold">
+                                    <Flame className="w-3 h-3 text-orange-500" /> {data.login_streak} দিনের স্ট্রিক
+                                </span>
+                            )}
                         </div>
                         <p className="text-xs text-slate-500 mt-0.5">
                             {data.next_level
@@ -158,6 +184,39 @@ export default function GamificationCard({
                             <p className="text-[10px] font-bold text-brand-700">+{badge.points} XP</p>
                         </div>
                     ))}
+                </div>
+            )}
+
+            {data.points_enabled && data.rewards && data.rewards.length > 0 && (
+                <div className="pt-3 border-t border-emerald-50 space-y-2.5">
+                    <h4 className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                        <Gift className="w-3.5 h-3.5 text-brand-600" /> XP রিওয়ার্ড স্টোর (রিডিম করুন)
+                    </h4>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {data.rewards.map((rw) => {
+                            const canAfford = data.xp_points >= rw.cost_xp;
+                            return (
+                                <div key={rw.key} className="rounded-2xl border border-emerald-100 bg-emerald-50/35 p-3 flex flex-col justify-between gap-2">
+                                    <div>
+                                        <p className="text-xs font-black text-slate-900">{rw.label_bn}</p>
+                                        <p className="text-[10px] text-slate-500 mt-0.5">{rw.desc_bn}</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        disabled={!canAfford || redeemingKey === rw.key}
+                                        onClick={() => handleRedeem(rw.key, rw.label_bn, rw.cost_xp)}
+                                        className={`w-full py-1.5 rounded-full text-[11px] font-extrabold transition-all ${
+                                            canAfford
+                                                ? 'emerald-gradient text-white shadow-2xs hover:opacity-95'
+                                                : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                                        }`}
+                                    >
+                                        {redeemingKey === rw.key ? 'রিডিম হচ্ছে...' : `${rw.cost_xp} XP দিয়ে নিন`}
+                                    </button>
+                                </div>
+                            );
+                        })}
+                    </div>
                 </div>
             )}
 

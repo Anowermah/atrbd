@@ -198,6 +198,38 @@ class SeoMetaService
                 ['name' => 'ডিজাইন রিসোর্স', 'url' => route('resources.index')],
                 ['name' => (string) ($resource['title_bn'] ?? $resource['title']), 'url' => $canonicalUrl],
             ]);
+        } elseif ($component === 'Creators/Show' && ! empty($props['profile'])) {
+            $prof = (array) $props['profile'];
+            $pName = trim((string) ($prof['name'] ?? 'Creator'));
+            $pUser = trim((string) ($prof['username'] ?? ''));
+            $pBio = trim(strip_tags((string) ($prof['bio'] ?? '')));
+            $metaTitle = "{$pName} (@{$pUser}) — ক্রিয়েটর প্রোফাইল | {$siteName}";
+            $metaDescription = Str::limit($pBio !== '' ? $pBio : "{$pName}-এর তৈরি বাংলা ফটো ফ্রেম, ডিজাইন রিসোর্স ও ব্যাজ পোর্টফোলিও দেখুন {$siteName}-এ।", 160);
+            $metaKeywords = "{$pName}, {$pUser}, atrbd creator, photo frame designer bangladesh, {$defaultKeywords}";
+            $canonicalUrl = url('/@'.$pUser);
+            if (! empty($prof['avatar_url'])) {
+                $ogImage = str_starts_with((string) $prof['avatar_url'], 'http')
+                    ? (string) $prof['avatar_url']
+                    : url((string) $prof['avatar_url']);
+            }
+            $graph[] = [
+                '@type' => 'ProfilePage',
+                'name' => $metaTitle,
+                'url' => $canonicalUrl,
+                'mainEntity' => [
+                    '@type' => 'Person',
+                    'name' => $pName,
+                    'alternateName' => '@'.$pUser,
+                    'description' => $metaDescription,
+                    'image' => $ogImage,
+                    'url' => $canonicalUrl,
+                ],
+            ];
+            $graph[] = $this->breadcrumbSchema([
+                $homeCrumb,
+                ['name' => 'ক্রিয়েটর', 'url' => route('creators.index')],
+                ['name' => $pName, 'url' => $canonicalUrl],
+            ]);
         } elseif ($component === 'Campaigns/Explore') {
             $activeCategory = is_array($props['activeCategory'] ?? null) ? $props['activeCategory'] : null;
             $hasFilterQuery = $request->filled('search')

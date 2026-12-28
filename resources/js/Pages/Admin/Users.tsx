@@ -26,6 +26,9 @@ interface UserItem {
     role: string;
     status: string;
     is_verified?: boolean;
+    profile_percent?: number;
+    xp_points?: number;
+    user_level?: number;
     campaigns_count?: number;
     generated_photos_count?: number;
     created_at: string;
@@ -54,6 +57,8 @@ export default function UsersPage({
     const [search, setSearch] = useState(filters.search || '');
     const [role, setRole] = useState(filters.role || '');
     const [status, setStatus] = useState(filters.status || '');
+    const [profileFilter, setProfileFilter] = useState(filters.profile || '');
+    const [sortBy, setSortBy] = useState(filters.sort || '');
 
     // Reset password modal state
     const [resettingUser, setResettingUser] = useState<UserItem | null>(null);
@@ -62,7 +67,7 @@ export default function UsersPage({
 
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
-        applyFilters({ search, role, status });
+        applyFilters({ search, role, status, profile: profileFilter, sort: sortBy });
     };
 
     const applyFilters = (newFilters: any) => {
@@ -70,6 +75,8 @@ export default function UsersPage({
         if (newFilters.search) query.search = newFilters.search;
         if (newFilters.role) query.role = newFilters.role;
         if (newFilters.status) query.status = newFilters.status;
+        if (newFilters.profile) query.profile = newFilters.profile;
+        if (newFilters.sort) query.sort = newFilters.sort;
 
         router.get('/admin/users', query, { preserveState: true, preserveScroll: true });
     };
@@ -223,13 +230,38 @@ export default function UsersPage({
                                 value={status}
                                 onChange={(e) => {
                                     setStatus(e.target.value);
-                                    applyFilters({ search, role, status: e.target.value });
+                                    applyFilters({ search, role, status: e.target.value, profile: profileFilter, sort: sortBy });
                                 }}
                                 className="text-xs p-2 rounded-xl border-slate-200 bg-white focus:border-brand-500 focus:ring-brand-500"
                             >
                                 <option value="">All Statuses</option>
                                 <option value="active">Active</option>
                                 <option value="suspended">Suspended</option>
+                            </select>
+
+                            <select
+                                value={profileFilter}
+                                onChange={(e) => {
+                                    setProfileFilter(e.target.value);
+                                    applyFilters({ search, role, status, profile: e.target.value, sort: sortBy });
+                                }}
+                                className="text-xs p-2 rounded-xl border-slate-200 bg-white focus:border-brand-500 focus:ring-brand-500"
+                            >
+                                <option value="">All Profiles</option>
+                                <option value="complete">১০০% সম্পন্ন</option>
+                                <option value="incomplete">অসম্পূর্ণ</option>
+                            </select>
+
+                            <select
+                                value={sortBy}
+                                onChange={(e) => {
+                                    setSortBy(e.target.value);
+                                    applyFilters({ search, role, status, profile: profileFilter, sort: e.target.value });
+                                }}
+                                className="text-xs p-2 rounded-xl border-slate-200 bg-white focus:border-brand-500 focus:ring-brand-500"
+                            >
+                                <option value="">সর্বশেষ</option>
+                                <option value="xp">সর্বোচ্চ XP</option>
                             </select>
 
                             <button
@@ -446,12 +478,20 @@ export default function UsersPage({
                                                             )}
                                                         </div>
                                                         <span className="text-[11px] text-slate-400 block">{u.email}</span>
-                                                        <div className="flex items-center gap-2 mt-0.5">
+                                                        <div className="flex flex-wrap items-center gap-2 mt-0.5">
                                                             {u.username && (
                                                                 <span className="text-[10px] text-purple-600 font-mono">
                                                                     @{u.username}
                                                                 </span>
                                                             )}
+                                                            {typeof u.profile_percent === 'number' && (
+                                                                <span className={`px-1.5 py-0.5 rounded text-[9px] font-black ${u.profile_percent >= 100 ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>
+                                                                    প্রোফাইল {u.profile_percent}%
+                                                                </span>
+                                                            )}
+                                                            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[9px] font-black">
+                                                                Lv.{u.user_level ?? 1} · {u.xp_points ?? 0} XP
+                                                            </span>
                                                             {u.phone && (
                                                                 <span
                                                                     className={`text-[10px] font-semibold inline-flex items-center gap-0.5 ${

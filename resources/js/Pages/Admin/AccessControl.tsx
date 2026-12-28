@@ -16,6 +16,8 @@ import {
     FileCheck2,
     History,
     XCircle,
+    Award,
+    Gift,
 } from 'lucide-react';
 
 interface ManagedUser {
@@ -101,6 +103,19 @@ interface Policies {
     admin_require_kyc: boolean;
 }
 
+interface BadgeRow {
+    id: number;
+    key: string;
+    name: string;
+    name_bn: string;
+    description_bn?: string | null;
+    category: string;
+    icon: string;
+    points: number;
+    color: string;
+    is_active: boolean;
+}
+
 interface Props {
     adminPermissionsMeta: Record<string, string>;
     creatorPermissionsMeta: Record<string, string>;
@@ -108,11 +123,12 @@ interface Props {
     creators: ManagedUser[];
     applications?: CreatorApplicationItem[];
     roleLogs?: RoleLogItem[];
+    badges?: BadgeRow[];
     policies: Policies;
     filters: { search: string; role: string };
 }
 
-type AccessTab = 'policies' | 'admins' | 'creators' | 'applications' | 'audit';
+type AccessTab = 'policies' | 'admins' | 'creators' | 'applications' | 'audit' | 'badges';
 
 export default function AdminAccessControl({
     adminPermissionsMeta,
@@ -121,16 +137,21 @@ export default function AdminAccessControl({
     creators = [],
     applications = [],
     roleLogs = [],
+    badges = [],
     policies,
     filters,
 }: Props) {
     const initialTab = (() => {
         if (typeof window === 'undefined') return 'policies' as AccessTab;
         const t = new URLSearchParams(window.location.search).get('tab');
-        if (t === 'admins' || t === 'creators' || t === 'applications' || t === 'audit') return t;
+        if (t === 'admins' || t === 'creators' || t === 'applications' || t === 'audit' || t === 'badges') return t;
         return 'policies' as AccessTab;
     })();
     const [activeTab, setActiveTab] = useState<AccessTab>(initialTab);
+    const [badgeForm, setBadgeForm] = useState({ name: '', name_bn: '', description_bn: '', category: 'Intermediate', icon: 'award', points: 50 });
+    const [savingBadge, setSavingBadge] = useState(false);
+    const [giftForm, setGiftForm] = useState({ user_id: '', points: 50, reason: '', badge_id: '' });
+    const [savingGift, setSavingGift] = useState(false);
     const [reviewNotes, setReviewNotes] = useState<Record<number, string>>({});
     const [reviewingAppId, setReviewingAppId] = useState<number | null>(null);
 
@@ -270,12 +291,42 @@ export default function AdminAccessControl({
         );
     };
 
+    const handleCreateBadge = (e: React.FormEvent) => {
+        e.preventDefault();
+        setSavingBadge(true);
+        router.post('/admin/access-control/badges', badgeForm, {
+            preserveScroll: true,
+            onSuccess: () => setBadgeForm({ name: '', name_bn: '', description_bn: '', category: 'Intermediate', icon: 'award', points: 50 }),
+            onFinish: () => setSavingBadge(false),
+        });
+    };
+
+    const handleGiftUser = (e: React.FormEvent) => {
+        e.preventDefault();
+        setSavingGift(true);
+        router.post(
+            '/admin/access-control/xp-gift',
+            {
+                user_id: Number(giftForm.user_id),
+                points: Number(giftForm.points),
+                reason: giftForm.reason,
+                badge_id: giftForm.badge_id ? Number(giftForm.badge_id) : null,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => setGiftForm({ user_id: '', points: 50, reason: '', badge_id: '' }),
+                onFinish: () => setSavingGift(false),
+            }
+        );
+    };
+
     const pendingAppsCount = applications.filter((a) => a.status === 'pending').length;
     const tabs: { id: AccessTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
         { id: 'policies', label: 'গ্লোবাল রোল পলিসি', icon: Sliders },
         { id: 'applications', label: 'ক্রিয়েটর আবেদন', icon: FileCheck2, badge: pendingAppsCount },
         { id: 'admins', label: 'অ্যাডমিন টিম এক্সেস', icon: ShieldCheck, badge: admins.length },
         { id: 'creators', label: 'ক্রিয়েটর ও ইউজার এক্সেস', icon: Sparkles, badge: creators.length },
+        { id: 'badges', label: 'ব্যাজ ও XP ম্যানেজার', icon: Award, badge: badges.length },
         { id: 'audit', label: 'রোল অডিট লগ', icon: History, badge: roleLogs.length },
     ];
 
@@ -901,7 +952,152 @@ export default function AdminAccessControl({
                     </div>
                 )}
 
-                {/* TAB 5: ROLE CHANGE AUDIT LOG */}
+                {/* TAB 5: BADGES & XP MANAGER */}
+                {activeTab === 'badges' && (
+                    <div className="space-y-5">
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                            <form onSubmit={handleCreateBadge} className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
+                                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                    <Award className="w-4 h-4 text-amber-500" /> নতুন কাস্টম ব্যাজ তৈরি করুন
+                                </h3>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="ইংরেজি নাম (যেমন: Contest Winner)"
+                                        value={badgeForm.name}
+                                        onChange={(e) => setBadgeForm((p) => ({ ...p, name: e.target.value }))}
+                                        className="rounded-xl border-slate-200 text-xs"
+                                    />
+                                    <input
+                                        type="text"
+                                        required
+                                        placeholder="বাংলা নাম (যেমন: কনটেস্ট বিজয়ী)"
+                                        value={badgeForm.name_bn}
+                                        onChange={(e) => setBadgeForm((p) => ({ ...p, name_bn: e.target.value }))}
+                                        className="rounded-xl border-slate-200 text-xs"
+                                    />
+                                    <select
+                                        value={badgeForm.category}
+                                        onChange={(e) => setBadgeForm((p) => ({ ...p, category: e.target.value }))}
+                                        className="rounded-xl border-slate-200 text-xs font-bold"
+                                    >
+                                        <option value="Beginner">Beginner</option>
+                                        <option value="Intermediate">Intermediate</option>
+                                        <option value="Expert">Expert</option>
+                                        <option value="Master">Master</option>
+                                    </select>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={10000}
+                                        value={badgeForm.points}
+                                        onChange={(e) => setBadgeForm((p) => ({ ...p, points: Number(e.target.value) || 0 }))}
+                                        placeholder="পয়েন্ট (XP)"
+                                        className="rounded-xl border-slate-200 text-xs font-bold"
+                                    />
+                                </div>
+                                <input
+                                    type="text"
+                                    placeholder="সংক্ষিপ্ত বিবরণ (বাংলা)"
+                                    value={badgeForm.description_bn}
+                                    onChange={(e) => setBadgeForm((p) => ({ ...p, description_bn: e.target.value }))}
+                                    className="w-full rounded-xl border-slate-200 text-xs"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={savingBadge}
+                                    className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50"
+                                >
+                                    {savingBadge ? 'তৈরি হচ্ছে...' : '+ ব্যাজ যোগ করুন'}
+                                </button>
+                            </form>
+
+                            <form onSubmit={handleGiftUser} className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
+                                <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                                    <Gift className="w-4 h-4 text-brand-600" /> ইউজারকে ম্যানুয়ালি XP / ব্যাজ দিন
+                                </h3>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <select
+                                        required
+                                        value={giftForm.user_id}
+                                        onChange={(e) => setGiftForm((p) => ({ ...p, user_id: e.target.value }))}
+                                        className="rounded-xl border-slate-200 text-xs font-bold"
+                                    >
+                                        <option value="">ইউজার নির্বাচন করুন</option>
+                                        {[...admins, ...creators].map((u) => (
+                                            <option key={u.id} value={u.id}>
+                                                {u.name} ({u.email})
+                                            </option>
+                                        ))}
+                                    </select>
+                                    <input
+                                        type="number"
+                                        min={-5000}
+                                        max={10000}
+                                        required
+                                        value={giftForm.points}
+                                        onChange={(e) => setGiftForm((p) => ({ ...p, points: Number(e.target.value) || 0 }))}
+                                        placeholder="XP (+/-)"
+                                        className="rounded-xl border-slate-200 text-xs font-bold"
+                                    />
+                                    <select
+                                        value={giftForm.badge_id}
+                                        onChange={(e) => setGiftForm((p) => ({ ...p, badge_id: e.target.value }))}
+                                        className="rounded-xl border-slate-200 text-xs font-bold sm:col-span-2"
+                                    >
+                                        <option value="">শুধু XP (ব্যাজ ছাড়া)</option>
+                                        {badges.map((b) => (
+                                            <option key={b.id} value={b.id}>
+                                                {b.name_bn} (+{b.points} XP)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <input
+                                    type="text"
+                                    required
+                                    placeholder="কারণ লিখুন (যেমন: ঈদ ফ্রেম কনটেস্ট বিজয়ী)"
+                                    value={giftForm.reason}
+                                    onChange={(e) => setGiftForm((p) => ({ ...p, reason: e.target.value }))}
+                                    className="w-full rounded-xl border-slate-200 text-xs"
+                                />
+                                <button
+                                    type="submit"
+                                    disabled={savingGift}
+                                    className="px-5 py-2 rounded-full bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold disabled:opacity-50"
+                                >
+                                    {savingGift ? 'পাঠানো হচ্ছে...' : 'উপহার / XP পাঠান'}
+                                </button>
+                            </form>
+                        </div>
+
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5">
+                            <h3 className="text-sm font-black text-slate-900 mb-3">সকল ব্যাজ ({badges.length})</h3>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                                {badges.map((b) => (
+                                    <div key={b.id} className="rounded-2xl border border-slate-200 p-3.5 flex items-center justify-between gap-2">
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-black text-slate-900 truncate">{b.name_bn}</p>
+                                            <p className="text-[10px] text-slate-500 truncate">{b.category} · +{b.points} XP · {b.key}</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.post(`/admin/access-control/badges/${b.id}/toggle`, {}, { preserveScroll: true })}
+                                            className={`px-2.5 py-1 rounded-full text-[10px] font-black shrink-0 ${
+                                                b.is_active ? 'emerald-gradient text-white' : 'bg-slate-200 text-slate-600'
+                                            }`}
+                                        >
+                                            {b.is_active ? 'চালু' : 'বন্ধ'}
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* TAB 6: ROLE CHANGE AUDIT LOG */}
                 {activeTab === 'audit' && (
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden">
                         <div className="p-4 sm:p-5 border-b border-emerald-50 bg-brand-50/30">

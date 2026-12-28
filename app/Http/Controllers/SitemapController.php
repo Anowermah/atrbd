@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\Category;
 use App\Models\DesignResource;
+use App\Models\User;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -252,6 +253,30 @@ class SitemapController extends Controller
             $out .= '<changefreq>'.$r['changefreq'].'</changefreq>';
             $out .= '<priority>'.$r['priority'].'</priority>';
             $out .= '</url>';
+        }
+
+        if (Schema::hasTable('users')) {
+            $publicCreators = User::query()
+                ->where('status', 'active')
+                ->whereNotNull('username')
+                ->where('username', '!=', '')
+                ->where(function ($q): void {
+                    $q->whereIn('role', ['creator', 'admin', 'super_admin'])
+                        ->orWhereHas('campaigns', fn ($cq) => $cq->where('status', 'published'));
+                })
+                ->limit(200)
+                ->get(['username', 'updated_at']);
+
+            foreach ($publicCreators as $pc) {
+                $out .= '<url>';
+                $out .= '<loc>'.$this->esc(url('/@'.$pc->username)).'</loc>';
+                if ($pc->updated_at) {
+                    $out .= '<lastmod>'.$pc->updated_at->toAtomString().'</lastmod>';
+                }
+                $out .= '<changefreq>weekly</changefreq>';
+                $out .= '<priority>0.7</priority>';
+                $out .= '</url>';
+            }
         }
 
         return $out;

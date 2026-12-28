@@ -11,6 +11,7 @@ use App\Models\PollVote;
 use App\Models\PurchasedItem;
 use App\Models\TutorialVideo;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Services\GamificationService;
 use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
@@ -398,6 +399,35 @@ class CommunityHubController extends Controller
                 'creator_id' => $creatorId,
             ]);
             $following = true;
+
+            if ((int) $creatorId !== (int) Auth::id()) {
+                $creator = User::find($creatorId);
+                if ($creator) {
+                    $followerName = Auth::user()->name ?? 'একজন ব্যবহারকারী';
+                    UserNotification::notifyUser(
+                        $creator->id,
+                        'নতুন ফলোয়ার!',
+                        "{$followerName} আপনাকে ফলো করেছেন।",
+                        'profile',
+                        $creator->username ? '/@'.$creator->username : '/creators'
+                    );
+
+                    $totalFollowers = CreatorFollow::where('creator_id', $creator->id)->count();
+                    $gamification = app(GamificationService::class);
+                    foreach ([10 => 40, 50 => 90, 100 => 150] as $milestone => $xp) {
+                        if ($totalFollowers >= $milestone) {
+                            $gamification->awardEvent(
+                                $creator,
+                                "follower_{$milestone}",
+                                $xp,
+                                "{$milestone} জন ফলোয়ার মাইলস্টোন অর্জন!",
+                                "follower_{$milestone}",
+                                "follower_{$milestone}"
+                            );
+                        }
+                    }
+                }
+            }
         }
 
         return response()->json([

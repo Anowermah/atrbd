@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import DashboardNav from '@/Components/DashboardNav';
+import CreatorIdCard from '@/Components/CreatorIdCard';
 import {
     Award,
     Upload,
@@ -108,7 +109,8 @@ export default function CreatorStudio({
     myResources = [],
     recentSales = [],
 }: StudioProps) {
-    const { flash } = usePage().props as any;
+    const { auth, flash } = usePage().props as any;
+    const authUser = auth?.user;
     const [activeTab, setActiveTab] = useState<'resources' | 'frames' | 'earnings'>('resources');
 
     const applyForm = useForm({
@@ -800,6 +802,36 @@ export default function CreatorStudio({
                                 </table>
                             </div>
                         </div>
+                    </div>
+                )}
+                {/* Downloadable Official QR Creator ID Card */}
+                {authUser?.username ? (
+                    <CreatorIdCard
+                        profile={{
+                            id: Number(authUser.id),
+                            name: String(authUser.name || 'Creator'),
+                            username: String(authUser.username),
+                            avatar_url: authUser.avatar_url,
+                            district: authUser.district,
+                            designation: authUser.designation,
+                            is_verified: Boolean(authUser.is_verified),
+                            xp_points: Number(authUser.xp_points ?? 0),
+                            user_level: Math.max(1, Number(authUser.user_level ?? 1)),
+                            level_title_bn: currentTier.name_bn,
+                            profile_url: typeof window !== 'undefined' ? `${window.location.origin}/@${authUser.username}` : `https://atrbd.com/@${authUser.username}`,
+                        }}
+                        stats={{
+                            campaigns_count: stats.campaignsCount,
+                            followers_count: 0,
+                            supporters_sum: stats.salesCount,
+                        }}
+                    />
+                ) : (
+                    <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="font-bold text-amber-900">QR ভেরিফায়েড ক্রিয়েটর আইডি কার্ড ও পাবলিক পোর্টফোলিও (`/@username`) পেতে ইউজারনেম সেট করুন।</span>
+                        <Link href="/profile?tab=portfolio" className="px-3.5 py-1.5 rounded-full bg-amber-500 text-slate-950 font-extrabold">
+                            ইউজারনেম সেট করুন
+                        </Link>
                     </div>
                 )}
                 </>

@@ -164,15 +164,15 @@ export default function CreatorsIndex({
                                                 m.name.charAt(0).toUpperCase()
                                             )}
                                         </div>
-                                        <div className="min-w-0">
+                                        <Link href={`/@${m.username}`} className="min-w-0 group">
                                             <div className="flex items-center gap-1.5">
-                                                <span className="text-sm font-extrabold text-slate-900 truncate">{m.name}</span>
+                                                <span className="text-sm font-extrabold text-slate-900 group-hover:text-brand-700 truncate">{m.name}</span>
                                                 {m.is_verified && <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />}
                                             </div>
                                             <p className="text-[11px] text-slate-500 truncate">
                                                 @{m.username} · Lv.{m.user_level} {m.level_title_bn} · {m.badges_count} ব্যাজ
                                             </p>
-                                        </div>
+                                        </Link>
                                     </div>
                                     <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-black shrink-0">
                                         <Zap className="w-3.5 h-3.5 text-amber-500" />
@@ -195,13 +195,13 @@ export default function CreatorsIndex({
                                     <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-700 font-black flex items-center justify-center text-lg">
                                         {c.name.charAt(0)}
                                     </div>
-                                    <div>
-                                        <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-1">
+                                    <Link href={c.username ? `/@${c.username}` : '/creators'} className="block group">
+                                        <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-brand-700 flex items-center gap-1">
                                             <span>{c.name}</span>
                                             {c.is_verified && <ShieldCheck className="w-4 h-4 text-blue-600" />}
                                         </h3>
                                         <p className="text-[11px] text-slate-500">@{c.username} · #{idx + 1}</p>
-                                    </div>
+                                    </Link>
                                 </div>
                                 <button
                                     type="button"

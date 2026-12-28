@@ -53,6 +53,9 @@ class User extends Authenticatable implements MustVerifyEmail
         'xp_points',
         'user_level',
         'last_daily_xp_at',
+        'login_streak',
+        'longest_streak',
+        'profile_reminder_sent_at',
     ];
 
     protected $hidden = [
@@ -81,6 +84,9 @@ class User extends Authenticatable implements MustVerifyEmail
             'xp_points' => 'integer',
             'user_level' => 'integer',
             'last_daily_xp_at' => 'date:Y-m-d',
+            'login_streak' => 'integer',
+            'longest_streak' => 'integer',
+            'profile_reminder_sent_at' => 'datetime',
         ];
     }
 

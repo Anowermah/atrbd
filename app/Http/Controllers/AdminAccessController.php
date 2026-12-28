@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CreatorApplication;
+use App\Models\GamificationBadge;
 use App\Models\PlatformSetting;
 use App\Models\RoleChangeLog;
 use App\Models\User;
@@ -169,6 +170,10 @@ class AdminAccessController extends Controller implements HasMiddleware
             return $row;
         })->values();
 
+        $badges = Schema::hasTable('gamification_badges')
+            ? GamificationBadge::orderBy('sort_order')->get()
+            : collect([]);
+
         return Inertia::render('Admin/AccessControl', [
             'adminPermissionsMeta' => User::ADMIN_PERMISSIONS,
             'creatorPermissionsMeta' => User::CREATOR_PERMISSIONS,
@@ -176,6 +181,7 @@ class AdminAccessController extends Controller implements HasMiddleware
             'creators' => $creators,
             'applications' => $applications,
             'roleLogs' => $roleLogs,
+            'badges' => $badges,
             'policies' => [
                 'default_admin_permissions' => $defaultAdminPerms,
                 'require_campaign_approval' => (bool) PlatformSetting::get('require_campaign_approval', false),

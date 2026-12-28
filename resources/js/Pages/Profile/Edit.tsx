@@ -217,6 +217,14 @@ export default function Edit({
                         <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-brand-600 text-white text-[11px] font-extrabold">
                             প্রোফাইল সেটিংস
                         </span>
+                        {user?.username && (
+                            <Link
+                                href={`/@${user.username}`}
+                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-extrabold hover:bg-amber-100 transition-all"
+                            >
+                                পাবলিক প্রোফাইল ↗
+                            </Link>
+                        )}
                     </div>
                     <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
                         হ্যালো, {user?.name?.split(' ')[0]} 👋

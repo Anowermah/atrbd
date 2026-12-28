@@ -25,6 +25,7 @@ use App\Services\AiProviderService;
 use App\Services\AiUsageService;
 use App\Services\DatabaseAutoHealService;
 use App\Services\NewsAutomationService;
+use App\Services\ProfileCompletionService;
 use App\Services\RoleManagementService;
 use App\Services\SmsService;
 use Carbon\Carbon;
@@ -415,19 +416,36 @@ class AdminController extends Controller implements HasMiddleware
             $query->where('status', $status);
         }
 
+        if ($request->input('profile') === 'complete' && Schema::hasColumn('users', 'profile_completed_at')) {
+            $query->whereNotNull('profile_completed_at');
+        } elseif ($request->input('profile') === 'incomplete' && Schema::hasColumn('users', 'profile_completed_at')) {
+            $query->whereNull('profile_completed_at');
+        }
+
+        if ($request->input('sort') === 'xp' && Schema::hasColumn('users', 'xp_points')) {
+            $query->reorder()->orderByDesc('xp_points');
+        }
+
         $users = $query->paginate(15)->withQueryString();
+        $completionService = app(ProfileCompletionService::class);
+        $users->getCollection()->transform(function (User $u) use ($completionService): User {
+            $u->setAttribute('profile_percent', $completionService->evaluate($u)['percent']);
+
+            return $u;
+        });
 
         $summary = [
             'total' => User::count(),
             'active' => Schema::hasColumn('users', 'status') ? User::where('status', 'active')->count() : User::count(),
             'suspended' => Schema::hasColumn('users', 'status') ? User::where('status', 'suspended')->count() : 0,
             'verified' => Schema::hasColumn('users', 'is_verified') ? User::where('is_verified', true)->count() : 0,
+            'complete_profiles' => Schema::hasColumn('users', 'profile_completed_at') ? User::whereNotNull('profile_completed_at')->count() : 0,
         ];
 
         return Inertia::render('Admin/Users', [
             'users' => $users,
             'summary' => $summary,
-            'filters' => $request->only(['search', 'role', 'status']),
+            'filters' => $request->only(['search', 'role', 'status', 'profile', 'sort']),
         ]);
     }
 

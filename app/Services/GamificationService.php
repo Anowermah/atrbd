@@ -206,7 +206,7 @@ class GamificationService
     }
 
     /**
-     * Grant daily check-in XP once per Asia/Dhaka date.
+     * Grant daily check-in XP once per Asia/Dhaka date and track consecutive login streaks.
      */
     public function recordDailyLoginXp(User $user): void
     {
@@ -215,14 +215,134 @@ class GamificationService
         }
 
         $today = now('Asia/Dhaka')->toDateString();
-        if ($user->last_daily_xp_at?->toDateString() === $today) {
+        $lastDate = $user->last_daily_xp_at?->toDateString();
+        if ($lastDate === $today) {
             return;
         }
 
         $this->awardEvent($user, 'welcome', max(5, (int) PlatformSetting::get('default_badge_points', 10)), 'ATRBD-তে স্বাগতম!', 'welcome', 'welcome');
         $this->awardEvent($user, 'daily_checkin', 5, 'দৈনিক সক্রিয় লগইন বোনাস', $today);
 
-        $user->forceFill(['last_daily_xp_at' => $today])->save();
+        $updates = ['last_daily_xp_at' => $today];
+        if (Schema::hasColumn('users', 'login_streak')) {
+            $yesterday = now('Asia/Dhaka')->subDay()->toDateString();
+            $streak = $lastDate === $yesterday ? ((int) ($user->login_streak ?? 0) + 1) : 1;
+            $longest = max((int) ($user->longest_streak ?? 0), $streak);
+            $updates['login_streak'] = $streak;
+            $updates['longest_streak'] = $longest;
+
+            if ($streak > 0 && $streak % 7 === 0) {
+                $this->awardEvent(
+                    $user->fresh() ?? $user,
+                    'streak_7',
+                    50,
+                    "টানা {$streak} দিন লগইন স্ট্রিক বোনাস!",
+                    "streak_{$today}",
+                    'streak_7'
+                );
+            }
+        }
+
+        $user->forceFill($updates)->save();
+    }
+
+    /**
+     * Available XP redemption rewards catalog.
+     *
+     * @return list<array{key: string, label_bn: string, desc_bn: string, cost_xp: int}>
+     */
+    public function rewardCatalog(): array
+    {
+        return [
+            [
+                'key' => 'ai_5',
+                'label_bn' => '৫টি AI ক্রেডিট',
+                'desc_bn' => 'AI স্টুডিও ও ডিজাইনের জন্য বোনাস ক্রেডিট',
+                'cost_xp' => 200,
+            ],
+            [
+                'key' => 'cards_5',
+                'label_bn' => '৫টি ফ্রি নিউজ কার্ড',
+                'desc_bn' => 'ওয়াটারমার্ক ছাড়া নিউজ কার্ড তৈরির কোটা',
+                'cost_xp' => 300,
+            ],
+            [
+                'key' => 'pro_combo',
+                'label_bn' => '২০ AI ক্রেডিট + ১০ নিউজ কার্ড',
+                'desc_bn' => 'সক্রিয় সদস্যদের জন্য মেগা কম্বো প্যাক',
+                'cost_xp' => 800,
+            ],
+        ];
+    }
+
+    /**
+     * Atomically redeem XP points for an eligible reward item.
+     *
+     * @return array{ok: bool, message: string}
+     */
+    public function redeemReward(User $user, string $rewardKey): array
+    {
+        if (! Schema::hasColumn('users', 'xp_points') || ! Schema::hasTable('xp_transactions')) {
+            return ['ok' => false, 'message' => 'XP রিওয়ার্ড সিস্টেম এখনো প্রস্তুত নয়।'];
+        }
+
+        $catalog = collect($this->rewardCatalog())->keyBy('key');
+        $reward = $catalog->get($rewardKey);
+        if (! $reward) {
+            return ['ok' => false, 'message' => 'অবৈধ রিওয়ার্ড নির্বাচিত হয়েছে।'];
+        }
+
+        $cost = (int) $reward['cost_xp'];
+        $insufficient = false;
+
+        DB::transaction(function () use ($user, $rewardKey, $cost, $reward, &$insufficient): void {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if ((int) ($locked->xp_points ?? 0) < $cost) {
+                $insufficient = true;
+
+                return;
+            }
+
+            $locked->xp_points = (int) $locked->xp_points - $cost;
+
+            if ($rewardKey === 'ai_5' && Schema::hasColumn('users', 'ai_bonus_credits')) {
+                $locked->ai_bonus_credits = (int) ($locked->ai_bonus_credits ?? 0) + 5;
+            } elseif ($rewardKey === 'cards_5' && Schema::hasColumn('users', 'free_news_cards_remaining')) {
+                $locked->free_news_cards_remaining = (int) ($locked->free_news_cards_remaining ?? 0) + 5;
+            } elseif ($rewardKey === 'pro_combo') {
+                if (Schema::hasColumn('users', 'ai_bonus_credits')) {
+                    $locked->ai_bonus_credits = (int) ($locked->ai_bonus_credits ?? 0) + 20;
+                }
+                if (Schema::hasColumn('users', 'free_news_cards_remaining')) {
+                    $locked->free_news_cards_remaining = (int) ($locked->free_news_cards_remaining ?? 0) + 10;
+                }
+            }
+
+            $locked->save();
+
+            XpTransaction::create([
+                'user_id' => $locked->id,
+                'event_key' => 'redeem_'.$rewardKey,
+                'points' => -$cost,
+                'description_bn' => 'রিওয়ার্ড রিডিম: '.$reward['label_bn'],
+                'reference_id' => 'redeem_'.uniqid(),
+                'created_at' => now(),
+            ]);
+        });
+
+        if ($insufficient) {
+            return ['ok' => false, 'message' => "পর্যাপ্ত XP নেই। এই রিওয়ার্ডের জন্য {$cost} XP প্রয়োজন।"];
+        }
+
+        UserNotification::notifyUser(
+            $user->id,
+            "রিওয়ার্ড আনলক হয়েছে: {$reward['label_bn']} 🎉",
+            "{$cost} XP খরচ করে {$reward['label_bn']} আপনার অ্যাকাউন্টে যোগ করা হয়েছে।",
+            'profile',
+            '/dashboard'
+        );
+
+        return ['ok' => true, 'message' => "অভিনন্দন! {$reward['label_bn']} সফলভাবে আপনার অ্যাকাউন্টে যোগ হয়েছে!"];
     }
 
     /**
@@ -308,6 +428,9 @@ class GamificationService
             'next_level_xp' => $nextLevelXp,
             'xp_to_next' => $nextLevel !== null ? max(0, $nextLevelXp - $xp) : 0,
             'progress_percent' => $progressPercent,
+            'login_streak' => (int) ($user->login_streak ?? 0),
+            'longest_streak' => (int) ($user->longest_streak ?? 0),
+            'rewards' => $this->rewardCatalog(),
             'earned_badges_count' => count(array_filter($badges, fn (array $b): bool => $b['earned'])),
             'total_badges_count' => count($badges),
             'badges' => $badges,
