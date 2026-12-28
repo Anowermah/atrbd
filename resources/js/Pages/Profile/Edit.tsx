@@ -1,14 +1,16 @@
 import React, { useRef, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import DashboardNav from '@/Components/DashboardNav';
 import DeleteUserForm from './Partials/DeleteUserForm';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import GamificationCard, { GamificationData } from '@/Components/GamificationCard';
+import CreatorIdCard from '@/Components/CreatorIdCard';
 import TwoFactorCard from '@/Components/TwoFactorCard';
 import { PageProps } from '@/types';
 import {
     User, Briefcase, ShieldCheck, Camera, Lock, CheckCircle2,
-    AlertTriangle, Globe, Phone, History, ArrowLeft, Clock, X, Sparkles, MapPin, Award
+    AlertTriangle, Globe, Phone, History, ArrowLeft, Clock, X, Sparkles, MapPin, Award, Copy, Check, QrCode
 } from 'lucide-react';
 import { BD_DISTRICTS } from '@/lib/bdDistricts';
 
@@ -49,6 +51,7 @@ export default function Edit({
     loginHistories = [],
     profileCompletion = null,
     gamification = null,
+    creatorStats = { campaigns_count: 0, followers_count: 0, supporters_sum: 0 },
 }: PageProps<{
     mustVerifyEmail: boolean;
     status?: string;
@@ -57,6 +60,7 @@ export default function Edit({
     loginHistories?: LoginHistoryItem[];
     profileCompletion?: ProfileCompletionData | null;
     gamification?: GamificationData | null;
+    creatorStats?: { campaigns_count: number; followers_count: number; supporters_sum: number };
 }>) {
     const { auth, flash, platform_settings } = usePage().props as any;
     const user = auth?.user;
@@ -67,6 +71,36 @@ export default function Edit({
         return 'personal';
     })();
     const [activeTab, setActiveTab] = useState<'personal' | 'portfolio' | 'security'>(initialTab);
+    const [copiedProfileUrl, setCopiedProfileUrl] = useState(false);
+    const [showQrCard, setShowQrCard] = useState(false);
+
+    const switchTab = (next: 'personal' | 'portfolio' | 'security') => {
+        setActiveTab(next);
+        try {
+            const u = new URL(window.location.href);
+            u.searchParams.set('tab', next);
+            window.history.replaceState({}, '', u.pathname + u.search);
+        } catch {
+            // ignore history error
+        }
+    };
+
+    const handleCopyPublicProfile = async () => {
+        if (!user?.username) return;
+        const fullUrl = `${window.location.origin}/@${user.username}`;
+        try {
+            await navigator.clipboard.writeText(fullUrl);
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = fullUrl;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
+        setCopiedProfileUrl(true);
+        setTimeout(() => setCopiedProfileUrl(false), 1800);
+    };
     const [avatarPreview, setAvatarPreview] = useState<string | null>(user?.avatar_url || null);
     const [avatarFailed, setAvatarFailed] = useState(false);
     const [kycModalOpen, setKycModalOpen] = useState(false);
@@ -131,7 +165,7 @@ export default function Edit({
 
     const submitPersonal = (e: React.FormEvent) => {
         e.preventDefault();
-        personalForm.post(route('profile.update'), {
+        personalForm.post('/profile', {
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => {
@@ -143,7 +177,7 @@ export default function Edit({
 
     const submitPortfolio = (e: React.FormEvent) => {
         e.preventDefault();
-        portfolioForm.post(route('profile.update'), {
+        portfolioForm.post('/profile', {
             preserveScroll: true,
         });
     };
@@ -205,10 +239,14 @@ export default function Edit({
         <MainLayout>
             <Head title="প্রোফাইল সেটিংস" />
 
-            {/* Soft Radial Mint Hero Header (PhotocardBD style) */}
-            <section className="relative bg-gradient-to-b from-emerald-100/80 via-[#f0fdf4] to-transparent pt-8 pb-16 border-b border-emerald-100/70">
+            {/* Soft Radial Mint Hero Header */}
+            <section className="relative bg-gradient-to-b from-emerald-100/80 via-[#f0fdf4] to-transparent pt-6 pb-12 border-b border-emerald-100/70">
+                <div className="max-w-5xl mx-auto px-4 mb-5">
+                    <DashboardNav />
+                </div>
+
                 <div className="max-w-3xl mx-auto px-4 text-center space-y-2.5">
-                    <div className="flex items-center justify-center gap-2">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                         <Link
                             href="/dashboard"
                             className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-brand-700 border border-emerald-200 text-[11px] font-extrabold hover:bg-brand-50 transition-all"
@@ -219,12 +257,22 @@ export default function Edit({
                             প্রোফাইল সেটিংস
                         </span>
                         {user?.username && (
-                            <Link
-                                href={`/@${user.username}`}
-                                className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-extrabold hover:bg-amber-100 transition-all"
-                            >
-                                পাবলিক প্রোফাইল ↗
-                            </Link>
+                            <>
+                                <Link
+                                    href={`/@${user.username}`}
+                                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-extrabold hover:bg-amber-100 transition-all"
+                                >
+                                    পাবলিক প্রোফাইল ↗
+                                </Link>
+                                <button
+                                    type="button"
+                                    onClick={handleCopyPublicProfile}
+                                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-slate-700 border border-emerald-200 text-[11px] font-extrabold hover:bg-brand-50 transition-all"
+                                >
+                                    {copiedProfileUrl ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                                    <span>{copiedProfileUrl ? 'লিংক কপি হয়েছে' : 'লিংক কপি'}</span>
+                                </button>
+                            </>
                         )}
                     </div>
                     <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
@@ -236,11 +284,11 @@ export default function Edit({
                 </div>
 
                 {/* Floating 3-Tab Pill Switcher on Hero Boundary */}
-                <div className="max-w-xl mx-auto px-4 -mb-22 mt-6 relative z-20">
+                <div className="max-w-xl mx-auto px-4 translate-y-6 mt-2 relative z-20">
                     <div className="bg-white rounded-full p-1.5 shadow-card border border-emerald-100 grid grid-cols-3 gap-1">
                         <button
                             type="button"
-                            onClick={() => setActiveTab('personal')}
+                            onClick={() => switchTab('personal')}
                             className={`py-2.5 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
                                 activeTab === 'personal' ? 'emerald-gradient text-white shadow-sm' : 'text-slate-600 hover:bg-brand-50 hover:text-brand-700'
                             }`}
@@ -250,7 +298,7 @@ export default function Edit({
                         </button>
                         <button
                             type="button"
-                            onClick={() => setActiveTab('portfolio')}
+                            onClick={() => switchTab('portfolio')}
                             className={`py-2.5 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
                                 activeTab === 'portfolio' ? 'emerald-gradient text-white shadow-sm' : 'text-slate-600 hover:bg-brand-50 hover:text-brand-700'
                             }`}
@@ -260,7 +308,7 @@ export default function Edit({
                         </button>
                         <button
                             type="button"
-                            onClick={() => setActiveTab('security')}
+                            onClick={() => switchTab('security')}
                             className={`py-2.5 px-3 rounded-full text-xs font-extrabold flex items-center justify-center gap-1.5 transition-all ${
                                 activeTab === 'security' ? 'emerald-gradient text-white shadow-sm' : 'text-slate-600 hover:bg-brand-50 hover:text-brand-700'
                             }`}
@@ -341,7 +389,7 @@ export default function Edit({
                                     <button
                                         key={item.key}
                                         type="button"
-                                        onClick={() => setActiveTab(item.tab)}
+                                        onClick={() => switchTab(item.tab)}
                                         title={item.hint_bn}
                                         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border transition-all ${
                                             item.partial
@@ -485,7 +533,7 @@ export default function Edit({
                                     <div className="mt-2.5 p-3 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
                                         <span className="font-bold">আপনার ইমেইল এখনো ভেরিফাই করা হয়নি।</span>
                                         <Link
-                                            href={route('verification.send')}
+                                            href="/email/verification-notification"
                                             method="post"
                                             as="button"
                                             className="px-3.5 py-1.5 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-extrabold transition-colors"
@@ -764,7 +812,18 @@ export default function Edit({
                             </div>
 
                             <div>
-                                <label className="block text-xs font-extrabold text-slate-700 mb-1.5">আপনার সম্পর্কে (Bio)</label>
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <label className="block text-xs font-extrabold text-slate-700">আপনার সম্পর্কে (Bio)</label>
+                                    <span
+                                        className={`text-[11px] font-extrabold ${
+                                            portfolioForm.data.bio.trim().length >= 10 ? 'text-brand-700' : 'text-amber-600'
+                                        }`}
+                                    >
+                                        {portfolioForm.data.bio.trim().length >= 10
+                                            ? `✓ ${portfolioForm.data.bio.trim().length} অক্ষর (প্রস্তুত)`
+                                            : `${portfolioForm.data.bio.trim().length}/১০ অক্ষর (কমপক্ষে ১০ অক্ষর)`}
+                                    </span>
+                                </div>
                                 <textarea
                                     rows={3}
                                     value={portfolioForm.data.bio}
@@ -853,6 +912,45 @@ export default function Edit({
                             </div>
                         </form>
                         </div>
+
+                        {user?.username && (
+                            <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                        <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                            <QrCode className="w-4 h-4 text-brand-600" />
+                                            <span>অফিসিয়াল QR ক্রিয়েটর আইডি কার্ড</span>
+                                        </h3>
+                                        <p className="text-xs text-slate-500">আপনার প্রোফাইল ভেরিফিকেশন ও শেয়ারের জন্য HD PNG কার্ড ডাউনলোড করুন।</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowQrCard((v) => !v)}
+                                        className="px-4 py-2 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold"
+                                    >
+                                        {showQrCard ? 'লুকান' : 'কার্ড দেখুন ও ডাউনলোড'}
+                                    </button>
+                                </div>
+                                {showQrCard && (
+                                    <CreatorIdCard
+                                        profile={{
+                                            id: Number(user.id),
+                                            name: String(user.name || 'ATRBD User'),
+                                            username: String(user.username),
+                                            avatar_url: user.avatar_url || null,
+                                            district: user.district || null,
+                                            designation: user.designation || null,
+                                            is_verified: Boolean(user.is_verified),
+                                            xp_points: Number(gamification?.xp_points ?? user.xp_points ?? 0),
+                                            user_level: Number(gamification?.level ?? user.user_level ?? 1),
+                                            level_title_bn: String(gamification?.level_title_bn || 'সদস্য'),
+                                            profile_url: `${typeof window !== 'undefined' ? window.location.origin : ''}/@${user.username}`,
+                                        }}
+                                        stats={creatorStats}
+                                    />
+                                )}
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -879,7 +977,7 @@ export default function Edit({
                                                 <p className="font-bold text-slate-900">{h.device_label || 'Web Session'}</p>
                                                 <p className="text-[11px] text-slate-500">IP: {h.ip_address || '127.0.0.1'}</p>
                                             </div>
-                                            <span className="text-[11px] text-slate-400">{h.logged_in_at?.slice(0, 16).replace('T', ' ')}</span>
+                                            <span className="text-[11px] text-slate-400">{h.logged_in_at || ''}</span>
                                         </div>
                                     ))}
                                 </div>
@@ -888,9 +986,15 @@ export default function Edit({
 
                         <div className="bg-white rounded-[24px] border border-rose-200/80 shadow-card p-6 sm:p-8">
                             <div className="flex items-center gap-2 text-rose-700 text-xs font-extrabold mb-3">
-                                <AlertTriangle className="w-4 h-4" /> বিপজ্জনক জোন (Danger Zone)
+                                <AlertTriangle className="w-4 h-4" /> বিপজ্জনক জোন (অ্যাকাউন্ট ডিলিট)
                             </div>
-                            <DeleteUserForm className="max-w-xl" />
+                            {user?.role === 'super_admin' ? (
+                                <p className="text-xs font-bold text-slate-600">
+                                    সুপার অ্যাডমিন অ্যাকাউন্ট নিরাপত্তার স্বার্থে এখান থেকে ডিলিট করা যাবে না।
+                                </p>
+                            ) : (
+                                <DeleteUserForm className="max-w-xl" />
+                            )}
                         </div>
                     </div>
                 )}
@@ -901,7 +1005,7 @@ export default function Edit({
 
             {/* Direct Inline KYC Verification Modal */}
             {kycModalOpen && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();

@@ -10,7 +10,8 @@ import {
     Layers, Eye, PlusCircle, ArrowRight, Wallet, ArrowUpRight, ArrowDownLeft,
     ShieldCheck, ShieldAlert, Gift, Sparkles, Newspaper, Video, CalendarDays,
     Palette, MessageCircle, Send, History, ShoppingBag, Receipt, X, CheckCircle2,
-    Crown, Settings, LogOut, Copy, Check, Headphones, Clock, Mail, Phone, Smartphone
+    Crown, Settings, LogOut, Copy, Check, Headphones, Clock, Mail, Phone, Smartphone,
+    Radio, Mic, Bot, ExternalLink, FileSpreadsheet
 } from 'lucide-react';
 
 interface OverviewProps {
@@ -48,6 +49,7 @@ interface OverviewProps {
         url: string;
         joinedCount: number;
         earnings: number;
+        commissionPercent?: number;
     };
     recentCampaigns: any[];
     purchasedItems: any[];
@@ -141,8 +143,17 @@ export default function Overview({
         setWithdrawOpen(true);
     };
 
-    const handleCopyReferral = () => {
-        navigator.clipboard?.writeText(referral.url);
+    const handleCopyReferral = async () => {
+        try {
+            await navigator.clipboard.writeText(referral.url);
+        } catch {
+            const ta = document.createElement('textarea');
+            ta.value = referral.url;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
         setCopiedRef(true);
         setTimeout(() => setCopiedRef(false), 2000);
     };
@@ -292,6 +303,14 @@ export default function Overview({
                         >
                             <Settings className="w-3.5 h-3.5" /> সেটিংস
                         </Link>
+                        {user?.username && (
+                            <Link
+                                href={`/@${user.username}`}
+                                className="px-4 py-2 rounded-full bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 text-xs font-extrabold flex items-center gap-1.5 transition-all"
+                            >
+                                <ExternalLink className="w-3.5 h-3.5" /> পাবলিক প্রোফাইল
+                            </Link>
+                        )}
                         <button
                             type="button"
                             onClick={() => setHistoryModalOpen(true)}
@@ -330,24 +349,16 @@ export default function Overview({
                 {/* Floating Subnav */}
                 <DashboardNav />
 
-                {/* Profile 100% Completion Card */}
-                {profileCompletion && (
+                {/* Profile 100% Completion Card (shown prominently until 100%) */}
+                {profileCompletion && !profileCompletion.is_complete && (
                     <div className="bg-white rounded-[22px] border border-emerald-200/90 p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                         <div className="flex items-center gap-3.5 min-w-0 flex-1">
-                            <div
-                                className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm shrink-0 ${
-                                    profileCompletion.is_complete
-                                        ? 'emerald-gradient text-white shadow-sm'
-                                        : 'bg-emerald-50 text-brand-700 border border-emerald-200'
-                                }`}
-                            >
+                            <div className="w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm shrink-0 bg-emerald-50 text-brand-700 border border-emerald-200">
                                 {profileCompletion.percent}%
                             </div>
                             <div className="min-w-0 flex-1">
                                 <h2 className="text-sm font-black text-slate-900">
-                                    {profileCompletion.is_complete
-                                        ? 'অভিনন্দন! আপনার প্রোফাইল ১০০% সম্পন্ন 🎉'
-                                        : `প্রোফাইল ${profileCompletion.percent}% সম্পন্ন — আর ${profileCompletion.missing.length}টি ধাপ বাকি`}
+                                    প্রোফাইল {profileCompletion.percent}% সম্পন্ন — আর {Array.isArray(profileCompletion.missing) ? profileCompletion.missing.length : 0}টি ধাপ বাকি
                                 </h2>
                                 <div className="mt-1.5 h-2 w-full max-w-md rounded-full bg-emerald-100 overflow-hidden">
                                     <div
@@ -358,16 +369,11 @@ export default function Overview({
                             </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            {gamification?.enabled && (
-                                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold">
-                                    Lv.{gamification.level} · {gamification.xp_points} XP
-                                </span>
-                            )}
                             <Link
-                                href={profileCompletion.is_complete ? '/profile' : `/profile?tab=${profileCompletion.missing[0]?.tab || 'personal'}`}
+                                href={`/profile?tab=${(Array.isArray(profileCompletion.missing) && profileCompletion.missing[0]?.tab) || 'personal'}`}
                                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs hover:opacity-95"
                             >
-                                <span>{profileCompletion.is_complete ? 'প্রোফাইল দেখুন' : '১০০% করুন'}</span>
+                                <span>১০০% করুন</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
                             </Link>
                         </div>
@@ -384,9 +390,11 @@ export default function Overview({
                             <Gift className="w-5 h-5" />
                         </div>
                         <div>
-                            <h2 className="text-sm font-black text-amber-950">বন্ধুকে আনুন, পুরস্কার নিন (২০% কমিশন)</h2>
+                            <h2 className="text-sm font-black text-amber-950">
+                                বন্ধুকে আনুন, পুরস্কার নিন ({Math.round(Number(referral.commissionPercent ?? 20))}% কমিশন)
+                            </h2>
                             <p className="text-xs text-amber-800">
-                                বন্ধু প্যাকেজ নিলে দামের ২০% আপনার ওয়ালেটে — ৳৫০০ হলেই বিকাশ/নগদে তুলুন।
+                                বন্ধু প্যাকেজ নিলে দামের {Math.round(Number(referral.commissionPercent ?? 20))}% আপনার ওয়ালেটে — ৳{minWithdrawal} হলেই বিকাশ/নগদে তুলুন।
                             </p>
                         </div>
                     </div>
@@ -527,14 +535,30 @@ export default function Overview({
                         </Link>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs font-extrabold">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs font-extrabold">
                         <Link href="/news-card/maker" className="p-3.5 rounded-2xl emerald-gradient text-white shadow-md shadow-brand-600/20 flex flex-col items-center justify-center gap-1.5 text-center hover:opacity-95 transition-all">
                             <Newspaper className="w-5 h-5" />
                             <span>কার্ড বানান</span>
                         </Link>
+                        <Link href="/monitor" className="p-3.5 rounded-2xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-emerald-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all">
+                            <Radio className="w-5 h-5 text-rose-500" />
+                            <span>লাইভ মনিটর</span>
+                        </Link>
+                        <Link href="/bulk-studio" className="p-3.5 rounded-2xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-emerald-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all">
+                            <FileSpreadsheet className="w-5 h-5 text-indigo-600" />
+                            <span>বাল্ক সার্টিফিকেট</span>
+                        </Link>
                         <Link href="/news-card/video" className="p-3.5 rounded-2xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-emerald-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all">
                             <Video className="w-5 h-5 text-brand-600" />
-                            <span>ভিডিও নিউজ</span>
+                            <span>ভিডিও রিল</span>
+                        </Link>
+                        <Link href="/ai-voice" className="p-3.5 rounded-2xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-emerald-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all">
+                            <Mic className="w-5 h-5 text-purple-600" />
+                            <span>বাংলা AI ভয়েস</span>
+                        </Link>
+                        <Link href="/bots" className="p-3.5 rounded-2xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-emerald-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all">
+                            <Bot className="w-5 h-5 text-sky-600" />
+                            <span>TG / WA বট</span>
                         </Link>
                         <Link href="/news-card/my-cards" className="p-3.5 rounded-2xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-emerald-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all">
                             <Layers className="w-5 h-5 text-brand-600" />
@@ -552,6 +576,10 @@ export default function Overview({
                             <span className="absolute top-1.5 right-1.5 px-1.5 py-0.2 rounded-full bg-amber-500 text-white text-[9px] font-black">প্রো</span>
                             <Sparkles className="w-5 h-5 text-amber-500" />
                             <span>অটো পোস্ট</span>
+                        </Link>
+                        <Link href="/social-automation" className="p-3.5 rounded-2xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-emerald-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all">
+                            <Sparkles className="w-5 h-5 text-emerald-600" />
+                            <span>সোশ্যাল হাব</span>
                         </Link>
                         <Link href="/pricing" className="p-3.5 rounded-2xl bg-white hover:bg-brand-50 text-slate-700 hover:text-brand-700 border border-emerald-100 flex flex-col items-center justify-center gap-1.5 text-center transition-all">
                             <Crown className="w-5 h-5 text-amber-500" />
@@ -664,8 +692,8 @@ export default function Overview({
                                                 </div>
                                             </div>
                                             <div className="flex items-center gap-2 shrink-0">
-                                                <span className={`px-2.5 py-0.5 text-[10px] font-extrabold rounded-full ${c.status === 'published' ? 'bg-emerald-50 text-brand-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
-                                                    {c.status}
+                                                <span className={`px-2.5 py-0.5 text-[10px] font-extrabold rounded-full ${c.status === 'published' ? 'bg-emerald-50 text-brand-700 border border-emerald-200' : c.status === 'rejected' ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}`}>
+                                                    {c.status === 'published' ? 'লাইভ' : c.status === 'pending' ? 'পেন্ডিং' : c.status === 'draft' ? 'ড্রাফট' : c.status === 'rejected' ? 'বাতিল' : c.status}
                                                 </span>
                                                 <Link href={`/campaigns/${c.slug}`} className="p-2 text-brand-600 hover:bg-brand-50 rounded-full transition-colors">
                                                     <ArrowRight className="w-4 h-4" />
@@ -708,7 +736,7 @@ export default function Overview({
 
             {/* MODAL 1: Add Money */}
             {addMoneyOpen && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -751,7 +779,7 @@ export default function Overview({
 
             {/* MODAL 2: KYC Required Prompt */}
             {kycPromptOpen && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
                     <div className="bg-white rounded-[24px] max-w-sm w-full p-6 text-center space-y-4 shadow-2xl border border-emerald-100">
                         <ShieldAlert className="w-12 h-12 text-amber-500 mx-auto" />
                         <h3 className="text-base font-black text-slate-900">ভেরিফিকেশন প্রয়োজন!</h3>
@@ -775,7 +803,7 @@ export default function Overview({
 
             {/* MODAL 3: KYC Verification Center */}
             {kycModalOpen && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -827,7 +855,7 @@ export default function Overview({
 
             {/* MODAL 4: Withdraw Money */}
             {withdrawOpen && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
@@ -894,7 +922,7 @@ export default function Overview({
 
             {/* MODAL 5: Login History */}
             {historyModalOpen && (
-                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
                     <div className="bg-white rounded-[24px] max-w-lg w-full p-6 space-y-4 shadow-2xl border border-emerald-100">
                         <div className="flex items-center justify-between">
                             <h3 className="text-base font-black text-slate-900">লগইন হিস্টোরি</h3>
@@ -910,7 +938,7 @@ export default function Overview({
                                             <p className="font-bold text-slate-900">{h.device_label || 'Web Session'}</p>
                                             <p className="text-[11px] text-slate-500">IP: {h.ip_address || '127.0.0.1'}</p>
                                         </div>
-                                        <span className="text-[11px] text-slate-400">{h.logged_in_at?.slice(0, 16).replace('T', ' ')}</span>
+                                        <span className="text-[11px] text-slate-400">{h.logged_in_at || ''}</span>
                                     </div>
                                 ))
                             )}

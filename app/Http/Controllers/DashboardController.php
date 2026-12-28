@@ -90,7 +90,17 @@ class DashboardController extends Controller
             : collect([]);
 
         $loginHistories = Schema::hasTable('login_histories')
-            ? LoginHistory::where('user_id', $user->id)->latest('logged_in_at')->take(12)->get()
+            ? LoginHistory::where('user_id', $user->id)
+                ->latest('logged_in_at')
+                ->take(12)
+                ->get(['id', 'ip_address', 'device_label', 'logged_in_at'])
+                ->map(fn (LoginHistory $h): array => [
+                    'id' => $h->id,
+                    'ip_address' => $h->ip_address,
+                    'device_label' => $h->device_label,
+                    'logged_in_at' => $h->logged_in_at?->setTimezone('Asia/Dhaka')->format('d M Y, h:i A'),
+                ])
+                ->values()
             : collect([]);
 
         $supportMessages = Schema::hasTable('support_messages')
@@ -142,6 +152,7 @@ class DashboardController extends Controller
                 'url' => url('/register?ref='.($user->referral_code ?? '')),
                 'joinedCount' => $referralJoined,
                 'earnings' => $referralEarnings,
+                'commissionPercent' => (float) PlatformSetting::get('referral_commission_percent', 20),
             ],
             'recentCampaigns' => $allUserCampaigns,
             'recentGenerated' => $recentGenerated,
@@ -160,7 +171,7 @@ class DashboardController extends Controller
     {
         $validated = $request->validate([
             'amount' => 'required|numeric|min:50|max:100000',
-            'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,sandbox',
+            'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,manual_mfs,sandbox',
         ]);
 
         $user = Auth::user();
@@ -179,14 +190,14 @@ class DashboardController extends Controller
         );
 
         if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
-            return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash বা SSLCommerz ব্যবহার করুন।'));
+            return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash বা ম্যানুয়াল Send Money ব্যবহার করুন।'));
         }
 
         if (in_array($init['mode'], ['bkash_live', 'bkash_sandbox', 'live_sslcommerz'], true)) {
             return Inertia::location($init['redirect_url']);
         }
 
-        return redirect()->away($init['redirect_url']);
+        return redirect($init['redirect_url']);
     }
 
     /**

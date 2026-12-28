@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\Campaign;
 use App\Models\KycVerification;
 use App\Models\LoginHistory;
+use App\Models\User;
 use App\Services\GamificationService;
 use App\Services\ProfileCompletionService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -49,6 +52,12 @@ class ProfileController extends Controller
         $profileCompletion = app(ProfileCompletionService::class)->evaluate($user);
         $gamification = app(GamificationService::class)->summaryForUser($user);
 
+        $campaignsCount = Schema::hasTable('campaigns') ? Campaign::where('creator_id', $user->id)->count() : 0;
+        $supportersSum = Schema::hasTable('campaigns') ? (int) (Campaign::where('creator_id', $user->id)->sum('supporters_count') ?? 0) : 0;
+        $followersCount = Schema::hasTable('creator_follows')
+            ? DB::table('creator_follows')->where('creator_id', $user->id)->count()
+            : 0;
+
         return Inertia::render('Profile/Edit', [
             'mustVerifyEmail' => $user instanceof MustVerifyEmail,
             'status' => session('status'),
@@ -57,6 +66,11 @@ class ProfileController extends Controller
             'loginHistories' => $loginHistories,
             'profileCompletion' => $profileCompletion,
             'gamification' => $gamification,
+            'creatorStats' => [
+                'campaigns_count' => $campaignsCount,
+                'followers_count' => $followersCount,
+                'supporters_sum' => $supportersSum,
+            ],
         ]);
     }
 
@@ -149,6 +163,10 @@ class ProfileController extends Controller
         ]);
 
         $user = $request->user();
+
+        if ($user->role === 'super_admin' && User::where('role', 'super_admin')->count() <= 1) {
+            return back()->with('error', 'কমপক্ষে ১ জন সুপার অ্যাডমিন থাকা বাধ্যতামূলক—শেষ সুপার অ্যাডমিন অ্যাকাউন্ট ডিলিট করা যাবে না।');
+        }
 
         Auth::logout();
 
