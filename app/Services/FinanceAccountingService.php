@@ -178,10 +178,19 @@ class FinanceAccountingService
             '/dashboard/transactions'
         );
 
+        app(GamificationService::class)->awardEvent(
+            $creator,
+            'first_sale',
+            100,
+            'প্ল্যাটফর্মে প্রথম ডিজাইন/রিসোর্স বিক্রি করেছেন',
+            'first_sale',
+            'first_sale'
+        );
+
         AdminMailService::notifyEvent(
             settingKey: 'auto_email_creator_updates',
             user: $creator,
-            subject: "ATRBD ক্রিয়েটর ইনকাম — ৳".number_format($creatorShare, 2)." যোগ হয়েছে!",
+            subject: 'ATRBD ক্রিয়েটর ইনকাম — ৳'.number_format($creatorShare, 2).' যোগ হয়েছে!',
             body: "অভিনন্দন! আপনার ডিজাইন \"{$itemTitle}\" বিক্রি হয়েছে।\n\nমোট বিক্রয় মূল্য: ৳".number_format($gross, 2)."\nআপনার লেভেল ({$tier['name_bn']} - {$creatorPct}%): ৳".number_format($creatorShare, 2)."\nএই টাকা ইতিমধ্যেই আপনার ATRBD ওয়ালেটে যোগ করা হয়েছে।",
             actionText: 'আয়ের হিসাব দেখুন',
             actionUrl: url('/dashboard/transactions'),
@@ -238,6 +247,15 @@ class FinanceAccountingService
             'status' => 'completed',
             'note' => "{$buyer->name}-এর ক্রয়ে {$referrer->name}-কে {$percent}% রেফারেল কমিশন",
         ]);
+
+        app(GamificationService::class)->awardEvent(
+            $referrer,
+            'referral_1',
+            50,
+            'প্রথম রেফারেল থেকে কমিশন অর্জন করেছেন',
+            'referral_1',
+            'referral_1'
+        );
     }
 
     /**

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Advertisement;
 use App\Models\Campaign;
 use App\Models\CampaignSupporter;
+use App\Models\CreatorApplication;
 use App\Models\DesignResource;
 use App\Models\KycVerification;
 use App\Models\PlatformSetting;
@@ -13,6 +14,7 @@ use App\Models\Report;
 use App\Models\SupportTicket;
 use App\Models\UserNotification;
 use App\Models\WalletTransaction;
+use App\Services\ProfileCompletionService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -85,6 +87,7 @@ class HandleInertiaRequests extends Middleware
 
                     $arr['is_pro'] = $isPro;
                     $arr['purchased_campaign_ids'] = $purchasedCampaignIds;
+                    $arr['profile_completion'] = app(ProfileCompletionService::class)->compactSummary($u);
 
                     return $arr;
                 },
@@ -141,6 +144,9 @@ class HandleInertiaRequests extends Middleware
                         $pendingSupporters = Schema::hasTable('campaign_supporters')
                             ? CampaignSupporter::where('status', 'pending')->whereNotNull('photo_url')->where('photo_url', '!=', '')->count()
                             : 0;
+                        $pendingCreatorApps = Schema::hasTable('creator_applications')
+                            ? CreatorApplication::where('status', 'pending')->count()
+                            : 0;
 
                         return [
                             'pendingReports' => $pendingReports,
@@ -150,8 +156,9 @@ class HandleInertiaRequests extends Middleware
                             'pendingWithdrawals' => $pendingWithdrawals,
                             'openTickets' => $openTickets,
                             'pendingSupporters' => $pendingSupporters,
+                            'pendingCreatorApps' => $pendingCreatorApps,
                             'pendingHubTasks' => $pendingKyc + $pendingWithdrawals,
-                            'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals + $openTickets + $pendingSupporters,
+                            'totalPending' => $pendingReports + $pendingCampaigns + $pendingResources + $pendingKyc + $pendingWithdrawals + $openTickets + $pendingSupporters + $pendingCreatorApps,
                         ];
                     } catch (\Throwable $e) {
                         return [
@@ -162,6 +169,7 @@ class HandleInertiaRequests extends Middleware
                             'pendingWithdrawals' => 0,
                             'openTickets' => 0,
                             'pendingSupporters' => 0,
+                            'pendingCreatorApps' => 0,
                             'pendingHubTasks' => 0,
                             'totalPending' => 0,
                         ];

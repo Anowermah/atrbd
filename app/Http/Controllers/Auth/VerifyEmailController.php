@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\GamificationService;
+use App\Services\ProfileCompletionService;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Foundation\Auth\EmailVerificationRequest;
 use Illuminate\Http\RedirectResponse;
@@ -22,6 +24,9 @@ class VerifyEmailController extends Controller
 
         if ($request->user()->markEmailAsVerified()) {
             event(new Verified($request->user()));
+            $freshUser = $request->user()->fresh() ?? $request->user();
+            app(GamificationService::class)->awardEvent($freshUser, 'email_verified', 20, 'ইমেইল ঠিকানা ভেরিফাই করেছেন', 'email_verified', 'email_verified');
+            app(ProfileCompletionService::class)->syncAndReward($freshUser);
         }
 
         return redirect()

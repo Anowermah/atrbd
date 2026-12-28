@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
-import { Award, ShieldCheck, Users, UserPlus, Check, Search } from 'lucide-react';
+import { Award, ShieldCheck, Users, UserPlus, Check, Search, Zap, Trophy } from 'lucide-react';
 
 interface CreatorItem {
     id: number;
@@ -16,9 +16,31 @@ interface CreatorItem {
     is_following: boolean;
 }
 
-export default function CreatorsIndex({ creators: initialCreators, search = '' }: { creators: CreatorItem[]; search?: string }) {
+interface XpLeaderItem {
+    id: number;
+    name: string;
+    username: string;
+    avatar_url?: string | null;
+    role: string;
+    is_verified: boolean;
+    xp_points: number;
+    user_level: number;
+    level_title_bn: string;
+    badges_count: number;
+}
+
+export default function CreatorsIndex({
+    creators: initialCreators,
+    xpLeaderboard = [],
+    search = '',
+}: {
+    creators: CreatorItem[];
+    xpLeaderboard?: XpLeaderItem[];
+    search?: string;
+}) {
     const [creators, setCreators] = useState<CreatorItem[]>(initialCreators);
     const [searchQuery, setSearchQuery] = useState(search);
+    const [activeTab, setActiveTab] = useState<'creators' | 'xp'>('creators');
 
     const visibleCreators = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -82,13 +104,85 @@ export default function CreatorsIndex({ creators: initialCreators, search = '' }
                                 className="pl-8 pr-3 py-2 rounded-xl border-slate-200 text-xs font-semibold w-56 focus:border-brand-500 focus:ring-brand-500"
                             />
                         </form>
-                        <Link href="/campaigns/create" className="px-4 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold">
-                            + ক্রিয়েটর হিসেবে ফ্রেম দিন
+                        <Link href="/creator/studio" className="px-4 py-2.5 rounded-xl bg-brand-600 text-white text-xs font-bold">
+                            + ক্রিয়েটর হন / স্টুডিও
                         </Link>
                     </div>
                 </div>
 
-                {visibleCreators.length === 0 ? (
+                {/* Tab Switcher: Creators vs XP Leaderboard */}
+                <div className="inline-flex rounded-full bg-white border border-emerald-100 p-1.5 shadow-2xs gap-1">
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('creators')}
+                        className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                            activeTab === 'creators' ? 'emerald-gradient text-white shadow-xs' : 'text-slate-600 hover:bg-brand-50'
+                        }`}
+                    >
+                        <Award className="w-3.5 h-3.5" />
+                        <span>টপ ক্রিয়েটর</span>
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('xp')}
+                        className={`px-4 py-2 rounded-full text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                            activeTab === 'xp' ? 'emerald-gradient text-white shadow-xs' : 'text-slate-600 hover:bg-brand-50'
+                        }`}
+                    >
+                        <Trophy className="w-3.5 h-3.5" />
+                        <span>টপ মেম্বার (XP লিডারবোর্ড)</span>
+                    </button>
+                </div>
+
+                {activeTab === 'xp' ? (
+                    xpLeaderboard.length === 0 ? (
+                        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs font-bold text-slate-500">
+                            এখনো কোনো মেম্বার XP অর্জন করেননি। প্রোফাইল ১০০% করে প্রথম হন!
+                        </div>
+                    ) : (
+                        <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden divide-y divide-slate-100">
+                            {xpLeaderboard.map((m, idx) => (
+                                <div key={m.id} className="p-4 sm:px-6 flex items-center justify-between gap-4">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span
+                                            className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black shrink-0 ${
+                                                idx === 0
+                                                    ? 'bg-amber-400 text-slate-950'
+                                                    : idx === 1
+                                                        ? 'bg-slate-200 text-slate-800'
+                                                        : idx === 2
+                                                            ? 'bg-orange-200 text-orange-900'
+                                                            : 'bg-slate-100 text-slate-500'
+                                            }`}
+                                        >
+                                            #{idx + 1}
+                                        </span>
+                                        <div className="w-10 h-10 rounded-full emerald-gradient text-white font-black flex items-center justify-center shrink-0 overflow-hidden">
+                                            {m.avatar_url ? (
+                                                <img src={m.avatar_url} alt={m.name} className="w-full h-full object-cover" />
+                                            ) : (
+                                                m.name.charAt(0).toUpperCase()
+                                            )}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-sm font-extrabold text-slate-900 truncate">{m.name}</span>
+                                                {m.is_verified && <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />}
+                                            </div>
+                                            <p className="text-[11px] text-slate-500 truncate">
+                                                @{m.username} · Lv.{m.user_level} {m.level_title_bn} · {m.badges_count} ব্যাজ
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-black shrink-0">
+                                        <Zap className="w-3.5 h-3.5 text-amber-500" />
+                                        {m.xp_points.toLocaleString('en-US')} XP
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    )
+                ) : visibleCreators.length === 0 ? (
                     <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs font-bold text-slate-500">
                         কোনো ক্রিয়েটর পাওয়া যায়নি।
                     </div>

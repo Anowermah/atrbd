@@ -31,7 +31,34 @@ interface Tier {
     sales_count?: number;
 }
 
+interface EligibilityCheck {
+    key: string;
+    label_bn: string;
+    passed: boolean;
+    required: boolean;
+    action_url: string;
+}
+
 interface StudioProps {
+    isCreator?: boolean;
+    applicationEnabled?: boolean;
+    eligibility?: {
+        eligible: boolean;
+        profile_percent: number;
+        min_profile_percent: number;
+        checks: EligibilityCheck[];
+    };
+    latestApplication?: {
+        id: number;
+        status: 'pending' | 'approved' | 'rejected';
+        category_focus?: string | null;
+        portfolio_url?: string | null;
+        pitch: string;
+        sample_work_note?: string | null;
+        admin_note?: string | null;
+        created_at?: string | null;
+        reviewed_at?: string | null;
+    } | null;
     currentTier: Tier & { sales_count: number };
     nextTier: Tier | null;
     tiers: Tier[];
@@ -67,6 +94,10 @@ function fmtBdt(v: number | string | null | undefined): string {
 }
 
 export default function CreatorStudio({
+    isCreator = true,
+    applicationEnabled = true,
+    eligibility,
+    latestApplication = null,
     currentTier,
     nextTier,
     tiers = [],
@@ -79,6 +110,20 @@ export default function CreatorStudio({
 }: StudioProps) {
     const { flash } = usePage().props as any;
     const [activeTab, setActiveTab] = useState<'resources' | 'frames' | 'earnings'>('resources');
+
+    const applyForm = useForm({
+        category_focus: 'ফটো ফ্রেম ও ক্যাম্পেইন',
+        portfolio_url: '',
+        pitch: '',
+        sample_work_note: '',
+    });
+
+    const handleApplySubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        applyForm.post('/creator/apply', {
+            preserveScroll: true,
+        });
+    };
 
     const uploadForm = useForm<{
         title: string;
@@ -167,6 +212,135 @@ export default function CreatorStudio({
                     </div>
                 )}
 
+                {!isCreator ? (
+                    <div className="space-y-5 max-w-3xl mx-auto">
+                        <div className="emerald-gradient rounded-[26px] p-6 sm:p-8 text-white shadow-lg space-y-2">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-extrabold">
+                                <Sparkles className="w-3.5 h-3.5" /> ATRBD ক্রিয়েটর প্রোগ্রাম
+                            </span>
+                            <h1 className="text-2xl sm:text-3xl font-black">ক্রিয়েটর হন, ডিজাইন বিক্রি করে ৭০%–৮৫% আয় করুন</h1>
+                            <p className="text-sm text-emerald-100">
+                                ফটো ফ্রেম, PSD/Vector রিসোর্স ও প্রিমিয়াম টেমপ্লেট আপলোড করে আপনার ইনকাম শুরু করুন।
+                            </p>
+                        </div>
+
+                        {eligibility && (
+                            <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                    <h2 className="text-base font-black text-slate-900">যোগ্যতা চেকলিস্ট</h2>
+                                    <span className={`px-3 py-1 rounded-full text-xs font-extrabold ${eligibility.eligible ? 'bg-emerald-50 text-brand-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'}`}>
+                                        {eligibility.eligible ? 'আবেদনের যোগ্য' : 'শর্ত বাকি আছে'}
+                                    </span>
+                                </div>
+                                <div className="divide-y divide-slate-100">
+                                    {eligibility.checks.map((chk) => (
+                                        <div key={chk.key} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+                                            <div className="flex items-center gap-2 font-bold text-slate-800">
+                                                {chk.passed ? (
+                                                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                                ) : chk.required ? (
+                                                    <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+                                                ) : (
+                                                    <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                                                )}
+                                                <span>
+                                                    {chk.label_bn}
+                                                    {!chk.required && <span className="text-slate-400 font-semibold"> (ঐচ্ছিক)</span>}
+                                                </span>
+                                            </div>
+                                            {!chk.passed && (
+                                                <Link href={chk.action_url} className="px-3 py-1 rounded-full bg-brand-50 text-brand-700 font-extrabold hover:bg-brand-100 shrink-0">
+                                                    সম্পন্ন করুন
+                                                </Link>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {latestApplication?.status === 'pending' ? (
+                            <div className="bg-amber-50 rounded-[24px] border border-amber-200 p-6 text-center space-y-2">
+                                <Clock className="w-8 h-8 text-amber-600 mx-auto" />
+                                <h3 className="text-base font-black text-amber-950">আপনার আবেদন রিভিউয়ের অপেক্ষায় আছে</h3>
+                                <p className="text-xs text-amber-800">অ্যাডমিন অনুমোদন করলেই ক্রিয়েটর স্টুডিও ও ১০০ XP ব্যাজ আনলক হয়ে যাবে।</p>
+                            </div>
+                        ) : !applicationEnabled ? (
+                            <div className="bg-slate-50 rounded-[24px] border border-slate-200 p-6 text-center text-xs font-bold text-slate-600">
+                                ক্রিয়েটর আবেদন বর্তমানে সাময়িকভাবে বন্ধ আছে।
+                            </div>
+                        ) : (
+                            <form onSubmit={handleApplySubmit} className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 space-y-4">
+                                <div>
+                                    <h3 className="text-base font-black text-slate-900">ক্রিয়েটর হিসেবে আবেদন করুন</h3>
+                                    {latestApplication?.status === 'rejected' && (
+                                        <p className="text-xs text-rose-700 font-bold mt-1">
+                                            আগের আবেদন বাতিল হয়েছিল{latestApplication.admin_note ? `: ${latestApplication.admin_note}` : '।'} প্রয়োজনীয় তথ্য আপডেট করে পুনরায় আবেদন করুন।
+                                        </p>
+                                    )}
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-xs font-extrabold text-slate-700 mb-1.5">ডিজাইনের ধরন *</label>
+                                        <select
+                                            value={applyForm.data.category_focus}
+                                            onChange={(e) => applyForm.setData('category_focus', e.target.value)}
+                                            className="w-full rounded-2xl border-slate-200 text-xs font-bold"
+                                        >
+                                            <option value="ফটো ফ্রেম ও ক্যাম্পেইন">ফটো ফ্রেম ও ক্যাম্পেইন</option>
+                                            <option value="নিউজ কার্ড টেমপ্লেট">নিউজ কার্ড টেমপ্লেট</option>
+                                            <option value="PSD / AI / SVG রিসোর্স">PSD / AI / SVG রিসোর্স</option>
+                                            <option value="সোশ্যাল মিডিয়া পোস্টার">সোশ্যাল মিডিয়া পোস্টার</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block text-xs font-extrabold text-slate-700 mb-1.5">পোর্টফোলিও লিংক (ঐচ্ছিক)</label>
+                                        <input
+                                            type="url"
+                                            value={applyForm.data.portfolio_url}
+                                            onChange={(e) => applyForm.setData('portfolio_url', e.target.value)}
+                                            placeholder="https://behance.net/yourname"
+                                            className="w-full rounded-2xl border-slate-200 text-xs"
+                                        />
+                                        {applyForm.errors.portfolio_url && <p className="text-xs text-rose-600 mt-1">{applyForm.errors.portfolio_url}</p>}
+                                    </div>
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">আপনি কী ধরনের ডিজাইন তৈরি করবেন? *</label>
+                                    <textarea
+                                        rows={4}
+                                        required
+                                        value={applyForm.data.pitch}
+                                        onChange={(e) => applyForm.setData('pitch', e.target.value)}
+                                        placeholder="কমপক্ষে ২০ অক্ষরে আপনার ডিজাইন অভিজ্ঞতা ও পরিকল্পনার কথা লিখুন..."
+                                        className="w-full rounded-2xl border-slate-200 text-xs"
+                                    />
+                                    {applyForm.errors.pitch && <p className="text-xs text-rose-600 mt-1">{applyForm.errors.pitch}</p>}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">নোট / রেফারেন্স (ঐচ্ছিক)</label>
+                                    <input
+                                        type="text"
+                                        value={applyForm.data.sample_work_note}
+                                        onChange={(e) => applyForm.setData('sample_work_note', e.target.value)}
+                                        placeholder="যেমন: ৩ বছরের গ্রাফিক ডিজাইন অভিজ্ঞতা"
+                                        className="w-full rounded-2xl border-slate-200 text-xs"
+                                    />
+                                </div>
+                                <div className="flex justify-end">
+                                    <button
+                                        type="submit"
+                                        disabled={applyForm.processing || !eligibility?.eligible}
+                                        className="px-6 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md disabled:opacity-50"
+                                    >
+                                        {applyForm.processing ? 'জমা হচ্ছে...' : 'ক্রিয়েটর আবেদন জমা দিন'}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </div>
+                ) : (
+                <>
                 {/* Creator Hero Banner: Level, Commission Rate & Quick Actions */}
                 <div className="emerald-gradient rounded-[26px] p-6 text-white shadow-lg flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                     <div className="space-y-2.5 max-w-2xl">
@@ -627,6 +801,8 @@ export default function CreatorStudio({
                             </div>
                         </div>
                     </div>
+                )}
+                </>
                 )}
             </div>
         </MainLayout>

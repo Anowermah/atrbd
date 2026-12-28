@@ -25,6 +25,7 @@ use App\Services\AiProviderService;
 use App\Services\AiUsageService;
 use App\Services\DatabaseAutoHealService;
 use App\Services\NewsAutomationService;
+use App\Services\RoleManagementService;
 use App\Services\SmsService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -449,8 +450,27 @@ class AdminController extends Controller implements HasMiddleware
             return back()->with('error', 'Only Super Admin can promote someone to Admin or Super Admin.');
         }
 
+        $oldRole = $targetUser->role;
+        $roleService = app(RoleManagementService::class);
+        if ($request->role === 'admin' && ! $targetUser->isAdmin()) {
+            $check = $roleService->checkAdminPromotionEligibility($targetUser);
+            if (! $check['eligible']) {
+                return back()->with('error', 'অ্যাডমিন প্রোমোশনের শর্ত পূরণ হয়নি: '.$roleService->failedChecksMessage($check['checks']));
+            }
+        }
+
         $targetUser->role = $request->role;
         $targetUser->save();
+
+        $roleService->recordChange(
+            actor: $currentUser,
+            target: $targetUser,
+            oldRole: $oldRole,
+            newRole: $targetUser->role,
+            reason: $request->input('reason', 'ইউজার ম্যানেজমেন্ট থেকে আপডেট'),
+            source: 'users_page',
+            ipAddress: $request->ip()
+        );
 
         return back()->with('success', 'User role updated to '.$request->role.'.');
     }

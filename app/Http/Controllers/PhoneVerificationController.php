@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\PlatformSetting;
+use App\Services\GamificationService;
+use App\Services\ProfileCompletionService;
 use App\Services\SmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -110,6 +112,10 @@ class PhoneVerificationController extends Controller
             'phone_otp' => null,
             'phone_otp_expires_at' => null,
         ]);
+
+        $freshUser = $user->fresh() ?? $user;
+        app(GamificationService::class)->awardEvent($freshUser, 'phone_verified', 30, 'মোবাইল নম্বর OTP ভেরিফাই করেছেন', 'phone_verified', 'phone_verified');
+        app(ProfileCompletionService::class)->syncAndReward($freshUser);
 
         return back()->with('success', 'আপনার মোবাইল নম্বরটি সফলভাবে ভেরিফাইড হয়েছে!');
     }

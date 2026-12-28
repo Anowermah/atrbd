@@ -12,6 +12,7 @@ use App\Models\PlatformSetting;
 use App\Models\PurchasedItem;
 use App\Models\Report;
 use App\Models\SavedCampaign;
+use App\Services\GamificationService;
 use App\Services\PaymentGatewayManager;
 use App\Services\SeoMetaService;
 use App\Services\SmartSearchService;
@@ -977,6 +978,17 @@ class CampaignController extends Controller
         }
 
         $campaign = Campaign::create($campaignData);
+
+        if (Auth::check()) {
+            app(GamificationService::class)->awardEvent(
+                Auth::user(),
+                'first_campaign',
+                40,
+                'প্রথম ফটো ফ্রেম বা ক্যাম্পেইন তৈরি করেছেন',
+                'first_campaign',
+                'first_campaign'
+            );
+        }
 
         CampaignFrame::create([
             'campaign_id' => $campaign->id,

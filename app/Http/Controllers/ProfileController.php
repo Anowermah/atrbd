@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\KycVerification;
 use App\Models\LoginHistory;
+use App\Services\GamificationService;
+use App\Services\ProfileCompletionService;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -44,12 +46,17 @@ class ProfileController extends Controller
                 ->first(['id', 'status', 'admin_note', 'created_at'])
             : null;
 
+        $profileCompletion = app(ProfileCompletionService::class)->evaluate($user);
+        $gamification = app(GamificationService::class)->summaryForUser($user);
+
         return Inertia::render('Profile/Edit', [
             'mustVerifyEmail' => $user instanceof MustVerifyEmail,
             'status' => session('status'),
             'kycStatus' => $user->kyc_status ?? 'unverified',
             'latestKyc' => $latestKyc,
             'loginHistories' => $loginHistories,
+            'profileCompletion' => $profileCompletion,
+            'gamification' => $gamification,
         ]);
     }
 
@@ -94,6 +101,26 @@ class ProfileController extends Controller
             unset($validated['email']);
         }
 
+        if (array_key_exists('social_links', $validated) && is_array($validated['social_links'])) {
+            $existingSocial = is_array($user->social_links) ? $user->social_links : [];
+            $mergedSocial = array_merge($existingSocial, $validated['social_links']);
+            foreach ($mergedSocial as $k => $v) {
+                $val = trim((string) ($v ?? ''));
+                if ($k !== 'whatsapp' && $val !== '' && preg_match('/^(javascript|data|vbscript):/i', $val)) {
+                    $val = '';
+                }
+                $mergedSocial[$k] = $val;
+            }
+            $validated['social_links'] = $mergedSocial;
+        }
+
+        // Only persist profile columns that exist in DB (safe on partially migrated hosts)
+        foreach (['district', 'address', 'designation', 'organization', 'gender', 'date_of_birth'] as $col) {
+            if (array_key_exists($col, $validated) && ! Schema::hasColumn('users', $col)) {
+                unset($validated[$col]);
+            }
+        }
+
         $user->fill($validated);
 
         if ($user->isDirty('email')) {
@@ -102,7 +129,14 @@ class ProfileController extends Controller
 
         $user->save();
 
-        return Redirect::route('profile.edit')->with('success', 'প্রোফাইল তথ্য সফলভাবে আপডেট হয়েছে।');
+        $completionResult = app(ProfileCompletionService::class)->syncAndReward($user);
+
+        $flashMessage = 'প্রোফাইল তথ্য সফলভাবে আপডেট হয়েছে।';
+        if ($completionResult['rewarded']) {
+            $flashMessage = 'অভিনন্দন! আপনার প্রোফাইল ১০০% সম্পন্ন হয়েছে এবং বোনাস পুরস্কার আপনার অ্যাকাউন্টে যোগ হয়েছে! 🎉';
+        }
+
+        return Redirect::route('profile.edit')->with('success', $flashMessage);
     }
 
     /**

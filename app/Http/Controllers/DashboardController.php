@@ -18,8 +18,10 @@ use App\Models\UserNotification;
 use App\Models\UserSubscription;
 use App\Models\WalletTransaction;
 use App\Services\AdminMailService;
+use App\Services\GamificationService;
 use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
+use App\Services\ProfileCompletionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,6 +49,10 @@ class DashboardController extends Controller
         if (Schema::hasColumn('users', 'referral_code')) {
             $user->ensureReferralCode();
         }
+        app(GamificationService::class)->recordDailyLoginXp($user);
+        $user->refresh();
+        $profileCompletion = app(ProfileCompletionService::class)->evaluate($user);
+        $gamification = app(GamificationService::class)->summaryForUser($user);
 
         $campaignsQuery = Campaign::where('creator_id', $user->id);
         $campaignsCount = (clone $campaignsQuery)->count();
@@ -142,6 +148,8 @@ class DashboardController extends Controller
             'purchasedItems' => $purchasedItems,
             'loginHistories' => $loginHistories,
             'supportMessages' => $supportMessages,
+            'profileCompletion' => $profileCompletion,
+            'gamification' => $gamification,
         ]);
     }
 

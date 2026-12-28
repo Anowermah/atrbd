@@ -23,8 +23,10 @@ use App\Services\AdminMailService;
 use App\Services\BkashPaymentService;
 use App\Services\DailyAutoPostService;
 use App\Services\FinanceAccountingService;
+use App\Services\GamificationService;
 use App\Services\NewsCardTemplateSeederService;
 use App\Services\PlatformStarterDataService;
+use App\Services\RoleManagementService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -956,9 +958,54 @@ class AdminPhotocardHubController extends Controller implements HasMiddleware
 
         $user = User::find($kyc->user_id);
         if ($user) {
-            $user->update([
+            $oldRole = $user->role;
+            $updates = [
                 'kyc_status' => $decision === 'approved' ? 'verified' : 'rejected',
-            ]);
+            ];
+
+            if ($decision === 'approved') {
+                if (filter_var(PlatformSetting::get('kyc_auto_verify_badge', true), FILTER_VALIDATE_BOOLEAN) && Schema::hasColumn('users', 'is_verified')) {
+                    $updates['is_verified'] = true;
+                }
+                if (filter_var(PlatformSetting::get('kyc_auto_promote_creator', false), FILTER_VALIDATE_BOOLEAN) && $user->role === 'user') {
+                    $updates['role'] = 'creator';
+                }
+            }
+
+            $user->update($updates);
+            $freshUser = $user->fresh() ?? $user;
+
+            if ($decision === 'approved') {
+                if ($oldRole !== $freshUser->role) {
+                    app(RoleManagementService::class)->recordChange(
+                        actor: Auth::user(),
+                        target: $freshUser,
+                        oldRole: $oldRole,
+                        newRole: $freshUser->role,
+                        reason: 'KYC অনুমোদনের মাধ্যমে অটো ক্রিয়েটর আপগ্রেড',
+                        source: 'kyc_auto',
+                        ipAddress: $request->ip()
+                    );
+                    app(GamificationService::class)->awardEvent(
+                        $freshUser,
+                        'creator_star',
+                        100,
+                        'অফিসিয়াল ATRBD ক্রিয়েটর হিসেবে অনুমোদিত হয়েছেন',
+                        'creator_star',
+                        'creator_star'
+                    );
+                }
+
+                app(GamificationService::class)->awardEvent(
+                    $freshUser,
+                    'kyc_verified',
+                    80,
+                    'KYC পরিচয়পত্র ভেরিফিকেশন সম্পন্ন করেছেন',
+                    'kyc_verified',
+                    'kyc_verified'
+                );
+            }
+
             UserNotification::notifyUser(
                 $user->id,
                 $decision === 'approved' ? 'KYC ভেরিফিকেশন অনুমোদিত' : 'KYC ভেরিফিকেশন বাতিল হয়েছে',

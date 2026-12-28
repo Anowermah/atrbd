@@ -62,10 +62,20 @@ class ProfileUpdateRequest extends FormRequest
                 Rule::unique(User::class, 'phone')->ignore($this->user()->id),
             ],
             'bio' => ['sometimes', 'nullable', 'string', 'max:1000'],
+            'district' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'address' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'designation' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'organization' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'gender' => ['sometimes', 'nullable', Rule::in(['male', 'female', 'other', 'prefer_not_to_say'])],
+            'date_of_birth' => ['sometimes', 'nullable', 'date', 'before:today', 'after:1920-01-01'],
             'social_links' => ['sometimes', 'nullable', 'array'],
-            'social_links.facebook' => ['nullable', 'string', 'max:255'],
+            'social_links.facebook' => ['nullable', 'string', 'max:255', 'regex:/^(https?:\/\/)?[^\s]+$/i'],
             'social_links.whatsapp' => ['nullable', 'string', 'max:50'],
-            'social_links.website' => ['nullable', 'string', 'max:255'],
+            'social_links.website' => ['nullable', 'string', 'max:255', 'regex:/^(https?:\/\/)?[^\s]+$/i'],
+            'social_links.youtube' => ['nullable', 'string', 'max:255', 'regex:/^(https?:\/\/)?[^\s]+$/i'],
+            'social_links.instagram' => ['nullable', 'string', 'max:255', 'regex:/^(https?:\/\/)?[^\s]+$/i'],
+            'social_links.linkedin' => ['nullable', 'string', 'max:255', 'regex:/^(https?:\/\/)?[^\s]+$/i'],
+            'social_links.behance' => ['nullable', 'string', 'max:255', 'regex:/^(https?:\/\/)?[^\s]+$/i'],
             'avatar' => ['sometimes', 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }
@@ -81,6 +91,7 @@ class ProfileUpdateRequest extends FormRequest
             'username.alpha_dash' => 'ইউজারনেমে শুধু ইংরেজি অক্ষর, সংখ্যা, ড্যাশ (-) ও আন্ডারস্কোর (_) ব্যবহার করা যাবে।',
             'username.unique' => 'এই ইউজারনেমটি ইতিমধ্যে ব্যবহৃত হয়েছে।',
             'email.unique' => 'এই ইমেইলটি ইতিমধ্যে অন্য অ্যাকাউন্টে ব্যবহৃত হয়েছে।',
+            'date_of_birth.before' => 'সঠিক জন্মতারিখ নির্বাচন করুন।',
         ];
     }
 }

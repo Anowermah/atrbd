@@ -4,6 +4,7 @@ import Navbar from '@/Components/Navbar';
 import Footer from '@/Components/Footer';
 import MobileBottomNav from '@/Components/MobileBottomNav';
 import AdSlot from '@/Components/AdSlot';
+import ProfileCompletionBanner from '@/Components/ProfileCompletionBanner';
 import { Megaphone, X } from 'lucide-react';
 
 // Lazy-load non-critical floating widgets so initial page render stays ultra-fast
@@ -68,6 +69,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
             )}
 
             <main className="flex-1 w-full max-w-full min-w-0">
+                <ProfileCompletionBanner />
                 {children}
             </main>
             <Footer />

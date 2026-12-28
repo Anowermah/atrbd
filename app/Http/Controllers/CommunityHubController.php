@@ -11,6 +11,7 @@ use App\Models\PollVote;
 use App\Models\PurchasedItem;
 use App\Models\TutorialVideo;
 use App\Models\User;
+use App\Services\GamificationService;
 use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
 use App\Services\SeoMetaService;
@@ -366,8 +367,11 @@ class CommunityHubController extends Controller
             ->sortByDesc('supporters_sum')
             ->values();
 
+        $xpLeaderboard = app(GamificationService::class)->leaderboard(30);
+
         return Inertia::render('Creators/Index', [
             'creators' => $creators,
+            'xpLeaderboard' => $xpLeaderboard,
             'search' => $search,
         ]);
     }

@@ -3,11 +3,35 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import DeleteUserForm from './Partials/DeleteUserForm';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
+import GamificationCard, { GamificationData } from '@/Components/GamificationCard';
 import { PageProps } from '@/types';
 import {
     User, Briefcase, ShieldCheck, Camera, Lock, CheckCircle2,
-    AlertTriangle, Globe, Phone, History, ArrowLeft, Clock, X
+    AlertTriangle, Globe, Phone, History, ArrowLeft, Clock, X, Sparkles, MapPin, Award
 } from 'lucide-react';
+import { BD_DISTRICTS } from '@/lib/bdDistricts';
+
+interface CompletionItem {
+    key: string;
+    label_bn: string;
+    hint_bn: string;
+    weight: number;
+    earned: number;
+    done: boolean;
+    partial: boolean;
+    tab: 'personal' | 'portfolio';
+}
+
+interface ProfileCompletionData {
+    percent: number;
+    completed_weight: number;
+    total_weight: number;
+    is_complete: boolean;
+    reward_claimed: boolean;
+    items: CompletionItem[];
+    missing: CompletionItem[];
+    next_item: CompletionItem | null;
+}
 
 interface LoginHistoryItem {
     id: number;
@@ -22,16 +46,26 @@ export default function Edit({
     kycStatus = 'unverified',
     latestKyc = null,
     loginHistories = [],
+    profileCompletion = null,
+    gamification = null,
 }: PageProps<{
     mustVerifyEmail: boolean;
     status?: string;
     kycStatus?: string;
     latestKyc?: { id: number; status: string; admin_note?: string } | null;
     loginHistories?: LoginHistoryItem[];
+    profileCompletion?: ProfileCompletionData | null;
+    gamification?: GamificationData | null;
 }>) {
     const { auth, flash, platform_settings } = usePage().props as any;
     const user = auth?.user;
-    const [activeTab, setActiveTab] = useState<'personal' | 'portfolio' | 'security'>('personal');
+    const initialTab = (() => {
+        if (typeof window === 'undefined') return 'personal';
+        const q = new URLSearchParams(window.location.search).get('tab');
+        if (q === 'portfolio' || q === 'security' || q === 'personal') return q;
+        return 'personal';
+    })();
+    const [activeTab, setActiveTab] = useState<'personal' | 'portfolio' | 'security'>(initialTab);
     const [avatarPreview, setAvatarPreview] = useState<string | null>(user?.avatar_url || null);
     const [avatarFailed, setAvatarFailed] = useState(false);
     const [kycModalOpen, setKycModalOpen] = useState(false);
@@ -60,6 +94,12 @@ export default function Edit({
         name: user?.name || '',
         email: user?.email || '',
         phone: user?.phone || '',
+        district: user?.district || '',
+        address: user?.address || '',
+        designation: user?.designation || '',
+        organization: user?.organization || '',
+        gender: user?.gender || '',
+        date_of_birth: user?.date_of_birth ? String(user.date_of_birth).slice(0, 10) : '',
         avatar: null as File | null,
     });
 
@@ -71,11 +111,14 @@ export default function Edit({
             facebook: user?.social_links?.facebook || '',
             whatsapp: user?.social_links?.whatsapp || '',
             website: user?.social_links?.website || '',
+            youtube: user?.social_links?.youtube || '',
+            instagram: user?.social_links?.instagram || '',
+            linkedin: user?.social_links?.linkedin || '',
+            behance: user?.social_links?.behance || '',
         },
     });
 
-    const requireKycForPortfolio = platform_settings?.require_kyc_for_portfolio !== false;
-    const isPortfolioUnlocked = !requireKycForPortfolio || kycStatus === 'verified' || ['admin', 'super_admin'].includes(user?.role);
+    const isKycVerified = kycStatus === 'verified' || ['admin', 'super_admin'].includes(user?.role);
 
     const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0] || null;
@@ -233,6 +276,79 @@ export default function Edit({
                     </div>
                 )}
 
+                {/* 100% Profile Completion Progress Card */}
+                {profileCompletion && (
+                    <div className="bg-white rounded-[24px] border border-emerald-200 shadow-card p-5 sm:p-6 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex items-center gap-3.5 min-w-0">
+                                <div
+                                    className={`w-14 h-14 rounded-2xl flex flex-col items-center justify-center shrink-0 font-black ${
+                                        profileCompletion.is_complete
+                                            ? 'emerald-gradient text-white shadow-md'
+                                            : 'bg-emerald-50 text-brand-700 border border-emerald-200'
+                                    }`}
+                                >
+                                    <span className="text-lg leading-none">{profileCompletion.percent}%</span>
+                                    <span className="text-[9px] font-bold opacity-80 mt-0.5">সম্পন্ন</span>
+                                </div>
+                                <div className="min-w-0">
+                                    <h2 className="text-sm sm:text-base font-black text-slate-900 flex items-center gap-1.5">
+                                        {profileCompletion.is_complete ? (
+                                            <>
+                                                <Award className="w-4 h-4 text-amber-500" />
+                                                <span>অভিনন্দন! আপনার প্রোফাইল ১০০% সম্পন্ন</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Sparkles className="w-4 h-4 text-brand-600" />
+                                                <span>প্রোফাইল ১০০% সম্পূর্ণ করুন</span>
+                                            </>
+                                        )}
+                                    </h2>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        {profileCompletion.is_complete
+                                            ? 'আপনার সকল প্রোফাইল তথ্য পূরণ হয়েছে ও আপনি ক্রিয়েটর/লেভেল সুবিধার জন্য এগিয়ে আছেন।'
+                                            : `আর ${profileCompletion.missing.length}টি ধাপ বাকি — ১০০% হলেই বোনাস AI ক্রেডিট, ফ্রি নিউজ কার্ড ও ব্যাজ পাবেন!`}
+                                    </p>
+                                </div>
+                            </div>
+                            {profileCompletion.is_complete && (
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-extrabold">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-600" /> Profile 100%
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="h-2.5 w-full rounded-full bg-emerald-100 overflow-hidden">
+                            <div
+                                className="h-full emerald-gradient rounded-full transition-all duration-500"
+                                style={{ width: `${Math.max(3, profileCompletion.percent)}%` }}
+                            />
+                        </div>
+
+                        {profileCompletion.missing.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                                {profileCompletion.missing.map((item) => (
+                                    <button
+                                        key={item.key}
+                                        type="button"
+                                        onClick={() => setActiveTab(item.tab)}
+                                        title={item.hint_bn}
+                                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border transition-all ${
+                                            item.partial
+                                                ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-brand-400 hover:text-brand-700'
+                                        }`}
+                                    >
+                                        <span>{item.label_bn}</span>
+                                        <span className="text-[10px] font-black text-brand-700">+{item.weight - item.earned}%</span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* TAB 1: PERSONAL INFO */}
                 {activeTab === 'personal' && (
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 sm:p-8 space-y-6">
@@ -374,6 +490,89 @@ export default function Edit({
                                 )}
                             </div>
 
+                            {/* District, Address, Designation, Organization, Gender & DOB */}
+                            <div className="pt-4 border-t border-emerald-50 space-y-4">
+                                <h3 className="text-sm font-black text-slate-900 flex items-center gap-1.5">
+                                    <MapPin className="w-4 h-4 text-brand-600" /> ঠিকানা ও পেশাগত তথ্য
+                                </h3>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block text-xs font-extrabold text-slate-700 mb-1.5">জেলা / অবস্থান *</label>
+                                        <select
+                                            value={personalForm.data.district}
+                                            onChange={(e) => personalForm.setData('district', e.target.value)}
+                                            className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
+                                        >
+                                            <option value="">জেলা নির্বাচন করুন</option>
+                                            {BD_DISTRICTS.map((d) => (
+                                                <option key={d} value={d}>{d}</option>
+                                            ))}
+                                        </select>
+                                        {personalForm.errors.district && <p className="text-xs font-bold text-rose-600 mt-1">{personalForm.errors.district}</p>}
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-extrabold text-slate-700 mb-1.5">সংক্ষিপ্ত ঠিকানা (ঐচ্ছিক)</label>
+                                        <input
+                                            type="text"
+                                            value={personalForm.data.address}
+                                            onChange={(e) => personalForm.setData('address', e.target.value)}
+                                            placeholder="থানা / এলাকা"
+                                            className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-extrabold text-slate-700 mb-1.5">পেশা / পদবি *</label>
+                                        <input
+                                            type="text"
+                                            value={personalForm.data.designation}
+                                            onChange={(e) => personalForm.setData('designation', e.target.value)}
+                                            placeholder="যেমন: গ্রাফিক ডিজাইনার, সাংবাদিক, শিক্ষার্থী"
+                                            className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
+                                        />
+                                        {personalForm.errors.designation && <p className="text-xs font-bold text-rose-600 mt-1">{personalForm.errors.designation}</p>}
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-extrabold text-slate-700 mb-1.5">প্রতিষ্ঠান / মিডিয়া / কোম্পানি</label>
+                                        <input
+                                            type="text"
+                                            value={personalForm.data.organization}
+                                            onChange={(e) => personalForm.setData('organization', e.target.value)}
+                                            placeholder="প্রতিষ্ঠানের নাম"
+                                            className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-extrabold text-slate-700 mb-1.5">লিঙ্গ (ঐচ্ছিক)</label>
+                                        <select
+                                            value={personalForm.data.gender}
+                                            onChange={(e) => personalForm.setData('gender', e.target.value)}
+                                            className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
+                                        >
+                                            <option value="">নির্বাচন করুন</option>
+                                            <option value="male">পুরুষ</option>
+                                            <option value="female">নারী</option>
+                                            <option value="other">অন্যান্য</option>
+                                            <option value="prefer_not_to_say">বলতে চাই না</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block text-xs font-extrabold text-slate-700 mb-1.5">জন্মতারিখ (ঐচ্ছিক)</label>
+                                        <input
+                                            type="date"
+                                            value={personalForm.data.date_of_birth}
+                                            onChange={(e) => personalForm.setData('date_of_birth', e.target.value)}
+                                            className="w-full rounded-2xl border-slate-200 focus:border-brand-600 focus:ring-brand-600 text-sm font-semibold"
+                                        />
+                                        {personalForm.errors.date_of_birth && <p className="text-xs font-bold text-rose-600 mt-1">{personalForm.errors.date_of_birth}</p>}
+                                    </div>
+                                </div>
+                            </div>
+
                             <div className="flex items-center justify-end gap-3 pt-2">
                                 {personalForm.recentlySuccessful && (
                                     <span className="text-xs font-extrabold text-brand-700 flex items-center gap-1">
@@ -481,60 +680,47 @@ export default function Edit({
                     </div>
                 )}
 
-                {/* TAB 2: CREATOR PORTFOLIO (With KYC Blur-Lock) */}
+                {/* TAB 2: CREATOR PORTFOLIO & SOCIAL LINKS (Basic profile unlocked; KYC required for monetization/withdrawals) */}
                 {activeTab === 'portfolio' && (
-                    <div className="relative bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 sm:p-8 overflow-hidden">
-                        {!isPortfolioUnlocked && (
-                            <div className="absolute inset-0 z-20 bg-white/80 backdrop-blur-sm flex items-center justify-center p-6">
-                                <div className="bg-white rounded-[24px] border border-emerald-200 shadow-2xl max-w-md w-full p-6 text-center space-y-3">
-                                    {kycStatus === 'pending' ? (
-                                        <>
-                                            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
-                                                <Clock className="w-6 h-6" />
-                                            </div>
-                                            <h3 className="text-base font-black text-slate-900">KYC রিভিউয়ের অপেক্ষায় আছে</h3>
-                                            <p className="text-xs text-slate-600 leading-relaxed">
-                                                আপনার ভেরিফিকেশন ডকুমেন্ট জমা হয়েছে। অ্যাডমিন অনুমোদন করলেই পোর্টফোলিও ও ক্রিয়েটর ইনকাম অটোমেটিক আনলক হয়ে যাবে।
-                                            </p>
-                                            <Link
-                                                href="/dashboard"
-                                                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 text-xs font-extrabold hover:bg-brand-100"
-                                            >
-                                                ড্যাশবোর্ডে ফিরে যান
-                                            </Link>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-200">
-                                                <Lock className="w-6 h-6" />
-                                            </div>
-                                            <h3 className="text-base font-black text-slate-900">
-                                                {kycStatus === 'rejected' ? 'KYC পুনরায় জমা দিন' : 'পোর্টফোলিও লক করা আছে'}
-                                            </h3>
-                                            <p className="text-xs text-slate-600 leading-relaxed">
-                                                {kycStatus === 'rejected'
-                                                    ? (latestKyc?.admin_note
-                                                        ? `কারণ: ${latestKyc.admin_note} — অনুগ্রহ করে সঠিক ডকুমেন্ট দিয়ে পুনরায় জমা দিন।`
-                                                        : 'আপনার আগের KYC আবেদনটি বাতিল হয়েছে। অনুগ্রহ করে সঠিক ডকুমেন্ট দিয়ে পুনরায় জমা দিন।')
-                                                    : 'ক্রিয়েটর পোর্টফোলিও সেটআপ করতে এবং ডিজাইন সেল করে ইনকাম করতে আপনার NID/পাসপোর্ট দিয়ে KYC ভেরিফিকেশন সম্পন্ন করুন।'}
-                                            </p>
-                                            <button
-                                                type="button"
-                                                onClick={() => setKycModalOpen(true)}
-                                                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-md hover:opacity-95 transition-all"
-                                            >
-                                                {kycStatus === 'rejected' ? 'পুনরায় KYC জমা দিন' : 'এখনই একাউন্ট ভেরিফাই করুন'}
-                                            </button>
-                                        </>
-                                    )}
+                    <div className="space-y-4">
+                        {!isKycVerified && (
+                            <div className="rounded-[22px] bg-gradient-to-r from-amber-50 via-white to-emerald-50 border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                                <div className="flex items-start gap-3 min-w-0 flex-1">
+                                    <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                                        {kycStatus === 'pending' ? <Clock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                                    </div>
+                                    <div className="text-xs">
+                                        <p className="font-black text-slate-900">
+                                            {kycStatus === 'pending'
+                                                ? 'KYC রিভিউয়ের অপেক্ষায় আছে'
+                                                : kycStatus === 'rejected'
+                                                    ? 'KYC পুনরায় জমা দিন'
+                                                    : 'পেইড ক্রিয়েটর ইনকাম ও উত্তোলনের জন্য KYC ভেরিফিকেশন প্রয়োজন'}
+                                        </p>
+                                        <p className="text-slate-600 mt-0.5">
+                                            {kycStatus === 'rejected' && latestKyc?.admin_note
+                                                ? `কারণ: ${latestKyc.admin_note} — তবে সাধারণ @ইউজারনেম, Bio ও সোশ্যাল লিংক এখনই সেট করতে পারবেন।`
+                                                : 'আপনি এখনই @ইউজারনেম, Bio ও সোশ্যাল লিংক পূরণ করে প্রোফাইল ১০০% করতে পারবেন।'}
+                                        </p>
+                                    </div>
                                 </div>
+                                {kycStatus !== 'pending' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setKycModalOpen(true)}
+                                        className="px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs hover:opacity-95 shrink-0"
+                                    >
+                                        {kycStatus === 'rejected' ? 'পুনরায় KYC জমা দিন' : 'KYC ভেরিফাই করুন'}
+                                    </button>
+                                )}
                             </div>
                         )}
 
-                        <form onSubmit={submitPortfolio} className={`space-y-4 ${!isPortfolioUnlocked ? 'select-none pointer-events-none opacity-60' : ''}`}>
+                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-6 sm:p-8">
+                        <form onSubmit={submitPortfolio} className="space-y-4">
                             <div>
                                 <h2 className="text-base font-black text-slate-900">ক্রিয়েটর পোর্টফোলিও ও সোশ্যাল লিংক</h2>
-                                <p className="text-xs text-slate-500">আপনার পাবলিক ক্রিয়েটর প্রোফাইলে এই তথ্যগুলো দেখাবে।</p>
+                                <p className="text-xs text-slate-500">আপনার পাবলিক প্রোফাইলে এই তথ্যগুলো দেখাবে এবং প্রোফাইল ১০০% করতে সাহায্য করবে।</p>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -600,6 +786,46 @@ export default function Edit({
                                         className="w-full rounded-2xl border-slate-200 text-sm"
                                     />
                                 </div>
+                                <div>
+                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">ইউটিউব চ্যানেল</label>
+                                    <input
+                                        type="text"
+                                        value={portfolioForm.data.social_links.youtube}
+                                        onChange={(e) => portfolioForm.setData('social_links', { ...portfolioForm.data.social_links, youtube: e.target.value })}
+                                        placeholder="https://youtube.com/@channel"
+                                        className="w-full rounded-2xl border-slate-200 text-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">ইনস্টাগ্রাম</label>
+                                    <input
+                                        type="text"
+                                        value={portfolioForm.data.social_links.instagram}
+                                        onChange={(e) => portfolioForm.setData('social_links', { ...portfolioForm.data.social_links, instagram: e.target.value })}
+                                        placeholder="https://instagram.com/username"
+                                        className="w-full rounded-2xl border-slate-200 text-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">লিংকডইন</label>
+                                    <input
+                                        type="text"
+                                        value={portfolioForm.data.social_links.linkedin}
+                                        onChange={(e) => portfolioForm.setData('social_links', { ...portfolioForm.data.social_links, linkedin: e.target.value })}
+                                        placeholder="https://linkedin.com/in/username"
+                                        className="w-full rounded-2xl border-slate-200 text-sm"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">বিহ্যান্স / পোর্টফোলিও</label>
+                                    <input
+                                        type="text"
+                                        value={portfolioForm.data.social_links.behance}
+                                        onChange={(e) => portfolioForm.setData('social_links', { ...portfolioForm.data.social_links, behance: e.target.value })}
+                                        placeholder="https://behance.net/username"
+                                        className="w-full rounded-2xl border-slate-200 text-sm"
+                                    />
+                                </div>
                             </div>
 
                             <div className="flex items-center justify-end gap-3 pt-2">
@@ -617,6 +843,7 @@ export default function Edit({
                                 </button>
                             </div>
                         </form>
+                        </div>
                     </div>
                 )}
 
@@ -656,6 +883,9 @@ export default function Edit({
                         </div>
                     </div>
                 )}
+
+                {/* User XP Level & Earned Badges */}
+                <GamificationCard data={gamification} />
             </div>
 
             {/* Direct Inline KYC Verification Modal */}

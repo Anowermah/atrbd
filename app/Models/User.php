@@ -30,10 +30,18 @@ class User extends Authenticatable implements MustVerifyEmail
         'facebook_id',
         'avatar_url',
         'bio',
+        'district',
+        'address',
+        'designation',
+        'organization',
+        'gender',
+        'date_of_birth',
         'role',
         'status',
         'is_verified',
         'social_links',
+        'profile_completed_at',
+        'profile_reward_claimed_at',
         'permissions',
         'wallet_balance',
         'referral_code',
@@ -42,6 +50,9 @@ class User extends Authenticatable implements MustVerifyEmail
         'trial_started_at',
         'free_news_cards_remaining',
         'ai_bonus_credits',
+        'xp_points',
+        'user_level',
+        'last_daily_xp_at',
     ];
 
     protected $hidden = [
@@ -59,11 +70,17 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'is_verified' => 'boolean',
             'social_links' => 'array',
+            'date_of_birth' => 'date:Y-m-d',
+            'profile_completed_at' => 'datetime',
+            'profile_reward_claimed_at' => 'datetime',
             'permissions' => 'array',
             'wallet_balance' => 'decimal:2',
             'trial_started_at' => 'datetime',
             'free_news_cards_remaining' => 'integer',
             'ai_bonus_credits' => 'integer',
+            'xp_points' => 'integer',
+            'user_level' => 'integer',
+            'last_daily_xp_at' => 'date:Y-m-d',
         ];
     }
 
@@ -253,6 +270,18 @@ class User extends Authenticatable implements MustVerifyEmail
     public function purchasedItems(): HasMany
     {
         return $this->hasMany(PurchasedItem::class)->latest();
+    }
+
+    public function badges(): BelongsToMany
+    {
+        return $this->belongsToMany(GamificationBadge::class, 'user_badges', 'user_id', 'badge_id')
+            ->withPivot('awarded_at')
+            ->withTimestamps();
+    }
+
+    public function xpTransactions(): HasMany
+    {
+        return $this->hasMany(XpTransaction::class)->latest('created_at');
     }
 
     public function sendEmailVerificationNotification(): void

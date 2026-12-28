@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import DashboardNav from '@/Components/DashboardNav';
+import GamificationCard, { GamificationData } from '@/Components/GamificationCard';
 import { useLanguage } from '@/Context/LanguageContext';
 import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
 import { usePwa } from '@/lib/pwa';
@@ -52,6 +53,12 @@ interface OverviewProps {
     purchasedItems: any[];
     loginHistories: { id: number; ip_address?: string; device_label?: string; logged_in_at?: string }[];
     supportMessages: { id: number; sender_type: string; message: string; created_at?: string }[];
+    profileCompletion?: {
+        percent: number;
+        is_complete: boolean;
+        missing: { key: string; label_bn: string; tab: string; weight: number; earned: number }[];
+    } | null;
+    gamification?: GamificationData | null;
 }
 
 const QUICK_SUPPORT_QUESTIONS = [
@@ -71,6 +78,8 @@ export default function Overview({
     purchasedItems = [],
     loginHistories = [],
     supportMessages: initialSupport = [],
+    profileCompletion = null,
+    gamification = null,
 }: OverviewProps) {
     const { auth, flash, platform_settings } = usePage().props as any;
     const user = auth?.user;
@@ -320,6 +329,53 @@ export default function Overview({
 
                 {/* Floating Subnav */}
                 <DashboardNav />
+
+                {/* Profile 100% Completion Card */}
+                {profileCompletion && (
+                    <div className="bg-white rounded-[22px] border border-emerald-200/90 p-4 sm:p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                            <div
+                                className={`w-12 h-12 rounded-2xl flex items-center justify-center font-black text-sm shrink-0 ${
+                                    profileCompletion.is_complete
+                                        ? 'emerald-gradient text-white shadow-sm'
+                                        : 'bg-emerald-50 text-brand-700 border border-emerald-200'
+                                }`}
+                            >
+                                {profileCompletion.percent}%
+                            </div>
+                            <div className="min-w-0 flex-1">
+                                <h2 className="text-sm font-black text-slate-900">
+                                    {profileCompletion.is_complete
+                                        ? 'অভিনন্দন! আপনার প্রোফাইল ১০০% সম্পন্ন 🎉'
+                                        : `প্রোফাইল ${profileCompletion.percent}% সম্পন্ন — আর ${profileCompletion.missing.length}টি ধাপ বাকি`}
+                                </h2>
+                                <div className="mt-1.5 h-2 w-full max-w-md rounded-full bg-emerald-100 overflow-hidden">
+                                    <div
+                                        className="h-full emerald-gradient rounded-full transition-all duration-500"
+                                        style={{ width: `${Math.max(4, profileCompletion.percent)}%` }}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {gamification?.enabled && (
+                                <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold">
+                                    Lv.{gamification.level} · {gamification.xp_points} XP
+                                </span>
+                            )}
+                            <Link
+                                href={profileCompletion.is_complete ? '/profile' : `/profile?tab=${profileCompletion.missing[0]?.tab || 'personal'}`}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs hover:opacity-95"
+                            >
+                                <span>{profileCompletion.is_complete ? 'প্রোফাইল দেখুন' : '১০০% করুন'}</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                        </div>
+                    </div>
+                )}
+
+                {/* User XP, Level & Badges */}
+                <GamificationCard data={gamification} compact />
 
                 {/* 2. WARM AMBER REFERRAL STRIP */}
                 <div className="rounded-[20px] bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border border-amber-200/90 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">

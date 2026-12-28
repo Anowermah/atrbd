@@ -13,6 +13,9 @@ import {
     Lock,
     RotateCcw,
     ExternalLink,
+    FileCheck2,
+    History,
+    XCircle,
 } from 'lucide-react';
 
 interface ManagedUser {
@@ -25,12 +28,53 @@ interface ManagedUser {
     kyc_status?: string;
     is_verified?: boolean;
     campaigns_count?: number;
+    profile_percent?: number;
     avatar_url?: string | null;
     custom_permissions: Record<string, boolean>;
     effective: {
         admin: Record<string, boolean>;
         creator: Record<string, boolean>;
     };
+}
+
+interface CreatorApplicationItem {
+    id: number;
+    status: 'pending' | 'approved' | 'rejected';
+    category_focus?: string | null;
+    portfolio_url?: string | null;
+    pitch: string;
+    sample_work_note?: string | null;
+    profile_percent_snapshot: number;
+    admin_note?: string | null;
+    created_at?: string | null;
+    reviewed_at?: string | null;
+    reviewer_name?: string | null;
+    user: {
+        id: number;
+        name: string;
+        email: string;
+        phone?: string | null;
+        role: string;
+        kyc_status: string;
+        is_verified: boolean;
+        avatar_url?: string | null;
+        xp_points: number;
+        user_level: number;
+    } | null;
+}
+
+interface RoleLogItem {
+    id: number;
+    actor_name: string;
+    target_user_id: number;
+    target_name: string;
+    target_email: string;
+    old_role: string;
+    new_role: string;
+    reason?: string | null;
+    source: string;
+    ip_address?: string | null;
+    created_at?: string | null;
 }
 
 interface Policies {
@@ -41,6 +85,20 @@ interface Policies {
     allow_creator_resource_uploads: boolean;
     allow_creator_paid_uploads: boolean;
     require_kyc_for_portfolio: boolean;
+    profile_nudge_enabled: boolean;
+    profile_100_reward_ai_credits: number;
+    profile_100_reward_free_cards: number;
+    creator_application_enabled: boolean;
+    creator_min_profile_percent: number;
+    creator_require_email_verified: boolean;
+    creator_require_phone_verified: boolean;
+    creator_require_kyc_for_apply: boolean;
+    kyc_auto_verify_badge: boolean;
+    kyc_auto_promote_creator: boolean;
+    admin_require_100_profile: boolean;
+    admin_require_verified_email: boolean;
+    admin_require_verified_phone: boolean;
+    admin_require_kyc: boolean;
 }
 
 interface Props {
@@ -48,21 +106,33 @@ interface Props {
     creatorPermissionsMeta: Record<string, string>;
     admins: ManagedUser[];
     creators: ManagedUser[];
+    applications?: CreatorApplicationItem[];
+    roleLogs?: RoleLogItem[];
     policies: Policies;
     filters: { search: string; role: string };
 }
 
-type AccessTab = 'policies' | 'admins' | 'creators';
+type AccessTab = 'policies' | 'admins' | 'creators' | 'applications' | 'audit';
 
 export default function AdminAccessControl({
     adminPermissionsMeta,
     creatorPermissionsMeta,
     admins = [],
     creators = [],
+    applications = [],
+    roleLogs = [],
     policies,
     filters,
 }: Props) {
-    const [activeTab, setActiveTab] = useState<AccessTab>('policies');
+    const initialTab = (() => {
+        if (typeof window === 'undefined') return 'policies' as AccessTab;
+        const t = new URLSearchParams(window.location.search).get('tab');
+        if (t === 'admins' || t === 'creators' || t === 'applications' || t === 'audit') return t;
+        return 'policies' as AccessTab;
+    })();
+    const [activeTab, setActiveTab] = useState<AccessTab>(initialTab);
+    const [reviewNotes, setReviewNotes] = useState<Record<number, string>>({});
+    const [reviewingAppId, setReviewingAppId] = useState<number | null>(null);
 
     // Global policy form state
     const [adminDefaults, setAdminDefaults] = useState<Record<string, boolean>>(policies.default_admin_permissions || {});
@@ -73,6 +143,22 @@ export default function AdminAccessControl({
         allow_creator_resource_uploads: Boolean(policies.allow_creator_resource_uploads),
         allow_creator_paid_uploads: Boolean(policies.allow_creator_paid_uploads),
         require_kyc_for_portfolio: Boolean(policies.require_kyc_for_portfolio),
+        profile_nudge_enabled: policies.profile_nudge_enabled !== false,
+        creator_application_enabled: policies.creator_application_enabled !== false,
+        creator_require_email_verified: policies.creator_require_email_verified !== false,
+        creator_require_phone_verified: Boolean(policies.creator_require_phone_verified),
+        creator_require_kyc_for_apply: Boolean(policies.creator_require_kyc_for_apply),
+        kyc_auto_verify_badge: policies.kyc_auto_verify_badge !== false,
+        kyc_auto_promote_creator: Boolean(policies.kyc_auto_promote_creator),
+        admin_require_100_profile: policies.admin_require_100_profile !== false,
+        admin_require_verified_email: policies.admin_require_verified_email !== false,
+        admin_require_verified_phone: Boolean(policies.admin_require_verified_phone),
+        admin_require_kyc: Boolean(policies.admin_require_kyc),
+    });
+    const [numericPolicies, setNumericPolicies] = useState({
+        profile_100_reward_ai_credits: Number(policies.profile_100_reward_ai_credits ?? 5),
+        profile_100_reward_free_cards: Number(policies.profile_100_reward_free_cards ?? 3),
+        creator_min_profile_percent: Number(policies.creator_min_profile_percent ?? 80),
     });
     const [savingPolicies, setSavingPolicies] = useState(false);
 
@@ -125,10 +211,26 @@ export default function AdminAccessControl({
             {
                 default_admin_permissions: adminDefaults,
                 ...globalSwitches,
+                ...numericPolicies,
             },
             {
                 preserveScroll: true,
                 onFinish: () => setSavingPolicies(false),
+            }
+        );
+    };
+
+    const handleReviewApp = (appId: number, status: 'approved' | 'rejected') => {
+        setReviewingAppId(appId);
+        router.post(
+            `/admin/access-control/creator-applications/${appId}/review`,
+            {
+                status,
+                admin_note: reviewNotes[appId] || '',
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => setReviewingAppId(null),
             }
         );
     };
@@ -168,10 +270,13 @@ export default function AdminAccessControl({
         );
     };
 
+    const pendingAppsCount = applications.filter((a) => a.status === 'pending').length;
     const tabs: { id: AccessTab; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }[] = [
         { id: 'policies', label: 'গ্লোবাল রোল পলিসি', icon: Sliders },
+        { id: 'applications', label: 'ক্রিয়েটর আবেদন', icon: FileCheck2, badge: pendingAppsCount },
         { id: 'admins', label: 'অ্যাডমিন টিম এক্সেস', icon: ShieldCheck, badge: admins.length },
         { id: 'creators', label: 'ক্রিয়েটর ও ইউজার এক্সেস', icon: Sparkles, badge: creators.length },
+        { id: 'audit', label: 'রোল অডিট লগ', icon: History, badge: roleLogs.length },
     ];
 
     return (
@@ -334,8 +439,63 @@ export default function AdminAccessControl({
                                     },
                                     {
                                         key: 'require_kyc_for_portfolio' as const,
-                                        title: 'ক্রিয়েটর পোর্টফোলিওতে KYC ভেরিফিকেশন বাধ্যতামূলক',
-                                        desc: 'চালু থাকলে শুধু KYC ভেরিফাইড ক্রিয়েটর পোর্টফোলিও সেটআপ করতে পারবে',
+                                        title: 'পেইড ক্রিয়েটর পোর্টফোলিওতে KYC সতর্কতা/নিয়ম',
+                                        desc: 'সাধারণ প্রোফাইল ১০০% খোলা থাকে; পেইড বিক্রি ও উত্তোলনে KYC বাধ্যতামূলক',
+                                    },
+                                    {
+                                        key: 'profile_nudge_enabled' as const,
+                                        title: 'অসম্পূর্ণ প্রোফাইলে ১০০% করার ব্যানার দেখান',
+                                        desc: 'লগইন করা ইউজারের প্রোফাইল <১০০% হলে হালকা রিমাইন্ডার দেখাবে',
+                                    },
+                                    {
+                                        key: 'creator_application_enabled' as const,
+                                        title: 'সেলফ-সার্ভিস ক্রিয়েটর আবেদন চালু',
+                                        desc: 'সাধারণ ইউজাররা /creator/studio থেকে আবেদন করতে পারবেন',
+                                    },
+                                    {
+                                        key: 'creator_require_email_verified' as const,
+                                        title: 'ক্রিয়েটর আবেদনে ইমেইল ভেরিফিকেশন বাধ্যতামূলক',
+                                        desc: 'ইমেইল ভেরিফাই না থাকলে আবেদন করা যাবে না',
+                                    },
+                                    {
+                                        key: 'creator_require_phone_verified' as const,
+                                        title: 'ক্রিয়েটর আবেদনে ফোন OTP ভেরিফিকেশন বাধ্যতামূলক',
+                                        desc: 'SMS গেটওয়ে চালু থাকলে এটি অন করতে পারেন',
+                                    },
+                                    {
+                                        key: 'creator_require_kyc_for_apply' as const,
+                                        title: 'ক্রিয়েটর আবেদনের আগেই KYC বাধ্যতামূলক',
+                                        desc: 'চালু থাকলে NID/Passport অনুমোদন ছাড়া আবেদন যাবে না',
+                                    },
+                                    {
+                                        key: 'kyc_auto_verify_badge' as const,
+                                        title: 'KYC অনুমোদনে অটো ব্লু-ব্যাজ (is_verified)',
+                                        desc: 'KYC অ্যাপ্রুভ হলেই ইউজার অটো ভেরিফাইড ব্যাজ পাবে',
+                                    },
+                                    {
+                                        key: 'kyc_auto_promote_creator' as const,
+                                        title: 'KYC অনুমোদনে অটো Creator রোলে আপগ্রেড',
+                                        desc: 'চালু থাকলে KYC অ্যাপ্রুভ হলেই সাধারণ user → creator হবে',
+                                    },
+                                    {
+                                        key: 'admin_require_100_profile' as const,
+                                        title: 'অ্যাডমিন প্রোমোশনে ১০০% প্রোফাইল বাধ্যতামূলক',
+                                        desc: 'অসম্পূর্ণ প্রোফাইলের কাউকে Admin বানানো ব্লক করবে',
+                                    },
+                                    {
+                                        key: 'admin_require_verified_email' as const,
+                                        title: 'অ্যাডমিন প্রোমোশনে ইমেইল ভেরিফাইড বাধ্যতামূলক',
+                                        desc: 'ভেরিফাইড ইমেইল ছাড়া Admin রোল দেওয়া যাবে না',
+                                    },
+                                    {
+                                        key: 'admin_require_verified_phone' as const,
+                                        title: 'অ্যাডমিন প্রোমোশনে ফোন ভেরিফাইড বাধ্যতামূলক',
+                                        desc: 'SMS OTP ভেরিফাইড নম্বর ছাড়া Admin প্রোমোশন ব্লক করবে',
+                                    },
+                                    {
+                                        key: 'admin_require_kyc' as const,
+                                        title: 'অ্যাডমিন প্রোমোশনে KYC ভেরিফাইড বাধ্যতামূলক',
+                                        desc: 'পরিচয়পত্র অনুমোদন ছাড়া Admin রোল দেওয়া যাবে না',
                                     },
                                 ].map((item) => {
                                     const on = globalSwitches[item.key];
@@ -362,6 +522,42 @@ export default function AdminAccessControl({
                                         </button>
                                     );
                                 })}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                                <label className="block space-y-1">
+                                    <span className="text-[11px] font-extrabold text-slate-700">১০০% প্রোফাইল বোনাস AI ক্রেডিট</span>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={500}
+                                        value={numericPolicies.profile_100_reward_ai_credits}
+                                        onChange={(e) => setNumericPolicies((p) => ({ ...p, profile_100_reward_ai_credits: Number(e.target.value) || 0 }))}
+                                        className="w-full rounded-xl border-emerald-200 text-xs font-bold"
+                                    />
+                                </label>
+                                <label className="block space-y-1">
+                                    <span className="text-[11px] font-extrabold text-slate-700">১০০% প্রোফাইল ফ্রি নিউজ কার্ড</span>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={500}
+                                        value={numericPolicies.profile_100_reward_free_cards}
+                                        onChange={(e) => setNumericPolicies((p) => ({ ...p, profile_100_reward_free_cards: Number(e.target.value) || 0 }))}
+                                        className="w-full rounded-xl border-emerald-200 text-xs font-bold"
+                                    />
+                                </label>
+                                <label className="block space-y-1">
+                                    <span className="text-[11px] font-extrabold text-slate-700">ক্রিয়েটর আবেদনের ন্যূনতম প্রোফাইল %</span>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={100}
+                                        value={numericPolicies.creator_min_profile_percent}
+                                        onChange={(e) => setNumericPolicies((p) => ({ ...p, creator_min_profile_percent: Math.min(100, Math.max(0, Number(e.target.value) || 0)) }))}
+                                        className="w-full rounded-xl border-emerald-200 text-xs font-bold"
+                                    />
+                                </label>
                             </div>
 
                             <div className="pt-2 flex justify-end">
@@ -543,6 +739,11 @@ export default function AdminAccessControl({
                                                                 KYC ভেরিফাইড
                                                             </span>
                                                         )}
+                                                        {typeof u.profile_percent === 'number' && (
+                                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${u.profile_percent >= 100 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-slate-50 text-slate-600 border border-slate-200'}`}>
+                                                                প্রোফাইল {u.profile_percent}%
+                                                            </span>
+                                                        )}
                                                         <span className="text-[11px] text-slate-400">ফ্রেম: {u.campaigns_count ?? 0}</span>
                                                     </div>
                                                     <div className="text-[11px] text-slate-500">{u.email}</div>
@@ -601,6 +802,137 @@ export default function AdminAccessControl({
                                 <div className="py-12 text-center text-xs text-slate-400">কোনো ইউজার পাওয়া যায়নি।</div>
                             )}
                         </div>
+                    </div>
+                )}
+
+                {/* TAB 4: CREATOR APPLICATIONS */}
+                {activeTab === 'applications' && (
+                    <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden">
+                        <div className="p-4 sm:p-5 border-b border-emerald-50 bg-brand-50/30 flex items-center justify-between gap-3">
+                            <div>
+                                <h3 className="text-sm font-black text-slate-900">ক্রিয়েটর আবেদন কিউ</h3>
+                                <p className="text-xs text-slate-500">অনুমোদন করলে ইউজার স্বয়ংক্রিয়ভাবে Creator রোল, ভেরিফাইড ব্যাজ ও ১০০ XP পাবেন।</p>
+                            </div>
+                            <span className="px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-xs font-extrabold">
+                                পেন্ডিং: {pendingAppsCount}
+                            </span>
+                        </div>
+                        {applications.length === 0 ? (
+                            <div className="py-12 text-center text-xs text-slate-400">এখনো কোনো ক্রিয়েটর আবেদন আসেনি।</div>
+                        ) : (
+                            <div className="divide-y divide-emerald-50">
+                                {applications.map((app) => (
+                                    <div key={app.id} className="p-4 sm:p-5 space-y-3">
+                                        <div className="flex flex-wrap items-start justify-between gap-3">
+                                            <div className="space-y-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <span className="text-sm font-black text-slate-900">{app.user?.name || 'User'}</span>
+                                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                                        app.status === 'pending' ? 'bg-amber-100 text-amber-800' : app.status === 'approved' ? 'bg-emerald-100 text-brand-800' : 'bg-rose-100 text-rose-700'
+                                                    }`}>
+                                                        {app.status === 'pending' ? 'পেন্ডিং' : app.status === 'approved' ? 'অনুমোদিত' : 'বাতিল'}
+                                                    </span>
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
+                                                        প্রোফাইল {app.profile_percent_snapshot}%
+                                                    </span>
+                                                    {app.user?.kyc_status === 'verified' && (
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-brand-700 border border-emerald-200">
+                                                            KYC ভেরিফাইড
+                                                        </span>
+                                                    )}
+                                                    {app.user && (
+                                                        <span className="text-[11px] text-slate-500">Lv.{app.user.user_level} · {app.user.xp_points} XP</span>
+                                                    )}
+                                                </div>
+                                                <p className="text-[11px] text-slate-500">{app.user?.email} · {app.category_focus || 'General'} · {app.created_at}</p>
+                                            </div>
+                                        </div>
+
+                                        <p className="text-xs text-slate-700 bg-slate-50 rounded-xl p-3 border border-slate-100 whitespace-pre-line">{app.pitch}</p>
+
+                                        {(app.portfolio_url || app.sample_work_note) && (
+                                            <div className="flex flex-wrap items-center gap-3 text-xs">
+                                                {app.portfolio_url && (
+                                                    <a href={app.portfolio_url} target="_blank" rel="noopener noreferrer" className="text-brand-700 font-bold hover:underline inline-flex items-center gap-1">
+                                                        <span>পোর্টফোলিও দেখুন</span>
+                                                        <ExternalLink className="w-3 h-3" />
+                                                    </a>
+                                                )}
+                                                {app.sample_work_note && <span className="text-slate-500">নোট: {app.sample_work_note}</span>}
+                                            </div>
+                                        )}
+
+                                        {app.status === 'pending' ? (
+                                            <div className="flex flex-wrap items-center gap-2 pt-1">
+                                                <input
+                                                    type="text"
+                                                    value={reviewNotes[app.id] || ''}
+                                                    onChange={(e) => setReviewNotes((p) => ({ ...p, [app.id]: e.target.value }))}
+                                                    placeholder="অ্যাডমিন নোট / কারণ (ঐচ্ছিক)..."
+                                                    className="flex-1 min-w-[200px] rounded-xl border-slate-200 text-xs"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    disabled={reviewingAppId === app.id}
+                                                    onClick={() => handleReviewApp(app.id, 'approved')}
+                                                    className="inline-flex items-center gap-1 px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold disabled:opacity-50"
+                                                >
+                                                    <CheckCircle2 className="w-3.5 h-3.5" /> অনুমোদন
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={reviewingAppId === app.id}
+                                                    onClick={() => handleReviewApp(app.id, 'rejected')}
+                                                    className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-xs font-extrabold hover:bg-rose-100 disabled:opacity-50"
+                                                >
+                                                    <XCircle className="w-3.5 h-3.5" /> বাতিল
+                                                </button>
+                                            </div>
+                                        ) : (
+                                            <p className="text-[11px] text-slate-400">
+                                                রিভিউ করেছেন: {app.reviewer_name || 'Admin'} · {app.reviewed_at}
+                                                {app.admin_note ? ` — "${app.admin_note}"` : ''}
+                                            </p>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {/* TAB 5: ROLE CHANGE AUDIT LOG */}
+                {activeTab === 'audit' && (
+                    <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card overflow-hidden">
+                        <div className="p-4 sm:p-5 border-b border-emerald-50 bg-brand-50/30">
+                            <h3 className="text-sm font-black text-slate-900">রোল ও পারমিশন পরিবর্তন অডিট লগ</h3>
+                            <p className="text-xs text-slate-500">কে, কখন, কোন কারণে, কার রোল পরিবর্তন করেছেন তার অপরিবর্তনীয় রেকর্ড।</p>
+                        </div>
+                        {roleLogs.length === 0 ? (
+                            <div className="py-12 text-center text-xs text-slate-400">এখনো কোনো রোল পরিবর্তনের লগ নেই।</div>
+                        ) : (
+                            <div className="divide-y divide-emerald-50 overflow-x-auto">
+                                {roleLogs.map((log) => (
+                                    <div key={log.id} className="p-4 sm:px-5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                        <div className="space-y-0.5 min-w-0">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className="font-black text-slate-900">{log.target_name}</span>
+                                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">{log.old_role}</span>
+                                                <span className="text-slate-400">→</span>
+                                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-brand-800 text-[10px] font-black">{log.new_role}</span>
+                                                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10px] font-semibold">{log.source}</span>
+                                            </div>
+                                            <p className="text-[11px] text-slate-500">
+                                                পরিবর্তনকারী: <span className="font-bold text-slate-700">{log.actor_name}</span>
+                                                {log.reason ? ` · কারণ: ${log.reason}` : ''}
+                                                {log.ip_address ? ` · IP: ${log.ip_address}` : ''}
+                                            </p>
+                                        </div>
+                                        <span className="text-[11px] text-slate-400 shrink-0">{log.created_at}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

@@ -357,7 +357,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             subTabs: [
                                 ...(canAdmin('manage_users') ? [{ href: '/admin/users', label: 'সব ইউজার' }] : []),
                                 ...(canAdmin('manage_kyc_support') ? [{ href: '/admin/photocard-hub?tab=finance', label: 'KYC', badge: adminBadges?.pendingKyc || 0 }] : []),
-                                ...(isSuperAdmin ? [{ href: '/admin/access-control', label: 'এক্সেস রোল' }] : []),
+                                ...(isSuperAdmin ? [{ href: '/admin/access-control', label: 'এক্সেস রোল', badge: adminBadges?.pendingCreatorApps || 0 }] : []),
                             ],
                         },
                     ]

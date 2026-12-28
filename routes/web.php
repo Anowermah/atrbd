@@ -24,6 +24,7 @@ use App\Http\Controllers\BotHubController;
 use App\Http\Controllers\BotWebhookController;
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\CommunityHubController;
+use App\Http\Controllers\CreatorApplicationController;
 use App\Http\Controllers\CreatorStudioController;
 use App\Http\Controllers\DailyCardController;
 use App\Http\Controllers\DashboardController;
@@ -351,6 +352,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/phone/verify-otp', [PhoneVerificationController::class, 'verifyOtp'])->name('phone.verify-otp')->middleware('throttle:10,1');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::get('/creator/studio', [CreatorStudioController::class, 'index'])->name('creator.studio');
+    Route::post('/creator/apply', [CreatorApplicationController::class, 'store'])->name('creator.apply')->middleware('throttle:5,10');
     Route::delete('/creator/studio/resources/{id}', [CreatorStudioController::class, 'destroyResource'])->whereNumber('id')->name('creator.studio.resources.destroy');
     Route::get('/dashboard/campaigns', [DashboardController::class, 'myCampaigns'])->name('dashboard.campaigns');
     Route::get('/dashboard/photos', [DashboardController::class, 'myPhotos'])->name('dashboard.photos');
@@ -504,6 +506,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::get('/access-control', [AdminAccessController::class, 'index'])->name('admin.access-control');
     Route::post('/access-control/defaults', [AdminAccessController::class, 'saveDefaults'])->name('admin.access-control.defaults');
     Route::post('/access-control/users/{id}', [AdminAccessController::class, 'updateUserAccess'])->whereNumber('id')->name('admin.access-control.users.update');
+    Route::post('/access-control/creator-applications/{id}/review', [CreatorApplicationController::class, 'review'])->whereNumber('id')->name('admin.creator-applications.review');
     Route::post('/users/{id}/impersonate', [AdminController::class, 'impersonateUser'])->name('admin.users.impersonate');
     Route::post('/users/{id}/toggle-phone-verification', [AdminController::class, 'togglePhoneVerification'])->name('admin.users.toggle-phone');
     Route::post('/users/{id}/role', [AdminController::class, 'updateUserRole'])->name('admin.users.role');
