@@ -80,14 +80,17 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
     };
 
     const metricCount = (campaign.views_count || campaign.supporters_count || 0).toLocaleString();
+    const isNew = !campaign.is_pinned && Boolean(campaign.created_at) && Date.now() - new Date(campaign.created_at as string).getTime() < 7 * 24 * 60 * 60 * 1000;
+    const isPro = Boolean(campaign.is_premium || Number(campaign.price || 0) > 0);
+    const mobileBadgeKey = isPro ? 'pro' : campaign.is_pinned ? 'pinned' : isNew ? 'new' : campaign.is_trending ? 'trending' : campaign.is_featured ? 'featured' : null;
 
     return (
-        <div className="group relative bg-white rounded-[20px] border border-emerald-100/90 shadow-card hover:shadow-card-hover hover:-translate-y-2 transition-all duration-300 flex flex-col overflow-hidden active:scale-[0.99] p-2.5 sm:p-3">
+        <div className="group relative bg-white rounded-[18px] sm:rounded-[20px] border border-slate-200/80 sm:border-emerald-100/90 shadow-xs sm:shadow-card hover:shadow-card-hover hover:-translate-y-1.5 transition-all duration-300 flex flex-col overflow-hidden active:scale-[0.99] p-2 sm:p-3">
             {/* Inner 1:1 Square Frame Preview */}
-            <div className="relative aspect-square w-full rounded-[15px] bg-gradient-to-br from-[#f0fdf4] to-slate-50 p-2.5 sm:p-3 flex items-center justify-center overflow-hidden border border-emerald-100/60">
-                <Link href={`/campaigns/${campaign.slug}`} className="absolute inset-0 p-2.5 sm:p-3 flex items-center justify-center">
+            <div className="relative aspect-square w-full rounded-[14px] sm:rounded-[15px] bg-gradient-to-br from-[#f0fdf4] to-slate-50 p-2 sm:p-3 flex items-center justify-center overflow-hidden border border-emerald-100/60">
+                <Link href={`/campaigns/${campaign.slug}`} className="absolute inset-0 p-2 sm:p-3 flex items-center justify-center">
                     <div
-                        className="absolute inset-0 opacity-20"
+                        className="hidden sm:block absolute inset-0 opacity-20"
                         style={{
                             backgroundImage: 'radial-gradient(#86efac 1px, transparent 1px)',
                             backgroundSize: '14px 14px',
@@ -98,7 +101,7 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
                         <img
                             src={imageUrl}
                             alt={title}
-                            className="relative z-10 w-full h-full object-contain filter drop-shadow-md group-hover:scale-[1.08] transition-transform duration-300"
+                            className="relative z-10 w-full h-full object-contain filter drop-shadow-sm group-hover:scale-[1.06] transition-transform duration-300"
                             loading="lazy"
                             decoding="async"
                             onError={(e) => {
@@ -107,52 +110,51 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
                             }}
                         />
                     ) : (
-                        <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-3 text-center bg-brand-50/60 rounded-xl border border-dashed border-emerald-200">
-                            <Sparkles className="w-7 h-7 text-brand-500 mb-1" />
+                        <div className="relative z-10 w-full h-full flex flex-col items-center justify-center p-2 text-center bg-brand-50/60 rounded-xl border border-dashed border-emerald-200">
+                            <Sparkles className="w-6 h-6 text-brand-500 mb-1" />
                             <span className="text-xs font-bold text-slate-700 line-clamp-1">{title}</span>
-                            <span className="text-[10px] text-slate-400">Photo Frame</span>
                         </div>
                     )}
                 </Link>
 
-                {/* Top-Left Status Pills */}
-                <div className="absolute top-2.5 left-2.5 z-20 flex flex-col gap-1 pointer-events-none">
+                {/* Top-Left Status Pills (at most 1 crisp badge on mobile; full stack on desktop) */}
+                <div className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 z-20 flex flex-col gap-1 pointer-events-none">
                     {campaign.is_pinned && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-600 text-white shadow-sm">
-                            <span>📌 {language === 'bn' ? 'পিন করা' : 'Pinned'}</span>
+                        <span className={`${mobileBadgeKey === 'pinned' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-600 text-white shadow-sm`}>
+                            <span>📌 {language === 'bn' ? 'পিন' : 'Pinned'}</span>
                         </span>
                     )}
-                    {!campaign.is_pinned && campaign.created_at && (Date.now() - new Date(campaign.created_at).getTime() < 7 * 24 * 60 * 60 * 1000) && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand-600 text-white shadow-sm">
+                    {isNew && (
+                        <span className={`${mobileBadgeKey === 'new' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-brand-600 text-white shadow-sm`}>
                             <Sparkles className="w-2.5 h-2.5" />
                             <span>{language === 'bn' ? 'নতুন' : 'NEW'}</span>
                         </span>
                     )}
-                    {(campaign.is_premium || Number(campaign.price || 0) > 0) && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-sm">
+                    {isPro && (
+                        <span className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-sm">
                             <Crown className="w-3 h-3 fill-white" />
-                            <span>PRO · ৳{Math.round(Number(campaign.price || 30))}</span>
+                            <span>৳{Math.round(Number(campaign.price || 30))}</span>
                         </span>
                     )}
                     {campaign.is_trending && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-sm">
+                        <span className={`${mobileBadgeKey === 'trending' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-gradient-to-r from-rose-500 to-pink-600 text-white shadow-sm`}>
                             <Flame className="w-3 h-3 fill-white" />
                             <span>{metricCount}</span>
                         </span>
                     )}
-                    {campaign.is_featured && !campaign.is_trending && !(campaign.is_premium || Number(campaign.price || 0) > 0) && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand-600 text-white shadow-sm">
+                    {campaign.is_featured && !campaign.is_trending && !isPro && (
+                        <span className={`${mobileBadgeKey === 'featured' ? 'inline-flex' : 'hidden sm:inline-flex'} items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-brand-600 text-white shadow-sm`}>
                             <Crown className="w-2.5 h-2.5 fill-amber-300 text-amber-300" />
                             <span>{language === 'bn' ? 'সেরা' : 'Featured'}</span>
                         </span>
                     )}
                 </div>
 
-                {/* Bookmark button */}
+                {/* Bookmark button (hidden on mobile to keep frame preview clear) */}
                 <button
                     onClick={handleToggleSave}
                     disabled={saving}
-                    className={`absolute top-2.5 right-2.5 z-20 w-8 h-8 rounded-full backdrop-blur-md flex items-center justify-center transition-all ${
+                    className={`hidden sm:flex absolute top-2.5 right-2.5 z-20 w-8 h-8 rounded-full backdrop-blur-md items-center justify-center transition-all ${
                         saved
                             ? 'bg-brand-600 text-white shadow-md'
                             : 'bg-white/90 text-slate-500 hover:text-brand-600 hover:bg-white shadow-xs'
@@ -163,22 +165,22 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
                 </button>
             </div>
 
-            {/* Card Info Body */}
-            <div className="pt-3 px-1 pb-1 flex-1 flex flex-col justify-between">
+            {/* Card Info Body (minimal & comfortably readable on mobile) */}
+            <div className="pt-2.5 sm:pt-3 px-0.5 sm:px-1 pb-0.5 sm:pb-1 flex-1 flex flex-col justify-between">
                 <div>
                     {categoryName && (
-                        <span className="text-[10px] font-extrabold tracking-wide text-brand-700 bg-brand-50 border border-emerald-200/70 px-2 py-0.5 rounded-full inline-block mb-1.5">
+                        <span className="hidden sm:inline-block text-[11px] font-extrabold tracking-wide text-brand-700 bg-brand-50 border border-emerald-200/70 px-2 py-0.5 rounded-full mb-1.5">
                             {categoryName}
                         </span>
                     )}
 
                     <Link href={`/campaigns/${campaign.slug}`} className="block">
-                        <h3 className="text-sm sm:text-[15px] font-extrabold text-slate-900 group-hover:text-brand-600 transition-colors line-clamp-1 leading-snug">
+                        <h3 className="text-[13px] sm:text-[15px] font-extrabold text-slate-900 group-hover:text-brand-600 transition-colors line-clamp-2 sm:line-clamp-1 leading-snug">
                             {title}
                         </h3>
                     </Link>
 
-                    <p className="text-[11px] text-slate-500 mt-1 line-clamp-1 flex items-center gap-1">
+                    <p className="hidden sm:flex text-xs text-slate-500 mt-1 line-clamp-1 items-center gap-1">
                         <span className="truncate font-medium text-slate-600">{campaign.creator?.name || 'ATRBD Creator'}</span>
                         {campaign.creator?.is_verified && (
                             <span title="Verified Creator" className="inline-flex shrink-0">
@@ -188,10 +190,10 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
                     </p>
                 </div>
 
-                <div className="pt-2.5 mt-2.5 border-t border-emerald-50 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-[11px] text-slate-500 font-semibold">
+                <div className="pt-2 mt-2 sm:pt-2.5 sm:mt-2.5 border-t border-slate-100 sm:border-emerald-50 flex items-center justify-between gap-1.5">
+                    <div className="flex items-center gap-1.5 text-xs text-slate-600 font-semibold">
                         <span className="inline-flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5 text-brand-600" />
+                            <Users className="w-3.5 h-3.5 text-brand-600 shrink-0" />
                             {(campaign.supporters_count ?? 0).toLocaleString()}
                         </span>
                         {campaign.views_count > 0 && (
@@ -204,10 +206,11 @@ export default function CampaignCard({ campaign }: CampaignCardProps) {
 
                     <Link
                         href={`/campaigns/${campaign.slug}/editor`}
-                        className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-[11px] font-extrabold text-brand-700 bg-brand-50 hover:bg-brand-600 hover:text-white rounded-full border border-emerald-200/80 transition-all group-hover:bg-brand-600 group-hover:text-white group-hover:border-brand-600 active:scale-95 shrink-0"
+                        className="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 text-xs font-extrabold text-brand-700 bg-brand-50 hover:bg-brand-600 hover:text-white rounded-full border border-emerald-200/80 transition-all group-hover:bg-brand-600 group-hover:text-white group-hover:border-brand-600 active:scale-95 shrink-0"
                     >
-                        <span>{language === 'bn' ? 'ব্যবহার করুন' : 'Use'}</span>
-                        <ArrowRight className="w-3 h-3" />
+                        <span className="sm:hidden">{language === 'bn' ? 'ব্যবহার' : 'Use'}</span>
+                        <span className="hidden sm:inline">{language === 'bn' ? 'ব্যবহার করুন' : 'Use'}</span>
+                        <ArrowRight className="w-3 h-3 hidden sm:inline" />
                     </Link>
                 </div>
             </div>

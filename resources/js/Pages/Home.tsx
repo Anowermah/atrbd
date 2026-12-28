@@ -254,20 +254,20 @@ export default function Home({
                                 <div className="absolute bottom-0 -left-24 w-[420px] h-[420px] bg-teal-200/25 blur-3xl rounded-full -z-10 pointer-events-none" />
 
                                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-12 items-center">
-                                        <div className="lg:col-span-6 space-y-4 text-center lg:text-left">
-                                            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-brand-100/80 text-brand-700 text-[11px] sm:text-xs font-extrabold border border-emerald-200 shadow-2xs">
-                                                <Sparkles className="w-3.5 h-3.5 text-brand-600" />
-                                                <span>
+                                    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-center">
+                                        <div className="lg:col-span-6 space-y-3.5 sm:space-y-4 text-center lg:text-left">
+                                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-100/80 text-brand-700 text-xs font-extrabold border border-emerald-200">
+                                                <Sparkles className="w-3.5 h-3.5 text-brand-600 shrink-0" />
+                                                <span className="line-clamp-1">
                                                     {platform_settings?.hero_badge ||
                                                         (language === 'bn'
-                                                            ? 'বাংলাদেশের অল-ইন-ওয়ান ফটো ফ্রেম, নিউজ কার্ড ও AI প্ল্যাটফর্ম'
+                                                            ? 'ফটো ফ্রেম, নিউজ কার্ড ও AI প্ল্যাটফর্ম'
                                                             : t('trustedBy'))}
                                                 </span>
                                             </div>
 
                                             <h1
-                                                className={`font-black text-slate-900 tracking-tight leading-[1.2] ${
+                                                className={`font-black text-slate-900 tracking-tight leading-snug sm:leading-[1.2] ${
                                                     compactHero
                                                         ? 'text-2xl sm:text-4xl lg:text-[44px]'
                                                         : 'text-3xl sm:text-4xl lg:text-[46px]'
@@ -276,14 +276,14 @@ export default function Home({
                                                 {platform_settings?.hero_title || t('heroTitle')}
                                             </h1>
 
-                                            <p className="text-xs sm:text-base text-slate-600 max-w-xl mx-auto lg:mx-0 leading-relaxed">
+                                            <p className="text-sm sm:text-base text-slate-600 max-w-xl mx-auto lg:mx-0 leading-relaxed line-clamp-2 sm:line-clamp-none">
                                                 {platform_settings?.hero_subtitle || t('heroSubtitle')}
                                             </p>
 
-                                            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2 sm:gap-3 pt-1">
+                                            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-1">
                                                 <Link
                                                     href="/explore"
-                                                    className="px-5 py-2.5 sm:px-6 sm:py-3 text-xs sm:text-sm font-extrabold text-white emerald-gradient hover:opacity-95 rounded-full shadow-lg shadow-brand-600/25 active:scale-95 transition-all flex items-center gap-2"
+                                                    className="px-6 py-2.5 sm:py-3 text-sm font-extrabold text-white emerald-gradient hover:opacity-95 rounded-full shadow-md shadow-brand-600/20 active:scale-95 transition-all flex items-center gap-2"
                                                 >
                                                     <span>{platform_settings?.hero_cta_text || (language === 'bn' ? 'সব ফ্রেম দেখুন' : t('exploreCampaigns'))}</span>
                                                     <ArrowRight className="w-4 h-4" />
@@ -291,7 +291,7 @@ export default function Home({
 
                                                 <Link
                                                     href="/news-card"
-                                                    className="px-4 py-2.5 sm:px-5 sm:py-3 text-xs sm:text-sm font-extrabold text-brand-700 bg-white hover:bg-brand-50 border border-emerald-200 rounded-full shadow-xs active:scale-95 transition-all flex items-center gap-1.5"
+                                                    className={`${compactHero ? 'hidden sm:flex' : 'flex'} px-5 py-2.5 sm:py-3 text-sm font-extrabold text-brand-700 bg-white hover:bg-brand-50 border border-emerald-200 rounded-full shadow-xs active:scale-95 transition-all items-center gap-1.5`}
                                                 >
                                                     <Newspaper className="w-4 h-4 text-brand-600" />
                                                     <span>{language === 'bn' ? 'নিউজ কার্ড বানান' : 'News Card'}</span>
@@ -306,9 +306,9 @@ export default function Home({
                                                 </Link>
                                             </div>
 
-                                            <div className="pt-1 flex flex-wrap items-center justify-center lg:justify-start gap-2 text-[11px] font-bold text-slate-600">
+                                            <div className="hidden sm:flex pt-1 flex-wrap items-center justify-center lg:justify-start gap-2 text-xs font-bold text-slate-600">
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-emerald-100 shadow-2xs">
-                                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                                                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
                                                     {(stats?.totalCampaigns || 0).toLocaleString()}+ {language === 'bn' ? 'ফ্রেম' : 'Frames'}
                                                 </span>
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-emerald-100 shadow-2xs">
@@ -370,45 +370,43 @@ export default function Home({
                             </section>
                         )}
 
-                        <section className="max-w-4xl mx-auto px-4 -mt-5 sm:-mt-7 relative z-30">
+                        <section className="max-w-4xl mx-auto px-4 mt-2 sm:-mt-6 relative z-30">
                             <form
                                 onSubmit={handleSearchSubmit}
-                                className="bg-white rounded-2xl sm:rounded-full shadow-card border border-emerald-200/80 p-1.5 sm:p-2 flex flex-col sm:flex-row items-center gap-1.5 sm:gap-2"
+                                className="bg-white rounded-full shadow-sm sm:shadow-card border border-emerald-200/80 p-1.5 sm:p-2 flex items-center gap-1.5 sm:gap-2"
                             >
-                                <div className="flex-1 flex items-center gap-2.5 px-3 w-full">
+                                <div className="flex-1 flex items-center gap-2 pl-3 pr-1 min-w-0">
                                     <Search className="w-4 h-4 text-brand-600 shrink-0" />
                                     <input
                                         type="text"
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
                                         placeholder={t('searchPlaceholder')}
-                                        className="w-full border-0 focus:ring-0 text-xs sm:text-sm text-slate-800 placeholder-slate-400 py-1.5 sm:py-2 font-medium bg-transparent"
+                                        className="w-full border-0 focus:ring-0 text-sm text-slate-800 placeholder-slate-400 py-1.5 sm:py-2 font-medium bg-transparent min-w-0"
                                     />
                                 </div>
 
                                 <div className="h-6 w-px bg-emerald-100 hidden sm:block" />
 
-                                <div className="w-full sm:w-auto flex items-center gap-1.5">
-                                    <select
-                                        value={selectedCategory}
-                                        onChange={(e) => setSelectedCategory(e.target.value)}
-                                        className="flex-1 sm:w-40 border-0 bg-slate-50 sm:bg-transparent rounded-xl text-[11px] sm:text-xs font-bold text-slate-600 py-2 focus:ring-0 cursor-pointer"
-                                    >
-                                        <option value="">{t('allCategories')}</option>
-                                        {categories.map((c) => (
-                                            <option key={c.id} value={c.slug}>
-                                                {language === 'bn' && c.name_bn ? c.name_bn : c.name}
-                                            </option>
-                                        ))}
-                                    </select>
+                                <select
+                                    value={selectedCategory}
+                                    onChange={(e) => setSelectedCategory(e.target.value)}
+                                    className="hidden sm:block w-40 border-0 bg-transparent text-xs font-bold text-slate-600 py-2 focus:ring-0 cursor-pointer"
+                                >
+                                    <option value="">{t('allCategories')}</option>
+                                    {categories.map((c) => (
+                                        <option key={c.id} value={c.slug}>
+                                            {language === 'bn' && c.name_bn ? c.name_bn : c.name}
+                                        </option>
+                                    ))}
+                                </select>
 
-                                    <button
-                                        type="submit"
-                                        className="px-5 sm:px-7 py-2 sm:py-2.5 emerald-gradient hover:opacity-95 text-white font-extrabold text-xs rounded-xl sm:rounded-full shadow-md shadow-brand-600/20 transition-all active:scale-95 shrink-0"
-                                    >
-                                        {language === 'bn' ? 'খুঁজুন' : t('explore')}
-                                    </button>
-                                </div>
+                                <button
+                                    type="submit"
+                                    className="px-4 sm:px-7 py-2 sm:py-2.5 emerald-gradient hover:opacity-95 text-white font-extrabold text-xs sm:text-sm rounded-full shadow-sm transition-all active:scale-95 shrink-0"
+                                >
+                                    {language === 'bn' ? 'খুঁজুন' : t('explore')}
+                                </button>
                             </form>
                         </section>
                     </div>

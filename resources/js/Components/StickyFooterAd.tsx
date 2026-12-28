@@ -66,8 +66,8 @@ export default function StickyFooterAd() {
     };
 
     return (
-        <div className="fixed bottom-[4.5rem] md:bottom-0 left-0 right-0 z-40 px-2 sm:px-4 pb-2 pt-1 pointer-events-none">
-            <div className="max-w-4xl mx-auto relative pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200/90 overflow-hidden flex items-center justify-between p-1 sm:p-2 animate-in slide-in-from-bottom-5 duration-300">
+        <div className="fixed bottom-[4.25rem] md:bottom-0 left-0 right-0 z-40 px-2 sm:px-4 pb-1.5 pt-1 pointer-events-none">
+            <div className="max-w-4xl mx-auto relative pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200/80 overflow-hidden flex items-center justify-between p-1 sm:p-2 animate-in slide-in-from-bottom-5 duration-300">
                 {/* Close Button */}
                 <button
                     type="button"
@@ -87,16 +87,16 @@ export default function StickyFooterAd() {
                                 target={ad.open_in_new_tab ? '_blank' : '_self'}
                                 rel="noreferrer noopener"
                                 onClick={handleClick}
-                                className="w-full flex items-center justify-center overflow-hidden rounded-xl max-h-16 sm:max-h-20"
+                                className="w-full flex items-center justify-center overflow-hidden rounded-xl max-h-14 sm:max-h-20"
                             >
                                 <img
                                     src={ad.image_url}
                                     alt={ad.title}
-                                    className="max-h-16 sm:max-h-20 w-auto object-contain"
+                                    className="max-h-14 sm:max-h-20 w-auto object-contain"
                                 />
                             </a>
                         ) : (
-                            <div className="w-full flex items-center justify-center overflow-hidden rounded-xl max-h-16 sm:max-h-20">
+                            <div className="w-full flex items-center justify-center overflow-hidden rounded-xl max-h-14 sm:max-h-20">
                                 <img
                                     src={ad.image_url}
                                     alt={ad.title}

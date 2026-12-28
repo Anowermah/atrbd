@@ -11,7 +11,8 @@ interface PwaInstallBannerProps {
 }
 
 export default function PwaInstallBanner({ hideInstallBanner = false }: PwaInstallBannerProps) {
-    const { platform_settings } = (usePage?.()?.props || {}) as any;
+    const { platform_settings, active_ads } = (usePage?.()?.props || {}) as any;
+    const hasMobileStickyAd = Array.isArray(active_ads?.footer_sticky) && active_ads.footer_sticky.length > 0;
     const pwaEnabled = platform_settings?.enable_pwa_install_prompt !== false;
     const bannerTitle = platform_settings?.pwa_banner_title || 'ATRBD অ্যাপ ইনস্টল করুন';
     const bannerSubtitle =
@@ -124,9 +125,9 @@ export default function PwaInstallBanner({ hideInstallBanner = false }: PwaInsta
                 </div>
             )}
 
-            {/* Install App Banner */}
+            {/* Install App Banner (suppressed on mobile when a sticky footer ad is active to prevent overlap) */}
             {showInstallBanner && (
-                <div className="fixed bottom-20 md:bottom-5 left-3 right-3 sm:left-5 sm:right-auto sm:max-w-sm z-40">
+                <div className={`fixed bottom-[4.9rem] md:bottom-5 left-3 right-3 sm:left-5 sm:right-auto sm:max-w-sm z-40 ${hasMobileStickyAd ? 'hidden md:block' : ''}`}>
                     <div className="bg-slate-900/95 backdrop-blur-md text-white rounded-2xl border border-white/10 shadow-2xl p-3.5 flex items-center gap-3">
                         <img
                             src={appIcon}

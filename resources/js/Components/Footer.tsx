@@ -47,46 +47,29 @@ export default function Footer() {
         <footer className="bg-gradient-to-b from-[#064e3b] via-[#022c22] to-[#011510] text-emerald-100 mt-10 sm:mt-16 w-full border-t border-emerald-800/60">
             <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
 
-                {/* 1. MOBILE DARK-FOREST COMPACT FOOTER */}
-                <div className="block sm:hidden py-6 pb-28 text-center">
-                    <div className="bg-white/5 backdrop-blur-md rounded-3xl p-5 border border-emerald-700/50 space-y-4">
-                        <div className="flex flex-col items-center justify-center space-y-1">
-                            <ApplicationLogo size="sm" showTagline={false} inverted={true} />
-                            <p className="text-[11px] font-medium text-emerald-200/80">{siteTagline}</p>
-                        </div>
+                {/* 1. MOBILE MINIMAL FLAT FOOTER (readable text, generous bottom clearance) */}
+                <div className="block sm:hidden py-7 pb-24 text-center space-y-4">
+                    <div className="flex flex-col items-center justify-center space-y-1">
+                        <ApplicationLogo size="sm" showTagline={false} inverted={true} />
+                        <p className="text-xs font-medium text-emerald-200/80">{siteTagline}</p>
+                    </div>
 
-                        <div className="grid grid-cols-3 gap-2 text-[11px] font-bold text-emerald-100 pt-1">
-                            <Link href="/explore" className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 transition-all">{t('explore')}</Link>
-                            <Link href="/categories" className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 transition-all">{t('categories')}</Link>
-                            <Link href="/trending" className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 transition-all">{t('trending')}</Link>
-                            <Link href="/news-card" className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 transition-all">{language === 'bn' ? 'নিউজ কার্ড' : 'News Card'}</Link>
-                            <Link href="/privacy" className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 transition-all">{t('privacyPolicy')}</Link>
-                            <Link href="/contact" className="py-2 px-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/10 transition-all">{t('contactUs')}</Link>
-                        </div>
+                    <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-bold text-emerald-100">
+                        <Link href="/explore" className="hover:text-white">{t('explore')}</Link>
+                        <Link href="/news-card" className="hover:text-white">{language === 'bn' ? 'নিউজ কার্ড' : 'News Card'}</Link>
+                        <Link href="/tools" className="hover:text-white">{language === 'bn' ? 'টুলস' : 'Tools'}</Link>
+                        <Link href="/contact" className="hover:text-white">{t('contactUs')}</Link>
+                    </div>
 
-                        {paymentBadges.length > 0 && (
-                            <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 border-t border-white/10">
-                                {paymentBadges.map((b) => (
-                                    <span key={b.id} className={`px-2.5 py-0.5 rounded-md text-[10px] font-extrabold ${b.color}`}>
-                                        {b.label}
-                                    </span>
-                                ))}
-                            </div>
-                        )}
-
-                        <div className="pt-2 text-[11px] text-emerald-200/90 space-y-1 border-t border-white/10">
-                            <p className="font-bold text-white">{siteName}</p>
-                            <p className="text-[10px] leading-snug">{contactAddress}</p>
-                            <p className="text-[10px]">
-                                <a href={`tel:${contactPhone.replace(/[^+\d]/g, '')}`} className="hover:text-white underline-offset-2 hover:underline">{contactPhone}</a>
-                                {' · '}
-                                <a href={`mailto:${contactEmail}`} className="hover:text-white underline-offset-2 hover:underline">{contactEmail}</a>
-                            </p>
-                        </div>
-
-                        <div className="pt-2 text-[10px] text-emerald-300/75 flex flex-col items-center justify-center gap-1 font-medium border-t border-white/10">
-                            <p>© {new Date().getFullYear()} {siteName}. {t('allRightsReserved') || 'All rights reserved.'}</p>
-                        </div>
+                    <div className="text-xs text-emerald-200/90 space-y-1 pt-3 border-t border-emerald-800/70">
+                        <p>
+                            <a href={`tel:${contactPhone.replace(/[^+\d]/g, '')}`} className="hover:text-white">{contactPhone}</a>
+                            {' · '}
+                            <a href={`mailto:${contactEmail}`} className="hover:text-white">{contactEmail}</a>
+                        </p>
+                        <p className="text-[11px] text-emerald-300/75">
+                            © {new Date().getFullYear()} {siteName}. {t('allRightsReserved') || 'All rights reserved.'}
+                        </p>
                     </div>
                 </div>
 

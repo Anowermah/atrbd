@@ -24,7 +24,8 @@ interface ChatMessage {
 }
 
 export default function AiChatWidget() {
-    const { auth, platform_settings, featuredCampaigns, trendingCampaigns, recentCampaigns, active_campaigns_pool } = (usePage?.()?.props || {}) as any;
+    const { auth, platform_settings, active_ads, featuredCampaigns, trendingCampaigns, recentCampaigns, active_campaigns_pool } = (usePage?.()?.props || {}) as any;
+    const hasMobileStickyAd = Array.isArray(active_ads?.footer_sticky) && active_ads.footer_sticky.length > 0;
     const { language, t } = useLanguage();
 
     const isEnabled = (platform_settings?.ai_assistant_enabled !== false) && 
@@ -410,22 +411,20 @@ export default function AiChatWidget() {
 
     return (
         <>
-            {/* FLOATING TRIGGER BUTTON (Always visible at bottom-right) */}
-            <div className="fixed bottom-20 md:bottom-6 right-3 sm:right-6 z-40">
+            {/* FLOATING TRIGGER BUTTON (compact calm circle on mobile, lifted if sticky ad active) */}
+            <div className={`fixed ${hasMobileStickyAd ? 'bottom-[9.25rem]' : 'bottom-[5.25rem]'} md:bottom-6 right-3 sm:right-6 z-40`}>
                 {!isOpen ? (
                     <button
                         onClick={() => setIsOpen(true)}
-                        className="group relative flex items-center gap-2.5 px-3.5 sm:px-4 py-2.5 sm:py-3 rounded-full emerald-gradient text-white shadow-xl shadow-brand-600/35 hover:shadow-brand-600/50 hover:scale-105 active:scale-95 transition-all duration-300 ring-4 ring-white"
+                        className="group relative flex items-center justify-center gap-2.5 w-11 h-11 sm:w-auto sm:h-auto sm:px-4 sm:py-3 rounded-full emerald-gradient text-white shadow-lg shadow-brand-600/25 hover:scale-105 active:scale-95 transition-all duration-200 ring-2 sm:ring-4 ring-white"
                         title={language === 'bn' ? 'এআই সহকারীর সাথে চ্যাট করুন' : 'Chat with AI Studio'}
+                        aria-label={language === 'bn' ? 'এআই সহকারী' : 'AI Assistant'}
                     >
-                        <div className="relative">
-                            <Sparkles className="w-5 h-5 text-amber-300 fill-amber-300 animate-pulse" />
-                            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-white animate-ping" />
-                        </div>
-                        <span className="text-xs sm:text-sm font-black tracking-tight hidden xs:inline sm:inline">
+                        <Sparkles className="w-5 h-5 text-amber-300 fill-amber-300 shrink-0" />
+                        <span className="text-xs sm:text-sm font-black tracking-tight hidden sm:inline">
                             {botName}
                         </span>
-                        <span className="bg-white/20 text-[10px] font-bold px-1.5 py-0.5 rounded-full hidden sm:inline">
+                        <span className="bg-white/20 text-[11px] font-bold px-1.5 py-0.5 rounded-full hidden sm:inline">
                             AI
                         </span>
                     </button>

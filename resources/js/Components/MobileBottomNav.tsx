@@ -150,7 +150,7 @@ export default function MobileBottomNav() {
                                 <div className={`p-1 rounded-xl transition-all ${isActive('/', true) ? 'bg-brand-50 text-brand-700 shadow-2xs' : ''}`}>
                                     <Home className={`w-5 h-5 ${isActive('/', true) ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                 </div>
-                                <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
+                                <span className={`text-[11px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
                                     isActive('/', true) ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
                                     {language === 'bn' ? 'হোম' : 'Home'}
@@ -167,7 +167,7 @@ export default function MobileBottomNav() {
                                 <div className={`p-1 rounded-xl transition-all ${isActive('/explore') ? 'bg-brand-50 text-brand-700 shadow-2xs' : ''}`}>
                                     <Compass className={`w-5 h-5 ${isActive('/explore') ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                 </div>
-                                <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
+                                <span className={`text-[11px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
                                     isActive('/explore') ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
                                     {language === 'bn' ? 'এক্সপ্লোর' : 'Explore'}
@@ -182,9 +182,8 @@ export default function MobileBottomNav() {
                                     title={t('createCampaign')}
                                 >
                                     <Plus className="w-5 h-5 stroke-[2.75] transition-transform group-hover:rotate-90 duration-200" />
-                                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-amber-400 rounded-full ring-2 ring-white animate-pulse" />
                                 </Link>
-                                <span className="text-[10px] mt-0.5 tracking-tight truncate font-bold text-slate-600">
+                                <span className="text-[11px] mt-0.5 tracking-tight truncate font-bold text-slate-600">
                                     {language === 'bn' ? 'তৈরি' : 'Create'}
                                 </span>
                             </div>
@@ -199,7 +198,7 @@ export default function MobileBottomNav() {
                                 <div className={`p-1 rounded-xl transition-all ${isActive('/trending') ? 'bg-amber-100 text-amber-600 shadow-2xs' : ''}`}>
                                     <Flame className={`w-5 h-5 ${isActive('/trending') ? 'stroke-[2.5] fill-amber-500/20' : 'stroke-[1.8]'}`} />
                                 </div>
-                                <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
+                                <span className={`text-[11px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
                                     isActive('/trending') ? 'text-amber-600 font-black' : 'text-slate-500'
                                 }`}>
                                     {language === 'bn' ? 'ট্রেন্ডিং' : 'Trending'}
@@ -227,7 +226,7 @@ export default function MobileBottomNav() {
                                         <User className={`w-5 h-5 ${sheetOpen ? 'stroke-[2.5]' : 'stroke-[1.8]'}`} />
                                     )}
                                 </div>
-                                <span className={`text-[10px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
+                                <span className={`text-[11px] mt-0.5 tracking-tight truncate max-w-full font-bold ${
                                     sheetOpen ? 'text-brand-700 font-black' : 'text-slate-500'
                                 }`}>
                                     {user ? (language === 'bn' ? 'অ্যাকাউন্ট' : 'Account') : (language === 'bn' ? 'মেনু' : 'Menu')}

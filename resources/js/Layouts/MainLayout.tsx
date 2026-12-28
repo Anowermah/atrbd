@@ -44,7 +44,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
                         className="bg-gradient-to-r from-[#0a6b0a] via-[#065f46] to-[#047857] text-white text-xs font-semibold px-4 py-2 flex items-center justify-between shadow-xs"
                     >
                         <div className="flex-1 flex items-center justify-center gap-2 text-center">
-                            <Megaphone className="w-3.5 h-3.5 animate-bounce shrink-0 text-amber-300" />
+                            <Megaphone className="w-3.5 h-3.5 shrink-0 text-amber-300" />
                             <span>{platform_settings.announcement_text}</span>
                         </div>
                         <button

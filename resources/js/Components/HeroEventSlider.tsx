@@ -239,7 +239,7 @@ export default function HeroEventSlider({
             onMouseLeave={handleMouseLeave}
             onTouchStart={handleTouchStart}
             onTouchEnd={handleTouchEnd}
-            className="relative overflow-hidden pt-6 pb-10 sm:pt-10 sm:pb-14 lg:pt-12 lg:pb-16 bg-gradient-to-b from-brand-50/40 via-white to-[#F8F9FC] transition-colors duration-700 select-none"
+            className="relative overflow-hidden pt-4 pb-6 sm:pt-10 sm:pb-14 lg:pt-12 lg:pb-16 bg-gradient-to-b from-brand-50/40 via-white to-[#F8F9FC] transition-colors duration-700 select-none"
         >
             {/* Dynamic decorative backdrop glow */}
             <div 
@@ -250,33 +250,44 @@ export default function HeroEventSlider({
                 {/* Carousel Card & Slide Content with Smooth Transition Key */}
                 <div 
                     key={`hero-slide-${activeSlide.id}-${current}`}
-                    className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center min-h-[420px] sm:min-h-[460px] animate-in fade-in zoom-in-[0.98] duration-500"
+                    className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-center sm:min-h-[440px] animate-in fade-in zoom-in-[0.98] duration-500"
                 >
                     {/* Left Column: Text, Badges, and Action Buttons */}
-                    <div className="lg:col-span-7 space-y-5 sm:space-y-6 text-center lg:text-left">
-                        {/* Event Badge */}
-                        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-black border shadow-2xs transition-all">
-                            <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full ${getThemePill(activeSlide.theme_gradient)}`}>
-                                <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                                <span>{badgeText}</span>
-                            </span>
-                        </div>
+                    <div className="lg:col-span-7 space-y-3.5 sm:space-y-6 text-center lg:text-left">
+                        {/* Event Badge (single clean pill, no double border) */}
+                        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold border ${getThemePill(activeSlide.theme_gradient)}`}>
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                            <span>{badgeText}</span>
+                        </span>
 
                         {/* Slide Title */}
-                        <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight leading-tight sm:leading-[1.15]">
+                        <h1 className="text-[22px] sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight leading-snug sm:leading-[1.15]">
                             {titleText}
                         </h1>
 
                         {/* Slide Subtitle */}
-                        <p className="text-xs sm:text-base text-slate-600 max-w-xl mx-auto lg:mx-0 leading-relaxed font-normal">
+                        <p className="text-[13px] sm:text-base text-slate-600 max-w-xl mx-auto lg:mx-0 leading-relaxed font-normal line-clamp-2 sm:line-clamp-none">
                             {subtitleText}
                         </p>
 
-                        {/* Call-to-Action Buttons */}
-                        <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-2.5 sm:gap-3.5 pt-1 sm:pt-2 w-full max-w-md mx-auto lg:mx-0">
+                        {/* Compact Mobile Frame Preview Thumbnail */}
+                        <Link
+                            href={ctaLink}
+                            className="sm:hidden mx-auto w-36 aspect-square rounded-2xl bg-white p-2 shadow-md border border-slate-100 flex items-center justify-center"
+                        >
+                            <img
+                                src={mainImageUrl}
+                                alt={titleText}
+                                className="w-full h-full object-contain drop-shadow-sm"
+                                onError={() => setMainImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
+                            />
+                        </Link>
+
+                        {/* Call-to-Action Buttons (1 clean primary CTA on mobile, both on desktop) */}
+                        <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-2.5 sm:gap-3.5 pt-0.5 sm:pt-2 w-full max-w-md mx-auto lg:mx-0">
                             <Link
                                 href={ctaLink}
-                                className={`w-full sm:w-auto px-6 sm:px-8 py-3 sm:py-3.5 text-xs sm:text-sm font-black text-white bg-gradient-to-r ${getThemeButton(activeSlide.theme_gradient)} hover:brightness-110 rounded-full shadow-lg active:scale-95 transition-all text-center flex items-center justify-center gap-2`}
+                                className={`w-full sm:w-auto px-6 sm:px-8 py-3 sm:py-3.5 text-sm font-black text-white bg-gradient-to-r ${getThemeButton(activeSlide.theme_gradient)} hover:brightness-110 rounded-full shadow-md active:scale-95 transition-all text-center flex items-center justify-center gap-2`}
                             >
                                 <span>{ctaText}</span>
                                 <ArrowRight className="w-4 h-4" />
@@ -284,41 +295,16 @@ export default function HeroEventSlider({
 
                             <Link
                                 href={secondaryCtaLink}
-                                className="w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 text-xs sm:text-sm font-bold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-full shadow-xs active:scale-95 transition-all text-center"
+                                className="hidden sm:inline-flex w-full sm:w-auto px-6 sm:px-7 py-3 sm:py-3.5 text-xs sm:text-sm font-bold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200/90 rounded-full shadow-xs active:scale-95 transition-all text-center"
                             >
                                 {secondaryCtaText}
                             </Link>
                         </div>
 
-                        {/* Mobile Visual Frame Preview with Touch Hint */}
-                        <div className="block sm:hidden my-3 max-w-[260px] mx-auto aspect-square rounded-3xl bg-white p-3 shadow-2xl border border-slate-100 relative group">
-                            <Link href={ctaLink} className="block w-full h-full">
-                                <div
-                                    className="w-full h-full rounded-2xl overflow-hidden relative flex items-center justify-center"
-                                    style={{
-                                        backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
-                                        backgroundSize: '12px 12px',
-                                        backgroundColor: '#f8fafc',
-                                    }}
-                                >
-                                    <img
-                                        src={mainImageUrl}
-                                        alt={titleText}
-                                        className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
-                                        onError={() => setMainImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
-                                    />
-                                </div>
-                            </Link>
-                            <div className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-white/95 backdrop-blur-md px-3 py-1 rounded-full shadow-md border border-slate-100 text-[10px] font-black text-emerald-600 flex items-center gap-1.5 whitespace-nowrap">
-                                <Flame className="w-3.5 h-3.5 fill-emerald-500" />
-                                <span>{language === 'bn' ? 'ফ্রেমটি পেতে ট্যাপ করুন' : 'Tap to Frame Photo'}</span>
-                            </div>
-                        </div>
-
-                        {/* Minimalist Trust Features */}
-                        <div className="pt-2 flex flex-wrap items-center justify-center lg:justify-start gap-2.5 text-xs font-semibold text-slate-500">
+                        {/* Minimalist Trust Features (desktop only for clean mobile above-the-fold) */}
+                        <div className="hidden sm:flex pt-2 flex-wrap items-center justify-center lg:justify-start gap-2.5 text-xs font-semibold text-slate-500">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/60 shadow-2xs">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                                 {language === 'bn' ? '১-ক্লিকে ইনস্ট্যান্ট' : '1-Click Instant'}
                             </span>
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/60 shadow-2xs">
@@ -396,7 +382,7 @@ export default function HeroEventSlider({
 
                 {/* Slider Controls: Arrows & Navigation Indicators */}
                 {total > 1 && (
-                    <div className="mt-6 sm:mt-8 pt-4 border-t border-slate-200/60 flex items-center justify-between">
+                    <div className="mt-3 sm:mt-8 pt-2.5 sm:pt-4 border-t border-slate-200/60 flex items-center justify-between">
                         {/* Slide Dots */}
                         <div className="flex items-center gap-2">
                             {validSlides.map((s, idx) => (
@@ -406,8 +392,8 @@ export default function HeroEventSlider({
                                     onClick={() => setCurrent(idx)}
                                     className={`transition-all duration-300 ${
                                         idx === current
-                                            ? 'w-7 sm:w-9 h-2.5 rounded-full bg-violet-600 shadow-xs'
-                                            : 'w-2.5 h-2.5 rounded-full bg-slate-300 hover:bg-slate-400'
+                                            ? 'w-7 sm:w-9 h-2 rounded-full bg-brand-600 shadow-xs'
+                                            : 'w-2 h-2 rounded-full bg-slate-300 hover:bg-slate-400'
                                     }`}
                                     title={`Slide ${idx + 1}`}
                                 />
@@ -415,8 +401,8 @@ export default function HeroEventSlider({
                         </div>
 
                         {/* Number counter & Left/Right Arrows */}
-                        <div className="flex items-center gap-3">
-                            <span className="text-xs font-black text-slate-500 tracking-wider">
+                        <div className="flex items-center gap-2.5 sm:gap-3">
+                            <span className="hidden sm:inline text-xs font-black text-slate-500 tracking-wider">
                                 0{current + 1} <span className="text-slate-300">/</span> 0{total}
                             </span>
 
