@@ -136,7 +136,8 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const [commandQuery, setCommandQuery] = useState('');
     const [pendingOpen, setPendingOpen] = useState(false);
     const [themeOpen, setThemeOpen] = useState(false);
-    const [hoveredTip, setHoveredTip] = useState<{ label: string; badge?: number; top: number } | null>(null);
+    const [hoveredFlyout, setHoveredFlyout] = useState<{ item: NavItem; top: number } | null>(null);
+    const flyoutTimerRef = useRef<number | null>(null);
     const [savingTheme, setSavingTheme] = useState(false);
     const [clearingCache, setClearingCache] = useState(false);
     const [dismissedFlash, setDismissedFlash] = useState<string | null>(null);
@@ -217,15 +218,27 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     }, [flashKey]);
 
     useEffect(() => {
+        if (typeof document === 'undefined') return;
+        document.body.style.overflow = mobileOpen ? 'hidden' : '';
+        return () => {
+            document.body.style.overflow = '';
+        };
+    }, [mobileOpen]);
+
+    useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
                 e.preventDefault();
                 setCommandOpen((prev) => !prev);
+            } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'b') {
+                e.preventDefault();
+                toggleSidebarCollapse();
             } else if (e.key === 'Escape') {
                 setCommandOpen(false);
                 setMobileOpen(false);
                 setPendingOpen(false);
                 setThemeOpen(false);
+                setHoveredFlyout(null);
             }
         };
         const handleClickOutside = (e: MouseEvent) => {
@@ -440,10 +453,13 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         dashboard: true,
         automation: true,
         store: true,
-        hub: true,
         money: true,
         system: true,
         [activeGroupId]: true,
+    }));
+
+    const [openSubMenus, setOpenSubMenus] = useState<Record<string, boolean>>(() => ({
+        ...(activeNavItem?.href ? { [activeNavItem.href]: true } : {}),
     }));
 
     useEffect(() => {
@@ -452,10 +468,54 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             dashboard: true,
             [activeGroupId]: true,
         }));
-    }, [activeGroupId]);
+        if (activeNavItem?.href && activeNavItem.subTabs && activeNavItem.subTabs.length > 0) {
+            setOpenSubMenus((prev) => ({ ...prev, [activeNavItem.href]: true }));
+        }
+    }, [activeGroupId, activeNavItem?.href]);
+
+    const allExpandableHrefs = useMemo(
+        () => navGroups.flatMap((g) => g.items.filter((i) => i.subTabs && i.subTabs.length > 0).map((i) => i.href)),
+        [navGroups]
+    );
+
+    const isAllExpanded = useMemo(() => {
+        const groupsOpen = navGroups.every((g) => openGroups[g.id] !== false);
+        const subsOpen = allExpandableHrefs.every((h) => Boolean(openSubMenus[h]));
+        return groupsOpen && subsOpen;
+    }, [navGroups, openGroups, allExpandableHrefs, openSubMenus]);
+
+    const toggleExpandAll = () => {
+        const next = !isAllExpanded;
+        const nextGroups: Record<string, boolean> = {};
+        for (const g of navGroups) {
+            nextGroups[g.id] = next ? true : g.id === 'dashboard' || g.id === activeGroupId;
+        }
+        const nextSubs: Record<string, boolean> = {};
+        for (const h of allExpandableHrefs) {
+            nextSubs[h] = next;
+        }
+        setOpenGroups(nextGroups);
+        setOpenSubMenus(nextSubs);
+    };
 
     const toggleGroup = (id: string) => {
         setOpenGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+    };
+
+    const toggleSubMenu = (href: string) => {
+        setOpenSubMenus((prev) => ({ ...prev, [href]: !prev[href] }));
+    };
+
+    const scheduleCloseFlyout = () => {
+        if (flyoutTimerRef.current) window.clearTimeout(flyoutTimerRef.current);
+        flyoutTimerRef.current = window.setTimeout(() => setHoveredFlyout(null), 160);
+    };
+
+    const cancelCloseFlyout = () => {
+        if (flyoutTimerRef.current) {
+            window.clearTimeout(flyoutTimerRef.current);
+            flyoutTimerRef.current = null;
+        }
     };
 
     const pendingQueues = useMemo(
@@ -531,13 +591,13 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const handleLogout = () => router.post('/logout');
     const handleStopImpersonating = () => router.post('/stop-impersonating');
 
-    const SidebarContent = ({ isCompact = false }: { isCompact?: boolean }) => (
-        <div className="flex flex-col h-full bg-white border-r border-emerald-100/90 text-slate-700 select-none">
+    const renderSidebarContent = (isCompact = false) => (
+        <div className="flex flex-col h-full bg-white border-r border-emerald-100/90 text-slate-700 select-none overflow-hidden">
             {/* Brand Header */}
-            <div className={`px-3.5 pt-3.5 pb-3 border-b border-emerald-100/80 shrink-0 ${isCompact ? 'px-2.5' : ''}`}>
+            <div className={`px-3 pt-3.5 pb-3 border-b border-emerald-100/80 shrink-0 transition-all duration-300 ${isCompact ? 'px-2' : ''}`}>
                 <div className={`flex items-center ${isCompact ? 'justify-center' : 'justify-between'} gap-2`}>
-                    <Link href="/admin" className="flex items-center gap-2.5 min-w-0 group">
-                        <div className="w-8 h-8 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-md shadow-brand-600/20 shrink-0 group-hover:scale-105 transition-transform">
+                    <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 min-w-0 group">
+                        <div className="w-9 h-9 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-md shadow-brand-600/20 shrink-0 group-hover:scale-105 transition-transform">
                             <ShieldCheck className="w-4 h-4" />
                         </div>
                         {!isCompact && (
@@ -553,136 +613,212 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     <button
                         type="button"
                         onClick={() => setMobileOpen(false)}
-                        className="lg:hidden p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
-                        aria-label="Close sidebar"
+                        className="lg:hidden p-1.5 rounded-xl bg-slate-100 text-slate-600 hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                        aria-label="সাইডবার বন্ধ করুন"
                     >
-                        <X className="w-5 h-5" />
+                        <X className="w-4 h-4" />
                     </button>
                 </div>
 
                 {!isCompact && (
-                    <div className="mt-2.5 flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-brand-50/80 border border-emerald-100">
-                        <div className="flex items-center gap-1.5 text-[11px] font-bold">
-                            <span className={`w-2 h-2 rounded-full ${isMaintenance ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
-                            <span className={isMaintenance ? 'text-amber-800' : 'text-brand-700'}>
-                                {isMaintenance ? 'মেইনটেন্যান্স চালু' : 'সাইট লাইভ আছে'}
-                            </span>
-                        </div>
+                    <div className="mt-2.5 flex items-center justify-between gap-1.5">
                         <a
                             href="/"
                             target="_blank"
                             rel="noreferrer"
-                            className="text-[10px] font-extrabold text-brand-700 hover:underline flex items-center gap-1"
+                            className="flex-1 flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-brand-50/80 hover:bg-brand-50 border border-emerald-100 transition-colors"
                         >
-                            <span>ভিজিট</span>
-                            <ExternalLink className="w-3 h-3" />
+                            <span className="flex items-center gap-1.5 text-[11px] font-bold">
+                                <span className={`w-2 h-2 rounded-full ${isMaintenance ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
+                                <span className={isMaintenance ? 'text-amber-800' : 'text-brand-700'}>
+                                    {isMaintenance ? 'বন্ধ' : 'লাইভ'}
+                                </span>
+                            </span>
+                            <ExternalLink className="w-3 h-3 text-brand-700" />
                         </a>
+                        <button
+                            type="button"
+                            onClick={toggleExpandAll}
+                            className="px-2.5 py-1.5 rounded-xl bg-slate-50 hover:bg-emerald-50 border border-slate-200/80 hover:border-emerald-200 text-[10px] font-extrabold text-slate-600 hover:text-brand-700 transition-all shrink-0"
+                            title={isAllExpanded ? 'সব মেনু গুছিয়ে রাখুন' : 'এক ক্লিকে সব মেনু খুলুন'}
+                        >
+                            {isAllExpanded ? 'সব বন্ধ' : 'সব খুলুন'}
+                        </button>
                     </div>
                 )}
             </div>
 
-            {/* Clean 5-Group Accordion Navigation (always scrollable so collapsed icons never overflow footer) */}
+            {/* Smooth Animated Navigation */}
             <nav
-                onScroll={() => hoveredTip && setHoveredTip(null)}
+                onScroll={() => hoveredFlyout && setHoveredFlyout(null)}
                 className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2.5 py-2.5 space-y-2 scrollbar-none"
             >
                 {navGroups.map((group, groupIdx) => {
-                    const isOpen = isCompact || Boolean(openGroups[group.id]);
+                    const isOpen = isCompact || openGroups[group.id] !== false;
                     const groupPending = group.items.reduce((acc, it) => acc + (it.badge || 0), 0);
                     const gStyle = GROUP_ICON_STYLES[group.id] || GROUP_ICON_STYLES.dashboard;
                     return (
                         <div
                             key={group.id}
-                            className={`space-y-1 ${isCompact && groupIdx > 0 ? 'pt-2 border-t border-emerald-100/80' : ''}`}
+                            className={`${isCompact && groupIdx > 0 ? 'pt-2 border-t border-emerald-100/80' : ''}`}
                         >
                             {!isCompact && (
                                 <button
                                     type="button"
                                     onClick={() => toggleGroup(group.id)}
-                                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider text-slate-500 hover:text-brand-700 hover:bg-brand-50/70 transition-all"
+                                    className="w-full flex items-center justify-between px-2 py-1 rounded-xl text-[10px] font-black uppercase tracking-wider text-slate-400 hover:text-brand-700 hover:bg-brand-50/60 transition-all mb-1"
                                 >
-                                    <span className="flex items-center gap-2">
+                                    <span className="flex items-center gap-1.5">
                                         <span className={`w-1.5 h-1.5 rounded-full ${gStyle.dot}`} />
                                         <span>{group.heading}</span>
                                     </span>
-                                    <span className="flex items-center gap-1.5">
+                                    <span className="flex items-center gap-1">
                                         {!isOpen && groupPending > 0 && (
                                             <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">
                                                 {groupPending}
                                             </span>
                                         )}
-                                        <span className={`w-5 h-5 rounded-lg flex items-center justify-center bg-slate-100/80 text-slate-500 transition-transform duration-200 ${isOpen ? 'rotate-0 bg-emerald-50 text-brand-700' : '-rotate-90'}`}>
-                                            <ChevronDown className="w-3.5 h-3.5" />
-                                        </span>
+                                        <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isOpen ? 'rotate-0 text-brand-600' : '-rotate-90 text-slate-400'}`} />
                                     </span>
                                 </button>
                             )}
-                            {isOpen &&
-                                group.items.map((item) => {
-                                    const Icon = item.icon;
-                                    const active = isItemActive(item);
-                                    return (
-                                        <Link
-                                            key={item.href}
-                                            href={item.href}
-                                            onClick={() => {
-                                                setMobileOpen(false);
-                                                setHoveredTip(null);
-                                            }}
-                                            onMouseEnter={(e) => {
-                                                if (!isCompact) return;
-                                                const rect = e.currentTarget.getBoundingClientRect();
-                                                setHoveredTip({
-                                                    label: item.label,
-                                                    badge: item.badge,
-                                                    top: rect.top + rect.height / 2,
-                                                });
-                                            }}
-                                            onMouseLeave={() => isCompact && setHoveredTip(null)}
-                                            className={`group relative flex items-center ${isCompact ? 'justify-center w-10 h-9 mx-auto' : 'justify-between px-2 py-1.5'} rounded-2xl transition-all duration-200 ${
-                                                active
-                                                    ? 'emerald-gradient text-white shadow-md shadow-brand-600/20 font-extrabold'
-                                                    : 'text-slate-700 hover:text-brand-700 hover:bg-brand-50/80 font-semibold'
-                                            }`}
-                                        >
-                                            <div className="flex items-center gap-2.5 min-w-0">
-                                                <span
-                                                    className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 ${
-                                                        active
-                                                            ? 'bg-white/20 text-white shadow-inner'
-                                                            : gStyle.tile
-                                                    }`}
-                                                >
-                                                    <Icon className="w-4 h-4 shrink-0" />
-                                                </span>
-                                                {!isCompact && <span className="text-xs truncate">{item.label}</span>}
-                                            </div>
-                                            {!isCompact && item.badge && item.badge > 0 ? (
-                                                <span
-                                                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
-                                                        item.badgeColor === 'rose'
-                                                            ? 'bg-rose-500 text-white'
-                                                            : active
-                                                            ? 'bg-amber-300 text-slate-950'
-                                                            : 'bg-amber-100 text-amber-800'
-                                                    }`}
-                                                >
-                                                    {item.badge}
-                                                </span>
-                                            ) : null}
 
-                                            {isCompact && item.badge && item.badge > 0 ? (
-                                                <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
-                                            ) : null}
-                                        </Link>
-                                    );
-                                })}
+                            {/* Smooth CSS Grid-Rows Accordion */}
+                            <div
+                                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                                    isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                                }`}
+                            >
+                                <div className="overflow-hidden space-y-1">
+                                    {group.items.map((item) => {
+                                        const Icon = item.icon;
+                                        const active = isItemActive(item);
+                                        const hasSubs = Boolean(item.subTabs && item.subTabs.length > 1);
+                                        const subOpen = !isCompact && hasSubs && Boolean(openSubMenus[item.href]);
+
+                                        return (
+                                            <div key={item.href}>
+                                                <div
+                                                    onMouseEnter={(e) => {
+                                                        if (!isCompact) return;
+                                                        cancelCloseFlyout();
+                                                        const rect = e.currentTarget.getBoundingClientRect();
+                                                        setHoveredFlyout({ item, top: rect.top + rect.height / 2 });
+                                                    }}
+                                                    onMouseLeave={() => isCompact && scheduleCloseFlyout()}
+                                                    className={`group relative flex items-center ${
+                                                        isCompact ? 'justify-center w-11 h-10 mx-auto' : 'justify-between pl-2 pr-1.5 py-1.5'
+                                                    } rounded-2xl transition-all duration-200 ${
+                                                        active
+                                                            ? 'emerald-gradient text-white shadow-sm shadow-brand-600/20 font-extrabold'
+                                                            : 'text-slate-700 hover:text-brand-700 hover:bg-brand-50/80 font-semibold'
+                                                    }`}
+                                                >
+                                                    <Link
+                                                        href={item.href}
+                                                        onClick={() => {
+                                                            setMobileOpen(false);
+                                                            setHoveredFlyout(null);
+                                                        }}
+                                                        className={`flex items-center ${isCompact ? 'justify-center w-full h-full' : 'gap-2.5 flex-1 min-w-0'}`}
+                                                    >
+                                                        <span
+                                                            className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 transition-all duration-200 ${
+                                                                active ? 'bg-white/20 text-white' : gStyle.tile
+                                                            }`}
+                                                        >
+                                                            <Icon className="w-4 h-4 shrink-0" />
+                                                        </span>
+                                                        {!isCompact && <span className="text-xs truncate">{item.label}</span>}
+                                                    </Link>
+
+                                                    {!isCompact && (
+                                                        <div className="flex items-center gap-1 shrink-0">
+                                                            {item.badge && item.badge > 0 ? (
+                                                                <span
+                                                                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${
+                                                                        item.badgeColor === 'rose'
+                                                                            ? 'bg-rose-500 text-white'
+                                                                            : active
+                                                                              ? 'bg-amber-300 text-slate-950'
+                                                                              : 'bg-amber-100 text-amber-800'
+                                                                    }`}
+                                                                >
+                                                                    {item.badge}
+                                                                </span>
+                                                            ) : null}
+                                                            {hasSubs && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={(e) => {
+                                                                        e.preventDefault();
+                                                                        e.stopPropagation();
+                                                                        toggleSubMenu(item.href);
+                                                                    }}
+                                                                    className={`p-1 rounded-lg transition-colors ${
+                                                                        active
+                                                                            ? 'hover:bg-white/20 text-white/90'
+                                                                            : 'hover:bg-emerald-100/80 text-slate-400 hover:text-brand-700'
+                                                                    }`}
+                                                                    aria-label="সাব-মেনু খুলুন"
+                                                                >
+                                                                    <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${subOpen ? 'rotate-180' : 'rotate-0'}`} />
+                                                                </button>
+                                                            )}
+                                                        </div>
+                                                    )}
+
+                                                    {isCompact && item.badge && item.badge > 0 ? (
+                                                        <span className="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+                                                    ) : null}
+                                                </div>
+
+                                                {/* Smooth Inline Sub-Items Dropdown */}
+                                                {!isCompact && hasSubs && (
+                                                    <div
+                                                        className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                                                            subOpen ? 'grid-rows-[1fr] opacity-100 mt-1' : 'grid-rows-[0fr] opacity-0'
+                                                        }`}
+                                                    >
+                                                        <div className="overflow-hidden">
+                                                            <div className="ml-5 pl-3 border-l-2 border-emerald-100 space-y-0.5 py-0.5">
+                                                                {item.subTabs!.map((sub) => {
+                                                                    const subActive = matchesHref(sub.href, false);
+                                                                    return (
+                                                                        <Link
+                                                                            key={sub.href}
+                                                                            href={sub.href}
+                                                                            onClick={() => setMobileOpen(false)}
+                                                                            className={`flex items-center justify-between px-2.5 py-1.5 rounded-xl text-[11px] transition-all ${
+                                                                                subActive
+                                                                                    ? 'bg-emerald-50 text-brand-700 font-extrabold'
+                                                                                    : 'text-slate-500 hover:text-brand-700 hover:bg-slate-50 font-semibold'
+                                                                            }`}
+                                                                        >
+                                                                            <span className="truncate">{sub.label}</span>
+                                                                            {sub.badge && sub.badge > 0 ? (
+                                                                                <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">
+                                                                                    {sub.badge}
+                                                                                </span>
+                                                                            ) : null}
+                                                                        </Link>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
                         </div>
                     );
                 })}
             </nav>
 
-            {/* Sidebar Footer: Clickable Admin Profile Card + Actions */}
+            {/* Sidebar Footer: Compact Profile + Actions */}
             <div className="p-2.5 border-t border-emerald-100/80 space-y-1.5 bg-brand-50/40 shrink-0">
                 <Link
                     href="/admin/profile"
@@ -700,7 +836,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     {!isCompact && (
                         <div className="min-w-0 flex-1">
                             <div className="text-xs font-extrabold text-slate-900 truncate leading-tight">{auth?.user?.name || 'Admin'}</div>
-                            <div className="text-[10px] text-brand-700 font-semibold truncate">প্রোফাইল ও সিকিউরিটি →</div>
+                            <div className="text-[10px] text-brand-700 font-semibold truncate">প্রোফাইল →</div>
                         </div>
                     )}
                 </Link>
@@ -712,7 +848,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             className="flex items-center justify-center gap-1 px-2 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-brand-300 text-[11px] font-bold text-slate-700 transition-colors"
                         >
                             <ExternalLink className="w-3 h-3 text-brand-600" />
-                            <span>ইউজার প্যানেল</span>
+                            <span>ইউজার</span>
                         </Link>
                         <button
                             type="button"
@@ -728,50 +864,84 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         </div>
     );
 
-    const sidebarWidth = collapsed ? 'w-[80px]' : 'w-[260px]';
-    const contentPadding = collapsed ? 'lg:pl-[80px]' : 'lg:pl-[260px]';
+    const sidebarWidth = collapsed ? 'w-[74px]' : 'w-[252px]';
+    const contentPadding = collapsed ? 'lg:pl-[74px]' : 'lg:pl-[252px]';
 
     return (
         <div className="admin-themed min-h-screen bg-[#f4faf6] font-sans antialiased text-slate-900 flex w-full max-w-full overflow-x-clip">
-            {/* Desktop Fixed Sidebar with Floating Edge Close/Open Handle */}
-            <aside className={`hidden lg:block ${sidebarWidth} shrink-0 fixed inset-y-0 left-0 z-40 transition-all duration-300 ease-out`}>
-                <SidebarContent isCompact={collapsed} />
-                <button
-                    type="button"
-                    onClick={() => {
-                        setHoveredTip(null);
-                        toggleSidebarCollapse();
-                    }}
-                    title={collapsed ? 'সাইডবার ওপেন করুন' : 'সাইডবার ক্লোজ (সংক্ষিপ্ত) করুন'}
-                    className="absolute -right-3.5 top-4 z-50 w-7 h-7 rounded-full emerald-gradient text-white shadow-lg ring-4 ring-[#f4faf6] hover:scale-110 active:scale-95 flex items-center justify-center transition-all duration-200"
-                >
-                    <ChevronLeft className={`w-4 h-4 transition-transform duration-300 ${collapsed ? 'rotate-180' : 'rotate-0'}`} />
-                </button>
+            {/* Desktop Fixed Sidebar (Smooth 300ms width transition, no DOM remount!) */}
+            <aside className={`hidden lg:block ${sidebarWidth} shrink-0 fixed inset-y-0 left-0 z-40 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}>
+                {renderSidebarContent(collapsed)}
             </aside>
 
-            {/* Fixed Floating Tooltip for Collapsed Mini Sidebar (never clipped by scroll) */}
-            {collapsed && hoveredTip && (
+            {/* Interactive Hover Flyout Card when Desktop Sidebar is Collapsed */}
+            {collapsed && hoveredFlyout && (
                 <div
-                    style={{ top: hoveredTip.top }}
-                    className="hidden lg:block fixed left-[90px] -translate-y-1/2 z-[70] pointer-events-none px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold whitespace-nowrap shadow-xl"
+                    style={{ top: Math.max(24, Math.min(hoveredFlyout.top - 22, typeof window !== 'undefined' ? window.innerHeight - 220 : hoveredFlyout.top)) }}
+                    onMouseEnter={cancelCloseFlyout}
+                    onMouseLeave={scheduleCloseFlyout}
+                    className="hidden lg:block fixed left-[82px] z-[70] min-w-[200px] bg-white rounded-2xl border border-emerald-100 shadow-2xl p-2 animate-in fade-in zoom-in-95 duration-150"
                 >
-                    {hoveredTip.label}
-                    {hoveredTip.badge && hoveredTip.badge > 0 ? ` (${hoveredTip.badge})` : ''}
+                    <Link
+                        href={hoveredFlyout.item.href}
+                        onClick={() => setHoveredFlyout(null)}
+                        className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-black text-slate-900 hover:bg-brand-50 hover:text-brand-700"
+                    >
+                        <span>{hoveredFlyout.item.label}</span>
+                        {hoveredFlyout.item.badge && hoveredFlyout.item.badge > 0 ? (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">
+                                {hoveredFlyout.item.badge}
+                            </span>
+                        ) : null}
+                    </Link>
+                    {hoveredFlyout.item.subTabs && hoveredFlyout.item.subTabs.length > 1 && (
+                        <div className="mt-1 pt-1 border-t border-emerald-50 space-y-0.5">
+                            {hoveredFlyout.item.subTabs.map((sub) => (
+                                <Link
+                                    key={sub.href}
+                                    href={sub.href}
+                                    onClick={() => setHoveredFlyout(null)}
+                                    className={`flex items-center justify-between px-3 py-1.5 rounded-xl text-[11px] transition-colors ${
+                                        matchesHref(sub.href, false)
+                                            ? 'bg-emerald-50 text-brand-700 font-extrabold'
+                                            : 'text-slate-600 hover:bg-slate-50 hover:text-brand-700 font-semibold'
+                                    }`}
+                                >
+                                    <span>{sub.label}</span>
+                                    {sub.badge && sub.badge > 0 ? (
+                                        <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">
+                                            {sub.badge}
+                                        </span>
+                                    ) : null}
+                                </Link>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 
-            {/* Mobile Slide-Over Drawer */}
-            {mobileOpen && (
-                <div className="fixed inset-0 z-50 lg:hidden flex">
-                    <div className="fixed inset-0 bg-slate-950/55 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-                    <div className="relative w-[272px] max-w-[85vw] h-full z-10 shadow-2xl">
-                        <SidebarContent />
-                    </div>
+            {/* Smooth Animated Mobile / Tablet Slide-Over Drawer */}
+            <div
+                className={`fixed inset-0 z-50 lg:hidden flex transition-opacity duration-300 ${
+                    mobileOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+                }`}
+                aria-hidden={!mobileOpen}
+            >
+                <div
+                    className="fixed inset-0 bg-slate-950/45 backdrop-blur-xs transition-opacity duration-300"
+                    onClick={() => setMobileOpen(false)}
+                />
+                <div
+                    className={`relative w-[272px] max-w-[84vw] h-full z-10 shadow-2xl transform transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        mobileOpen ? 'translate-x-0' : '-translate-x-full'
+                    }`}
+                >
+                    {renderSidebarContent(false)}
                 </div>
-            )}
+            </div>
 
             {/* Main Content Area */}
-            <div className={`flex-1 flex flex-col min-w-0 ${contentPadding} transition-all duration-300 ease-out`}>
+            <div className={`flex-1 flex flex-col min-w-0 ${contentPadding} transition-[padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}>
                 {auth?.impersonating && (
                     <div className="bg-amber-500 text-slate-950 px-4 py-2 text-xs font-bold flex flex-wrap items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
