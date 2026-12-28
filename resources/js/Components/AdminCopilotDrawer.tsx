@@ -13,6 +13,9 @@ import {
     MicOff,
     History,
     RefreshCw,
+    Copy,
+    Check,
+    RotateCcw,
 } from 'lucide-react';
 import { renderAiMessage } from '@/lib/aiMessageRenderer';
 
@@ -40,6 +43,7 @@ interface PendingAction {
     description: string;
     risk: 'low' | 'medium' | 'high' | string;
     confirm_label: string;
+    reversible?: boolean;
 }
 
 interface CopilotMessage {
@@ -51,35 +55,58 @@ interface CopilotMessage {
     items?: CopilotItem[];
     links?: CopilotLink[];
     pendingAction?: PendingAction | null;
-    actionStatus?: 'pending_confirm' | 'confirmed' | 'cancelled' | 'failed';
+    actionStatus?: 'pending_confirm' | 'confirmed' | 'cancelled' | 'reverted' | 'failed';
     actionResultText?: string;
+    canUndo?: boolean;
 }
 
+const SESSION_KEY = 'atrbd_admin_copilot_session_v1';
 const QUICK_COMMANDS = [
     'আজকের আয়',
     'পেন্ডিং কাজ',
+    'পেন্ডিং ফ্রেম দেখাও',
     'এরর লগ',
     'মিসিং ডিমান্ড',
+    'মিডিয়া স্টোরেজ',
+    '৭ দিনের প্রোমো ড্রাফট',
     'সাইট হেলথ',
     'ক্যাশ ক্লিয়ার',
-    'মেইনটেন্যান্স বন্ধ',
 ];
+
+const DEFAULT_WELCOME: CopilotMessage = {
+    id: 'welcome',
+    sender: 'copilot',
+    text: 'স্বাগতম সুপার অ্যাডমিন! আমি আপনার **Super Admin Copilot (ধাপ ১ ও ২)**।\n\nরিপোর্ট দেখা, ফ্রেম অ্যাপ্রুভ/পিন/প্রাইস, ইউজার ক্রেডিট, হোমপেজ টেম্পলেট, প্রোমো ড্রাফট, ক্রন বা ক্যাশ — সবই এখান থেকে করা যাবে (`Alt+A` চেপে খুলুন/বন্ধ করুন)। পরিবর্তনমূলক সব কাজ আপনার **অনুমোদন** ছাড়া হবে না।',
+    timestamp: '',
+};
+
+function loadSessionMessages(): CopilotMessage[] {
+    if (typeof window === 'undefined') return [];
+    try {
+        const raw = window.sessionStorage.getItem(SESSION_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed.slice(-30);
+    } catch {
+        return [];
+    }
+}
 
 export default function AdminCopilotDrawer() {
     const [isOpen, setIsOpen] = useState(false);
     const [input, setInput] = useState('');
     const [loading, setLoading] = useState(false);
     const [busyLogId, setBusyLogId] = useState<number | null>(null);
+    const [copiedId, setCopiedId] = useState<string | null>(null);
     const [isListening, setIsListening] = useState(false);
     const [speechSupported, setSpeechSupported] = useState(false);
-    const [messages, setMessages] = useState<CopilotMessage[]>([
-        {
-            id: 'welcome',
-            sender: 'copilot',
-            text: 'স্বাগতম সুপার অ্যাডমিন! আমি আপনার **নিরাপদ Copilot (ধাপ ১)**।\n\nরিপোর্ট দেখতে সরাসরি জিজ্ঞেস করুন — আর ক্যাশ বা মেইনটেন্যান্স বদলানোর আগে আমি সবসময় আপনার **অনুমোদন** চাইব।',
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-    ]);
+    const [messages, setMessages] = useState<CopilotMessage[]>(() => {
+        const stored = loadSessionMessages();
+        return stored.length > 0
+            ? stored
+            : [{ ...DEFAULT_WELCOME, timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }];
+    });
 
     const endRef = useRef<HTMLDivElement | null>(null);
     const inputRef = useRef<HTMLInputElement | null>(null);
@@ -92,16 +119,34 @@ export default function AdminCopilotDrawer() {
         }
     }, []);
 
+    // Persist chat across admin page transitions
     useEffect(() => {
-        if (!isOpen) return;
-        const onKey = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') setIsOpen(false);
+        if (typeof window === 'undefined' || messages.length === 0) return;
+        try {
+            window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(messages.slice(-30)));
+        } catch {
+            // ignore quota errors
+        }
+    }, [messages]);
+
+    // Global Alt+A toggle shortcut inside Admin panel
+    useEffect(() => {
+        const onGlobalKey = (e: KeyboardEvent) => {
+            if (e.altKey && (e.key === 'a' || e.key === 'A')) {
+                e.preventDefault();
+                setIsOpen((prev) => !prev);
+            } else if (e.key === 'Escape' && isOpen) {
+                setIsOpen(false);
+            }
         };
-        window.addEventListener('keydown', onKey);
-        if (window.innerWidth >= 640) {
+        window.addEventListener('keydown', onGlobalKey);
+        return () => window.removeEventListener('keydown', onGlobalKey);
+    }, [isOpen]);
+
+    useEffect(() => {
+        if (isOpen && window.innerWidth >= 640) {
             setTimeout(() => inputRef.current?.focus(), 60);
         }
-        return () => window.removeEventListener('keydown', onKey);
     }, [isOpen]);
 
     useEffect(() => {
@@ -231,7 +276,17 @@ export default function AdminCopilotDrawer() {
         }
     };
 
-    const resolvePendingAction = async (msgId: string, logId: number, mode: 'confirm' | 'cancel') => {
+    const handleCopy = (id: string, text: string) => {
+        navigator.clipboard?.writeText(text).catch(() => {});
+        setCopiedId(id);
+        setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1500);
+    };
+
+    const resolvePendingAction = async (
+        msgId: string,
+        logId: number,
+        mode: 'confirm' | 'cancel' | 'undo'
+    ) => {
         if (busyLogId !== null) return;
         setBusyLogId(logId);
         try {
@@ -249,12 +304,20 @@ export default function AdminCopilotDrawer() {
                         ? {
                               ...m,
                               actionStatus:
-                                  data?.status || (mode === 'confirm' ? 'confirmed' : 'cancelled'),
+                                  data?.status ||
+                                  (mode === 'confirm'
+                                      ? 'confirmed'
+                                      : mode === 'undo'
+                                        ? 'reverted'
+                                        : 'cancelled'),
+                              canUndo: mode === 'confirm' ? Boolean(data?.can_undo) : false,
                               actionResultText:
                                   data?.reply ||
                                   (mode === 'confirm'
                                       ? 'কাজটি সম্পন্ন হয়েছে।'
-                                      : 'কাজটি বাতিল করা হয়েছে।'),
+                                      : mode === 'undo'
+                                        ? 'পূর্বাবস্থায় ফেরানো হয়েছে।'
+                                        : 'কাজটি বাতিল করা হয়েছে।'),
                               links: Array.isArray(data?.links) && data.links.length > 0 ? data.links : m.links,
                           }
                         : m
@@ -267,7 +330,7 @@ export default function AdminCopilotDrawer() {
                         ? {
                               ...m,
                               actionStatus: 'failed',
-                              actionResultText: 'নেটওয়ার্ক সমস্যায় অনুমোদন সম্পন্ন হয়নি।',
+                              actionResultText: 'নেটওয়ার্ক সমস্যায় অ্যাকশন সম্পন্ন হয়নি।',
                           }
                         : m
                 )
@@ -325,7 +388,12 @@ export default function AdminCopilotDrawer() {
                                 </Link>
                                 <button
                                     type="button"
-                                    onClick={() =>
+                                    onClick={() => {
+                                        try {
+                                            window.sessionStorage.removeItem(SESSION_KEY);
+                                        } catch {
+                                            // noop
+                                        }
                                         setMessages([
                                             {
                                                 id: 'w-' + Date.now(),
@@ -336,8 +404,8 @@ export default function AdminCopilotDrawer() {
                                                     minute: '2-digit',
                                                 }),
                                             },
-                                        ])
-                                    }
+                                        ]);
+                                    }}
                                     className="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-white/10"
                                     title="রিসেট"
                                 >
@@ -509,21 +577,43 @@ export default function AdminCopilotDrawer() {
                                                     </button>
                                                 </div>
                                             ) : (
-                                                <div
-                                                    className={`flex items-center gap-1.5 text-xs font-bold pt-1 ${
-                                                        msg.actionStatus === 'confirmed'
-                                                            ? 'text-emerald-700'
-                                                            : msg.actionStatus === 'cancelled'
-                                                              ? 'text-slate-600'
-                                                              : 'text-rose-700'
-                                                    }`}
-                                                >
-                                                    {msg.actionStatus === 'confirmed' ? (
-                                                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                                                    ) : (
-                                                        <XCircle className="w-4 h-4 shrink-0" />
+                                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                                    <div
+                                                        className={`flex items-center gap-1.5 text-xs font-bold ${
+                                                            msg.actionStatus === 'confirmed'
+                                                                ? 'text-emerald-700'
+                                                                : msg.actionStatus === 'reverted'
+                                                                  ? 'text-sky-700'
+                                                                  : msg.actionStatus === 'cancelled'
+                                                                    ? 'text-slate-600'
+                                                                    : 'text-rose-700'
+                                                        }`}
+                                                    >
+                                                        {msg.actionStatus === 'confirmed' ? (
+                                                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                                        ) : msg.actionStatus === 'reverted' ? (
+                                                            <RotateCcw className="w-4 h-4 shrink-0" />
+                                                        ) : (
+                                                            <XCircle className="w-4 h-4 shrink-0" />
+                                                        )}
+                                                        <span>{msg.actionResultText}</span>
+                                                    </div>
+                                                    {msg.actionStatus === 'confirmed' && msg.canUndo && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={busyLogId === msg.pendingAction.log_id}
+                                                            onClick={() =>
+                                                                resolvePendingAction(
+                                                                    msg.id,
+                                                                    msg.pendingAction!.log_id,
+                                                                    'undo'
+                                                                )
+                                                            }
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-sky-50 border border-sky-200 text-sky-800 text-[11px] font-extrabold shrink-0"
+                                                        >
+                                                            <RotateCcw className="w-3 h-3" /> Undo
+                                                        </button>
                                                     )}
-                                                    <span>{msg.actionResultText}</span>
                                                 </div>
                                             )}
                                         </div>
@@ -546,7 +636,23 @@ export default function AdminCopilotDrawer() {
                                         </div>
                                     )}
 
-                                    <span className="text-[11px] text-slate-400 px-1">{msg.timestamp}</span>
+                                    <div className="flex items-center gap-2 px-1">
+                                        <span className="text-[11px] text-slate-400">{msg.timestamp}</span>
+                                        {msg.sender === 'copilot' && msg.text && (
+                                            <button
+                                                type="button"
+                                                onClick={() => handleCopy(msg.id, msg.text)}
+                                                className="p-0.5 rounded text-slate-400 hover:text-brand-700"
+                                                title="কপি করুন"
+                                            >
+                                                {copiedId === msg.id ? (
+                                                    <Check className="w-3.5 h-3.5 text-brand-600" />
+                                                ) : (
+                                                    <Copy className="w-3.5 h-3.5" />
+                                                )}
+                                            </button>
+                                        )}
+                                    </div>
                                 </div>
                             ))}
 

@@ -13,6 +13,7 @@ class AdminCopilotLog extends Model
         'action_key',
         'action_type',
         'params',
+        'undo_payload',
         'status',
         'result_summary',
         'engine',
@@ -23,6 +24,7 @@ class AdminCopilotLog extends Model
     {
         return [
             'params' => 'array',
+            'undo_payload' => 'array',
             'executed_at' => 'datetime',
         ];
     }

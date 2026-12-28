@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\AdminCopilotLog;
 use App\Models\AiChatLog;
+use App\Models\Campaign;
+use App\Models\Category;
 use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
 use App\Models\User;
@@ -152,5 +154,94 @@ class AdminCopilotTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('action_key', 'help')
             ->assertJsonPath('status', 'executed');
+    }
+
+    public function test_step_two_campaign_user_settings_actions_and_undo(): void
+    {
+        $superAdmin = User::factory()->create(['role' => 'super_admin']);
+        $targetUser = User::factory()->create(['ai_bonus_credits' => 10, 'status' => 'active', 'is_verified' => false]);
+        $cat = Category::create(['name' => 'Festival', 'slug' => 'festival-cop-test']);
+        $campaign = Campaign::create([
+            'creator_id' => $targetUser->id,
+            'category_id' => $cat->id,
+            'title' => 'Eid Frame Test',
+            'slug' => 'eid-frame-cop-test',
+            'frame_url' => '/storage/frames/test.png',
+            'status' => 'pending',
+            'visibility' => 'public',
+            'is_premium' => false,
+            'price' => 0,
+        ]);
+
+        // 1. Campaign approve (Bengali numeral) + Undo
+        $approvePreview = $this->actingAs($superAdmin)
+            ->postJson('/admin/copilot/ask', ['message' => "ক্যাম্পেইন #{$campaign->id} অ্যাপ্রুভ করো"])
+            ->assertStatus(200)
+            ->assertJsonPath('action_key', 'campaign_action')
+            ->assertJsonPath('status', 'pending_confirm');
+        $approveLogId = (int) $approvePreview->json('pending_action.log_id');
+        $this->assertSame('pending', $campaign->fresh()->status);
+
+        $this->actingAs($superAdmin)
+            ->postJson("/admin/copilot/confirm/{$approveLogId}")
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'confirmed')
+            ->assertJsonPath('can_undo', true);
+        $this->assertSame('published', $campaign->fresh()->status);
+
+        $this->actingAs($superAdmin)
+            ->postJson("/admin/copilot/undo/{$approveLogId}")
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'reverted');
+        $this->assertSame('pending', $campaign->fresh()->status);
+
+        // Double undo returns 409
+        $this->actingAs($superAdmin)
+            ->postJson("/admin/copilot/undo/{$approveLogId}")
+            ->assertStatus(409);
+
+        // 2. User AI credits + Undo & self-suspend block
+        $creditPreview = $this->actingAs($superAdmin)
+            ->postJson('/admin/copilot/ask', ['message' => "ইউজার #{$targetUser->id} কে ৫০ ক্রেডিট দাও"])
+            ->assertStatus(200)
+            ->assertJsonPath('action_key', 'user_action')
+            ->assertJsonPath('status', 'pending_confirm');
+        $creditLogId = (int) $creditPreview->json('pending_action.log_id');
+        $this->actingAs($superAdmin)->postJson("/admin/copilot/confirm/{$creditLogId}")->assertStatus(200);
+        $this->assertSame(60, (int) $targetUser->fresh()->ai_bonus_credits);
+        $this->actingAs($superAdmin)->postJson("/admin/copilot/undo/{$creditLogId}")->assertStatus(200);
+        $this->assertSame(10, (int) $targetUser->fresh()->ai_bonus_credits);
+
+        $this->actingAs($superAdmin)
+            ->postJson('/admin/copilot/ask', ['message' => "ইউজার #{$superAdmin->id} সাসপেন্ড করো"])
+            ->assertStatus(200)
+            ->assertJsonPath('status', 'failed');
+
+        // 3. Homepage template & Hero mode + Undo
+        PlatformSetting::set('home_layout_template', 'minimal_mobile', 'string');
+        $tplPreview = $this->actingAs($superAdmin)
+            ->postJson('/admin/copilot/ask', ['message' => 'হোমপেজ টেম্পলেট feature_hub করো'])
+            ->assertStatus(200)
+            ->assertJsonPath('action_key', 'set_home_template');
+        $tplLogId = (int) $tplPreview->json('pending_action.log_id');
+        $this->actingAs($superAdmin)->postJson("/admin/copilot/confirm/{$tplLogId}")->assertStatus(200);
+        $this->assertSame('feature_hub', PlatformSetting::get('home_layout_template'));
+        $this->actingAs($superAdmin)->postJson("/admin/copilot/undo/{$tplLogId}")->assertStatus(200);
+        $this->assertSame('minimal_mobile', PlatformSetting::get('home_layout_template'));
+
+        PlatformSetting::set('hero_slider_mode', 'hybrid', 'string');
+        $heroPreview = $this->actingAs($superAdmin)
+            ->postJson('/admin/copilot/ask', ['message' => 'হিরো মোড auto দাও'])
+            ->assertStatus(200)
+            ->assertJsonPath('action_key', 'set_hero_mode');
+        $this->actingAs($superAdmin)->postJson('/admin/copilot/confirm/'.$heroPreview->json('pending_action.log_id'))->assertStatus(200);
+        $this->assertSame('auto', PlatformSetting::get('hero_slider_mode'));
+
+        // 4. Read helpers: find_campaigns, find_users, audit_campaign, media_storage, generate_seo
+        $this->actingAs($superAdmin)->postJson('/admin/copilot/ask', ['message' => 'পেন্ডিং ফ্রেম দেখাও'])->assertStatus(200)->assertJsonPath('action_key', 'find_campaigns');
+        $this->actingAs($superAdmin)->postJson('/admin/copilot/ask', ['message' => "ইউজার খোঁজ {$targetUser->email}"])->assertStatus(200)->assertJsonPath('action_key', 'find_users');
+        $this->actingAs($superAdmin)->postJson('/admin/copilot/ask', ['message' => "ফ্রেম #{$campaign->id} অডিট করো"])->assertStatus(200)->assertJsonPath('action_key', 'audit_campaign');
+        $this->actingAs($superAdmin)->postJson('/admin/copilot/ask', ['message' => 'মিডিয়া স্টোরেজ দেখাও'])->assertStatus(200)->assertJsonPath('action_key', 'media_storage');
+        $this->actingAs($superAdmin)->postJson('/admin/copilot/ask', ['message' => 'SEO জেনারেট ঈদ ফ্রেম'])->assertStatus(200)->assertJsonPath('action_key', 'generate_seo');
     }
 }

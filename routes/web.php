@@ -413,6 +413,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/copilot/ask', [AdminCopilotController::class, 'ask'])->name('admin.copilot.ask')->middleware('throttle:40,1');
     Route::post('/copilot/confirm/{id}', [AdminCopilotController::class, 'confirm'])->whereNumber('id')->name('admin.copilot.confirm')->middleware('throttle:30,1');
     Route::post('/copilot/cancel/{id}', [AdminCopilotController::class, 'cancel'])->whereNumber('id')->name('admin.copilot.cancel')->middleware('throttle:30,1');
+    Route::post('/copilot/undo/{id}', [AdminCopilotController::class, 'undo'])->whereNumber('id')->name('admin.copilot.undo')->middleware('throttle:30,1');
     Route::get('/copilot/history', [AdminCopilotController::class, 'history'])->name('admin.copilot.history');
 
     // Super Admin Growth, Coupons, Referrals, Watermark & 1-Click DB Backup

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
-import { ShieldCheck, Sparkles, CheckCircle2, Clock, XCircle, AlertTriangle, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Sparkles, CheckCircle2, Clock, XCircle, AlertTriangle, ArrowRight, RotateCcw } from 'lucide-react';
 
 interface AuditLog {
     id: number;
@@ -35,6 +35,12 @@ export default function AdminCopilotPage({ logs = [] }: Props) {
                         <Clock className="w-3 h-3" /> অনুমোদন বাকি
                     </span>
                 );
+            case 'reverted':
+                return (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-bold">
+                        <RotateCcw className="w-3 h-3" /> Undo হয়েছে
+                    </span>
+                );
             case 'cancelled':
                 return (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-bold">
@@ -61,7 +67,7 @@ export default function AdminCopilotPage({ logs = [] }: Props) {
                 <div className="rounded-[24px] bg-slate-900 text-white p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
                     <div className="space-y-1.5">
                         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-bold">
-                            <ShieldCheck className="w-3.5 h-3.5" /> ধাপ ১ — শুধুমাত্র Super Admin
+                            <ShieldCheck className="w-3.5 h-3.5" /> ধাপ ১ ও ২ — শুধুমাত্র Super Admin (`Alt+A`)
                         </div>
                         <h2 className="text-xl font-black flex items-center gap-2">
                             <Sparkles className="w-5 h-5 text-amber-300 fill-amber-300" />

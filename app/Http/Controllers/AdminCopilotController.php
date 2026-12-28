@@ -69,7 +69,24 @@ class AdminCopilotController extends Controller implements HasMiddleware
             'ok' => $res['ok'],
             'status' => $res['status'],
             'reply' => $res['reply'],
+            'can_undo' => $res['can_undo'],
             'links' => $res['links'],
+        ], $res['http_status']);
+    }
+
+    /**
+     * Revert a previously confirmed reversible write action.
+     */
+    public function undo(int $id, AdminCopilotService $copilot): JsonResponse
+    {
+        $log = AdminCopilotLog::findOrFail($id);
+        $admin = Auth::user();
+        $res = $copilot->undoAction($admin, $log);
+
+        return response()->json([
+            'ok' => $res['ok'],
+            'status' => $res['status'],
+            'reply' => $res['reply'],
         ], $res['http_status']);
     }
 
