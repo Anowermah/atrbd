@@ -422,6 +422,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
     Route::post('/profile/logout-others', [AdminController::class, 'logoutOtherSessions'])->name('admin.profile.logout-others');
 
     Route::get('/users', [AdminController::class, 'users'])->name('admin.users');
+    Route::post('/users/bulk', [AdminController::class, 'bulkActionUsers'])->name('admin.users.bulk');
     Route::get('/users/{id}', [AdminController::class, 'showUser'])->name('admin.users.show');
     Route::put('/users/{id}', [AdminController::class, 'updateUserProfile'])->name('admin.users.update');
     Route::post('/users/{id}/wallet-adjust', [AdminController::class, 'adjustUserWallet'])->name('admin.users.wallet-adjust');

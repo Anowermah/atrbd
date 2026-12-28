@@ -393,13 +393,17 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function users(Request $request)
     {
+        if (! Schema::hasColumn('users', 'profile_completed_at') || ! Schema::hasColumn('users', 'xp_points')) {
+            DatabaseAutoHealService::ensure();
+        }
+
         $withCount = ['campaigns'];
         if (Schema::hasTable('generated_photos')) {
             $withCount[] = 'generatedPhotos';
         }
         $query = User::withCount($withCount)->latest();
 
-        if ($search = $request->input('search')) {
+        if ($search = trim((string) $request->input('search', ''))) {
             $hasPhone = Schema::hasColumn('users', 'phone');
             $query->where(function ($q) use ($search, $hasPhone) {
                 $q->where('name', 'like', "%{$search}%")
@@ -419,6 +423,10 @@ class AdminController extends Controller implements HasMiddleware
             $query->where('status', $status);
         }
 
+        if ($request->input('verified') === '1' && Schema::hasColumn('users', 'is_verified')) {
+            $query->where('is_verified', true);
+        }
+
         if ($request->input('profile') === 'complete' && Schema::hasColumn('users', 'profile_completed_at')) {
             $query->whereNotNull('profile_completed_at');
         } elseif ($request->input('profile') === 'incomplete' && Schema::hasColumn('users', 'profile_completed_at')) {
@@ -432,7 +440,11 @@ class AdminController extends Controller implements HasMiddleware
         $users = $query->paginate(15)->withQueryString();
         $completionService = app(ProfileCompletionService::class);
         $users->getCollection()->transform(function (User $u) use ($completionService): User {
-            $u->setAttribute('profile_percent', $completionService->evaluate($u)['percent']);
+            try {
+                $u->setAttribute('profile_percent', (int) ($completionService->evaluate($u)['percent'] ?? 0));
+            } catch (\Throwable) {
+                $u->setAttribute('profile_percent', 0);
+            }
 
             return $u;
         });
@@ -448,7 +460,7 @@ class AdminController extends Controller implements HasMiddleware
         return Inertia::render('Admin/Users', [
             'users' => $users,
             'summary' => $summary,
-            'filters' => $request->only(['search', 'role', 'status', 'profile', 'sort']),
+            'filters' => $request->only(['search', 'role', 'status', 'verified', 'profile', 'sort']),
         ]);
     }
 
@@ -459,7 +471,15 @@ class AdminController extends Controller implements HasMiddleware
         $targetUser = User::findOrFail($id);
 
         if ($targetUser->id === $currentUser->id && ! $currentUser->isSuperAdmin()) {
-            return back()->with('error', 'You cannot modify your own role.');
+            return back()->with('error', 'নিজের রোল পরিবর্তন করা যাবে না।');
+        }
+
+        // Prevent demoting the last remaining Super Admin (prevents total admin lockout)
+        if ($targetUser->role === 'super_admin' && $request->role !== 'super_admin') {
+            $superAdminCount = User::where('role', 'super_admin')->count();
+            if ($superAdminCount <= 1) {
+                return back()->with('error', 'কমপক্ষে ১ জন সুপার অ্যাডমিন থাকা বাধ্যতামূলক—শেষ সুপার অ্যাডমিনের রোল নামানো যাবে না।');
+            }
         }
 
         // Only super_admin can modify existing admins/super_admins or promote anyone to admin/super_admin
@@ -572,6 +592,49 @@ class AdminController extends Controller implements HasMiddleware
         $targetUser->delete();
 
         return back()->with('success', 'User deleted successfully.');
+    }
+
+    /**
+     * Bulk activate, suspend, or verify selected non-self users.
+     */
+    public function bulkActionUsers(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:100'],
+            'ids.*' => ['integer'],
+            'action' => ['required', 'in:activate,suspend,verify,unverify'],
+        ]);
+
+        $currentUser = Auth::user();
+        $ids = array_values(array_diff(
+            array_unique(array_map('intval', $validated['ids'])),
+            [(int) $currentUser->id]
+        ));
+
+        if (empty($ids)) {
+            return back()->with('error', 'নিজের অ্যাকাউন্টে বাল্ক অ্যাকশন চালানো যাবে না।');
+        }
+
+        $query = User::whereIn('id', $ids);
+        if (! $currentUser->isSuperAdmin()) {
+            $query->whereNotIn('role', ['admin', 'super_admin']);
+        } else {
+            // Never suspend super_admins in bulk
+            if ($validated['action'] === 'suspend') {
+                $query->where('role', '!=', 'super_admin');
+            }
+        }
+
+        $action = (string) $validated['action'];
+        $count = match ($action) {
+            'activate' => $query->update(['status' => 'active']),
+            'suspend' => $query->update(['status' => 'suspended']),
+            'verify' => $query->update(['is_verified' => true]),
+            'unverify' => $query->update(['is_verified' => false]),
+            default => 0,
+        };
+
+        return back()->with('success', "{$count} জন ইউজারের উপর বাল্ক অ্যাকশন সম্পন্ন হয়েছে।");
     }
 
     /**
