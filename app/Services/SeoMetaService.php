@@ -354,8 +354,8 @@ class SeoMetaService
             'news-card/auto-news',
             'news-card/buy-pack',
             'daily-card/auto-post',
-            'phone/',
-            'auth/',
+            'phone',
+            'auth',
         ];
 
         foreach ($privatePrefixes as $prefix) {
@@ -540,10 +540,46 @@ class SeoMetaService
                     ],
                 ];
 
+            case 'Tools/AiVoiceStudio':
+                return [
+                    'title' => "বাংলা AI ভয়েস স্টুডিও — ফ্রি টেক্সট থেকে MP3 অডিও | {$siteName}",
+                    'description' => 'যেকোনো বাংলা বা ইংরেজি লেখা থেকে ১ ক্লিকে প্রাকৃতিক AI ভয়েস ও ডাউনলোডযোগ্য MP3 নারেশন তৈরি করুন। নিউজ রিল, ইউটিউব ও ফেসবুক ভিডিওর জন্য সেরা।',
+                    'keywords' => "bangla ai voice generator, text to speech bangla mp3, বাংলা ভয়েস জেনারেটর, {$defaultKeywords}",
+                    'canonical' => route('ai.voice'),
+                    'graph' => [
+                        $this->softwareAppSchema('বাংলা AI ভয়েস স্টুডিও', 'বাংলা লেখা থেকে MP3 অডিও নারেশন তৈরির AI টুল।', route('ai.voice')),
+                        $this->breadcrumbSchema([$homeCrumb, ['name' => 'বাংলা AI ভয়েস স্টুডিও', 'url' => route('ai.voice')]]),
+                    ],
+                ];
+
+            case 'Tools/SiteChecker':
+                return [
+                    'title' => "ফ্রি নিউজ সাইট চেকার — SEO, স্পিড ও RSS অডিট রিপোর্ট | {$siteName}",
+                    'description' => 'আপনার নিউজ পোর্টাল বা ওয়েবসাইটের SEO, লোড স্পিড, Open Graph, মোবাইল রেডি ও RSS ফিড বিনামূল্যে স্ক্যান করে তাৎক্ষণিক অডিট রিপোর্ট পান।',
+                    'keywords' => "free seo checker bangladesh, news portal audit, ওয়েবসাইট চেকার, {$defaultKeywords}",
+                    'canonical' => route('site-checker.index'),
+                    'graph' => [
+                        $this->softwareAppSchema('ATRBD নিউজ সাইট চেকার', 'ফ্রি SEO, স্পিড ও RSS অডিট স্ক্যানার।', route('site-checker.index')),
+                        $this->breadcrumbSchema([$homeCrumb, ['name' => 'নিউজ সাইট চেকার', 'url' => route('site-checker.index')]]),
+                    ],
+                ];
+
+            case 'Tools/BotStudio':
+                return [
+                    'title' => "Telegram ও WhatsApp ফটোকার্ড বট স্টুডিও | {$siteName}",
+                    'description' => 'টেলিগ্রাম বা হোয়াটসঅ্যাপে শুধু সংবাদের লিংক বা ছবি পাঠিয়ে স্বয়ংক্রিয়ভাবে ব্র্যান্ডেড নিউজ ফটো কার্ড তৈরি করুন।',
+                    'keywords' => "telegram photocard bot, whatsapp news card bot, ফটোকার্ড বট, {$defaultKeywords}",
+                    'canonical' => route('bots.studio'),
+                    'graph' => [
+                        $this->softwareAppSchema('ATRBD ফটোকার্ড বট স্টুডিও', 'Telegram ও WhatsApp ভিত্তিক স্বয়ংক্রিয় নিউজ ফটোকার্ড বট।', route('bots.studio')),
+                        $this->breadcrumbSchema([$homeCrumb, ['name' => 'ফটোকার্ড বট স্টুডিও', 'url' => route('bots.studio')]]),
+                    ],
+                ];
+
             case 'Tools/Directory':
                 return [
-                    'title' => "১২+ ফ্রি বাংলাদেশি ইউটিলিটি টুলস — নামাজ, ক্যালেন্ডার, যাকাত, জমি | {$siteName}",
-                    'description' => 'বয়স, টাকা কথায়, জমি মাপা, GPA/CGPA, যাকাত ক্যালকুলেটর, ৬৪ জেলার নামাজ-রমজান সময়সূচি, বাংলা ক্যালেন্ডার, ছুটি ও পরীক্ষার রুটিন এক জায়গায়।',
+                    'title' => "১৪+ ফ্রি বাংলাদেশি ইউটিলিটি টুলস — নামাজ, ক্যালেন্ডার, যাকাত, জমি | {$siteName}",
+                    'description' => 'বয়স, টাকা কথায়, জমি মাপা, GPA/CGPA, যাকাত ক্যালকুলেটর, ৬৪ জেলার নামাজ-রমজান সময়সূচি, বাংলা ক্যালেন্ডার, ছুটি, সাইট চেকার ও AI ভয়েস এক জায়গায়।',
                     'keywords' => "bangladesh utility tools, নামাজের সময়সূচি, জমি মাপার ক্যালকুলেটর, যাকাত ক্যালকুলেটর, {$defaultKeywords}",
                     'canonical' => route('tools.index'),
                     'graph' => [$this->breadcrumbSchema([$homeCrumb, ['name' => 'ইউটিলিটি টুলস', 'url' => route('tools.index')]])],

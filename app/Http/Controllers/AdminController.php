@@ -915,7 +915,11 @@ class AdminController extends Controller implements HasMiddleware
                 $val = max(1, min(10, (int) $val));
             }
 
-            if (in_array($key, ['google_client_secret', 'facebook_app_secret', 'gemini_api_key', 'openai_api_key', 'groq_api_key', 'openrouter_api_key', 'deepseek_api_key', 'claude_api_key', 'ai_custom_api_key', 'ai_tts_api_key', 'bulksms_api_key'], true) && trim((string) $val) === '') {
+            $blankProtectedSecrets = array_diff(PlatformSetting::SENSITIVE_KEYS, [
+                'custom_header_scripts',
+                'custom_footer_scripts',
+            ]);
+            if (in_array($key, $blankProtectedSecrets, true) && trim((string) $val) === '') {
                 continue;
             }
 

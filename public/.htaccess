@@ -59,9 +59,18 @@ DirectoryIndex index.php
         Header set Expires 0
     </FilesMatch>
 
-    # Long-term cache for hashed Vite build assets and fonts
+    # Mark content-hashed Vite assets for immutable 1-year caching
+    <IfModule mod_setenvif.c>
+        SetEnvIf Request_URI "^/build/assets/" VITE_HASHED=1
+    </IfModule>
+
+    # Long-term immutable cache for hashed Vite build assets, WASM & fonts
     <FilesMatch "\.(js|css|mjs|wasm|woff2?)$">
         Header set Cache-Control "public, max-age=2592000"
+        Header set Cache-Control "public, max-age=31536000, immutable" env=VITE_HASHED
+    </FilesMatch>
+    <FilesMatch "\.woff2$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
     </FilesMatch>
 
     # Shorter revalidated cache for images & icons so branding updates appear quickly

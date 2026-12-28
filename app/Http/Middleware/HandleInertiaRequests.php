@@ -194,7 +194,11 @@ class HandleInertiaRequests extends Middleware
                     ? $loader()
                     : Cache::remember("inertia:ads:{$audienceKey}", 60, $loader);
             },
-            'active_campaigns_pool' => function () {
+            'active_campaigns_pool' => function () use ($request) {
+                if ($request->is('admin', 'admin/*')) {
+                    return [];
+                }
+
                 try {
                     return Cache::remember(
                         'active_campaigns_pool_v2',
