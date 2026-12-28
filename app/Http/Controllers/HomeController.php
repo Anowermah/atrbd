@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\Campaign;
 use App\Models\CampaignSupporter;
 use App\Models\Category;
+use App\Models\DesignResource;
 use App\Models\HeroSlide;
+use App\Models\NewsCardTemplate;
 use App\Models\PlatformSetting;
+use App\Models\Poll;
 use App\Models\TutorialVideo;
 use App\Services\PlatformStarterDataService;
 use Carbon\CarbonInterface;
@@ -214,6 +217,49 @@ class HomeController extends Controller
             $tutorialVideos = [];
         }
 
+        // Active Public Polls preview (defensive & cached inside home:payload:v1)
+        $activePolls = [];
+        $pollsCount = 0;
+        try {
+            if ((bool) PlatformSetting::get('polls_enabled', true) && Schema::hasTable('polls')) {
+                $pollQuery = Poll::where('is_active', true)
+                    ->where(function ($q) {
+                        $q->whereNull('closes_at')->orWhere('closes_at', '>', now());
+                    });
+                $pollsCount = (clone $pollQuery)->count();
+                $activePolls = $pollQuery
+                    ->orderByDesc('total_votes')
+                    ->orderByDesc('id')
+                    ->take(4)
+                    ->get(['id', 'question', 'question_bn', 'slug', 'category', 'options', 'total_votes', 'closes_at'])
+                    ->toArray();
+            }
+        } catch (\Throwable $e) {
+            $activePolls = [];
+            $pollsCount = 0;
+        }
+
+        // Lightweight Ecosystem Stats for Homepage Bento Showcase
+        $newsTemplatesCount = 0;
+        $resourcesCount = 0;
+        $creatorsCount = 0;
+        try {
+            if (Schema::hasTable('news_card_templates')) {
+                $newsTemplatesCount = NewsCardTemplate::where('is_active', true)->count();
+            }
+            if (Schema::hasTable('design_resources')) {
+                $resourcesCount = DesignResource::where('status', 'published')->count();
+            }
+            if (Schema::hasTable('campaigns')) {
+                $creatorsCount = Campaign::where('status', 'published')->distinct('creator_id')->count('creator_id');
+            }
+        } catch (\Throwable $e) {
+            // Keep zero defaults on partial schemas
+        }
+
+        $homeLayoutTemplate = PlatformSetting::resolvedHomeLayoutTemplate();
+        $homeSections = PlatformSetting::resolvedHomeSections();
+
         $attachThumbs = function ($items) {
             return collect($items)->map(function ($c) {
                 $arr = is_array($c) ? $c : $c->toArray();
@@ -232,8 +278,11 @@ class HomeController extends Controller
             'editorsChoiceCampaigns' => $attachThumbs($editorsChoiceCampaigns),
             'tutorialVideos' => is_array($tutorialVideos) ? $tutorialVideos : $tutorialVideos->toArray(),
             'tutorialSectionTitle' => $tutorialSectionTitle,
+            'activePolls' => $activePolls,
             'heroSlides' => $heroSlides->toArray(),
             'communitySupporters' => $communitySupporters,
+            'homeLayoutTemplate' => $homeLayoutTemplate,
+            'homeSections' => $homeSections,
             'homeConfig' => [
                 'primary_section' => $primarySection,
                 'latest_limit' => $latestLimit,
@@ -242,6 +291,13 @@ class HomeController extends Controller
                 'show_featured' => (bool) PlatformSetting::get('home_show_featured', true),
                 'show_editors_choice' => (bool) PlatformSetting::get('home_show_editors_choice', true),
                 'show_community_wall' => (bool) PlatformSetting::get('home_show_community_wall', true),
+            ],
+            'ecosystemStats' => [
+                'newsTemplates' => $newsTemplatesCount,
+                'resourcesCount' => $resourcesCount,
+                'creatorsCount' => $creatorsCount,
+                'pollsCount' => $pollsCount,
+                'toolsCount' => 13,
             ],
             'stats' => [
                 'totalSupporters' => $totalSupporters,

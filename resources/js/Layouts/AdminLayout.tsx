@@ -368,6 +368,9 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     ? [
                         { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
                         { href: '/admin/social-automation', label: 'সোশ্যাল অটোমেশন ও ক্রন', icon: Share2 },
+                        ...(isSuperAdmin
+                            ? [{ href: '/admin/settings?tab=homepage', label: 'হোমপেজ বিল্ডার', icon: Layout }]
+                            : []),
                         { href: '/admin/settings?tab=social', label: 'Google ও Facebook লগইন', icon: KeyRound },
                         { href: '/admin/growth', label: 'গ্রোথ, কুপন ও ব্যাকআপ', icon: Tag },
                         { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },
@@ -389,7 +392,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         if (item.exact) {
             return url === cleanHref || url === `${cleanHref}/`;
         }
-        if (cleanHref === '/admin/settings' && url.includes('tab=social')) {
+        if (cleanHref === '/admin/settings' && (url.includes('tab=social') || url.includes('tab=homepage'))) {
             return false;
         }
         return url === cleanHref || url.startsWith(`${cleanHref}/`) || url.startsWith(`${cleanHref}?`);
@@ -457,6 +460,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'ক্যাম্পেইন টাইপ', keywords: 'types layout builder', href: '/admin/campaign-types', icon: Wand2 },
             { label: 'বিজ্ঞাপন ম্যানেজার (Ads)', keywords: 'ads banners popup monetization', href: '/admin/advertisements', icon: Megaphone },
             { label: 'হিরো স্লাইডার সেটিংস', keywords: 'hero slider banner event', href: '/admin/settings?tab=hero', icon: Layout },
+            { label: 'হোমপেজ বিল্ডার ও ৩টি টেম্পলেট', keywords: 'homepage builder layout template order section হোমপেজ টেম্পলেট', href: '/admin/settings?tab=homepage', icon: Layers },
             { label: 'রিপোর্ট ও মডারেশন', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert },
             { label: 'ভিজিটর অ্যানালিটিক্স', keywords: 'analytics traffic visitors stats', href: '/admin/analytics', icon: BarChart3 },
             { label: 'ATRBD AI কন্ট্রোল সেন্টার ও Gemini', keywords: 'ai gemini chatbot studio assistant caption headline এআই জেমিনি চ্যাটবট', href: '/admin/ai', icon: Sparkles },

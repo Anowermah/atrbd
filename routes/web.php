@@ -465,6 +465,8 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
 
     Route::get('/settings', [AdminController::class, 'settings'])->name('admin.settings');
     Route::post('/settings', [AdminController::class, 'updateSettings'])->name('admin.settings.update');
+    Route::post('/homepage-layout', [AdminController::class, 'saveHomepageLayout'])->name('admin.homepage-layout.save');
+    Route::post('/homepage-layout/reset', [AdminController::class, 'resetHomepageLayout'])->name('admin.homepage-layout.reset');
     Route::post('/seo/rebuild-sitemap', [AdminController::class, 'rebuildSitemap'])->name('admin.seo.rebuild-sitemap');
     Route::post('/seo/upload-og', [AdminController::class, 'uploadOgBanner'])->name('admin.seo.upload-og');
     Route::post('/seo/ai-generate', [AdminController::class, 'generateSeoMeta'])->name('admin.seo.ai-generate');

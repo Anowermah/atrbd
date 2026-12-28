@@ -98,6 +98,8 @@ class PlatformSetting extends Model
             'home_community_limit' => 12,
             'require_showcase_approval' => false,
             'home_deduplicate_sections' => true,
+            'home_layout_template' => 'minimal_mobile',
+            'home_sections_config' => self::defaultHomeSections(),
 
             // Feature Flags & Super Admin Mandatory Login Controls
             'allow_guest_downloads' => true,
@@ -349,6 +351,7 @@ class PlatformSetting extends Model
         static::$memoryCache = null;
         try {
             Cache::forget(self::CACHE_KEY);
+            Cache::forget('home:payload:v1');
             AiUsageService::clearRagCache();
         } catch (\Throwable $e) {
             // Ignore cache driver errors
@@ -473,5 +476,248 @@ class PlatformSetting extends Model
         }
 
         return $settings;
+    }
+
+    /**
+     * Allowed homepage layout template presets selectable by Super Admin.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function homeLayoutTemplates(): array
+    {
+        return [
+            'minimal_mobile' => [
+                'id' => 'minimal_mobile',
+                'name_bn' => 'মিনিমাল মোবাইল (ডিফল্ট)',
+                'name_en' => 'Minimal Mobile (Default)',
+                'desc_bn' => 'মোবাইলে কম স্ক্রল, দ্রুত লোড, ট্যাবযুক্ত ফ্রেম ও কমিউনিটি হাব এবং স্লিম ইকোসিস্টেম কার্ড।',
+                'desc_en' => 'Low-scroll mobile-first layout with tabbed showroom, slim launcher, and swipeable ecosystem cards.',
+                'badge_bn' => 'প্রস্তাবিত',
+                'section_order' => [
+                    'hero_search',
+                    'quick_launcher',
+                    'frames_showroom',
+                    'feature_ecosystem',
+                    'utility_tools',
+                    'categories_strip',
+                    'how_it_works',
+                    'community_hub',
+                    'creator_cta',
+                ],
+                'mobile_compact_default' => true,
+            ],
+            'feature_hub' => [
+                'id' => 'feature_hub',
+                'name_bn' => 'ফিচার হাব / পোর্টাল',
+                'name_en' => 'Feature Hub / Portal',
+                'desc_bn' => 'হোমপেজে ঢুকেই নিউজ কার্ড, ডেইলি কার্ড, AI স্টুডিও ও ১৩+ টুলস সবার আগে গ্রিড আকারে দেখায়।',
+                'desc_en' => 'Portal-style layout promoting all platform tools, News Card, AI Studio, and Daily Cards upfront.',
+                'badge_bn' => 'অল-ইন-ওয়ান',
+                'section_order' => [
+                    'hero_search',
+                    'quick_launcher',
+                    'feature_ecosystem',
+                    'utility_tools',
+                    'frames_showroom',
+                    'categories_strip',
+                    'community_hub',
+                    'how_it_works',
+                    'creator_cta',
+                ],
+                'mobile_compact_default' => false,
+            ],
+            'classic_showcase' => [
+                'id' => 'classic_showcase',
+                'name_bn' => 'ক্লাসিক শোরুম',
+                'name_en' => 'Classic Showcase',
+                'desc_bn' => 'বড় হিরো কোলাজ, ক্যাটাগরি কার্ড এবং আলাদা আলাদা সারিতে সর্বশেষ, ট্রেন্ডিং ও ফিচার্ড ফ্রেম।',
+                'desc_en' => 'Editorial showcase with full hero collage, category cards, and separate stacked frame rows.',
+                'badge_bn' => 'ভিজ্যুয়াল',
+                'section_order' => [
+                    'hero_search',
+                    'categories_strip',
+                    'frames_showroom',
+                    'how_it_works',
+                    'feature_ecosystem',
+                    'utility_tools',
+                    'community_hub',
+                    'quick_launcher',
+                    'creator_cta',
+                ],
+                'mobile_compact_default' => false,
+            ],
+        ];
+    }
+
+    /**
+     * Default ordered homepage sections configuration (single source of truth).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function defaultHomeSections(): array
+    {
+        return [
+            [
+                'key' => 'hero_search',
+                'enabled' => true,
+                'label_bn' => 'হিরো ব্যানার ও সার্চ',
+                'label_en' => 'Hero Banner & Search',
+                'desc_bn' => 'ইভেন্ট স্লাইডার / হিরো ব্যানার এবং ইন্টিগ্রেটেড সার্চ বার',
+                'mobile_compact' => true,
+                'item_limit' => 4,
+            ],
+            [
+                'key' => 'quick_launcher',
+                'enabled' => true,
+                'label_bn' => 'কুইক ফিচার লঞ্চার',
+                'label_en' => 'Quick Feature Launcher',
+                'desc_bn' => 'ফটো ফ্রেম, নিউজ কার্ড, ডেইলি কার্ড, AI স্টুডিও, BG রিমুভার ও ১৩+ টুলস টাইলস',
+                'mobile_compact' => true,
+                'item_limit' => 6,
+            ],
+            [
+                'key' => 'frames_showroom',
+                'enabled' => true,
+                'label_bn' => 'ফটো ফ্রেম শোরুম',
+                'label_en' => 'Photo Frames Showroom',
+                'desc_bn' => 'সর্বশেষ, ট্রেন্ডিং, ফিচার্ড ও এডিটরস চয়েস ফ্রেম ও ক্যাটাগরি ফিল্টার',
+                'mobile_compact' => true,
+                'item_limit' => 8,
+            ],
+            [
+                'key' => 'feature_ecosystem',
+                'enabled' => true,
+                'label_bn' => 'সব ফিচার ইকোসিস্টেম',
+                'label_en' => 'Platform Feature Ecosystem',
+                'desc_bn' => 'নিউজ কার্ড ও রিলস, ৬৪ জেলার ডেইলি কার্ড, সোশ্যাল অটোমেশন, AI ও রিসোর্স মার্কেট',
+                'mobile_compact' => true,
+                'item_limit' => 4,
+            ],
+            [
+                'key' => 'utility_tools',
+                'enabled' => true,
+                'label_bn' => '১৩+ ফ্রি বাংলাদেশি টুলস',
+                'label_en' => '13+ Free Bangladesh Tools',
+                'desc_bn' => 'নামাজ, রমজান, ক্যালেন্ডার, ছুটি, জমি, যাকাত, GPA, বয়স, টাকা কথায় ইত্যাদি',
+                'mobile_compact' => true,
+                'item_limit' => 13,
+            ],
+            [
+                'key' => 'categories_strip',
+                'enabled' => true,
+                'label_bn' => 'ক্যাটাগরি ডিরেক্টরি',
+                'label_en' => 'Categories Directory',
+                'desc_bn' => 'ক্যাটাগরি অনুযায়ী ফটো ফ্রেম ব্রাউজ করার শর্টকাট',
+                'mobile_compact' => true,
+                'item_limit' => 8,
+            ],
+            [
+                'key' => 'how_it_works',
+                'enabled' => true,
+                'label_bn' => 'কীভাবে কাজ করে (৩ ধাপ)',
+                'label_en' => 'How It Works (3 Steps)',
+                'desc_bn' => 'ফ্রেম বাছাই, ছবি সেট এবং HD ডাউনলোডের সংক্ষিপ্ত গাইড',
+                'mobile_compact' => true,
+                'item_limit' => 3,
+            ],
+            [
+                'key' => 'community_hub',
+                'enabled' => true,
+                'label_bn' => 'কমিউনিটি, ভিডিও ও পোল',
+                'label_en' => 'Community, Tutorials & Polls',
+                'desc_bn' => 'লাইভ কমিউনিটি ওয়াল, ক্লিক-টু-লোড ভিডিও টিউটোরিয়াল ও পাবলিক পোল',
+                'mobile_compact' => true,
+                'item_limit' => 6,
+            ],
+            [
+                'key' => 'creator_cta',
+                'enabled' => true,
+                'label_bn' => 'ক্রিয়েটর ও প্রিমিয়াম ব্যানার',
+                'label_en' => 'Creator & PRO CTA Banner',
+                'desc_bn' => 'ফ্রেম আপলোড, প্রিমিয়াম প্যাকেজ, বিকাশ পেমেন্ট ও সাপোর্ট হটলাইন',
+                'mobile_compact' => true,
+                'item_limit' => 3,
+            ],
+        ];
+    }
+
+    /**
+     * Resolve active homepage layout template safely.
+     */
+    public static function resolvedHomeLayoutTemplate(): string
+    {
+        $template = (string) static::get('home_layout_template', 'minimal_mobile');
+        $allowed = array_keys(static::homeLayoutTemplates());
+
+        return in_array($template, $allowed, true) ? $template : 'minimal_mobile';
+    }
+
+    /**
+     * Normalize any user-supplied or stored sections array against factory defaults.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function normalizeHomeSections(mixed $rawSections): array
+    {
+        $defaults = static::defaultHomeSections();
+        $defaultsByKey = [];
+        foreach ($defaults as $section) {
+            $defaultsByKey[$section['key']] = $section;
+        }
+
+        if (is_string($rawSections)) {
+            $decoded = json_decode($rawSections, true);
+            $rawSections = is_array($decoded) ? $decoded : [];
+        }
+
+        $normalized = [];
+        $seen = [];
+
+        if (is_array($rawSections)) {
+            foreach ($rawSections as $item) {
+                if (! is_array($item)) {
+                    continue;
+                }
+                $key = (string) ($item['key'] ?? '');
+                if ($key === '' || ! isset($defaultsByKey[$key]) || isset($seen[$key])) {
+                    continue;
+                }
+                $base = $defaultsByKey[$key];
+                $seen[$key] = true;
+
+                $labelBn = trim((string) ($item['label_bn'] ?? $base['label_bn']));
+                $labelEn = trim((string) ($item['label_en'] ?? $base['label_en']));
+                $limit = isset($item['item_limit']) ? (int) $item['item_limit'] : (int) $base['item_limit'];
+                $limit = max(1, min(24, $limit));
+
+                $normalized[] = [
+                    'key' => $key,
+                    'enabled' => filter_var($item['enabled'] ?? $base['enabled'], FILTER_VALIDATE_BOOLEAN),
+                    'label_bn' => $labelBn !== '' ? mb_substr($labelBn, 0, 80) : $base['label_bn'],
+                    'label_en' => $labelEn !== '' ? mb_substr($labelEn, 0, 80) : $base['label_en'],
+                    'desc_bn' => $base['desc_bn'],
+                    'mobile_compact' => filter_var($item['mobile_compact'] ?? $base['mobile_compact'], FILTER_VALIDATE_BOOLEAN),
+                    'item_limit' => $limit,
+                ];
+            }
+        }
+
+        foreach ($defaults as $base) {
+            if (! isset($seen[$base['key']])) {
+                $normalized[] = $base;
+            }
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Resolve persisted homepage sections merged safely with defaults.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function resolvedHomeSections(): array
+    {
+        return static::normalizeHomeSections(static::get('home_sections_config', []));
     }
 }

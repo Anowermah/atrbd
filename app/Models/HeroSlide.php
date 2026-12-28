@@ -2,13 +2,22 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 class HeroSlide extends Model
 {
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::saved(fn () => Cache::forget('home:payload:v1'));
+        static::deleted(fn () => Cache::forget('home:payload:v1'));
+    }
 
     protected $fillable = [
         'title',
@@ -45,14 +54,15 @@ class HeroSlide extends Model
     public function scopeActive(Builder $query): Builder
     {
         $now = now();
+
         return $query->where('is_active', true)
             ->where(function ($q) use ($now) {
                 $q->whereNull('start_date')
-                  ->orWhere('start_date', '<=', $now->copy()->endOfDay());
+                    ->orWhere('start_date', '<=', $now->copy()->endOfDay());
             })
             ->where(function ($q) use ($now) {
                 $q->whereNull('end_date')
-                  ->orWhere('end_date', '>=', $now->copy()->startOfDay());
+                    ->orWhere('end_date', '>=', $now->copy()->startOfDay());
             })
             ->orderBy('order', 'asc')
             ->orderBy('id', 'desc');
@@ -64,8 +74,8 @@ class HeroSlide extends Model
     public static function ensureTableExists(): void
     {
         try {
-            if (!\Illuminate\Support\Facades\Schema::hasTable('hero_slides')) {
-                \Illuminate\Support\Facades\Schema::create('hero_slides', function (\Illuminate\Database\Schema\Blueprint $table) {
+            if (! Schema::hasTable('hero_slides')) {
+                Schema::create('hero_slides', function (Blueprint $table) {
                     $table->id();
                     $table->string('title');
                     $table->string('title_bn')->nullable();
@@ -102,7 +112,7 @@ class HeroSlide extends Model
     public static function seedDefaultSlides(): void
     {
         try {
-            if (!\Illuminate\Support\Facades\Schema::hasTable('hero_slides')) {
+            if (! Schema::hasTable('hero_slides')) {
                 return;
             }
 

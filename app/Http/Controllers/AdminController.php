@@ -819,6 +819,14 @@ class AdminController extends Controller implements HasMiddleware
         return Inertia::render('Admin/Settings', [
             'settings' => $allSettings,
             'seoAudit' => $this->buildSeoAuditSummary(),
+            'homeBuilderConfig' => [
+                'is_super_admin' => $isSuperAdmin,
+                'template' => PlatformSetting::resolvedHomeLayoutTemplate(),
+                'templates' => array_values(PlatformSetting::homeLayoutTemplates()),
+                'sections' => PlatformSetting::resolvedHomeSections(),
+                'default_sections' => PlatformSetting::defaultHomeSections(),
+                'primary_section' => (string) PlatformSetting::get('home_primary_section', 'latest'),
+            ],
             'socialAuthStatus' => [
                 'is_super_admin' => $isSuperAdmin,
                 'site_origin' => request()->getSchemeAndHttpHost(),
@@ -855,8 +863,17 @@ class AdminController extends Controller implements HasMiddleware
                 continue;
             }
 
-            if (! $isSuperAdmin && (in_array($key, PlatformSetting::SENSITIVE_KEYS, true) || str_starts_with($key, 'require_login_'))) {
+            if (! $isSuperAdmin && (in_array($key, PlatformSetting::SENSITIVE_KEYS, true) || str_starts_with($key, 'require_login_') || in_array($key, ['home_layout_template', 'home_sections_config'], true))) {
                 continue;
+            }
+
+            if ($key === 'home_layout_template') {
+                $allowedTemplates = array_keys(PlatformSetting::homeLayoutTemplates());
+                $val = in_array((string) $val, $allowedTemplates, true) ? (string) $val : 'minimal_mobile';
+            }
+
+            if ($key === 'home_sections_config') {
+                $val = PlatformSetting::normalizeHomeSections($val);
             }
 
             if (in_array($key, ['google_client_secret', 'facebook_app_secret', 'gemini_api_key', 'openai_api_key', 'groq_api_key', 'openrouter_api_key', 'deepseek_api_key', 'claude_api_key', 'ai_custom_api_key', 'ai_tts_api_key', 'bulksms_api_key'], true) && trim((string) $val) === '') {
@@ -880,8 +897,86 @@ class AdminController extends Controller implements HasMiddleware
         }
 
         PlatformSetting::clearCache();
+        Cache::forget('home:payload:v1');
 
         return back()->with('success', 'Website settings saved and updated in database successfully.');
+    }
+
+    /**
+     * Save Super Admin Homepage Layout Template & Section Ordering.
+     */
+    public function saveHomepageLayout(Request $request)
+    {
+        if (! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'শুধুমাত্র সুপার অ্যাডমিন হোমপেজ লেআউট পরিবর্তন করতে পারবেন।');
+        }
+
+        $allowedTemplates = array_keys(PlatformSetting::homeLayoutTemplates());
+        $validated = $request->validate([
+            'template' => 'required|string|in:'.implode(',', $allowedTemplates),
+            'sections' => 'required|array|min:1',
+            'sections.*.key' => 'required|string|max:50',
+            'sections.*.enabled' => 'required|boolean',
+            'sections.*.label_bn' => 'nullable|string|max:80',
+            'sections.*.label_en' => 'nullable|string|max:80',
+            'sections.*.mobile_compact' => 'nullable|boolean',
+            'sections.*.item_limit' => 'nullable|integer|min:1|max:24',
+            'primary_section' => 'nullable|string|in:latest,trending',
+        ]);
+
+        $normalized = PlatformSetting::normalizeHomeSections($validated['sections']);
+
+        PlatformSetting::set('home_layout_template', $validated['template'], 'string');
+        PlatformSetting::set('home_sections_config', $normalized, 'json');
+
+        if (! empty($validated['primary_section'])) {
+            PlatformSetting::set('home_primary_section', $validated['primary_section'], 'string');
+        }
+
+        PlatformSetting::clearCache();
+        Cache::forget('home:payload:v1');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'হোমপেজ লেআউট ও সেকশন বিন্যাস সফলভাবে সংরক্ষিত হয়েছে।',
+                'template' => $validated['template'],
+                'sections' => $normalized,
+                'primary_section' => (string) PlatformSetting::get('home_primary_section', 'latest'),
+            ]);
+        }
+
+        return back()->with('success', 'হোমপেজ লেআউট ও সেকশন বিন্যাস সফলভাবে সংরক্ষিত হয়েছে।');
+    }
+
+    /**
+     * Reset Homepage Layout Template & Section Ordering to factory defaults.
+     */
+    public function resetHomepageLayout(Request $request)
+    {
+        if (! Auth::user()?->isSuperAdmin()) {
+            abort(403, 'শুধুমাত্র সুপার অ্যাডমিন হোমপেজ লেআউট রিসেট করতে পারবেন।');
+        }
+
+        $defaults = PlatformSetting::defaultHomeSections();
+        PlatformSetting::set('home_layout_template', 'minimal_mobile', 'string');
+        PlatformSetting::set('home_sections_config', $defaults, 'json');
+        PlatformSetting::set('home_primary_section', 'latest', 'string');
+
+        PlatformSetting::clearCache();
+        Cache::forget('home:payload:v1');
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'হোমপেজ লেআউট ডিফল্ট টেম্পলেটে রিসেট হয়েছে।',
+                'template' => 'minimal_mobile',
+                'sections' => $defaults,
+                'primary_section' => 'latest',
+            ]);
+        }
+
+        return back()->with('success', 'হোমপেজ লেআউট ডিফল্ট টেম্পলেটে রিসেট হয়েছে।');
     }
 
     /**

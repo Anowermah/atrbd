@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Head, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import SeoStudioTab from '@/Components/SeoStudioTab';
+import HomepageBuilderTab, { HomeBuilderConfigProp } from '@/Components/HomepageBuilderTab';
 import { 
     Save, Check, Globe, Layout, Share2, 
     Sliders, Search, FileText, Sparkles, CheckCircle2,
@@ -45,12 +46,14 @@ interface SeoAuditProps {
 export default function AdminSettings({ 
     settings, 
     seoAudit = {},
+    homeBuilderConfig,
     socialAuthStatus = {},
     heroSlides = [], 
     publishedCampaigns = [] 
 }: { 
     settings: Record<string, any>; 
     seoAudit?: SeoAuditProps;
+    homeBuilderConfig?: HomeBuilderConfigProp;
     socialAuthStatus?: SocialAuthStatusProps;
     heroSlides?: any[]; 
     publishedCampaigns?: any[]; 
@@ -197,8 +200,8 @@ export default function AdminSettings({
         tutorials_enabled: settings.tutorials_enabled !== false,
     });
 
-    type SettingsTab = 'branding' | 'hero' | 'contact' | 'features' | 'social' | 'ai' | 'seo' | 'pages';
-    const validTabs: SettingsTab[] = ['branding', 'hero', 'contact', 'features', 'social', 'ai', 'seo', 'pages'];
+    type SettingsTab = 'branding' | 'homepage' | 'hero' | 'contact' | 'features' | 'social' | 'ai' | 'seo' | 'pages';
+    const validTabs: SettingsTab[] = ['branding', 'homepage', 'hero', 'contact', 'features', 'social', 'ai', 'seo', 'pages'];
     const { url: currentUrl } = usePage();
 
     const getTabFromUrl = (): SettingsTab => {
@@ -234,6 +237,7 @@ export default function AdminSettings({
         { label: 'সাইটের নাম, লোগো ও ফ্যাভিকন', keywords: 'site name logo favicon color brand লোগো নাম ব্র্যান্ডিং', tab: 'branding', hint: 'ব্র্যান্ডিং ও লোগো' },
         { label: 'ফুটার টেক্সট ও প্রাইমারি কালার', keywords: 'footer color primary theme কালার ফুটার', tab: 'branding', hint: 'ব্র্যান্ডিং ও লোগো' },
         { label: 'হিরো স্লাইডার ও হোমপেজ ব্যানার', keywords: 'hero slider banner carousel স্লাইডার ব্যানার হোমপেজ', tab: 'hero', hint: 'হিরো ও স্লাইডার' },
+        { label: 'হোমপেজ বিল্ডার, টেম্পলেট ও সেকশন ক্রম', keywords: 'homepage builder layout template order section হোমপেজ বিল্ডার টেম্পলেট ক্রমবিন্যাস ডিফল্ট', tab: 'homepage', hint: 'হোমপেজ বিল্ডার' },
         { label: 'টপ অ্যানাউন্সমেন্ট বার', keywords: 'announcement notice bar top নোটিশ বার অ্যানাউন্সমেন্ট', tab: 'hero', hint: 'হিরো ও স্লাইডার' },
         { label: 'যোগাযোগ ইমেইল, ফোন ও ঠিকানা', keywords: 'contact email phone address whatsapp যোগাযোগ ফোন ইমেইল', tab: 'contact', hint: 'যোগাযোগ ও সোশ্যাল' },
         { label: 'ফেসবুক, ইউটিউব ও সোশ্যাল লিংক', keywords: 'facebook youtube twitter instagram social সোশ্যাল', tab: 'contact', hint: 'যোগাযোগ ও সোশ্যাল' },
@@ -284,6 +288,7 @@ export default function AdminSettings({
 
     const tabs = [
         { id: 'branding', label: 'ব্র্যান্ডিং ও লোগো', icon: Globe },
+        { id: 'homepage', label: 'হোমপেজ বিল্ডার', icon: Layers },
         { id: 'hero', label: 'হিরো ও স্লাইডার', icon: Layout },
         { id: 'contact', label: 'যোগাযোগ ও সোশ্যাল', icon: Share2 },
         { id: 'features', label: 'ফিচার ও মডিউল সুইচ', icon: Sliders },
@@ -680,6 +685,11 @@ export default function AdminSettings({
                             )}
 
                             {/* TAB 2: Hero & Event Slider */}
+                            {activeTab === 'homepage' && (
+                                <HomepageBuilderTab config={homeBuilderConfig} />
+                            )}
+
+                            {/* TAB 2: Hero & Slider */}
                             {activeTab === 'hero' && (
                                 <div className="space-y-6">
                                     <div className="border-b border-gray-100 pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -955,11 +965,21 @@ export default function AdminSettings({
 
                                     {/* Homepage Frame Ordering & Section Controls */}
                                     <div className="p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-4">
-                                        <div className="border-b border-emerald-200/70 pb-3">
-                                            <h4 className="text-sm font-black text-slate-900">হোমপেজ ফ্রেম সাজানো ও সেকশন কন্ট্রোল</h4>
-                                            <p className="text-[11px] text-slate-600 mt-0.5">
-                                                সর্বশেষ যুক্ত ফ্রেম সবার আগে রাখুন, প্রতি সেকশনে ফ্রেম সংখ্যা ঠিক করুন এবং কোন সেকশন দেখাবে কন্ট্রোল করুন।
-                                            </p>
+                                        <div className="border-b border-emerald-200/70 pb-3 flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <h4 className="text-sm font-black text-slate-900">হোমপেজ ফ্রেম সাজানো ও সেকশন কন্ট্রোল</h4>
+                                                <p className="text-[11px] text-slate-600 mt-0.5">
+                                                    সর্বশেষ যুক্ত ফ্রেম সবার আগে রাখুন, প্রতি সেকশনে ফ্রেম সংখ্যা ঠিক করুন এবং কোন সেকশন দেখাবে কন্ট্রোল করুন।
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setActiveTab('homepage')}
+                                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-emerald-300 hover:bg-emerald-100 text-brand-800 text-[11px] font-extrabold shrink-0"
+                                            >
+                                                <Layers className="w-3.5 h-3.5" />
+                                                <span>হোমপেজ বিল্ডার ও ৩টি টেম্পলেট খুলুন</span>
+                                            </button>
                                         </div>
 
                                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
