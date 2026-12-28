@@ -97,7 +97,7 @@ class CampaignController extends Controller
      */
     public function trending()
     {
-        $campaigns = Campaign::with(['creator', 'category'])
+        $campaigns = Campaign::with(['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'])
             ->where('status', 'published')
             ->where('visibility', 'public')
             ->where('is_trending', true)
@@ -129,7 +129,7 @@ class CampaignController extends Controller
      */
     public function show(string $slug)
     {
-        $with = ['creator', 'category'];
+        $with = ['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'];
         if (Schema::hasTable('campaign_frames')) {
             $with[] = 'primaryFrame';
             $with[] = 'frames';
@@ -138,9 +138,9 @@ class CampaignController extends Controller
             $with[] = 'campaignType';
         }
         if (Schema::hasTable('gallery_posts')) {
-            $with[] = 'galleryPosts.user';
+            $with[] = 'galleryPosts.user:id,name,username,avatar_url,is_verified';
             if (Schema::hasTable('comments')) {
-                $with[] = 'galleryPosts.comments.user';
+                $with[] = 'galleryPosts.comments.user:id,name,username,avatar_url,is_verified';
             }
         }
 
@@ -163,7 +163,7 @@ class CampaignController extends Controller
                 ->exists();
         }
 
-        $relatedCampaigns = Campaign::with(['creator', 'category'])
+        $relatedCampaigns = Campaign::with(['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'])
             ->where('category_id', $campaign->category_id)
             ->where('id', '!=', $campaign->id)
             ->where('status', 'published')
@@ -267,7 +267,7 @@ class CampaignController extends Controller
      */
     public function editor(string $slug)
     {
-        $with = ['creator', 'category', 'primaryFrame', 'frames'];
+        $with = ['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon', 'primaryFrame', 'frames'];
         if (Schema::hasTable('campaign_types')) {
             $with[] = 'campaignType';
         }

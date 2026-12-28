@@ -87,6 +87,15 @@ button:disabled,
 }
 
 @layer utilities {
+    .scrollbar-none {
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+    }
+
+    .scrollbar-none::-webkit-scrollbar {
+        display: none;
+    }
+
     .bg-mint-dots {
         background-color: #f0fdf4;
         background-image: radial-gradient(#dcfce7 1.25px, transparent 1.25px);

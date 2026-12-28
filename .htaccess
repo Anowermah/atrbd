@@ -19,6 +19,21 @@
     # Block hidden dotfiles & directories (.git, .env, etc.) except .well-known
     RewriteRule (^|/)\.(?!well-known) - [F,L]
 
+    # Force HTTPS BEFORE rewriting to public/ (prevents /public/ appearing in redirect URL)
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteCond %{HTTP_HOST} !^(127\.0\.0\.1|localhost)(:\d+)?$ [NC]
+    RewriteRule ^(.*)$ https://%{HTTP_HOST}/$1 [L,R=301]
+
+    # Canonical Host: redirect www. -> non-www BEFORE rewriting to public/
+    RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+    RewriteCond %{HTTP_HOST} !^(127\.0\.0\.1|localhost)(:\d+)?$ [NC]
+    RewriteRule ^(.*)$ https://%1/$1 [L,R=301]
+
+    # Redirect direct external browser requests for /public/... cleanly to /... (avoids duplicate SEO URLs)
+    RewriteCond %{THE_REQUEST} ^[A-Z]{3,}\s/+public(?:/([^\s?]*))?(?:\?[^\s]*)?\sHTTP/ [NC]
+    RewriteRule ^ /%1 [L,R=301]
+
     # Route all requests into Laravel's public/ directory
     RewriteCond %{REQUEST_URI} !^/public/
     RewriteRule ^(.*)$ public/$1 [L,QSA]

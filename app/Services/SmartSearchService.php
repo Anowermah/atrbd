@@ -184,7 +184,7 @@ class SmartSearchService
      */
     public function queryCampaigns(array $filters, int $perPage = 12)
     {
-        $baseQuery = fn () => Campaign::with(['creator', 'category'])
+        $baseQuery = fn () => Campaign::with(['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'])
             ->where('status', 'published')
             ->where('visibility', 'public');
 

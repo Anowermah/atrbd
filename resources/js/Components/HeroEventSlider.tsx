@@ -315,9 +315,9 @@ export default function HeroEventSlider({
                             <img
                                 src={mainImageUrl}
                                 alt={titleText}
-                                loading={current === 0 ? 'eager' : 'lazy'}
+                                loading="eager"
                                 decoding="async"
-                                fetchPriority={current === 0 ? 'high' : 'auto'}
+                                fetchPriority="high"
                                 className="w-full h-full object-contain drop-shadow-sm"
                                 onError={() => setMainImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
                             />
@@ -379,9 +379,9 @@ export default function HeroEventSlider({
                                     <img
                                         src={mainImageUrl}
                                         alt={titleText}
-                                        loading={current === 0 ? 'eager' : 'lazy'}
+                                        loading="eager"
                                         decoding="async"
-                                        fetchPriority={current === 0 ? 'high' : 'auto'}
+                                        fetchPriority="high"
                                         className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
                                         onError={() => setMainImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}
                                     />
@@ -409,7 +409,7 @@ export default function HeroEventSlider({
                                         <img
                                             src={secondaryImageUrl}
                                             alt={`${titleText} — preview`}
-                                            loading="lazy"
+                                            loading="eager"
                                             decoding="async"
                                             className="w-full h-full object-contain filter drop-shadow-md group-hover:scale-105 transition-transform duration-300"
                                             onError={() => setSecImgFailed(prev => ({ ...prev, [activeSlide.id]: true }))}

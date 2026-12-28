@@ -335,8 +335,8 @@ export function CategoriesStripSection({
                                 <h3 className="text-xs font-extrabold text-slate-900 group-hover:text-brand-600 transition-colors line-clamp-1">
                                     {language === 'bn' && cat.name_bn ? cat.name_bn : cat.name}
                                 </h3>
-                                <span className="text-[10px] text-slate-400 mt-0.5 font-semibold">
-                                    {cat.campaigns_count ?? 0} {language === 'bn' ? 'টি ফ্রেম' : 'frames'}
+                                <span className="text-[11px] text-slate-400 mt-0.5 font-semibold">
+                                    {cat.campaigns_count ?? 0} {language === 'bn' ? 'টি ফ্রেম' : Number(cat.campaigns_count) === 1 ? 'frame' : 'frames'}
                                 </span>
                             </Link>
                         ))}
@@ -357,7 +357,7 @@ export function CategoriesStripSection({
                                 {language === 'bn' && cat.name_bn ? cat.name_bn : cat.name}
                             </h3>
                             <span className="text-[11px] text-slate-400 mt-0.5 font-semibold">
-                                {cat.campaigns_count ?? 0} {language === 'bn' ? 'টি ফ্রেম' : 'frames'}
+                                {cat.campaigns_count ?? 0} {language === 'bn' ? 'টি ফ্রেম' : Number(cat.campaigns_count) === 1 ? 'frame' : 'frames'}
                             </span>
                         </Link>
                     ))}
@@ -1273,7 +1273,9 @@ export function CreatorCtaSection({
                             {language === 'bn' ? 'ক্রিয়েটর ও PRO মেম্বারশিপ (বিকাশ)' : 'Creators & PRO Plans'}
                         </span>
                         <h2 className="text-xl sm:text-3xl font-black tracking-tight leading-tight">
-                            {sectionHeading(section, language, 'নিজস্ব ফটো ফ্রেম বানান ও বিকাশে PRO চালু করুন', 'Start Your Visual Campaign & Go PRO')}
+                            {language === 'en' && section.label_en === 'Creator & PRO CTA Banner'
+                                ? 'Start Your Visual Campaign & Go PRO'
+                                : sectionHeading(section, language, 'নিজস্ব ফটো ফ্রেম বানান ও বিকাশে PRO চালু করুন', 'Start Your Visual Campaign & Go PRO')}
                         </h2>
                         <p className="text-xs sm:text-sm text-emerald-100 leading-relaxed">
                             {language === 'bn'

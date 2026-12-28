@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\SitemapController;
+use App\Models\Campaign;
+use App\Models\Category;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use App\Services\SeoMetaService;
@@ -77,5 +79,36 @@ class SecuritySeoAuditTest extends TestCase
         $this->assertSame('li-secret-live', PlatformSetting::get('linkedin_client_secret'));
         $this->assertSame('cron-token-live', PlatformSetting::get('cron_secret_token'));
         $this->assertSame('bkash-secret-live', PlatformSetting::get('bkash_app_secret'));
+    }
+
+    public function test_homepage_payload_hides_creator_pii_and_admin_ziggy_routes(): void
+    {
+        $creator = User::factory()->create([
+            'email' => 'secret-creator@example.com',
+            'phone' => '01712345678',
+            'wallet_balance' => 9999.50,
+            'role' => 'super_admin',
+        ]);
+        $cat = Category::create(['name' => 'Privacy Test', 'slug' => 'privacy-test-cat']);
+        Campaign::create([
+            'creator_id' => $creator->id,
+            'category_id' => $cat->id,
+            'title' => 'Public Frame Safe',
+            'slug' => 'public-frame-safe',
+            'frame_url' => '/storage/frames/test.png',
+            'status' => 'published',
+            'visibility' => 'public',
+        ]);
+
+        $resp = $this->get('/')->assertStatus(200);
+        $html = (string) $resp->getContent();
+
+        $this->assertStringNotContainsString('secret-creator@example.com', $html);
+        $this->assertStringNotContainsString('01712345678', $html);
+        $this->assertStringNotContainsString('9999.5', $html);
+        $this->assertStringNotContainsString('admin.copilot.ask', $html);
+        $this->assertStringNotContainsString('admin.finance.settings', $html);
+        $this->assertArrayNotHasKey('promo_calendar_plan', PlatformSetting::publicKeyMap());
+        $this->assertArrayNotHasKey('home_sections_config', PlatformSetting::publicKeyMap());
     }
 }

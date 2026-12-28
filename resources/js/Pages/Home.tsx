@@ -67,7 +67,7 @@ const FALLBACK_SECTIONS: HomeSectionConfig[] = [
     { key: 'categories_strip', enabled: true, label_bn: 'ক্যাটাগরি ডিরেক্টরি', label_en: 'Categories Directory', mobile_compact: true, item_limit: 8 },
     { key: 'how_it_works', enabled: true, label_bn: 'কীভাবে কাজ করে (৩ ধাপ)', label_en: 'How It Works (3 Steps)', mobile_compact: true, item_limit: 3 },
     { key: 'community_hub', enabled: true, label_bn: 'কমিউনিটি, ভিডিও ও পোল', label_en: 'Community, Tutorials & Polls', mobile_compact: true, item_limit: 6 },
-    { key: 'creator_cta', enabled: true, label_bn: 'ক্রিয়েটর ও প্রিমিয়াম ব্যানার', label_en: 'Creator & PRO CTA Banner', mobile_compact: true, item_limit: 3 },
+    { key: 'creator_cta', enabled: true, label_bn: 'ক্রিয়েটর ও প্রিমিয়াম ব্যানার', label_en: 'Start Your Visual Campaign & Go PRO', mobile_compact: true, item_limit: 3 },
 ];
 
 export default function Home({
@@ -381,7 +381,7 @@ export default function Home({
                                         type="text"
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
-                                        placeholder={t('searchPlaceholder')}
+                                        placeholder={language === 'bn' ? 'ফ্রেম, পোস্টার বা ট্যাগ খুঁজুন...' : 'Search frames or tags...'}
                                         className="w-full border-0 focus:ring-0 text-sm text-slate-800 placeholder-slate-400 py-1.5 sm:py-2 font-medium bg-transparent min-w-0"
                                     />
                                 </div>
@@ -391,7 +391,7 @@ export default function Home({
                                 <select
                                     value={selectedCategory}
                                     onChange={(e) => setSelectedCategory(e.target.value)}
-                                    className="hidden sm:block w-40 border-0 bg-transparent text-xs font-bold text-slate-600 py-2 focus:ring-0 cursor-pointer"
+                                    className="hidden sm:block appearance-none w-40 border-0 bg-transparent bg-[length:14px_14px] bg-[right_0.5rem_center] bg-no-repeat pr-7 text-xs font-bold text-slate-600 py-2 focus:ring-0 cursor-pointer truncate"
                                 >
                                     <option value="">{t('allCategories')}</option>
                                     {categories.map((c) => (

@@ -543,6 +543,15 @@ class PlatformSetting extends Model
             }
         }
 
+        foreach ([
+            'home_sections_config',
+            'promo_calendar_plan',
+            'default_admin_permissions',
+            'creator_commission_tiers',
+        ] as $internalPublicKey) {
+            unset($settings[$internalPublicKey]);
+        }
+
         if (trim((string) ($settings['google_client_id'] ?? '')) === '') {
             $settings['google_client_id'] = trim((string) config('services.google.client_id', ''));
         }
@@ -710,7 +719,7 @@ class PlatformSetting extends Model
                 'key' => 'creator_cta',
                 'enabled' => true,
                 'label_bn' => 'ক্রিয়েটর ও প্রিমিয়াম ব্যানার',
-                'label_en' => 'Creator & PRO CTA Banner',
+                'label_en' => 'Start Your Visual Campaign & Go PRO',
                 'desc_bn' => 'ফ্রেম আপলোড, প্রিমিয়াম প্যাকেজ, বিকাশ পেমেন্ট ও সাপোর্ট হটলাইন',
                 'mobile_compact' => true,
                 'item_limit' => 3,

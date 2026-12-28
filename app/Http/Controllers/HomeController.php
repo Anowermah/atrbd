@@ -27,7 +27,7 @@ class HomeController extends Controller
 
         $payload = app()->runningUnitTests()
             ? $builder()
-            : Cache::remember('home:payload:v1', 60, $builder);
+            : Cache::remember('home:payload:v1', 300, $builder);
 
         return Inertia::render('Home', $payload);
     }
@@ -57,7 +57,7 @@ class HomeController extends Controller
         $hasPinnedColumn = Schema::hasColumn('campaigns', 'is_pinned');
 
         // 1. Latest / Newest Frames (Pinned first, then newest created_at/id — fetch extra pool for instant homepage category tabs)
-        $latestQuery = Campaign::with(['creator', 'category'])
+        $latestQuery = Campaign::with(['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'])
             ->where('status', 'published')
             ->where('visibility', 'public');
         if ($hasPinnedColumn) {
@@ -70,7 +70,7 @@ class HomeController extends Controller
             ->get();
 
         // 2. Trending Campaigns (ordered by supporters_count, tie-broken by newest)
-        $trendingQuery = Campaign::with(['creator', 'category'])
+        $trendingQuery = Campaign::with(['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'])
             ->where('status', 'published')
             ->where('visibility', 'public')
             ->where('is_trending', true);
@@ -84,7 +84,7 @@ class HomeController extends Controller
             ->get();
 
         // 3. Featured Campaigns (optionally deduplicated from Trending so cards don't repeat across rows)
-        $featuredQuery = Campaign::with(['creator', 'category'])
+        $featuredQuery = Campaign::with(['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'])
             ->where('status', 'published')
             ->where('visibility', 'public')
             ->where('is_featured', true);
@@ -99,7 +99,7 @@ class HomeController extends Controller
 
         // Fallback if deduplication emptied featured completely
         if ($featuredCampaigns->isEmpty() && $deduplicate) {
-            $featuredCampaigns = Campaign::with(['creator', 'category'])
+            $featuredCampaigns = Campaign::with(['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'])
                 ->where('status', 'published')
                 ->where('visibility', 'public')
                 ->where('is_featured', true)
@@ -232,7 +232,7 @@ class HomeController extends Controller
 
         $editorsChoiceCampaigns = [];
         if (Schema::hasColumn('campaigns', 'is_editors_choice')) {
-            $editorsChoiceCampaigns = Campaign::with(['creator', 'category'])
+            $editorsChoiceCampaigns = Campaign::with(['creator:id,name,username,avatar_url,is_verified', 'category:id,name,name_bn,slug,icon'])
                 ->where('status', 'published')
                 ->where('visibility', 'public')
                 ->where('is_editors_choice', true)
@@ -305,9 +305,31 @@ class HomeController extends Controller
             return collect($items)->map(function ($c) {
                 $arr = is_array($c) ? $c : $c->toArray();
                 $raw = $arr['thumbnail_url'] ?? $arr['frame_url'] ?? '';
-                $arr['thumb_url'] = MediaThumbnailController::url($raw, 480);
 
-                return $arr;
+                return [
+                    'id' => $arr['id'] ?? null,
+                    'creator_id' => $arr['creator_id'] ?? null,
+                    'category_id' => $arr['category_id'] ?? null,
+                    'title' => $arr['title'] ?? '',
+                    'title_bn' => $arr['title_bn'] ?? null,
+                    'slug' => $arr['slug'] ?? '',
+                    'campaign_type' => $arr['campaign_type'] ?? null,
+                    'frame_url' => $arr['frame_url'] ?? '',
+                    'thumbnail_url' => $arr['thumbnail_url'] ?? null,
+                    'thumb_url' => MediaThumbnailController::url($raw, 480),
+                    'is_featured' => (bool) ($arr['is_featured'] ?? false),
+                    'is_trending' => (bool) ($arr['is_trending'] ?? false),
+                    'is_pinned' => (bool) ($arr['is_pinned'] ?? false),
+                    'is_editors_choice' => (bool) ($arr['is_editors_choice'] ?? false),
+                    'is_premium' => (bool) ($arr['is_premium'] ?? false),
+                    'price' => $arr['price'] ?? 0,
+                    'supporters_count' => (int) ($arr['supporters_count'] ?? 0),
+                    'views_count' => (int) ($arr['views_count'] ?? 0),
+                    'tags' => $arr['tags'] ?? null,
+                    'created_at' => $arr['created_at'] ?? null,
+                    'creator' => $arr['creator'] ?? null,
+                    'category' => $arr['category'] ?? null,
+                ];
             })->all();
         };
 

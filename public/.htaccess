@@ -21,13 +21,15 @@ DirectoryIndex index.php
     RewriteRule ^storage/.*\.(php|phtml|phar|pl|py|cgi|sh|env|sql|sqlite|db|log|ini|html|htm|xhtml|js|mjs|swf)$ - [F,L,NC]
     RewriteRule ^storage/.*\.(svg|xml|pdf|psd|ai|eps|zip)$ - [E=STORAGE_SANDBOX:1]
 
-    # Force HTTPS (Cloudflare / reverse-proxy safe, skips local dev)
+    # Force HTTPS (Cloudflare / reverse-proxy safe, skips local dev and root-rewritten /public/ paths)
+    RewriteCond %{REQUEST_URI} !^/public/
     RewriteCond %{HTTPS} !=on
     RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
     RewriteCond %{HTTP_HOST} !^(127\.0\.0\.1|localhost)(:\d+)?$ [NC]
     RewriteRule ^(.*)$ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-    # Canonical Host: redirect www. -> non-www (skips local dev & IP hosts)
+    # Canonical Host: redirect www. -> non-www (skips local dev, IP hosts, and root-rewritten /public/ paths)
+    RewriteCond %{REQUEST_URI} !^/public/
     RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
     RewriteCond %{HTTP_HOST} !^(127\.0\.0\.1|localhost)(:\d+)?$ [NC]
     RewriteRule ^(.*)$ https://%1%{REQUEST_URI} [L,R=301]
