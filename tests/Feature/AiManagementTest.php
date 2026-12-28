@@ -288,7 +288,8 @@ class AiManagementTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonStructure(['suggestion' => ['title', 'title_bn', 'slug', 'description', 'description_bn', 'tags', 'caption_template']]);
 
-        // Cloud TTS without OpenAI key returns browser mode & does NOT decrement remaining_voices
+        // Cloud TTS without OpenAI key (and free Bangla TTS engine disabled) returns browser mode & does NOT decrement remaining_voices
+        PlatformSetting::set('ai_voice_free_engine_enabled', false, 'boolean');
         $this->actingAs($user)
             ->postJson('/api/news-card/ai-voice', ['text' => 'আজকের বিশেষ সংবাদ শিরোনাম।'])
             ->assertStatus(200)
