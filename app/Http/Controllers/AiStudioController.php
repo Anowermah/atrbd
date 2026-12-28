@@ -21,6 +21,8 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AiStudioController extends Controller
 {
+    private const MAX_CHAT_MESSAGE_LENGTH = 1000;
+
     public function __construct(
         private readonly AiUsageService $usageService,
     ) {}
@@ -185,6 +187,60 @@ class AiStudioController extends Controller
     }
 
     /**
+     * Suggest contextual next-step chips for the chat UI.
+     *
+     * @param  array<int, array<string, mixed>>  $campaigns
+     * @param  list<array{label: string, desc: string, href: string}>  $actions
+     * @return list<string>
+     */
+    protected function buildFollowUps(string $message, array $campaigns, array $actions, bool $isBengali): array
+    {
+        $lower = mb_strtolower($message);
+        $chips = [];
+
+        if (! empty($campaigns)) {
+            $chips[] = $isBengali ? 'এই ফ্রেমের ক্যাপশন লেখো' : 'Write a caption for this frame';
+            $chips[] = $isBengali ? 'পোস্টার ডিজাইন আইডিয়া দাও' : 'Suggest a poster idea';
+        } elseif (! empty($actions)) {
+            if (preg_match('/(নিউজ|news|হেডলাইন|headline)/u', $lower)) {
+                $chips[] = $isBengali ? 'ব্রেকিং নিউজ হেডলাইন' : 'Breaking news headline';
+            } elseif (preg_match('/(পেমেন্ট|বিকাশ|bkash|pricing|pro)/u', $lower)) {
+                $chips[] = $isBengali ? 'প্রো প্ল্যানে কী কী সুবিধা?' : 'What is included in PRO?';
+            }
+            $chips[] = $isBengali ? 'জনপ্রিয় ফ্রেম দেখাও' : 'Show popular frames';
+        } else {
+            $chips[] = $isBengali ? 'ঈদ মোবারক ফ্রেম' : 'Eid Mubarak frame';
+            $chips[] = $isBengali ? 'বাংলা AI ভয়েস' : 'Bangla AI Voice';
+        }
+
+        return array_values(array_unique(array_slice($chips, 0, 3)));
+    }
+
+    /**
+     * Validate chat message length to guard against token-burn abuse.
+     */
+    protected function validateChatMessage(string $message, bool $isBengali): ?JsonResponse
+    {
+        if ($message === '') {
+            return response()->json([
+                'success' => false,
+                'reply' => $isBengali ? 'অনুগ্রহ করে কিছু লিখুন।' : 'Please type the kind of frame you need.',
+            ], 422);
+        }
+
+        if (mb_strlen($message) > self::MAX_CHAT_MESSAGE_LENGTH) {
+            return response()->json([
+                'success' => false,
+                'reply' => $isBengali
+                    ? 'বার্তাটি অনেক বড়! অনুগ্রহ করে সর্বোচ্চ ১০০০ অক্ষরের মধ্যে লিখুন।'
+                    : 'Your message is too long. Please keep it within 1,000 characters.',
+            ], 422);
+        }
+
+        return null;
+    }
+
+    /**
      * Process conversational chat with multi-turn AI, response caching, dynamic RAG, & local fallback.
      */
     public function chat(Request $request): JsonResponse
@@ -201,11 +257,8 @@ class AiStudioController extends Controller
             $history = is_array($request->input('history')) ? $request->input('history') : [];
             $isBengali = $this->detectBengali($message);
 
-            if ($message === '') {
-                return response()->json([
-                    'success' => false,
-                    'reply' => $isBengali ? 'অনুগ্রহ করে কিছু লিখুন।' : 'Please type the kind of frame you need.',
-                ], 422);
+            if ($invalid = $this->validateChatMessage($message, $isBengali)) {
+                return $invalid;
             }
 
             $quota = $this->usageService->resolveQuota($request);
@@ -221,6 +274,7 @@ class AiStudioController extends Controller
             $campaigns = $this->findMatchingCampaigns($message);
             $resources = $this->findMatchingResources($message);
             $actions = $this->detectSmartActions($message);
+            $followUps = $this->buildFollowUps($message, $campaigns, $actions, $isBengali);
 
             $aiService = app(AiProviderService::class);
             $activeCfg = $aiService->activeConfig(null, 'chat');
@@ -244,6 +298,7 @@ class AiStudioController extends Controller
                         'campaigns' => $campaigns,
                         'resources' => $resources,
                         'actions' => $actions,
+                        'follow_ups' => $followUps,
                         'remaining_today' => $updatedQuota['total_remaining'],
                     ]);
                 }
@@ -273,6 +328,7 @@ class AiStudioController extends Controller
                 'campaigns' => $campaigns,
                 'resources' => $resources,
                 'actions' => $actions,
+                'follow_ups' => $followUps,
                 'remaining_today' => $updatedQuota['total_remaining'],
             ]);
         } catch (\Throwable $e) {
@@ -308,11 +364,8 @@ class AiStudioController extends Controller
         $history = is_array($request->input('history')) ? $request->input('history') : [];
         $isBengali = $this->detectBengali($message);
 
-        if ($message === '') {
-            return response()->json([
-                'success' => false,
-                'reply' => $isBengali ? 'অনুগ্রহ করে কিছু লিখুন।' : 'Please type the kind of frame you need.',
-            ], 422);
+        if ($invalid = $this->validateChatMessage($message, $isBengali)) {
+            return $invalid;
         }
 
         $quota = $this->usageService->resolveQuota($request);
@@ -328,8 +381,9 @@ class AiStudioController extends Controller
         $campaigns = $this->findMatchingCampaigns($message);
         $resources = $this->findMatchingResources($message);
         $actions = $this->detectSmartActions($message);
+        $followUps = $this->buildFollowUps($message, $campaigns, $actions, $isBengali);
 
-        return response()->stream(function () use ($request, $message, $history, $campaigns, $resources, $actions, $isBengali): void {
+        return response()->stream(function () use ($request, $message, $history, $campaigns, $resources, $actions, $followUps, $isBengali): void {
             $emit = static function (string $event, array $payload): void {
                 echo "event: {$event}\n";
                 echo 'data: '.json_encode($payload, JSON_UNESCAPED_UNICODE)."\n\n";
@@ -343,6 +397,7 @@ class AiStudioController extends Controller
                 'campaigns' => $campaigns,
                 'resources' => $resources,
                 'actions' => $actions,
+                'follow_ups' => $followUps,
             ]);
 
             $aiService = app(AiProviderService::class);
@@ -887,6 +942,9 @@ class AiStudioController extends Controller
 
         $turns = [];
         foreach (array_slice($history, -6) as $turn) {
+            if (! is_array($turn)) {
+                continue;
+            }
             $turnText = trim((string) ($turn['text'] ?? ''));
             if ($turnText === '') {
                 continue;

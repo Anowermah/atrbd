@@ -1118,7 +1118,7 @@ export default function AiCenter({
                                             মিসিং ডিমান্ড (যেসব ফ্রেম খুঁজে পাওয়া যায়নি)
                                         </h3>
                                         <p className="text-[11px] text-slate-500 mt-0.5">
-                                            ইউজাররা যেসব বিষয় চ্যাটে চেয়েও কোনো ফ্রেম পাননি — এগুলো দেখে নতুন ট্রেন্ডিং ফ্রেম তৈরি করুন।
+                                            শুভেচ্ছা ও টুল প্রশ্ন বাদ দিয়ে আসল যেসব ফ্রেম চাহিদা পূরণ হয়নি — এগুলো দেখে নতুন ট্রেন্ডিং ফ্রেম তৈরি করুন।
                                         </p>
                                     </div>
                                     <Link
@@ -1138,9 +1138,17 @@ export default function AiCenter({
                                                 <div className="font-bold text-slate-900 truncate">{item.prompt}</div>
                                                 <div className="text-[11px] text-slate-500">{item.last_seen}</div>
                                             </div>
-                                            <span className="px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-900 text-[11px] font-black shrink-0">
-                                                {item.hits} বার
-                                            </span>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <span className="px-2 py-0.5 rounded-full bg-amber-200/70 text-amber-900 text-[11px] font-black">
+                                                    {item.hits} বার
+                                                </span>
+                                                <Link
+                                                    href="/campaigns/create"
+                                                    className="px-2 py-0.5 rounded-full bg-white hover:bg-brand-600 text-brand-700 hover:text-white border border-emerald-200 text-[11px] font-extrabold transition-colors"
+                                                >
+                                                    + তৈরি
+                                                </Link>
+                                            </div>
                                         </div>
                                     ))}
                                 </div>

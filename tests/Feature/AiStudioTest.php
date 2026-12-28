@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\PlatformSetting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Tests\TestCase;
 
 class AiStudioTest extends TestCase
@@ -157,6 +158,50 @@ class AiStudioTest extends TestCase
         $adminResp->assertStatus(200);
         $props = $adminResp->viewData('page')['props'] ?? [];
         $this->assertSame(1, $props['stats']['positiveFeedback'] ?? 0);
-        $this->assertNotEmpty($props['missingDemand'] ?? []);
+        // Tool-only query is filtered out of missingDemand, while real frame queries appear
+        $prompts = collect($props['missingDemand'] ?? [])->pluck('prompt')->all();
+        $this->assertNotContains('বাংলা AI ভয়েস এবং সাইট চেকার ও বট', $prompts);
+
+        $this->actingAs($user)
+            ->postJson('/api/ai/chat', ['message' => 'হাই'])
+            ->assertStatus(200);
+        $this->actingAs($user)
+            ->postJson('/api/ai/chat', ['message' => 'পহেলা বৈশাখ পোস্টার'])
+            ->assertStatus(200)
+            ->assertJsonStructure(['follow_ups']);
+
+        $adminResp2 = $this->actingAs($superAdmin)->get('/admin/ai');
+        $prompts2 = collect($adminResp2->viewData('page')['props']['missingDemand'] ?? [])->pluck('prompt')->all();
+        $this->assertNotContains('হাই', $prompts2);
+        $this->assertContains('পহেলা বৈশাখ পোস্টার', $prompts2);
+    }
+
+    public function test_ai_chat_rejects_oversized_messages_and_campaign_save_clears_pool_cache(): void
+    {
+        $tooLong = str_repeat('ক', 1005);
+
+        $this->postJson('/api/ai/chat', ['message' => $tooLong])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $this->postJson('/api/ai/chat/stream', ['message' => $tooLong])
+            ->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        Cache::put('active_campaigns_pool_v2', ['stale'], 300);
+        $category = Category::create(['name' => 'News', 'slug' => 'news-cache-test']);
+        $user = User::factory()->create();
+
+        Campaign::create([
+            'creator_id' => $user->id,
+            'category_id' => $category->id,
+            'title' => 'Cache Reset Frame',
+            'slug' => 'cache-reset-frame',
+            'frame_url' => '/storage/frames/test.png',
+            'status' => 'published',
+            'visibility' => 'public',
+        ]);
+
+        $this->assertFalse(Cache::has('active_campaigns_pool_v2'));
     }
 }

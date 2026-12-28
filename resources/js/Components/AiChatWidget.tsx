@@ -19,10 +19,12 @@ import {
     Mic,
     MicOff,
     Volume2,
+    VolumeX,
     Newspaper,
     MessageSquareText,
 } from 'lucide-react';
 import AiFrameMiniStudio from '@/Components/AiFrameMiniStudio';
+import { renderAiMessage, canSpeakInBrowser, speakAiText, stopSpeaking } from '@/lib/aiMessageRenderer';
 
 interface ActionLink {
     label: string;
@@ -40,6 +42,7 @@ interface ChatMessage {
     campaigns?: any[];
     resources?: any[];
     actions?: ActionLink[];
+    followUps?: string[];
     limitReached?: boolean;
     loginRequired?: boolean;
     loginUrl?: string;
@@ -114,9 +117,12 @@ export default function AiChatWidget() {
     const [copiedId, setCopiedId] = useState<string | null>(null);
     const [isListening, setIsListening] = useState(false);
     const [speechSupported, setSpeechSupported] = useState(false);
+    const [speakingId, setSpeakingId] = useState<string | null>(null);
+    const [ttsSupported, setTtsSupported] = useState(false);
     const [photosByMsgId, setPhotosByMsgId] = useState<Record<string, { file: File; url: string }>>({});
 
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
     const uploadTargetMsgIdRef = useRef<string | null>(null);
     const abortRef = useRef<AbortController | null>(null);
@@ -125,13 +131,33 @@ export default function AiChatWidget() {
 
     photosRef.current = photosByMsgId;
 
-    // Detect browser voice recognition support
+    // Detect browser voice recognition & speech synthesis support
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
             setSpeechSupported(Boolean(SR));
+            setTtsSupported(canSpeakInBrowser());
         }
     }, []);
+
+    // Close on Escape & auto-focus desktop input when opened
+    useEffect(() => {
+        if (!isOpen) {
+            stopSpeaking();
+            setSpeakingId(null);
+            return;
+        }
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setIsOpen(false);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        if (window.innerWidth >= 640 && !loginRequiredForAi) {
+            setTimeout(() => inputRef.current?.focus(), 60);
+        }
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [isOpen, loginRequiredForAi]);
 
     // Hydrate chat history from localStorage once
     useEffect(() => {
@@ -166,6 +192,7 @@ export default function AiChatWidget() {
                 campaigns: Array.isArray(m.campaigns) ? m.campaigns.slice(0, 6) : undefined,
                 resources: Array.isArray(m.resources) ? m.resources.slice(0, 3) : undefined,
                 actions: Array.isArray(m.actions) ? m.actions.slice(0, 4) : undefined,
+                followUps: Array.isArray(m.followUps) ? m.followUps.slice(0, 3) : undefined,
                 limitReached: m.limitReached,
                 loginRequired: m.loginRequired,
                 loginUrl: m.loginUrl,
@@ -182,6 +209,7 @@ export default function AiChatWidget() {
     useEffect(() => {
         return () => {
             abortRef.current?.abort();
+            stopSpeaking();
             try {
                 recognitionRef.current?.stop();
             } catch {
@@ -235,6 +263,18 @@ export default function AiChatWidget() {
         navigator.clipboard?.writeText(text).catch(() => {});
         setCopiedId(id);
         setTimeout(() => setCopiedId((prev) => (prev === id ? null : prev)), 1600);
+    };
+
+    const handleToggleSpeak = (msg: ChatMessage) => {
+        if (speakingId === msg.id) {
+            stopSpeaking();
+            setSpeakingId(null);
+            return;
+        }
+        setSpeakingId(msg.id);
+        speakAiText(msg.text, /[\u0980-\u09FF]/.test(msg.text) ? 'bn' : 'en', () => {
+            setSpeakingId((prev) => (prev === msg.id ? null : prev));
+        });
     };
 
     const handleFeedback = async (msg: ChatMessage, value: 'up' | 'down') => {
@@ -337,6 +377,7 @@ export default function AiChatWidget() {
                     campaigns: matchedCampaigns,
                     resources: Array.isArray(data.resources) ? data.resources : [],
                     actions: Array.isArray(data.actions) ? data.actions : [],
+                    followUps: Array.isArray(data.follow_ups) ? data.follow_ups : [],
                 },
             ]);
         };
@@ -443,6 +484,7 @@ export default function AiChatWidget() {
                                           campaigns: matched,
                                           resources: Array.isArray(parsed.resources) ? parsed.resources : [],
                                           actions: Array.isArray(parsed.actions) ? parsed.actions : [],
+                                          followUps: Array.isArray(parsed.follow_ups) ? parsed.follow_ups : [],
                                       }
                                     : m
                             )
@@ -598,6 +640,8 @@ export default function AiChatWidget() {
     const handleResetChat = () => {
         abortRef.current?.abort();
         abortRef.current = null;
+        stopSpeaking();
+        setSpeakingId(null);
         setIsLoading(false);
         Object.values(photosRef.current).forEach((entry) => {
             if (entry?.url) URL.revokeObjectURL(entry.url);
@@ -652,7 +696,7 @@ export default function AiChatWidget() {
 
             {/* Expanded Interactive Chat Window */}
             {isOpen && (
-                <div className="fixed inset-0 sm:inset-auto sm:bottom-6 sm:right-6 z-50 flex flex-col sm:w-[420px] sm:max-h-[660px] h-full sm:h-[86vh] bg-white sm:rounded-3xl shadow-2xl border border-emerald-100 overflow-hidden animate-in fade-in slide-in-from-bottom-6 duration-200">
+                <div className="fixed inset-0 sm:inset-auto sm:bottom-6 sm:right-6 z-50 flex flex-col sm:w-[420px] sm:max-h-[660px] h-[100dvh] sm:h-[86vh] bg-white sm:rounded-3xl shadow-2xl border border-emerald-100 overflow-hidden animate-in fade-in slide-in-from-bottom-6 duration-200">
                     {/* Header */}
                     <div className="emerald-gradient text-white p-3.5 sm:p-4 flex items-center justify-between shrink-0 shadow-md">
                         <div className="flex items-center gap-2.5 min-w-0">
@@ -764,8 +808,9 @@ export default function AiChatWidget() {
                     ) : (
                         <>
                             <div className="flex-1 overflow-y-auto overscroll-contain p-3.5 sm:p-4 space-y-4 bg-[#f9fdfb]">
-                                {messages.map((msg) => {
+                                {messages.map((msg, msgIdx) => {
                                     const msgPhoto = photosByMsgId[msg.id];
+                                    const isLatestBot = msg.sender === 'bot' && msgIdx === messages.length - 1;
                                     return (
                                         <div
                                             key={msg.id}
@@ -785,9 +830,16 @@ export default function AiChatWidget() {
                                                             : 'bg-white text-slate-800 border border-emerald-100 rounded-bl-sm'
                                                     }`}
                                                 >
-                                                    <p className="whitespace-pre-wrap break-words">
-                                                        {msg.text || (isLoading && msg.sender === 'bot' ? '...' : '')}
-                                                    </p>
+                                                    {msg.text
+                                                        ? renderAiMessage(msg.text, msg.sender === 'user', () => setIsOpen(false))
+                                                        : isLoading && msg.sender === 'bot'
+                                                          ? (
+                                                              <span className="inline-flex items-center gap-1.5 text-brand-700 text-xs font-semibold">
+                                                                  <Sparkles className="w-3.5 h-3.5 animate-spin" />
+                                                                  {botName} লিখছে...
+                                                              </span>
+                                                            )
+                                                          : null}
                                                 </div>
                                             </div>
 
@@ -967,7 +1019,7 @@ export default function AiChatWidget() {
                                                 </div>
                                             )}
 
-                                            {/* Timestamp + Copy + Feedback Actions */}
+                                            {/* Timestamp + Copy + Read-Aloud + Feedback Actions */}
                                             <div className={`flex items-center gap-2 px-1 ${msg.sender === 'bot' ? 'pl-7' : ''}`}>
                                                 <span className="text-[11px] text-slate-400">{msg.timestamp}</span>
                                                 {msg.sender === 'bot' && msg.text && !msg.id.startsWith('welcome-') && (
@@ -985,6 +1037,25 @@ export default function AiChatWidget() {
                                                                 <Copy className="w-3.5 h-3.5" />
                                                             )}
                                                         </button>
+                                                        {ttsSupported && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleSpeak(msg)}
+                                                                className={`p-1 rounded-md transition-colors ${
+                                                                    speakingId === msg.id
+                                                                        ? 'text-brand-700 bg-emerald-100'
+                                                                        : 'text-slate-400 hover:text-brand-700 hover:bg-emerald-50'
+                                                                }`}
+                                                                title={speakingId === msg.id ? 'পড়া থামান' : 'পড়ে শুনুন'}
+                                                                aria-label={speakingId === msg.id ? 'পড়া থামান' : 'পড়ে শুনুন'}
+                                                            >
+                                                                {speakingId === msg.id ? (
+                                                                    <VolumeX className="w-3.5 h-3.5" />
+                                                                ) : (
+                                                                    <Volume2 className="w-3.5 h-3.5" />
+                                                                )}
+                                                            </button>
+                                                        )}
                                                         {msg.logId && (
                                                             <>
                                                                 <button
@@ -1018,11 +1089,27 @@ export default function AiChatWidget() {
                                                     </div>
                                                 )}
                                             </div>
+
+                                            {/* Contextual Follow-Up Chips on latest bot message */}
+                                            {isLatestBot && !isLoading && msg.followUps && msg.followUps.length > 0 && (
+                                                <div className="flex flex-wrap gap-1.5 pl-7 pt-0.5">
+                                                    {msg.followUps.map((chip) => (
+                                                        <button
+                                                            key={chip}
+                                                            type="button"
+                                                            onClick={() => handleSendMessage(chip)}
+                                                            className="px-2.5 py-1 rounded-full bg-white hover:bg-brand-600 text-brand-700 hover:text-white border border-emerald-200 text-[11px] font-bold transition-colors"
+                                                        >
+                                                            ↳ {chip}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            )}
                                         </div>
                                     );
                                 })}
 
-                                {isLoading && (
+                                {isLoading && (messages[messages.length - 1]?.sender !== 'bot') && (
                                     <div className="flex items-center justify-between gap-2 text-brand-700 text-xs px-3 py-2 bg-white rounded-xl border border-emerald-100 w-fit">
                                         <div className="flex items-center gap-2">
                                             <Sparkles className="w-3.5 h-3.5 animate-spin" />
@@ -1075,7 +1162,9 @@ export default function AiChatWidget() {
                                 )}
 
                                 <input
+                                    ref={inputRef}
                                     type="text"
+                                    maxLength={1000}
                                     value={inputValue}
                                     onChange={(e) => setInputValue(e.target.value)}
                                     placeholder={
@@ -1112,6 +1201,11 @@ export default function AiChatWidget() {
                                     </button>
                                 )}
                             </form>
+                            {inputValue.length > 800 && (
+                                <div className="px-4 pb-1.5 bg-white text-right text-[11px] font-bold text-amber-700">
+                                    {inputValue.length}/1000
+                                </div>
+                            )}
                         </>
                     )}
                 </div>

@@ -18,10 +18,12 @@ class Campaign extends Model
         static::saved(function (): void {
             SitemapController::clearCache();
             Cache::forget('home:payload:v1');
+            Cache::forget('active_campaigns_pool_v2');
         });
         static::deleted(function (): void {
             SitemapController::clearCache();
             Cache::forget('home:payload:v1');
+            Cache::forget('active_campaigns_pool_v2');
         });
     }
 

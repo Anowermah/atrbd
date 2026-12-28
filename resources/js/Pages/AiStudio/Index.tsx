@@ -20,8 +20,16 @@ import {
     Download,
     Palette,
     Image as ImageIcon,
+    Square,
+    ThumbsUp,
+    ThumbsDown,
+    Mic,
+    MicOff,
+    Volume2,
+    VolumeX,
 } from 'lucide-react';
 import AiFrameMiniStudio from '@/Components/AiFrameMiniStudio';
+import { renderAiMessage, canSpeakInBrowser, speakAiText, stopSpeaking } from '@/lib/aiMessageRenderer';
 
 interface Props {
     categories: any[];
@@ -56,11 +64,34 @@ interface ChatMessage {
     sender: 'bot' | 'user';
     text: string;
     timestamp: string;
+    logId?: number | null;
+    feedback?: 'up' | 'down' | null;
     campaigns?: any[];
     resources?: any[];
     actions?: ActionCard[];
+    followUps?: string[];
+    loginRequired?: boolean;
+    loginUrl?: string;
     promptForUpload?: boolean;
     selectedCampaign?: any;
+}
+
+const STUDIO_CHAT_STORAGE_KEY = 'atrbd_ai_studio_chat_v1';
+const STUDIO_MAX_MESSAGES = 30;
+
+function loadStudioMessages(): ChatMessage[] {
+    if (typeof window === 'undefined') return [];
+    try {
+        const raw = window.localStorage.getItem(STUDIO_CHAT_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return [];
+        return parsed
+            .filter((m) => m && typeof m.id === 'string' && typeof m.text === 'string' && (m.sender === 'bot' || m.sender === 'user'))
+            .slice(-STUDIO_MAX_MESSAGES);
+    } catch {
+        return [];
+    }
 }
 
 const CAPTION_OCCASIONS = [
@@ -130,18 +161,71 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
     const posterCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
     // Tab 1: Smart Chat + Frame Mini Studio
-    const [messages, setMessages] = useState<ChatMessage[]>([
-        {
-            id: 'init-1',
-            sender: 'bot',
-            text: welcomeText,
-            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        },
-    ]);
+    const [messages, setMessages] = useState<ChatMessage[]>(() => {
+        const stored = loadStudioMessages();
+        return stored.length > 0
+            ? stored
+            : [
+                  {
+                      id: 'init-1',
+                      sender: 'bot',
+                      text: welcomeText,
+                      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                  },
+              ];
+    });
     const [inputValue, setInputValue] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [isListening, setIsListening] = useState(false);
+    const [speechSupported, setSpeechSupported] = useState(false);
+    const [speakingId, setSpeakingId] = useState<string | null>(null);
+    const [ttsSupported, setTtsSupported] = useState(false);
     const [photosByMsgId, setPhotosByMsgId] = useState<Record<string, { file: File; url: string }>>({});
     const messagesEndRef = useRef<HTMLDivElement | null>(null);
+    const abortRef = useRef<AbortController | null>(null);
+    const recognitionRef = useRef<any>(null);
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+            setSpeechSupported(Boolean(SR));
+            setTtsSupported(canSpeakInBrowser());
+        }
+        return () => {
+            abortRef.current?.abort();
+            stopSpeaking();
+            try {
+                recognitionRef.current?.stop();
+            } catch {
+                // noop
+            }
+        };
+    }, []);
+
+    useEffect(() => {
+        if (typeof window === 'undefined' || messages.length === 0) return;
+        try {
+            const compact = messages.slice(-STUDIO_MAX_MESSAGES).map((m) => ({
+                id: m.id,
+                sender: m.sender,
+                text: m.text,
+                timestamp: m.timestamp,
+                logId: m.logId ?? null,
+                feedback: m.feedback ?? null,
+                campaigns: Array.isArray(m.campaigns) ? m.campaigns.slice(0, 6) : undefined,
+                resources: Array.isArray(m.resources) ? m.resources.slice(0, 3) : undefined,
+                actions: Array.isArray(m.actions) ? m.actions.slice(0, 4) : undefined,
+                followUps: Array.isArray(m.followUps) ? m.followUps.slice(0, 3) : undefined,
+                loginRequired: m.loginRequired,
+                loginUrl: m.loginUrl,
+                promptForUpload: m.promptForUpload,
+                selectedCampaign: m.selectedCampaign,
+            }));
+            window.localStorage.setItem(STUDIO_CHAT_STORAGE_KEY, JSON.stringify(compact));
+        } catch {
+            // ignore quota errors
+        }
+    }, [messages]);
 
     // Tab 2: Caption & Poster Copy Generator
     const [captionOccasion, setCaptionOccasion] = useState(CAPTION_OCCASIONS[0]);
@@ -174,20 +258,100 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
         setTimeout(() => setCopiedIdx(null), 1800);
     };
 
+    const handleStopGeneration = () => {
+        abortRef.current?.abort();
+        abortRef.current = null;
+        setIsLoading(false);
+    };
+
+    const handleToggleSpeak = (msg: ChatMessage) => {
+        if (speakingId === msg.id) {
+            stopSpeaking();
+            setSpeakingId(null);
+            return;
+        }
+        setSpeakingId(msg.id);
+        speakAiText(msg.text, /[\u0980-\u09FF]/.test(msg.text) ? 'bn' : 'en', () => {
+            setSpeakingId((prev) => (prev === msg.id ? null : prev));
+        });
+    };
+
+    const handleFeedback = async (msg: ChatMessage, value: 'up' | 'down') => {
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, feedback: value } : m)));
+        if (!msg.logId) return;
+        try {
+            await fetch('/api/ai/feedback', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
+                body: JSON.stringify({ log_id: msg.logId, feedback: value }),
+            });
+        } catch {
+            // ignore
+        }
+    };
+
+    const handleToggleVoice = () => {
+        if (!speechSupported) return;
+        if (isListening) {
+            try {
+                recognitionRef.current?.stop();
+            } catch {
+                // noop
+            }
+            setIsListening(false);
+            return;
+        }
+        try {
+            const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+            const recognition = new SR();
+            recognition.lang = language === 'bn' ? 'bn-BD' : 'en-US';
+            recognition.interimResults = true;
+            recognition.maxAlternatives = 1;
+            recognition.onresult = (event: any) => {
+                const transcript = Array.from(event.results || [])
+                    .map((r: any) => r[0]?.transcript || '')
+                    .join(' ')
+                    .trim();
+                if (transcript) setInputValue(transcript);
+            };
+            recognition.onerror = () => setIsListening(false);
+            recognition.onend = () => setIsListening(false);
+            recognitionRef.current = recognition;
+            setIsListening(true);
+            recognition.start();
+        } catch {
+            setIsListening(false);
+        }
+    };
+
     const handleSendMessage = async (userText: string) => {
         const query = userText.trim();
         if (!query || isLoading) return;
 
+        if (isListening) {
+            try {
+                recognitionRef.current?.stop();
+            } catch {
+                // noop
+            }
+            setIsListening(false);
+        }
+
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         const botMsgId = 'b-' + (Date.now() + 1);
+        const historyPayload = messages.slice(-6).map((m) => ({ sender: m.sender, text: m.text }));
         setMessages((prev) => [...prev, { id: 'u-' + Date.now(), sender: 'user', text: query, timestamp: time }]);
         setInputValue('');
         setIsLoading(true);
+
+        const controller = new AbortController();
+        abortRef.current = controller;
 
         const applyJsonResponse = (data: any) => {
             if (typeof data?.remaining_today === 'number') {
                 setRemainingToday(data.remaining_today);
             }
+            const hasActions = Array.isArray(data?.actions) && data.actions.length > 0;
             setMessages((prev) => [
                 ...prev,
                 {
@@ -195,9 +359,11 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                     sender: 'bot',
                     text: data.reply,
                     timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-                    campaigns: data.campaigns?.length ? data.campaigns : (featuredCampaigns || []).slice(0, 4),
+                    logId: typeof data?.log_id === 'number' ? data.log_id : null,
+                    campaigns: data.campaigns?.length ? data.campaigns : hasActions ? [] : (featuredCampaigns || []).slice(0, 4),
                     resources: data.resources || [],
                     actions: data.actions || [],
+                    followUps: Array.isArray(data.follow_ups) ? data.follow_ups : [],
                 },
             ]);
         };
@@ -205,7 +371,7 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
         try {
             const payload = JSON.stringify({
                 message: query,
-                history: messages.slice(-6).map((m) => ({ sender: m.sender, text: m.text })),
+                history: historyPayload,
             });
 
             const res = await fetch('/api/ai/chat/stream', {
@@ -216,9 +382,25 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                     'X-CSRF-TOKEN': csrfToken(),
                 },
                 body: payload,
+                signal: controller.signal,
             });
 
             const contentType = res.headers.get('content-type') || '';
+            if (res.status === 401) {
+                const errData = await res.json().catch(() => null);
+                setMessages((prev) => [
+                    ...prev,
+                    {
+                        id: 'login-' + Date.now(),
+                        sender: 'bot',
+                        text: errData?.message || 'এই সেবাটি ব্যবহার করতে অনুগ্রহ করে ফ্রি লগইন করুন।',
+                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        loginRequired: true,
+                        loginUrl: errData?.login_url || '/login',
+                    },
+                ]);
+                return;
+            }
             if (!res.ok) {
                 const errData = await res.json().catch(() => null);
                 setMessages((prev) => [
@@ -265,14 +447,16 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                     const parsed = JSON.parse(evData);
                     if (evName === 'meta') {
                         streamedMeta = parsed;
+                        const hasActions = Array.isArray(parsed.actions) && parsed.actions.length > 0;
                         setMessages((prev) =>
                             prev.map((m) =>
                                 m.id === botMsgId
                                     ? {
                                           ...m,
-                                          campaigns: parsed.campaigns?.length ? parsed.campaigns : (featuredCampaigns || []).slice(0, 4),
+                                          campaigns: parsed.campaigns?.length ? parsed.campaigns : hasActions ? [] : (featuredCampaigns || []).slice(0, 4),
                                           resources: parsed.resources || [],
                                           actions: parsed.actions || [],
+                                          followUps: Array.isArray(parsed.follow_ups) ? parsed.follow_ups : [],
                                       }
                                     : m
                             )
@@ -284,15 +468,20 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                         if (typeof parsed.remaining_today === 'number') {
                             setRemainingToday(parsed.remaining_today);
                         }
-                        if (!accumulatedText && !streamedMeta.campaigns?.length) {
-                            setMessages((prev) =>
-                                prev.map((m) =>
-                                    m.id === botMsgId
-                                        ? { ...m, campaigns: (featuredCampaigns || []).slice(0, 4) }
-                                        : m
-                                )
-                            );
-                        }
+                        setMessages((prev) =>
+                            prev.map((m) =>
+                                m.id === botMsgId
+                                    ? {
+                                          ...m,
+                                          logId: typeof parsed.log_id === 'number' ? parsed.log_id : m.logId ?? null,
+                                          campaigns:
+                                              !accumulatedText && !streamedMeta.campaigns?.length && !streamedMeta.actions?.length
+                                                  ? (featuredCampaigns || []).slice(0, 4)
+                                                  : m.campaigns,
+                                      }
+                                    : m
+                            )
+                        );
                     }
                 };
 
@@ -314,12 +503,18 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
             if (data) {
                 applyJsonResponse(data);
             }
-        } catch {
+        } catch (err: any) {
+            if (err?.name === 'AbortError') {
+                setMessages((prev) =>
+                    prev.map((m) => (m.id === botMsgId && !m.text ? { ...m, text: 'উত্তর তৈরি থামানো হয়েছে।' } : m))
+                );
+                return;
+            }
             try {
                 const fbRes = await fetch('/api/ai/chat', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': csrfToken() },
-                    body: JSON.stringify({ message: query, history: messages.slice(-6).map((m) => ({ sender: m.sender, text: m.text })) }),
+                    body: JSON.stringify({ message: query, history: historyPayload }),
                 });
                 const fbData = await fbRes.json().catch(() => null);
                 if (fbRes.ok && fbData?.success) {
@@ -341,6 +536,7 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                 },
             ]);
         } finally {
+            abortRef.current = null;
             setIsLoading(false);
         }
     };
@@ -737,7 +933,16 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                                 </div>
                                 <button
                                     type="button"
-                                    onClick={() =>
+                                    onClick={() => {
+                                        abortRef.current?.abort();
+                                        stopSpeaking();
+                                        setSpeakingId(null);
+                                        setIsLoading(false);
+                                        try {
+                                            window.localStorage.removeItem(STUDIO_CHAT_STORAGE_KEY);
+                                        } catch {
+                                            // noop
+                                        }
                                         setMessages([
                                             {
                                                 id: 'reset-' + Date.now(),
@@ -745,8 +950,8 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                                                 text: welcomeText,
                                                 timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                                             },
-                                        ])
-                                    }
+                                        ]);
+                                    }}
                                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-emerald-200 text-xs font-bold text-slate-600 hover:text-brand-700"
                                 >
                                     <RefreshCw className="w-3.5 h-3.5" /> নতুন চ্যাট
@@ -754,17 +959,39 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                             </div>
 
                             <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-[#f9fdfb]">
-                                {messages.map((msg) => (
+                                {messages.map((msg, msgIdx) => {
+                                    const isLatestBot = msg.sender === 'bot' && msgIdx === messages.length - 1;
+                                    return (
                                     <div key={msg.id} className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'} space-y-2`}>
                                         <div
-                                            className={`max-w-[88%] px-4 py-3 rounded-2xl text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+                                            className={`max-w-[88%] px-4 py-3 rounded-2xl text-xs sm:text-sm leading-relaxed ${
                                                 msg.sender === 'user'
                                                     ? 'emerald-gradient text-white rounded-br-sm font-semibold shadow-sm'
                                                     : 'bg-white border border-emerald-100 text-slate-800 rounded-bl-sm shadow-2xs'
                                             }`}
                                         >
-                                            {msg.text}
+                                            {msg.text
+                                                ? renderAiMessage(msg.text, msg.sender === 'user')
+                                                : isLoading && msg.sender === 'bot'
+                                                  ? (
+                                                      <span className="inline-flex items-center gap-1.5 text-brand-700 text-xs font-bold">
+                                                          <Sparkles className="w-3.5 h-3.5 animate-spin" />
+                                                          {botName} উত্তর তৈরি করছে...
+                                                      </span>
+                                                    )
+                                                  : null}
                                         </div>
+
+                                        {msg.loginRequired && (
+                                            <div className="flex flex-wrap gap-2">
+                                                <Link href={msg.loginUrl || '/login'} className="px-4 py-1.5 rounded-full emerald-gradient text-white text-xs font-extrabold">
+                                                    লগইন করুন
+                                                </Link>
+                                                <Link href="/register" className="px-4 py-1.5 rounded-full bg-white border border-emerald-200 text-brand-700 text-xs font-extrabold">
+                                                    নতুন অ্যাকাউন্ট
+                                                </Link>
+                                            </div>
+                                        )}
 
                                         {/* Smart 1-Click Tool Action Cards */}
                                         {msg.actions && msg.actions.length > 0 && (
@@ -844,10 +1071,72 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                                                 />
                                             </div>
                                         )}
-                                    </div>
-                                ))}
 
-                                {isLoading && (
+                                        {/* Copy, Read-Aloud & Feedback controls */}
+                                        {msg.sender === 'bot' && msg.text && !msg.id.startsWith('init-') && !msg.id.startsWith('reset-') && (
+                                            <div className="flex items-center gap-1.5 px-1">
+                                                <span className="text-[11px] text-slate-400">{msg.timestamp}</span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => copyText(msg.text, `chat-${msg.id}`)}
+                                                    className="p-1 rounded-md text-slate-400 hover:text-brand-700 hover:bg-emerald-50"
+                                                    title="কপি করুন"
+                                                >
+                                                    {copiedIdx === `chat-${msg.id}` ? <Check className="w-3.5 h-3.5 text-brand-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                                </button>
+                                                {ttsSupported && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleToggleSpeak(msg)}
+                                                        className={`p-1 rounded-md ${speakingId === msg.id ? 'text-brand-700 bg-emerald-100' : 'text-slate-400 hover:text-brand-700 hover:bg-emerald-50'}`}
+                                                        title={speakingId === msg.id ? 'পড়া থামান' : 'পড়ে শুনুন'}
+                                                    >
+                                                        {speakingId === msg.id ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
+                                                    </button>
+                                                )}
+                                                {msg.logId && (
+                                                    <>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleFeedback(msg, 'up')}
+                                                            className={`p-1 rounded-md ${msg.feedback === 'up' ? 'text-brand-700 bg-emerald-100' : 'text-slate-400 hover:text-brand-700 hover:bg-emerald-50'}`}
+                                                            title="সহায়ক হয়েছে"
+                                                        >
+                                                            <ThumbsUp className="w-3.5 h-3.5" />
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleFeedback(msg, 'down')}
+                                                            className={`p-1 rounded-md ${msg.feedback === 'down' ? 'text-rose-700 bg-rose-100' : 'text-slate-400 hover:text-rose-700 hover:bg-rose-50'}`}
+                                                            title="উন্নতি প্রয়োজন"
+                                                        >
+                                                            <ThumbsDown className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        {/* Contextual Follow-Up Chips */}
+                                        {isLatestBot && !isLoading && msg.followUps && msg.followUps.length > 0 && (
+                                            <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                                {msg.followUps.map((chip) => (
+                                                    <button
+                                                        key={chip}
+                                                        type="button"
+                                                        onClick={() => handleSendMessage(chip)}
+                                                        className="px-3 py-1 rounded-full bg-white hover:bg-brand-600 text-brand-700 hover:text-white border border-emerald-200 text-[11px] font-bold transition-colors"
+                                                    >
+                                                        ↳ {chip}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                    );
+                                })}
+
+                                {isLoading && messages[messages.length - 1]?.sender !== 'bot' && (
                                     <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-white border border-emerald-100 text-xs font-bold text-brand-700">
                                         <Sparkles className="w-4 h-4 animate-spin" />
                                         <span>{botName} উত্তর তৈরি করছে...</span>
@@ -878,22 +1167,51 @@ export default function AiStudioIndex({ categories, featuredCampaigns, aiSetting
                                 }}
                                 className="p-3 bg-white border-t border-emerald-100 flex items-center gap-2"
                             >
+                                {speechSupported && (
+                                    <button
+                                        type="button"
+                                        onClick={handleToggleVoice}
+                                        className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 border transition-colors ${
+                                            isListening ? 'bg-rose-500 text-white border-rose-500' : 'bg-emerald-50 text-brand-700 border-emerald-200 hover:bg-emerald-100'
+                                        }`}
+                                        title={isListening ? 'শোনা বন্ধ করুন' : 'ভয়েস দিয়ে বলুন'}
+                                    >
+                                        {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+                                    </button>
+                                )}
                                 <input
                                     type="text"
+                                    maxLength={1000}
                                     value={inputValue}
                                     onChange={(e) => setInputValue(e.target.value)}
-                                    placeholder="কী ফ্রেম, পোস্টার বা সাহায্য লাগবে লিখুন..."
+                                    placeholder={isListening ? 'শুনছি... কথা বলুন' : 'কী ফ্রেম, পোস্টার বা সাহায্য লাগবে লিখুন...'}
                                     className="flex-1 rounded-full border-emerald-200 focus:border-brand-600 focus:ring-brand-600 text-xs sm:text-sm px-4 py-2.5"
                                 />
-                                <button
-                                    type="submit"
-                                    disabled={isLoading || !inputValue.trim()}
+                                {isLoading ? (
+                                    <button
+                                        type="button"
+                                        onClick={handleStopGeneration}
+                                        className="px-4 py-2.5 rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm"
+                                    >
+                                        <Square className="w-3.5 h-3.5 fill-white" />
+                                        <span className="hidden sm:inline">থামান</span>
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="submit"
+                                        disabled={!inputValue.trim()}
                                     className="px-5 py-2.5 rounded-full emerald-gradient text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm disabled:opacity-50"
                                 >
                                     <Send className="w-3.5 h-3.5" />
                                     <span className="hidden sm:inline">পাঠান</span>
                                 </button>
+                                )}
                             </form>
+                            {inputValue.length > 800 && (
+                                <div className="px-4 pb-2 bg-white text-right text-[11px] font-bold text-amber-700">
+                                    {inputValue.length}/1000
+                                </div>
+                            )}
                         </div>
 
                         {/* Right Sidebar: Quick Categories & Featured Frames */}

@@ -100,6 +100,9 @@ class AdminAiController extends Controller implements HasMiddleware
 
         $missingDemand = [];
         if ($hasLogs) {
+            $noisePattern = '/^(hi|hello|hey|ok|thanks|thank you|help|হাই|হ্যালো|সালাম|আসসালামু.*|নমস্কার|ধন্যবাদ|শুকরিয়া|শুকরিয়া)$/iu';
+            $toolOnlyPattern = '/(ভয়েস|ভয়েস|voice|অডিও|tts|বট|bot|টেলিগ্রাম|telegram|হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ|whatsapp|পেমেন্ট|বিকাশ|bkash|payment|প্রাইসিং|pricing|চেকার|checker|অডিট|audit|কীভাবে|help|সাহায্য|নিয়ম|পদ্ধতি)/iu';
+
             $missingDemand = AiChatLog::query()
                 ->where('mode', 'chat')
                 ->where('matched_count', 0)
@@ -108,8 +111,17 @@ class AdminAiController extends Controller implements HasMiddleware
                 ->groupBy('prompt')
                 ->orderByDesc('hits')
                 ->orderByDesc('last_seen')
-                ->limit(15)
+                ->limit(40)
                 ->get()
+                ->reject(function ($row) use ($noisePattern, $toolOnlyPattern): bool {
+                    $p = trim((string) $row->prompt);
+
+                    return mb_strlen($p) < 3
+                        || (bool) preg_match($noisePattern, $p)
+                        || (bool) preg_match($toolOnlyPattern, $p);
+                })
+                ->take(15)
+                ->values()
                 ->map(fn ($row): array => [
                     'prompt' => (string) $row->prompt,
                     'hits' => (int) $row->hits,
