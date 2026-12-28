@@ -368,6 +368,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     ? [
                         { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
                         { href: '/admin/social-automation', label: 'সোশ্যাল অটোমেশন ও ক্রন', icon: Share2 },
+                        { href: '/admin/site-checker', label: 'নিউজ সাইট চেকার', icon: Globe },
                         { href: '/admin/settings?tab=social', label: 'Google ও Facebook লগইন', icon: KeyRound },
                         { href: '/admin/growth', label: 'গ্রোথ, কুপন ও ব্যাকআপ', icon: Tag },
                         { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },

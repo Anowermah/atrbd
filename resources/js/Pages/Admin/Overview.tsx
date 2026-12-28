@@ -28,6 +28,12 @@ interface QuickSettings {
     google_login_enabled: boolean;
     google_one_tap_enabled?: boolean;
     facebook_login_enabled?: boolean;
+    enable_sms_otp_login?: boolean;
+    site_checker_enabled?: boolean;
+    social_automation_enabled?: boolean;
+    news_card_pro_ratios_enabled?: boolean;
+    news_card_top10_enabled?: boolean;
+    news_card_photo_effects_enabled?: boolean;
     announcement_enabled: boolean;
     announcement_text: string;
 }
@@ -225,6 +231,12 @@ export default function Overview({
         { key: 'google_login_enabled', title: 'Google লগইন', subtitle: '১-ক্লিক গুগল সাইন-ইন', icon: Globe },
         { key: 'google_one_tap_enabled', title: 'Google One Tap অটো-লগইন', subtitle: 'ব্রাউজারে সাইন-ইন থাকলে অটো পপআপ', icon: Sparkles },
         { key: 'facebook_login_enabled', title: 'Facebook লগইন', subtitle: '১-ক্লিক ফেসবুক সাইন-ইন', icon: KeyRound },
+        { key: 'enable_sms_otp_login', title: 'মোবাইল SMS OTP লগইন', subtitle: 'পাসওয়ার্ড ছাড়া বাংলা মোবাইল OTP লগইন', icon: Smartphone },
+        { key: 'site_checker_enabled', title: 'নিউজ সাইট চেকার (/checker)', subtitle: 'ফ্রি সাইট অডিট ও PDF রিপোর্ট টুল', icon: Globe },
+        { key: 'social_automation_enabled', title: 'সোশ্যাল অটোমেশন স্টুডিও', subtitle: 'FB পেজ, Reels ও অটো ফটোকার্ড', icon: Sparkles },
+        { key: 'news_card_pro_ratios_enabled', title: 'নিউজ কার্ড প্রো রেশিও', subtitle: '16:9 ইউটিউব ও 9:16 রিলস সাইজ', icon: Layout },
+        { key: 'news_card_top10_enabled', title: 'রাতের টপ-১০ কার্ড মোড', subtitle: 'এক কার্ডে ১০টি শিরোনাম বুলেটিন', icon: Sparkles },
+        { key: 'news_card_photo_effects_enabled', title: 'প্রো ব্লার / B&W ব্যাকড্রপ', subtitle: 'ফটোকার্ডে সিনেমাটিক ছবি ইফেক্ট', icon: Wand2 },
     ];
 
     const maxVisitors = Math.max(1, ...dailyVisitors.map((d) => d.visitors));

@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\ConfirmablePasswordController;
 use App\Http\Controllers\Auth\EmailVerificationNotificationController;
 use App\Http\Controllers\Auth\EmailVerificationPromptController;
 use App\Http\Controllers\Auth\NewPasswordController;
+use App\Http\Controllers\Auth\OtpLoginController;
 use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\Auth\PasswordResetLinkController;
 use App\Http\Controllers\Auth\RegisteredUserController;
@@ -51,6 +52,15 @@ Route::middleware('guest')->group(function () {
 
     Route::get('auth/facebook/callback', [SocialAuthController::class, 'handleFacebookCallback'])
         ->name('auth.facebook.callback');
+
+    // Passwordless Bangladeshi Mobile SMS OTP Login
+    Route::post('auth/otp/send', [OtpLoginController::class, 'send'])
+        ->middleware('throttle:6,1')
+        ->name('auth.otp.send');
+
+    Route::post('auth/otp/verify', [OtpLoginController::class, 'verify'])
+        ->middleware('throttle:10,1')
+        ->name('auth.otp.verify');
 });
 
 Route::middleware('auth')->group(function () {
