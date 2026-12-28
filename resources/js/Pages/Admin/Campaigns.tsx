@@ -70,6 +70,7 @@ export default function AdminCampaigns({
     const [priceDrafts, setPriceDrafts] = useState<Record<number, string>>({});
     const [editingPriceId, setEditingPriceId] = useState<number | null>(null);
     const [busyId, setBusyId] = useState<number | null>(null);
+    const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [copiedId, setCopiedId] = useState<number | null>(null);
     const [previewCampaign, setPreviewCampaign] = useState<CampaignItem | null>(null);
     const [auditingId, setAuditingId] = useState<number | null>(null);
@@ -229,6 +230,30 @@ export default function AdminCampaigns({
     };
 
     const items: CampaignItem[] = campaigns?.data ?? [];
+
+    const allSelected = items.length > 0 && items.every((c) => selectedIds.includes(c.id));
+    const toggleSelectAll = () => {
+        if (allSelected) {
+            setSelectedIds([]);
+        } else {
+            setSelectedIds(items.map((c) => c.id));
+        }
+    };
+    const toggleSelectOne = (id: number) => {
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    };
+    const runBulkAction = (action: 'publish' | 'pending' | 'draft' | 'delete') => {
+        if (selectedIds.length === 0) return;
+        if (action === 'delete' && !confirm(`নিশ্চিতভাবে নির্বাচিত ${selectedIds.length}টি ফ্রেম ডিলিট করবেন?`)) return;
+        router.post(
+            '/admin/campaigns/bulk',
+            { ids: selectedIds, action },
+            {
+                preserveScroll: true,
+                onSuccess: () => setSelectedIds([]),
+            }
+        );
+    };
 
     return (
         <AdminLayout
@@ -662,10 +687,39 @@ export default function AdminCampaigns({
                             </div>
 
                             {/* DESKTOP TABLE VIEW */}
+                            {selectedIds.length > 0 && (
+                                <div className="mb-3 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <span className="font-black text-emerald-950">{selectedIds.length}টি ফ্রেম নির্বাচিত</span>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <button type="button" onClick={() => runBulkAction('publish')} className="px-3 py-1.5 rounded-full emerald-gradient text-white font-extrabold">
+                                            ✓ সব পাবলিশ
+                                        </button>
+                                        <button type="button" onClick={() => runBulkAction('pending')} className="px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 font-extrabold hover:bg-amber-200">
+                                            পেন্ডিং
+                                        </button>
+                                        <button type="button" onClick={() => runBulkAction('delete')} className="px-3 py-1.5 rounded-full bg-rose-100 text-rose-700 font-extrabold hover:bg-rose-200">
+                                            ডিলিট
+                                        </button>
+                                        <button type="button" onClick={() => setSelectedIds([])} className="px-2.5 py-1.5 rounded-full bg-white border border-slate-200 text-slate-600 font-bold">
+                                            বাতিল
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="hidden md:block overflow-x-auto -mx-2 px-2">
                                 <table className="w-full text-left text-xs text-slate-600 border-collapse">
                                     <thead className="bg-slate-50/90 text-[11px] font-extrabold text-slate-600 border-y border-slate-200/80">
                                         <tr>
+                                            <th className="py-3 pl-3.5 pr-1 w-8">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={allSelected}
+                                                    onChange={toggleSelectAll}
+                                                    className="rounded text-brand-600"
+                                                    aria-label="Select all campaigns"
+                                                />
+                                            </th>
                                             <th className="py-3 px-3.5">ফ্রেম ও ক্যাম্পেইন</th>
                                             <th className="py-3 px-3">ক্রিয়েটর</th>
                                             <th className="py-3 px-3">ক্যাটাগরি</th>
@@ -680,7 +734,16 @@ export default function AdminCampaigns({
                                         {items.map((c: CampaignItem) => {
                                             const showPriceEditor = Boolean(c.is_premium) || editingPriceId === c.id;
                                             return (
-                                                <tr key={c.id} className="hover:bg-slate-50/70 transition-colors">
+                                                <tr key={c.id} className={`hover:bg-slate-50/70 transition-colors ${selectedIds.includes(c.id) ? 'bg-emerald-50/40' : ''}`}>
+                                                    <td className="py-3 pl-3.5 pr-1 align-middle w-8">
+                                                        <input
+                                                            type="checkbox"
+                                                            checked={selectedIds.includes(c.id)}
+                                                            onChange={() => toggleSelectOne(c.id)}
+                                                            className="rounded text-brand-600"
+                                                            aria-label={`Select ${c.title}`}
+                                                        />
+                                                    </td>
                                                     <td className="py-3 px-3.5 align-middle">
                                                         <div className="flex items-center gap-3 min-w-[210px]">
                                                             <button

@@ -1208,6 +1208,40 @@ class DatabaseAutoHealService
                     $table->timestamp('created_at')->useCurrent();
                 });
             }
+
+            if (Schema::hasTable('users')) {
+                Schema::table('users', function (Blueprint $table) {
+                    if (! Schema::hasColumn('users', 'two_factor_enabled')) {
+                        $table->boolean('two_factor_enabled')->default(false);
+                    }
+                    if (! Schema::hasColumn('users', 'two_factor_code_hash')) {
+                        $table->string('two_factor_code_hash', 255)->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'two_factor_expires_at')) {
+                        $table->timestamp('two_factor_expires_at')->nullable();
+                    }
+                    if (! Schema::hasColumn('users', 'two_factor_recovery_codes')) {
+                        $table->json('two_factor_recovery_codes')->nullable();
+                    }
+                });
+            }
+
+            if (! Schema::hasTable('admin_invites')) {
+                Schema::create('admin_invites', function (Blueprint $table) {
+                    $table->id();
+                    $table->string('token_hash', 64)->unique();
+                    $table->string('email', 255)->nullable();
+                    $table->string('role', 30)->default('admin');
+                    $table->json('permissions')->nullable();
+                    $table->string('note', 255)->nullable();
+                    $table->unsignedBigInteger('created_by_id')->index();
+                    $table->unsignedBigInteger('accepted_by_id')->nullable();
+                    $table->timestamp('expires_at');
+                    $table->timestamp('accepted_at')->nullable();
+                    $table->timestamp('revoked_at')->nullable();
+                    $table->timestamps();
+                });
+            }
         } catch (\Throwable) {
         }
 

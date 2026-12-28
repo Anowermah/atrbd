@@ -299,9 +299,11 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             icon: Newspaper,
                             badge: adminBadges?.pendingResources || 0,
                             badgeColor: 'amber' as const,
-                            matchPaths: ['/admin/photocard-hub?tab=templates', '/admin/photocard-hub?tab=resources', '/admin/photocard-hub?tab=community'],
+                            matchPaths: ['/admin/photocard-hub?tab=templates', '/admin/photocard-hub?tab=resources', '/admin/photocard-hub?tab=community', '/admin/news-monitor', '/admin/bulk-studio'],
                             subTabs: [
                                 { href: '/admin/photocard-hub?tab=templates', label: 'নিউজ ও প্রো কার্ড' },
+                                { href: '/admin/news-monitor', label: 'লাইভ মনিটর' },
+                                { href: '/admin/bulk-studio', label: 'বাল্ক স্টুডিও' },
                                 { href: '/admin/photocard-hub?tab=resources', label: 'রিসোর্স', badge: adminBadges?.pendingResources || 0 },
                                 { href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও পোল' },
                             ],

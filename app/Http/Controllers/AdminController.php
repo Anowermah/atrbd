@@ -751,6 +751,37 @@ class AdminController extends Controller implements HasMiddleware
     }
 
     /**
+     * Bulk approve/status-change/delete selected campaigns.
+     */
+    public function bulkActionCampaigns(Request $request)
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:200'],
+            'ids.*' => ['integer'],
+            'action' => ['required', 'in:publish,pending,draft,delete'],
+        ]);
+
+        $ids = array_values(array_unique(array_map('intval', $validated['ids'])));
+        $action = (string) $validated['action'];
+
+        if ($action === 'delete') {
+            $count = Campaign::whereIn('id', $ids)->delete();
+
+            return back()->with('success', "{$count}টি ফ্রেম একসাথে ডিলিট করা হয়েছে।");
+        }
+
+        $statusMap = [
+            'publish' => 'published',
+            'pending' => 'pending',
+            'draft' => 'draft',
+        ];
+        $newStatus = $statusMap[$action] ?? 'published';
+        $count = Campaign::whereIn('id', $ids)->update(['status' => $newStatus]);
+
+        return back()->with('success', "{$count}টি ফ্রেমের স্ট্যাটাস আপডেট করা হয়েছে।");
+    }
+
+    /**
      * Manage Categories
      */
     public function categories()

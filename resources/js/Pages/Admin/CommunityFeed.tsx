@@ -54,6 +54,21 @@ interface Props {
 export default function AdminCommunityFeed({ items = [], stats, filters, feedSettings }: Props) {
     const [search, setSearch] = useState(filters.search || '');
     const [previewItem, setPreviewItem] = useState<FeedItem | null>(null);
+    const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+    const allSelected = items.length > 0 && items.every((it) => selectedIds.includes(it.id));
+    const toggleSelectAll = () => setSelectedIds(allSelected ? [] : items.map((it) => it.id));
+    const toggleSelectOne = (id: number) =>
+        setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+    const runBulk = (action: 'publish' | 'hide' | 'feature' | 'delete') => {
+        if (selectedIds.length === 0) return;
+        if (action === 'delete' && !confirm(`নিশ্চিতভাবে নির্বাচিত ${selectedIds.length}টি ছবি ডিলিট করবেন?`)) return;
+        router.post(
+            '/admin/community-feed/bulk',
+            { ids: selectedIds, action },
+            { preserveScroll: true, onSuccess: () => setSelectedIds([]) }
+        );
+    };
 
     const settingsForm = useForm({
         home_show_community_wall: feedSettings.home_show_community_wall,
@@ -204,6 +219,36 @@ export default function AdminCommunityFeed({ items = [], stats, filters, feedSet
                 </div>
 
                 {/* Gallery Grid */}
+                {items.length > 0 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-[18px] border border-emerald-100 px-4 py-2.5 text-xs">
+                        <label className="inline-flex items-center gap-2 font-extrabold text-slate-700 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={allSelected}
+                                onChange={toggleSelectAll}
+                                className="rounded text-brand-600"
+                            />
+                            <span>সব নির্বাচন করুন ({selectedIds.length}/{items.length})</span>
+                        </label>
+                        {selectedIds.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <button type="button" onClick={() => runBulk('publish')} className="px-3 py-1 rounded-full emerald-gradient text-white font-extrabold">
+                                    ✓ প্রকাশ
+                                </button>
+                                <button type="button" onClick={() => runBulk('feature')} className="px-3 py-1 rounded-full bg-purple-100 text-purple-700 font-extrabold">
+                                    ★ ফিচার
+                                </button>
+                                <button type="button" onClick={() => runBulk('hide')} className="px-3 py-1 rounded-full bg-slate-200 text-slate-700 font-extrabold">
+                                    লুকান
+                                </button>
+                                <button type="button" onClick={() => runBulk('delete')} className="px-3 py-1 rounded-full bg-rose-100 text-rose-700 font-extrabold">
+                                    ডিলিট
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {items.length === 0 ? (
                     <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-14 text-center space-y-2">
                         <Camera className="w-10 h-10 mx-auto text-emerald-200" />
@@ -215,9 +260,22 @@ export default function AdminCommunityFeed({ items = [], stats, filters, feedSet
                         {items.map((item) => (
                             <div
                                 key={item.id}
-                                className="bg-white rounded-[20px] border border-emerald-100 shadow-card overflow-hidden flex flex-col justify-between group"
+                                className={`bg-white rounded-[20px] border shadow-card overflow-hidden flex flex-col justify-between group ${
+                                    selectedIds.includes(item.id) ? 'border-brand-500 ring-2 ring-brand-500/25' : 'border-emerald-100'
+                                }`}
                             >
                                 <div className="relative aspect-square bg-slate-100 overflow-hidden">
+                                    <label
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="absolute top-2 right-2 z-10 w-6 h-6 rounded-lg bg-white/90 shadow-sm flex items-center justify-center cursor-pointer"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedIds.includes(item.id)}
+                                            onChange={() => toggleSelectOne(item.id)}
+                                            className="rounded text-brand-600"
+                                        />
+                                    </label>
                                     <img
                                         src={item.photo_url}
                                         alt={item.supporter_name}

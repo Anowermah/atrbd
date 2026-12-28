@@ -133,6 +133,13 @@ class PlatformSetting extends Model
             'allow_creator_frame_uploads' => true,
             'allow_creator_resource_uploads' => true,
             'allow_creator_paid_uploads' => true,
+            'news_monitor_enabled' => true,
+            'news_monitor_cache_minutes' => 5,
+            'news_monitor_max_items' => 80,
+            'bulk_studio_enabled' => true,
+            'bulk_studio_max_rows' => 100,
+            'bulk_studio_require_pro' => false,
+            'bulk_studio_allow_custom_bg' => true,
             'default_admin_permissions' => [
                 'manage_campaigns' => true,
                 'manage_categories' => true,
