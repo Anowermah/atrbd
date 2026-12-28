@@ -462,18 +462,26 @@ class AiProviderService
         $customUrl = trim((string) PlatformSetting::get('ai_tts_custom_url', ''));
 
         $effectiveProvider = $ttsProvider === 'auto'
-            ? ($customUrl !== '' && $ttsKey !== '' ? 'custom' : (($ttsKey !== '' || $openAiKey !== '') ? 'openai' : 'browser'))
+            ? ($customUrl !== '' && $ttsKey !== '' ? 'custom' : (($ttsKey !== '' || $openAiKey !== '') ? 'openai' : ((bool) PlatformSetting::get('ai_voice_free_engine_enabled', true) ? 'free_bangla' : 'browser')))
             : $ttsProvider;
+
+        if ($effectiveProvider === 'free_bangla') {
+            return $this->synthesizeFreeBanglaMp3($text);
+        }
 
         $effectiveKey = $ttsKey !== '' ? $ttsKey : ($effectiveProvider === 'openai' ? $openAiKey : '');
         if ($effectiveProvider === 'browser' || $effectiveKey === '') {
+            if ((bool) PlatformSetting::get('ai_voice_free_engine_enabled', true)) {
+                return $this->synthesizeFreeBanglaMp3($text);
+            }
+
             return [
                 'ok' => false,
                 'mode' => 'browser',
                 'url' => null,
                 'provider' => 'browser',
                 'model' => 'speechSynthesis',
-                'message' => 'ক্লাউড AI ভয়েস API কী (/admin/ai > TTS সেটিংস অথবা OpenAI Key) সেট করা নেই। ব্রাউজার প্রিভিউ ব্যবহার করুন।',
+                'message' => 'ক্লাউড AI ভয়েস API কী (/admin/ai-voice অথবা /admin/ai) সেট করা নেই। ব্রাউজার প্রিভিউ ব্যবহার করুন।',
                 'latency_ms' => 0,
             ];
         }
@@ -572,6 +580,123 @@ class AiProviderService
                 'latency_ms' => (int) round((microtime(true) - $started) * 1000),
             ];
         }
+    }
+
+    /**
+     * Built-in zero-cost Bangla MP3 TTS engine (chunks long Bangla scripts cleanly & merges MP3 audio).
+     *
+     * @return array{ok: bool, mode: string, url: ?string, provider: string, model: string, message: string, error?: ?string, latency_ms: int}
+     */
+    public function synthesizeFreeBanglaMp3(string $text): array
+    {
+        $started = microtime(true);
+        $clean = trim((string) preg_replace('/\s+/u', ' ', strip_tags($text)));
+        if ($clean === '') {
+            return [
+                'ok' => false,
+                'mode' => 'browser',
+                'url' => null,
+                'provider' => 'free_bangla',
+                'model' => 'bn-neural-free',
+                'message' => 'ভয়েস তৈরির জন্য বাংলা বা ইংরেজি লেখা দিন।',
+                'latency_ms' => 0,
+            ];
+        }
+
+        // Split cleanly at Bangla dari / punctuation / spaces into <=160 char chunks
+        $sentences = preg_split('/(?<=[।.!?])\s+/u', $clean) ?: [$clean];
+        $chunks = [];
+        $buf = '';
+        foreach ($sentences as $sent) {
+            $sent = trim($sent);
+            if ($sent === '') {
+                continue;
+            }
+            if (mb_strlen($sent) > 165) {
+                $words = preg_split('/\s+/u', $sent) ?: [$sent];
+                foreach ($words as $w) {
+                    if (mb_strlen($buf.' '.$w) > 160 && $buf !== '') {
+                        $chunks[] = trim($buf);
+                        $buf = $w;
+                    } else {
+                        $buf = trim($buf.' '.$w);
+                    }
+                }
+            } elseif (mb_strlen($buf.' '.$sent) > 165 && $buf !== '') {
+                $chunks[] = trim($buf);
+                $buf = $sent;
+            } else {
+                $buf = trim($buf.' '.$sent);
+            }
+        }
+        if ($buf !== '') {
+            $chunks[] = $buf;
+        }
+        $chunks = array_slice($chunks, 0, 20);
+
+        $mp3Binary = '';
+        $hasBengali = (bool) preg_match('/[\x{0980}-\x{09FF}]/u', $clean);
+        $lang = $hasBengali ? 'bn' : 'en';
+
+        try {
+            foreach ($chunks as $chunk) {
+                $resp = Http::withOptions(['force_ip_resolve' => 'v4'])
+                    ->withHeaders([
+                        'User-Agent' => 'Mozilla/5.0 (compatible; ATRBDVoice/1.0)',
+                        'Referer' => 'https://translate.google.com/',
+                    ])
+                    ->timeout(15)
+                    ->get('https://translate.google.com/translate_tts', [
+                        'ie' => 'UTF-8',
+                        'client' => 'tw-ob',
+                        'tl' => $lang,
+                        'q' => $chunk,
+                    ]);
+
+                if ($resp->successful() && strlen($resp->body()) > 256) {
+                    $mp3Binary .= $resp->body();
+                }
+            }
+        } catch (\Throwable $e) {
+            return [
+                'ok' => false,
+                'mode' => 'browser',
+                'url' => null,
+                'provider' => 'free_bangla',
+                'model' => 'bn-neural-free',
+                'message' => 'ফ্রি বাংলা TTS সংযোগ ব্যর্থ: '.$e->getMessage(),
+                'error' => $e->getMessage(),
+                'latency_ms' => (int) round((microtime(true) - $started) * 1000),
+            ];
+        }
+
+        $latency = (int) round((microtime(true) - $started) * 1000);
+        if (strlen($mp3Binary) < 512) {
+            return [
+                'ok' => false,
+                'mode' => 'browser',
+                'url' => null,
+                'provider' => 'free_bangla',
+                'model' => 'bn-neural-free',
+                'message' => 'অডিও তৈরি করা যায়নি। ক্লাউড TTS কী (/admin/ai-voice) অথবা ব্রাউজার ভয়েস ব্যবহার করুন।',
+                'latency_ms' => $latency,
+            ];
+        }
+
+        $fileName = now()->format('YmdHis').'_bn_'.Str::random(8).'.mp3';
+        $relPath = 'ai-voices/'.$fileName;
+        Storage::disk('public')->put($relPath, $mp3Binary);
+        $this->mirrorPublicStorage($relPath);
+
+        return [
+            'ok' => true,
+            'mode' => 'cloud',
+            'url' => '/storage/'.$relPath,
+            'provider' => 'free_bangla',
+            'model' => 'bn-neural-free',
+            'message' => 'বাংলা AI ভয়েস MP3 সফলভাবে তৈরি হয়েছে!',
+            'latency_ms' => $latency,
+        ];
     }
 
     /**

@@ -50,6 +50,9 @@ import {
     Tag,
     LifeBuoy,
     Camera,
+    Bot,
+    Mic,
+    Terminal,
 } from 'lucide-react';
 
 const FONT_OPTIONS = [
@@ -103,6 +106,8 @@ interface NavItem {
     exact?: boolean;
     badge?: number;
     badgeColor?: 'rose' | 'amber';
+    matchPaths?: string[];
+    subTabs?: { href: string; label: string; badge?: number }[];
 }
 
 export default function AdminLayout({ title, subtitle, actions, children }: AdminLayoutProps) {
@@ -239,131 +244,141 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         };
     }, []);
 
-    // Clean 6-group sidebar navigation (all groups expanded by default so Super Admin sees every control at a glance)
+    // Ultra-Minimal 12-Link Sidebar (5 Compact Groups) + Automatic Contextual Sub-Tab Strip ("১ কাজ = ১ জায়গা")
     const navGroups: { id: string; heading: string; items: NavItem[] }[] = [
         {
             id: 'dashboard',
-            heading: 'ড্যাশবোর্ড',
+            heading: 'মূল প্যানেল',
             items: [
                 { href: '/admin', label: 'ওভারভিউ', icon: LayoutDashboard, exact: true },
                 ...(canAdmin('view_analytics') ? [{ href: '/admin/analytics', label: 'ভিজিটর রিপোর্ট', icon: BarChart3 }] : []),
             ],
         },
         {
-            id: 'automation',
-            heading: 'অটোমেশন ও AI টুলস',
-            items: [
-                ...(canAdmin('manage_settings')
-                    ? [
-                        { href: '/admin/site-checker', label: 'নিউজ সাইট চেকার', icon: Globe },
-                        { href: '/admin/social-automation', label: 'সোশ্যাল অটোমেশন ও ক্রন', icon: Share2 },
-                        { href: '/admin/ai', label: 'AI কন্ট্রোল সেন্টার', icon: Sparkles },
-                    ]
-                    : []),
-                ...(canAdmin('manage_hub_content')
-                    ? [{ href: '/admin/photocard-hub?tab=templates', label: 'নিউজ ও অটো-পোস্ট', icon: Newspaper }]
-                    : []),
-            ],
-        },
-        {
             id: 'store',
-            heading: 'ডিজাইন ও স্টোর',
+            heading: 'কনটেন্ট ও হাব',
             items: [
-                ...(canAdmin('manage_campaigns')
+                ...(canAdmin('manage_campaigns') || canAdmin('manage_categories') || canAdmin('manage_ads')
                     ? [
                         {
                             href: '/admin/campaigns',
-                            label: 'ফ্রেম ও ক্যাম্পেইন',
+                            label: 'ফ্রেম ও কনটেন্ট',
                             icon: Layers,
-                            badge: adminBadges?.pendingCampaigns || 0,
+                            badge: Number(adminBadges?.pendingCampaigns || 0) + Number(adminBadges?.pendingSupporters || 0),
                             badgeColor: 'amber' as const,
-                        },
-                        {
-                            href: '/admin/community-feed',
-                            label: 'কমিউনিটি ফিড',
-                            icon: Camera,
-                            badge: adminBadges?.pendingSupporters || 0,
-                            badgeColor: 'amber' as const,
+                            matchPaths: ['/admin/campaigns', '/admin/community-feed', '/admin/categories', '/admin/campaign-types', '/admin/advertisements'],
+                            subTabs: [
+                                ...(canAdmin('manage_campaigns') ? [{ href: '/admin/campaigns', label: 'ফ্রেম', badge: adminBadges?.pendingCampaigns || 0 }] : []),
+                                ...(canAdmin('manage_campaigns') ? [{ href: '/admin/community-feed', label: 'কমিউনিটি', badge: adminBadges?.pendingSupporters || 0 }] : []),
+                                ...(canAdmin('manage_categories') ? [{ href: '/admin/categories', label: 'ক্যাটাগরি' }, { href: '/admin/campaign-types', label: 'টাইপ' }] : []),
+                                ...(canAdmin('manage_ads') ? [{ href: '/admin/advertisements', label: 'বিজ্ঞাপন' }] : []),
+                            ],
                         },
                     ]
                     : []),
                 ...(canAdmin('manage_hub_content')
                     ? [
                         {
-                            href: '/admin/photocard-hub?tab=resources',
-                            label: 'ডিজাইন রিসোর্স',
-                            icon: Package,
+                            href: '/admin/photocard-hub?tab=templates',
+                            label: 'নিউজ ও রিসোর্স',
+                            icon: Newspaper,
                             badge: adminBadges?.pendingResources || 0,
                             badgeColor: 'amber' as const,
+                            matchPaths: ['/admin/photocard-hub?tab=templates', '/admin/photocard-hub?tab=resources', '/admin/photocard-hub?tab=community'],
+                            subTabs: [
+                                { href: '/admin/photocard-hub?tab=templates', label: 'নিউজ ও প্রো কার্ড' },
+                                { href: '/admin/photocard-hub?tab=resources', label: 'রিসোর্স', badge: adminBadges?.pendingResources || 0 },
+                                { href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও পোল' },
+                            ],
                         },
                     ]
                     : []),
-                ...(canAdmin('manage_categories')
-                    ? [
-                        { href: '/admin/categories', label: 'ক্যাটাগরি', icon: Grid },
-                        { href: '/admin/campaign-types', label: 'ক্যাম্পেইন টাইপ', icon: Wand2 },
-                    ]
-                    : []),
-                ...(canAdmin('manage_ads') ? [{ href: '/admin/advertisements', label: 'বিজ্ঞাপন (Ads)', icon: Megaphone }] : []),
             ],
         },
         {
-            id: 'hub',
-            heading: 'প্যাকেজ ও হাব',
+            id: 'automation',
+            heading: 'AI ও অটোমেশন',
             items: [
-                ...(canAdmin('manage_hub_content')
+                ...(canAdmin('manage_settings')
                     ? [
-                        { href: '/admin/photocard-hub?tab=plans', label: 'প্ল্যান ও প্রাইসিং', icon: Crown },
-                        { href: '/admin/photocard-hub?tab=community', label: 'টিউটোরিয়াল ও কমিউনিটি', icon: PlayCircle },
+                        {
+                            href: '/admin/ai',
+                            label: 'AI ও ভয়েস',
+                            icon: Sparkles,
+                            matchPaths: ['/admin/ai', '/admin/ai-voice'],
+                            subTabs: [
+                                { href: '/admin/ai', label: 'AI স্টুডিও ও চ্যাটবট' },
+                                { href: '/admin/ai-voice', label: 'বাংলা AI ভয়েস' },
+                            ],
+                        },
+                        {
+                            href: '/admin/social-automation',
+                            label: 'অটোমেশন ও বট',
+                            icon: Share2,
+                            matchPaths: ['/admin/social-automation', '/admin/bots', '/admin/site-checker'],
+                            subTabs: [
+                                { href: '/admin/social-automation', label: 'সোশ্যাল ও ক্রন' },
+                                { href: '/admin/bots', label: 'Telegram ও WhatsApp বট' },
+                                { href: '/admin/site-checker', label: 'সাইট চেকার' },
+                            ],
+                        },
                     ]
                     : []),
             ],
         },
         {
             id: 'money',
-            heading: 'ইউজার ও টাকা',
+            heading: 'ব্যবসা ও ইউজার',
             items: [
-                ...(canAdmin('manage_users') ? [{ href: '/admin/users', label: 'ইউজার ও রোল', icon: Users }] : []),
-                ...(isSuperAdmin
+                ...(canAdmin('manage_users') || canAdmin('manage_kyc_support') || isSuperAdmin
                     ? [
                         {
-                            href: '/admin/finance',
-                            label: 'ফিন্যান্স ও উইথড্র',
+                            href: '/admin/users',
+                            label: 'ইউজার ও এক্সেস',
+                            icon: Users,
+                            badge: adminBadges?.pendingKyc || 0,
+                            badgeColor: 'amber' as const,
+                            matchPaths: ['/admin/users', '/admin/photocard-hub?tab=finance', '/admin/access-control'],
+                            subTabs: [
+                                ...(canAdmin('manage_users') ? [{ href: '/admin/users', label: 'সব ইউজার' }] : []),
+                                ...(canAdmin('manage_kyc_support') ? [{ href: '/admin/photocard-hub?tab=finance', label: 'KYC', badge: adminBadges?.pendingKyc || 0 }] : []),
+                                ...(isSuperAdmin ? [{ href: '/admin/access-control', label: 'এক্সেস রোল' }] : []),
+                            ],
+                        },
+                    ]
+                    : []),
+                ...(isSuperAdmin || canAdmin('manage_hub_content') || canAdmin('manage_settings')
+                    ? [
+                        {
+                            href: isSuperAdmin ? '/admin/finance' : '/admin/photocard-hub?tab=plans',
+                            label: 'ফিন্যান্স ও প্ল্যান',
                             icon: Wallet,
                             badge: adminBadges?.pendingWithdrawals || 0,
                             badgeColor: 'amber' as const,
+                            matchPaths: ['/admin/finance', '/admin/photocard-hub?tab=gateway', '/admin/photocard-hub?tab=plans', '/admin/growth'],
+                            subTabs: [
+                                ...(isSuperAdmin ? [{ href: '/admin/finance', label: 'আয়-ব্যয় ও উইথড্র', badge: adminBadges?.pendingWithdrawals || 0 }] : []),
+                                ...(isSuperAdmin ? [{ href: '/admin/photocard-hub?tab=gateway', label: 'bKash গেটওয়ে' }] : []),
+                                ...(canAdmin('manage_hub_content') ? [{ href: '/admin/photocard-hub?tab=plans', label: 'প্ল্যান ও প্যাক' }] : []),
+                                ...(canAdmin('manage_settings') ? [{ href: '/admin/growth', label: 'গ্রোথ, কুপন ও PWA' }] : []),
+                            ],
                         },
                     ]
                     : []),
-                ...(canAdmin('manage_kyc_support')
+                ...(canAdmin('manage_kyc_support') || canAdmin('manage_reports') || isSuperAdmin
                     ? [
                         {
                             href: '/admin/support',
-                            label: 'সাপোর্ট টিকিট',
+                            label: 'সাপোর্ট ও মেসেজ',
                             icon: LifeBuoy,
-                            badge: adminBadges?.openTickets || 0,
+                            badge: Number(adminBadges?.openTickets || 0) + Number(adminBadges?.pendingReports || 0),
                             badgeColor: 'rose' as const,
-                        },
-                        {
-                            href: '/admin/photocard-hub?tab=finance',
-                            label: 'KYC ও হাব',
-                            icon: UserCheck,
-                            badge: adminBadges?.pendingKyc || 0,
-                            badgeColor: 'amber' as const,
-                        },
-                    ]
-                    : []),
-                ...(isSuperAdmin
-                    ? [{ href: '/admin/photocard-hub?tab=gateway', label: 'bKash ও গেটওয়ে', icon: CreditCard }]
-                    : []),
-                ...(canAdmin('manage_reports')
-                    ? [
-                        {
-                            href: '/admin/reports',
-                            label: 'রিপোর্ট মডারেশন',
-                            icon: ShieldAlert,
-                            badge: adminBadges?.pendingReports || 0,
-                            badgeColor: 'rose' as const,
+                            matchPaths: ['/admin/support', '/admin/emails', '/admin/sms', '/admin/reports'],
+                            subTabs: [
+                                ...(canAdmin('manage_kyc_support') ? [{ href: '/admin/support', label: 'টিকিট', badge: adminBadges?.openTickets || 0 }] : []),
+                                ...(isSuperAdmin ? [{ href: '/admin/emails', label: 'ইমেইল' }, { href: '/admin/sms', label: 'SMS ও OTP' }] : []),
+                                ...(canAdmin('manage_reports') ? [{ href: '/admin/reports', label: 'রিপোর্ট', badge: adminBadges?.pendingReports || 0 }] : []),
+                            ],
                         },
                     ]
                     : []),
@@ -371,46 +386,46 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         },
         {
             id: 'system',
-            heading: 'মেসেজ ও সিস্টেম',
+            heading: 'সিস্টেম',
             items: [
-                ...(isSuperAdmin
-                    ? [
-                        { href: '/admin/emails', label: 'ইমেইল ও অটো-মেইল', icon: Mail },
-                        { href: '/admin/sms', label: 'SMS ও OTP সেন্টার', icon: MessageSquareText },
-                        { href: '/admin/access-control', label: 'এক্সেস পারমিশন', icon: KeyRound },
-                    ]
-                    : []),
-                ...(canAdmin('manage_settings')
-                    ? [
-                        ...(isSuperAdmin
-                            ? [{ href: '/admin/settings?tab=homepage', label: 'হোমপেজ বিল্ডার', icon: Layout }]
-                            : []),
-                        { href: '/admin/settings?tab=social', label: 'Google, FB ও OTP লগইন', icon: KeyRound },
-                        { href: '/admin/growth', label: 'গ্রোথ, কুপন ও PWA', icon: Tag },
-                        { href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings },
-                    ]
-                    : []),
-                { href: '/admin/profile', label: 'অ্যাডমিন প্রোফাইল', icon: UserCog },
+                ...(canAdmin('manage_settings') ? [{ href: '/admin/settings', label: 'সাইট সেটিংস', icon: Settings }] : []),
+                ...(isSuperAdmin ? [{ href: '/admin/system-logs', label: 'সিস্টেম ও লগ', icon: Terminal }] : []),
+                { href: '/admin/profile', label: 'প্রোফাইল', icon: UserCog },
             ],
         },
     ].filter((g) => g.items.length > 0);
 
-    const isItemActive = (item: NavItem): boolean => {
-        const cleanHref = item.href.split('#')[0];
+    const matchesHref = (targetHref: string, exact = false): boolean => {
+        const cleanHref = targetHref.split('#')[0];
         if (cleanHref.includes('?tab=')) {
             if (cleanHref === '/admin/photocard-hub?tab=finance') {
                 return url === '/admin/photocard-hub' || url === '/admin/photocard-hub?tab=finance';
             }
             return url === cleanHref;
         }
-        if (item.exact) {
+        if (exact) {
             return url === cleanHref || url === `${cleanHref}/`;
-        }
-        if (cleanHref === '/admin/settings' && (url.includes('tab=social') || url.includes('tab=homepage'))) {
-            return false;
         }
         return url === cleanHref || url.startsWith(`${cleanHref}/`) || url.startsWith(`${cleanHref}?`);
     };
+
+    const isItemActive = (item: NavItem): boolean => {
+        if (item.matchPaths && item.matchPaths.length > 0) {
+            return item.matchPaths.some((p) => matchesHref(p, false));
+        }
+        return matchesHref(item.href, Boolean(item.exact));
+    };
+
+    const activeNavItem = useMemo(() => {
+        for (const g of navGroups) {
+            for (const item of g.items) {
+                if (isItemActive(item)) {
+                    return item;
+                }
+            }
+        }
+        return null;
+    }, [url]);
 
     const activeGroupId = useMemo(() => {
         for (const g of navGroups) {
@@ -482,8 +497,10 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'হোমপেজ বিল্ডার ও ৩টি টেম্পলেট', keywords: 'homepage builder layout template order section হোমপেজ টেম্পলেট', href: '/admin/settings?tab=homepage', icon: Layers },
             { label: 'রিপোর্ট ও মডারেশন', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert },
             { label: 'ভিজিটর অ্যানালিটিক্স', keywords: 'analytics traffic visitors stats', href: '/admin/analytics', icon: BarChart3 },
+            { label: 'Telegram ও WhatsApp ফটোকার্ড বট কন্ট্রোল', keywords: 'telegram whatsapp bot webhook photocard বট টেলিগ্রাম হোয়াটসঅ্যাপ', href: '/admin/bots', icon: Bot },
+            { label: 'বাংলা AI ভয়েস স্টুডিও ও TTS কন্ট্রোল', keywords: 'ai voice tts bangla mp3 audio speech ভয়েস অডিও', href: '/admin/ai-voice', icon: Mic },
             { label: 'নিউজ সাইট চেকার ও অডিট লিড (/checker)', keywords: 'site checker audit seo rss portal lead নিউজ সাইট চেকার অডিট', href: '/admin/site-checker', icon: Globe },
-            { label: 'সোশ্যাল অটোমেশন, Facebook/Reels ও ক্রন', keywords: 'social automation facebook page reels instagram cron autopost সোশ্যাল অটোমেশন ক্রন', href: '/admin/social-automation', icon: Share2 },
+            { label: 'সোশ্যাল অটোমেশন, Facebook/Reels, YouTube Shorts ও ক্রন', keywords: 'social automation facebook page reels youtube shorts telegram cron autopost সোশ্যাল অটোমেশন ইউটিউব ক্রন', href: '/admin/social-automation', icon: Share2 },
             { label: 'ATRBD AI কন্ট্রোল সেন্টার ও Gemini', keywords: 'ai gemini chatbot studio assistant caption headline এআই জেমিনি চ্যাটবট', href: '/admin/ai', icon: Sparkles },
             { label: 'নিউজ কার্ড ও ডেইলি অটো-পোস্ট হাব', keywords: 'news card template top10 ratio backdrop daily autopost নিউজ কার্ড টপ ১০', href: '/admin/photocard-hub?tab=templates', icon: Newspaper },
             { label: 'কমিউনিটি ফিড মডারেশন', keywords: 'community feed supporter photos gallery approve কমিউনিটি ফিড', href: '/admin/community-feed', icon: Camera },
@@ -492,6 +509,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             { label: 'Google, One Tap, Facebook ও SMS OTP লগইন', keywords: 'google facebook one tap oauth sms otp auto login গুগল ফেসবুক ওটিপি লগইন', href: '/admin/settings?tab=social', icon: KeyRound },
             { label: 'ফিচার সুইচ ও মেইনটেন্যান্স', keywords: 'features maintenance watermark qr switches', href: '/admin/settings?tab=features', icon: Sliders },
             { label: 'SEO ও অ্যানালিটিক্স স্ক্রিপ্ট', keywords: 'seo meta google analytics verification', href: '/admin/settings?tab=seo', icon: Globe },
+            { label: 'সিস্টেম হেলথ ও এরর লগ', keywords: 'system logs error debug php disk cache backup লগ এরর', href: '/admin/system-logs', icon: Terminal },
             { label: 'সব সাইট সেটিংস', keywords: 'settings branding logo color', href: '/admin/settings', icon: Settings },
         ],
         [isSuperAdmin]
@@ -1093,6 +1111,35 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                         </div>
                     </div>
                 </header>
+
+                {/* Contextual Minimal Sub-Tab Strip (1-Click switching inside grouped Admin sections) */}
+                {activeNavItem?.subTabs && activeNavItem.subTabs.length > 1 && (
+                    <div className="bg-white/80 backdrop-blur-xs border-b border-emerald-100/80">
+                        <div className="max-w-[1680px] mx-auto px-3 sm:px-6 lg:px-8 py-2 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+                            {activeNavItem.subTabs.map((sub) => {
+                                const subActive = matchesHref(sub.href, false);
+                                return (
+                                    <Link
+                                        key={sub.href}
+                                        href={sub.href}
+                                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold whitespace-nowrap transition-all ${
+                                            subActive
+                                                ? 'emerald-gradient text-white shadow-xs'
+                                                : 'text-slate-600 hover:text-brand-700 hover:bg-brand-50'
+                                        }`}
+                                    >
+                                        <span>{sub.label}</span>
+                                        {sub.badge && sub.badge > 0 ? (
+                                            <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-black ${subActive ? 'bg-amber-300 text-slate-950' : 'bg-amber-100 text-amber-800'}`}>
+                                                {sub.badge}
+                                            </span>
+                                        ) : null}
+                                    </Link>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
 
                 {/* Flash Messages */}
                 {(showSuccess || showError) && (

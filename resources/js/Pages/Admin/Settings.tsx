@@ -203,6 +203,12 @@ export default function AdminSettings({
         social_automation_require_pro: settings.social_automation_require_pro !== false,
         site_checker_enabled: settings.site_checker_enabled !== false,
         site_checker_require_login: !!settings.site_checker_require_login,
+        telegram_bot_enabled: settings.telegram_bot_enabled !== false,
+        whatsapp_bot_enabled: settings.whatsapp_bot_enabled !== false,
+        telegram_autopost_enabled: settings.telegram_autopost_enabled !== false,
+        youtube_autopost_enabled: settings.youtube_autopost_enabled !== false,
+        fb_auto_first_comment_enabled: settings.fb_auto_first_comment_enabled !== false,
+        ai_voice_studio_enabled: settings.ai_voice_studio_enabled !== false,
         enable_sms_otp_login: settings.enable_sms_otp_login !== false,
         utility_tools_enabled: settings.utility_tools_enabled !== false,
         design_resources_enabled: settings.design_resources_enabled !== false,
@@ -256,6 +262,8 @@ export default function AdminSettings({
         { label: 'ওয়াটারমার্ক, QR ও শেয়ার সেটিংস', keywords: 'watermark qr share quality export ওয়াটারমার্ক', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
         { label: 'Google, One Tap, Facebook ও SMS OTP লগইন', keywords: 'google facebook one tap oauth sms otp auto login গুগল ফেসবুক ওটিপি অটো লগইন', tab: 'social', hint: 'Google, FB ও OTP লগইন' },
         { label: 'নিউজ সাইট চেকার (/checker) ও লিড অডিট', keywords: 'site checker audit seo rss portal নিউজ সাইট চেকার অডিট', href: '/admin/site-checker', hint: 'নিউজ সাইট চেকার' },
+        { label: 'Telegram ও WhatsApp ফটোকার্ড বট কন্ট্রোল', keywords: 'telegram whatsapp bot webhook টেলিগ্রাম হোয়াটসঅ্যাপ বট', href: '/admin/bots', hint: 'Telegram ও WhatsApp বট' },
+        { label: 'বাংলা AI ভয়েস স্টুডিও ও TTS সেটআপ', keywords: 'ai voice tts bangla mp3 audio বাংলা ভয়েস', href: '/admin/ai-voice', hint: 'বাংলা AI ভয়েস' },
         { label: 'সোশ্যাল অটোমেশন, Facebook পেজ ও Reels ক্রন', keywords: 'social automation facebook page reels cron autopost সোশ্যাল অটোমেশন ক্রন', href: '/admin/social-automation', hint: 'সোশ্যাল অটোমেশন' },
         { label: 'নিউজ কার্ড প্রো রেশিও, টপ-১০ ও ব্লার ব্যাকড্রপ', keywords: 'news card pro ratio 16:9 9:16 top10 blur backdrop নিউজ কার্ড টপ ১০', tab: 'features', hint: 'ফিচার ও মডিউল সুইচ' },
         { label: 'AI স্টুডিও, চ্যাটবট ও Gemini API', keywords: 'ai gemini chatbot studio assistant এআই জেমিনি চ্যাটবট', tab: 'ai', hint: 'AI ও SMS OTP' },
@@ -300,14 +308,13 @@ export default function AdminSettings({
     };
 
     const tabs = [
-        { id: 'branding', label: 'ব্র্যান্ডিং ও লোগো', icon: Globe },
-        { id: 'homepage', label: 'হোমপেজ বিল্ডার', icon: Layers },
-        { id: 'hero', label: 'হিরো ও স্লাইডার', icon: Layout },
-        { id: 'contact', label: 'যোগাযোগ ও সোশ্যাল', icon: Share2 },
-        { id: 'features', label: 'ফিচার ও মডিউল সুইচ', icon: Sliders },
-        { id: 'social', label: 'Google ও FB অটো-লগইন', icon: ShieldCheck },
-        { id: 'ai', label: 'AI ও SMS OTP', icon: Sparkles },
-        { id: 'seo', label: 'SEO ও ট্র্যাকিং', icon: Search },
+        { id: 'branding', label: 'ব্র্যান্ডিং', icon: Globe },
+        { id: 'homepage', label: 'হোমপেজ', icon: Layers },
+        { id: 'hero', label: 'স্লাইডার', icon: Layout },
+        { id: 'contact', label: 'যোগাযোগ', icon: Share2 },
+        { id: 'features', label: 'মডিউল সুইচ', icon: Sliders },
+        { id: 'social', label: 'Google ও FB', icon: ShieldCheck },
+        { id: 'seo', label: 'SEO', icon: Search },
         { id: 'pages', label: 'স্ট্যাটিক পেজ', icon: FileText },
     ];
 
@@ -1783,22 +1790,12 @@ export default function AdminSettings({
                                                 </div>
                                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                     {[
-                                                        { key: 'news_card_enabled', title: 'নিউজ ফটোকার্ড ও রিল স্টুডিও', desc: '/news-card ও ভিডিও মেকার' },
-                                                        { key: 'news_card_pro_ratios_enabled', title: 'নিউজ কার্ড প্রো রেশিও (16:9 ও 9:16)', desc: 'YouTube থাম্বনেইল ও Reels/Shorts সাইজ' },
-                                                        { key: 'news_card_top10_enabled', title: 'রাতের টপ-১০ বুলেটিন কার্ড মোড', desc: 'এক কার্ডে ১০টি শিরোনাম বুলেটিন' },
-                                                        { key: 'news_card_photo_effects_enabled', title: 'প্রো ব্লার ও B&W ব্যাকড্রপ ইফেক্ট', desc: 'নিউজ ফটোকার্ডে সিনেমাটিক ব্যাকড্রপ' },
-                                                        { key: 'site_checker_enabled', title: 'নিউজ সাইট চেকার (/checker)', desc: '৭-পয়েন্ট ফ্রি অডিট ও PDF রিপোর্ট টুল' },
-                                                        { key: 'site_checker_require_login', title: 'সাইট চেকারে লগইন বাধ্যতামূলক', desc: 'চালু থাকলে লগইন ছাড়া স্ক্যান করা যাবে না' },
-                                                        { key: 'social_automation_enabled', title: 'সোশ্যাল অটোমেশন স্টুডিও', desc: 'Facebook পেজ, Reels ও অটো ফটোকার্ড' },
-                                                        { key: 'social_automation_require_pro', title: 'সোশ্যাল অটোমেশনে PRO প্যাকেজ', desc: 'চালু থাকলে শুধু PRO ইউজার ব্যবহার করবে' },
-                                                        { key: 'enable_sms_otp_login', title: 'পাসওয়ার্ডবিহীন মোবাইল SMS OTP লগইন', desc: 'বাংলাদেশি মোবাইল নম্বর ও OTP দিয়ে লগইন' },
-                                                        { key: 'daily_card_enabled', title: '৬৪ জেলার ডেইলি রেডি কার্ড', desc: '/daily-card ও ডেইলি স্টুডিও' },
-                                                        { key: 'daily_autopost_enabled', title: 'ডেইলি কার্ড অটো-পোস্ট প্রো', desc: 'শিডিউল অনুযায়ী স্বয়ংক্রিয় পোস্ট' },
-                                                        { key: 'utility_tools_enabled', title: '১২+ বাংলাদেশি ইউটিলিটি টুলস', desc: '/tools, নামাজ, রমজান, ক্যালেন্ডার' },
-                                                        { key: 'design_resources_enabled', title: 'ডিজাইন রিসোর্স হাব', desc: '/design-resources (PSD, Vector)' },
-                                                        { key: 'polls_enabled', title: 'পাবলিক পোল সিস্টেম', desc: '/polls ও ভোটিং' },
-                                                        { key: 'tutorials_enabled', title: 'টিউটোরিয়াল ভিডিও সেকশন', desc: '/tutorials ভিডিও আর্কাইভ' },
-                                                        { key: 'require_kyc_for_portfolio', title: 'পোর্টফোলিওতে KYC ভেরিফিকেশন লক', desc: 'চালু থাকলে KYC ছাড়া ইউজার পোর্টফোলিও লক থাকবে; বন্ধ থাকলে সবার জন্য খোলা' },
+                                                        { key: 'news_card_enabled', title: 'নিউজ ফটোকার্ড স্টুডিও', desc: '/news-card' },
+                                                        { key: 'daily_card_enabled', title: '৬৪ জেলার ডেইলি কার্ড', desc: '/daily-card' },
+                                                        { key: 'utility_tools_enabled', title: 'ইউটিলিটি টুলস', desc: '/tools' },
+                                                        { key: 'design_resources_enabled', title: 'ডিজাইন রিসোর্স', desc: '/design-resources' },
+                                                        { key: 'polls_enabled', title: 'পাবলিক পোল', desc: '/polls' },
+                                                        { key: 'tutorials_enabled', title: 'টিউটোরিয়াল ভিডিও', desc: '/tutorials' },
                                                     ].map((mod) => (
                                                         <div key={mod.key} className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 border border-gray-200/70">
                                                             <div className="pr-2">
@@ -1816,6 +1813,18 @@ export default function AdminSettings({
                                                             </label>
                                                         </div>
                                                     ))}
+                                                </div>
+
+                                                {/* Single-Source Control Center Links (Zero Duplication) */}
+                                                <div className="p-3.5 rounded-2xl bg-emerald-50/60 border border-emerald-200/70 flex flex-wrap items-center gap-2 text-xs">
+                                                    <span className="font-black text-emerald-900">ডেডিকেটেড কন্ট্রোল:</span>
+                                                    <a href="/admin/ai" className="px-2.5 py-1 rounded-full bg-white border border-emerald-200 font-bold text-brand-700 hover:bg-brand-50">AI স্টুডিও</a>
+                                                    <a href="/admin/ai-voice" className="px-2.5 py-1 rounded-full bg-white border border-emerald-200 font-bold text-brand-700 hover:bg-brand-50">বাংলা ভয়েস</a>
+                                                    <a href="/admin/social-automation" className="px-2.5 py-1 rounded-full bg-white border border-emerald-200 font-bold text-brand-700 hover:bg-brand-50">সোশ্যাল ও YouTube</a>
+                                                    <a href="/admin/bots" className="px-2.5 py-1 rounded-full bg-white border border-emerald-200 font-bold text-brand-700 hover:bg-brand-50">TG/WA বট</a>
+                                                    <a href="/admin/site-checker" className="px-2.5 py-1 rounded-full bg-white border border-emerald-200 font-bold text-brand-700 hover:bg-brand-50">সাইট চেকার</a>
+                                                    <a href="/admin/sms" className="px-2.5 py-1 rounded-full bg-white border border-emerald-200 font-bold text-brand-700 hover:bg-brand-50">SMS ও OTP</a>
+                                                    <a href="/admin/access-control" className="px-2.5 py-1 rounded-full bg-white border border-emerald-200 font-bold text-brand-700 hover:bg-brand-50">KYC ও রোল</a>
                                                 </div>
                                             </div>
                                 </div>
@@ -2171,29 +2180,11 @@ export default function AdminSettings({
                                         </div>
                                     </div>
 
-                                    {/* Passwordless Bangladeshi Mobile SMS OTP Login Card */}
-                                    <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                        <div className="space-y-1">
-                                            <div className="flex items-center gap-2">
-                                                <span className="text-xs font-extrabold text-gray-900">পাসওয়ার্ডবিহীন মোবাইল SMS OTP লগইন (বাংলাদেশ)</span>
-                                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${formData.enable_sms_otp_login ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'}`}>
-                                                    {formData.enable_sms_otp_login ? 'চালু আছে' : 'বন্ধ আছে'}
-                                                </span>
-                                            </div>
-                                            <p className="text-[11px] text-slate-600">
-                                                চালু থাকলে লগইন পেজে ইমেইলের পাশাপাশি ০১XXXXXXXXX নম্বরে ৬-ডিজিট SMS OTP দিয়ে সরাসরি সাইন-ইন ও নতুন অ্যাকাউন্ট তৈরি করা যাবে। BulkSMSBD API সেটআপের জন্য{' '}
-                                                <a href="/admin/sms" className="font-bold text-emerald-700 hover:underline">SMS ও OTP সেন্টার →</a> দেখুন।
-                                            </p>
-                                        </div>
-                                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
-                                            <input
-                                                type="checkbox"
-                                                checked={Boolean(formData.enable_sms_otp_login)}
-                                                onChange={e => handleChange('enable_sms_otp_login', e.target.checked)}
-                                                className="sr-only peer"
-                                            />
-                                            <div className="w-10 h-5 bg-gray-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-600"></div>
-                                        </label>
+                                    <div className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 flex items-center justify-between gap-3 text-xs">
+                                        <span className="font-bold text-slate-800">মোবাইল SMS OTP লগইন কন্ট্রোল:</span>
+                                        <a href="/admin/sms" className="px-3 py-1 rounded-full bg-white border border-emerald-200 font-extrabold text-brand-700 hover:bg-brand-50">
+                                            SMS ও OTP সেন্টার →
+                                        </a>
                                     </div>
                                 </div>
                             )}

@@ -392,6 +392,182 @@ class SocialCardRenderService
     }
 
     /**
+     * Render a 1080x1080 HD Photocard for Telegram / WhatsApp Bots with 4 crisp selectable styles
+     * ('breaking', 'classic', 'dark', 'quote') and support for either a remote URL or local uploaded image path.
+     *
+     * @return array{ok: bool, url: string|null, path: string|null, error: string|null}
+     */
+    public function renderBotPhotocard(
+        string $headline,
+        ?string $imageUrlOrLocalPath = null,
+        string $style = 'breaking',
+        string $brandName = 'ATRBD News',
+        string $themeHex = '#b91c1c',
+        ?string $dateLabel = null,
+        string $subtext = ''
+    ): array {
+        $style = in_array($style, ['breaking', 'classic', 'dark', 'quote'], true) ? $style : 'breaking';
+        $dateLabel = $dateLabel ?: now('Asia/Dhaka')->format('d M Y');
+
+        if ($style === 'quote') {
+            return $this->renderQuoteCard(
+                $headline,
+                $subtext,
+                'উক্তি ও বিশেষ আপডেট',
+                $brandName,
+                $themeHex
+            );
+        }
+
+        if (! $this->hasGd() || ! $this->boldFontPath()) {
+            return ['ok' => false, 'url' => null, 'path' => null, 'error' => 'সার্ভারে PHP GD বা বাংলা ফন্ট পাওয়া যায়নি।'];
+        }
+
+        $w = 1080;
+        $h = 1080;
+        $img = imagecreatetruecolor($w, $h);
+        imagealphablending($img, true);
+        imagesavealpha($img, true);
+
+        [$r, $g, $b] = $this->hexToRgb($themeHex);
+        $isClassic = $style === 'classic';
+        $isDark = $style === 'dark';
+
+        $bgColor = $isClassic
+            ? imagecolorallocate($img, 248, 250, 252)
+            : ($isDark ? imagecolorallocate($img, 9, 13, 24) : imagecolorallocate($img, 15, 23, 42));
+        imagefill($img, 0, 0, $bgColor);
+
+        $photoY = $isClassic ? 124 : 0;
+        $photoHeight = $isClassic ? 540 : 680;
+        $photoX = $isClassic ? 44 : 0;
+        $photoW = $isClassic ? ($w - 88) : $w;
+        $drawnPhoto = false;
+
+        $rawBytes = null;
+        if ($imageUrlOrLocalPath) {
+            if (is_file($imageUrlOrLocalPath) && is_readable($imageUrlOrLocalPath)) {
+                $rawBytes = @file_get_contents($imageUrlOrLocalPath) ?: null;
+            } elseif (app(NewsArticleExtractorService::class)->isPublicHttpUrl($imageUrlOrLocalPath)) {
+                try {
+                    $resp = Http::withOptions(['allow_redirects' => false, 'force_ip_resolve' => 'v4'])
+                        ->withHeaders(['User-Agent' => 'ATRBDBot/1.0'])
+                        ->timeout(10)
+                        ->get($imageUrlOrLocalPath);
+                    if ($resp->successful() && strlen($resp->body()) > 512) {
+                        $rawBytes = $resp->body();
+                    }
+                } catch (\Throwable) {
+                }
+            }
+        }
+
+        if (is_string($rawBytes) && strlen($rawBytes) > 256) {
+            $src = @imagecreatefromstring($rawBytes);
+            if ($src) {
+                $sw = imagesx($src);
+                $sh = imagesy($src);
+                if ($sw > 0 && $sh > 0) {
+                    $targetRatio = $photoW / $photoHeight;
+                    $srcRatio = $sw / $sh;
+                    if ($srcRatio > $targetRatio) {
+                        $cropH = $sh;
+                        $cropW = (int) round($sh * $targetRatio);
+                        $sx = (int) round(($sw - $cropW) / 2);
+                        $sy = 0;
+                    } else {
+                        $cropW = $sw;
+                        $cropH = (int) round($sw / $targetRatio);
+                        $sx = 0;
+                        $sy = (int) round(($sh - $cropH) / 2);
+                    }
+                    imagecopyresampled($img, $src, $photoX, $photoY, $sx, $sy, $photoW, $photoHeight, $cropW, $cropH);
+                    $drawnPhoto = true;
+                }
+                imagedestroy($src);
+            }
+        }
+
+        if (! $drawnPhoto) {
+            for ($y = $photoY; $y < $photoY + $photoHeight; $y++) {
+                $t = ($y - $photoY) / max(1, $photoHeight);
+                $c = imagecolorallocate(
+                    $img,
+                    max(0, min(255, (int) round($r * (1 - $t * 0.55)))),
+                    max(0, min(255, (int) round($g * (1 - $t * 0.55)))),
+                    max(0, min(255, (int) round($b * (1 - $t * 0.55))))
+                );
+                imageline($img, $photoX, $y, $photoX + $photoW, $y, $c);
+            }
+        }
+
+        $brandCol = imagecolorallocate($img, $r, $g, $b);
+        $white = imagecolorallocate($img, 255, 255, 255);
+        $darkInk = imagecolorallocate($img, 15, 23, 42);
+        $gold = imagecolorallocate($img, 250, 204, 21);
+        $slate = imagecolorallocate($img, 203, 213, 225);
+        $darkBadge = imagecolorallocatealpha($img, 0, 0, 0, 46);
+        $bold = $this->boldFontPath();
+        $reg = $this->regularFontPath();
+
+        if ($isClassic) {
+            // Classic Newspaper Header Bar
+            imagefilledrectangle($img, 0, 0, $w, 102, $brandCol);
+            $this->drawText($img, 28, 48, 66, $white, $bold, $brandName);
+            $this->drawTextRight($img, 21, $w - 48, 64, $gold, $bold, $dateLabel);
+
+            // Headline on crisp white canvas below photo
+            $this->drawFilledRoundedRect($img, 48, 692, 260, 738, 14, $brandCol);
+            $this->drawText($img, 20, 72, 724, $white, $bold, 'সংবাদ আপডেট');
+
+            $lines = $this->wrapText($headline, 36, $bold, $w - 104, 4);
+            foreach ($lines as $i => $line) {
+                $this->drawText($img, 36, 52, 796 + ($i * 56), $darkInk, $bold, $line);
+            }
+
+            imagefilledrectangle($img, 0, $h - 68, $w, $h, $darkInk);
+            $this->drawText($img, 20, 52, $h - 26, $gold, $bold, 'বিস্তারিত পড়ুন কমেন্টে থাকা লিংকে');
+            $this->drawTextRight($img, 20, $w - 52, $h - 26, $white, $bold, 'atrbd.com');
+
+            return $this->saveCardPng($img, 'bot-classic');
+        }
+
+        // Smooth dark gradient overlay for Breaking / Dark Editorial
+        $fadeRgb = $isDark ? [9, 13, 24] : [15, 23, 42];
+        for ($y = 450; $y <= 700; $y++) {
+            $alpha = (int) round(127 * (1 - (($y - 450) / 250)));
+            $fade = imagecolorallocatealpha($img, $fadeRgb[0], $fadeRgb[1], $fadeRgb[2], max(0, min(127, $alpha)));
+            imageline($img, 0, $y, $w, $y, $fade);
+        }
+
+        $accentCol = $isDark ? $gold : $brandCol;
+        imagefilledrectangle($img, 0, 0, $w, 14, $accentCol);
+
+        $pillBg = $isDark ? $darkBadge : $brandCol;
+        $this->drawFilledRoundedRect($img, 44, 42, 430, 108, 22, $pillBg);
+        $this->drawText($img, 24, 72, 85, $isDark ? $gold : $white, $bold, $brandName);
+
+        $this->drawFilledRoundedRect($img, $w - 350, 42, $w - 44, 108, 22, $darkBadge);
+        $this->drawTextRight($img, 20, $w - 70, 84, $white, $reg, $dateLabel);
+
+        // Tag pill
+        $tagText = $isDark ? 'বিশেষ প্রতিবেদন' : 'ব্রেকিং নিউজ';
+        $this->drawFilledRoundedRect($img, 54, 616, 300, 670, 16, $accentCol);
+        $this->drawText($img, 22, 82, 652, $isDark ? $darkInk : $white, $bold, $tagText);
+
+        $lines = $this->wrapText($headline, 38, $bold, $w - 116, 4);
+        foreach ($lines as $i => $line) {
+            $this->drawText($img, 38, 58, 738 + ($i * 62), $white, $bold, $line);
+        }
+
+        imagefilledrectangle($img, 0, $h - 76, $w, $h, $isDark ? imagecolorallocate($img, 18, 26, 46) : $brandCol);
+        $this->drawText($img, 22, 58, $h - 30, $gold, $bold, 'বিস্তারিত পড়ুন কমেন্টে থাকা লিংকে');
+        $this->drawTextRight($img, 22, $w - 58, $h - 30, $slate, $bold, 'atrbd.com');
+
+        return $this->saveCardPng($img, "bot-{$style}");
+    }
+
+    /**
      * Wrap a 1080x1080 PNG card into a 1080x1920 vertical H.264/AAC MP4 Reel using FFmpeg (with optional AI TTS audio & smooth zoompan).
      *
      * @return array{ok: bool, ffmpeg_available: bool, has_audio: bool, url: string|null, path: string|null, error: string|null}

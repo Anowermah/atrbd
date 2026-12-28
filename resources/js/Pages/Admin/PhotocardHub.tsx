@@ -498,31 +498,22 @@ export default function PhotocardHub({
                             )}
                         </div>
 
-                        {/* Pending Withdrawals */}
-                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <h2 className="text-sm font-extrabold text-slate-900">পেন্ডিং টাকা উত্তোলন ({pendingWithdrawals.length})</h2>
-                                {isSuperAdmin && (
-                                    <a href="/admin/finance?tab=payouts" className="text-xs font-extrabold text-brand-700 hover:underline">
-                                        TrxID সহ বিস্তারিত পেআউট ম্যানেজার →
-                                    </a>
-                                )}
-                            </div>
-                            {pendingWithdrawals.length === 0 ? (
-                                <p className="text-xs text-slate-400">কোনো পেন্ডিং উত্তোলন নেই।</p>
-                            ) : (
-                                <div className="space-y-2">
-                                    {pendingWithdrawals.map((w: any) => (
-                                        <div key={w.id} className="p-3 rounded-xl bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
-                                            <span>{w.user?.name} ({w.user?.email}) · {w.gateway?.toUpperCase()} ({w.account_number}) — <strong>৳{Math.round(Number(w.amount))}</strong></span>
-                                            <div className="flex gap-2">
-                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/withdrawals/${w.id}`, { status: 'completed' }, { preserveScroll: true })} className="px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">পরিশোধিত</button>
-                                                <button type="button" onClick={() => router.post(`/admin/photocard-hub/withdrawals/${w.id}`, { status: 'rejected' }, { preserveScroll: true })} className="px-2.5 py-1 rounded-lg bg-rose-600 text-white font-bold">বাতিল ও রিফান্ড</button>
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
+                        {/* Quick Jumps to Single-Source Withdrawals & Support (No Duplication) */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <a
+                                href="/admin/finance?tab=payouts"
+                                className="p-4 rounded-2xl bg-white border border-emerald-100 hover:border-brand-300 shadow-2xs flex items-center justify-between"
+                            >
+                                <span className="font-extrabold text-slate-900">টাকা উত্তোলন ({pendingWithdrawals.length} পেন্ডিং)</span>
+                                <span className="text-brand-700 font-extrabold">ফিন্যান্স →</span>
+                            </a>
+                            <a
+                                href="/admin/support"
+                                className="p-4 rounded-2xl bg-white border border-emerald-100 hover:border-brand-300 shadow-2xs flex items-center justify-between"
+                            >
+                                <span className="font-extrabold text-slate-900">সাপোর্ট টিকিট ও মেসেজ</span>
+                                <span className="text-brand-700 font-extrabold">সাপোর্ট →</span>
+                            </a>
                         </div>
 
                         {/* Super Admin Manual Wallet Adjustment */}
@@ -582,33 +573,6 @@ export default function PhotocardHub({
                             </form>
                         )}
 
-                        {/* Support Inbox */}
-                        <div className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3">
-                            <h2 className="text-sm font-extrabold text-slate-900">ইউজার সাপোর্ট ইনবক্স ({recentSupportMessages.length})</h2>
-                            <div className="space-y-1.5 max-h-64 overflow-y-auto">
-                                {recentSupportMessages.map((m: any) => (
-                                    <div key={m.id} className="p-2.5 rounded-xl bg-slate-50 text-xs flex items-center justify-between gap-2">
-                                        <span><strong>{m.user?.name} (#{m.user_id}):</strong> {m.message}</span>
-                                        <button type="button" onClick={() => supportReplyForm.setData('user_id', m.user_id)} className="text-[11px] font-bold text-brand-600 hover:underline shrink-0">উত্তর দিন</button>
-                                    </div>
-                                ))}
-                            </div>
-                            <form
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    supportReplyForm.post('/admin/photocard-hub/support-reply', {
-                                        preserveScroll: true,
-                                        onSuccess: () => supportReplyForm.setData('message', ''),
-                                    });
-                                }}
-                                className="flex flex-wrap gap-2"
-                            >
-                                <input type="number" required placeholder="User ID" value={supportReplyForm.data.user_id} onChange={(e) => supportReplyForm.setData('user_id', e.target.value)} className="w-24 rounded-xl border-slate-200 text-xs" />
-                                <input type="text" required placeholder="সাপোর্ট উত্তর লিখুন..." value={supportReplyForm.data.message} onChange={(e) => supportReplyForm.setData('message', e.target.value)} className="flex-1 rounded-xl border-slate-200 text-xs" />
-                                <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">পাঠান</button>
-                            </form>
-                        </div>
-
                         {/* Recent Transactions */}
                         <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2">
                             <h2 className="text-sm font-extrabold text-slate-900">সাম্প্রতিক পেমেন্ট লেনদেন ({transactions.length})</h2>
@@ -659,12 +623,11 @@ export default function PhotocardHub({
                                     </a>
                                 </div>
                             </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 {[
-                                    { key: 'news_card_pro_ratios_enabled', label: 'প্রো রেশিও (16:9 ও 9:16)', desc: 'YouTube ও Reels/Shorts সাইজ' },
-                                    { key: 'news_card_top10_enabled', label: 'রাতের টপ-১০ কার্ড মোড', desc: 'এক কার্ডে ১০টি শিরোনাম' },
-                                    { key: 'news_card_photo_effects_enabled', label: 'প্রো ব্লার ও B&W ব্যাকড্রপ', desc: 'সিনেমাটিক ছবি ইফেক্ট' },
-                                    { key: 'social_automation_enabled', label: 'সোশ্যাল অটোমেশন স্টুডিও', desc: 'FB পেজ, Reels ও অটো-পোস্ট' },
+                                    { key: 'news_card_pro_ratios_enabled', label: 'প্রো রেশিও (16:9 ও 9:16)', desc: 'YouTube ও Reels সাইজ' },
+                                    { key: 'news_card_top10_enabled', label: 'রাতের টপ-১০ মোড', desc: 'এক কার্ডে ১০ শিরোনাম' },
+                                    { key: 'news_card_photo_effects_enabled', label: 'ব্লার ও B&W ব্যাকড্রপ', desc: 'সিনেমাটিক ছবি ইফেক্ট' },
                                 ].map((item) => {
                                     const isOn = pageProps?.platform_settings?.[item.key] !== false;
                                     return (
@@ -1180,19 +1143,9 @@ export default function PhotocardHub({
                                 </p>
                             )}
 
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রেফারেল কমিশন (%)</label>
-                                    <input type="number" min={0} max={50} value={settingsForm.data.referral_commission_percent} onChange={(e) => settingsForm.setData('referral_commission_percent', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
-                                </div>
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">সাধারণ ফ্রি ট্রায়াল (দিন)</label>
-                                    <input type="number" min={1} max={60} value={settingsForm.data.trial_days_default} onChange={(e) => settingsForm.setData('trial_days_default', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
-                                </div>
-                                <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1">রেফার্ড ফ্রি ট্রায়াল (দিন)</label>
-                                    <input type="number" min={1} max={60} value={settingsForm.data.trial_days_referred} onChange={(e) => settingsForm.setData('trial_days_referred', Number(e.target.value))} className="w-full rounded-xl border-slate-200 text-xs" />
-                                </div>
+                            <div className="p-3 rounded-xl bg-brand-50/50 border border-emerald-100 flex items-center justify-between text-xs">
+                                <span className="font-bold text-slate-700">রেফারেল কমিশন ও ফ্রি ট্রায়াল দিন:</span>
+                                <a href="/admin/growth" className="font-extrabold text-brand-700 hover:underline">গ্রোথ ও কুপন →</a>
                             </div>
 
                             <label className="flex items-center gap-2 text-xs font-semibold">

@@ -150,6 +150,8 @@ export default function Footer() {
                                 <ul className="space-y-2 text-xs sm:text-sm text-emerald-200/80 font-medium">
                                     <li><Link href="/tools" className="hover:text-white transition-colors">{language === 'bn' ? 'ফ্রি ইউটিলিটি টুলস' : 'Free Utility Tools'}</Link></li>
                                     <li><Link href="/checker" className="hover:text-white transition-colors">{language === 'bn' ? 'ফ্রি নিউজ সাইট চেকার' : 'Free News Site Checker'}</Link></li>
+                                    <li><Link href="/bots" className="hover:text-white transition-colors">{language === 'bn' ? 'Telegram ও WhatsApp বট' : 'Telegram & WhatsApp Bots'}</Link></li>
+                                    <li><Link href="/ai-voice" className="hover:text-white transition-colors">{language === 'bn' ? 'বাংলা AI ভয়েস স্টুডিও' : 'Bangla AI Voice Studio'}</Link></li>
                                     <li><Link href="/social-automation" className="hover:text-white transition-colors">{language === 'bn' ? 'সোশ্যাল অটো-পোস্ট' : 'Social Auto-Post'}</Link></li>
                                     <li><Link href="/creators" className="hover:text-white transition-colors">{language === 'bn' ? 'ক্রিয়েটর লিডারবোর্ড' : 'Creators Leaderboard'}</Link></li>
                                     <li><Link href="/polls" className="hover:text-white transition-colors">{language === 'bn' ? 'পাবলিক পোল' : 'Public Polls'}</Link></li>

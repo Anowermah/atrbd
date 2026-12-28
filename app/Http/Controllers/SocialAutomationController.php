@@ -15,6 +15,8 @@ use App\Services\DatabaseAutoHealService;
 use App\Services\MetaGraphService;
 use App\Services\SocialAutomationEngine;
 use App\Services\SocialCardRenderService;
+use App\Services\TelegramBotService;
+use App\Services\YouTubeService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -134,6 +136,13 @@ class SocialAutomationController extends Controller
             'posts' => $posts,
             'districts' => $this->dailyData->getDistricts(),
             'metaOAuthConfigured' => $this->meta->isOAuthConfigured(),
+            'youtubeOAuthConfigured' => app(YouTubeService::class)->isOAuthConfigured(),
+            'telegramAutoPostEnabled' => (bool) PlatformSetting::get('telegram_autopost_enabled', true),
+            'youtubeAutoPostEnabled' => (bool) PlatformSetting::get('youtube_autopost_enabled', true),
+            'fbAutoFirstCommentEnabled' => (bool) PlatformSetting::get('fb_auto_first_comment_enabled', true),
+            'fbDefaultFirstCommentTemplate' => (string) PlatformSetting::get('fb_default_first_comment_template', 'বিস্তারিত পড়ুন লিংকে: {link}'),
+            'platformTelegramBotConfigured' => trim((string) PlatformSetting::get('telegram_bot_token', '')) !== '',
+            'platformTelegramBotUsername' => ltrim(trim((string) PlatformSetting::get('telegram_bot_username', '')), '@'),
             'requirePro' => $requirePro,
             'hasActivePro' => $hasActivePro,
             'capabilities' => [
@@ -275,6 +284,130 @@ class SocialAutomationController extends Controller
         );
 
         return back()->with('success', "✅ \"{$page['account_name']}\" ফেসবুক পেজটি যাচাই হয়ে সফলভাবে যুক্ত হয়েছে!");
+    }
+
+    /**
+     * Connect a Telegram Channel or Group for scheduled / RSS / Daily auto-posting.
+     */
+    public function connectTelegramChannel(Request $request, TelegramBotService $telegram): RedirectResponse
+    {
+        DatabaseAutoHealService::ensureExtendedSchema();
+
+        if (! (bool) PlatformSetting::get('telegram_autopost_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return back()->with('error', 'সুপার অ্যাডমিন বর্তমানে Telegram চ্যানেল অটো-পোস্ট বন্ধ রেখেছেন।');
+        }
+
+        $validated = $request->validate([
+            'channel_id' => ['required', 'string', 'max:120'],
+            'channel_name' => ['required', 'string', 'max:140'],
+            'bot_token' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $chatId = trim($validated['channel_id']);
+        $customToken = trim((string) ($validated['bot_token'] ?? ''));
+        $effectiveToken = $customToken !== '' ? $customToken : $telegram->botToken();
+
+        if ($effectiveToken === '') {
+            return back()->with('error', 'একটি Telegram Bot Token দিন (অথবা সুপার অ্যাডমিনকে প্ল্যাটফর্ম Telegram বট কনফিগার করতে বলুন)।');
+        }
+
+        $test = $telegram->sendMessage(
+            $chatId,
+            "✅ <b>ATRBD Auto-Post সংযুক্ত হয়েছে!</b>\nচ্যানেল: ".htmlspecialchars($validated['channel_name'], ENT_QUOTES, 'UTF-8'),
+            null,
+            $effectiveToken
+        );
+
+        if (! $test['ok']) {
+            return back()->with('error', '❌ Telegram চ্যানেল যাচাই ব্যর্থ: '.($test['error'] ?: 'বটটিকে চ্যানেলের Admin বানান এবং সঠিক @username বা Chat ID দিন।'));
+        }
+
+        SocialAccount::updateOrCreate(
+            [
+                'user_id' => (int) Auth::id(),
+                'platform' => 'telegram_channel',
+                'account_id' => $chatId,
+            ],
+            [
+                'account_name' => trim($validated['channel_name']),
+                'username' => str_starts_with($chatId, '@') ? ltrim($chatId, '@') : null,
+                'access_token' => $customToken,
+                'is_active' => true,
+                'token_status' => 'active',
+                'last_error' => null,
+            ]
+        );
+
+        return back()->with('success', "✅ \"{$validated['channel_name']}\" Telegram চ্যানেলটি যাচাই হয়ে সফলভাবে যুক্ত হয়েছে!");
+    }
+
+    /**
+     * Step 1 of YouTube Channel OAuth for automated YouTube Shorts uploads.
+     */
+    public function redirectToYouTube(Request $request, YouTubeService $youtube): RedirectResponse
+    {
+        if (! (bool) PlatformSetting::get('youtube_autopost_enabled', true) && ! Auth::user()?->isAdmin()) {
+            return redirect()->route('social.automation')->with('error', 'সুপার অ্যাডমিন বর্তমানে YouTube Shorts অটো-পোস্ট বন্ধ রেখেছেন।');
+        }
+
+        if (! $youtube->isOAuthConfigured()) {
+            return redirect()->route('social.automation')->with('error', 'সুপার অ্যাডমিন এখনো YouTube / Google OAuth Client ID ও Secret কনফিগার করেননি।');
+        }
+
+        $state = Str::random(32);
+        $request->session()->put('youtube_oauth_state', $state);
+
+        return redirect()->away($youtube->buildOAuthUrl(route('social.youtube.callback'), $state));
+    }
+
+    /**
+     * Step 2 of YouTube Channel OAuth callback.
+     */
+    public function handleYouTubeCallback(Request $request, YouTubeService $youtube): RedirectResponse
+    {
+        DatabaseAutoHealService::ensureExtendedSchema();
+
+        $expectedState = (string) $request->session()->pull('youtube_oauth_state', '');
+        $receivedState = (string) $request->query('state', '');
+        if ($expectedState === '' || ! hash_equals($expectedState, $receivedState)) {
+            return redirect()->route('social.automation')->with('error', 'YouTube OAuth সিকিউরিটি যাচাই ব্যর্থ হয়েছে।');
+        }
+
+        if ($request->filled('error')) {
+            return redirect()->route('social.automation')->with('error', 'YouTube সংযোগ বাতিল হয়েছে: '.(string) $request->query('error'));
+        }
+
+        $code = (string) $request->query('code', '');
+        if ($code === '') {
+            return redirect()->route('social.automation')->with('error', 'Google থেকে অথরাইজেশন কোড পাওয়া যায়নি।');
+        }
+
+        $res = $youtube->exchangeCodeForChannel($code, route('social.youtube.callback'));
+        if (! $res['ok'] || empty($res['channel'])) {
+            return redirect()->route('social.automation')->with('error', $res['error'] ?: 'YouTube চ্যানেল যুক্ত করতে ব্যর্থ।');
+        }
+
+        $ch = $res['channel'];
+        SocialAccount::updateOrCreate(
+            [
+                'user_id' => (int) Auth::id(),
+                'platform' => 'youtube_channel',
+                'account_id' => $ch['account_id'],
+            ],
+            [
+                'account_name' => $ch['account_name'],
+                'username' => $ch['username'] ?: null,
+                'avatar_url' => $ch['avatar_url'] ?: null,
+                'access_token' => $ch['access_token'],
+                'token_expires_at' => $ch['expires_at'],
+                'token_status' => 'active',
+                'is_active' => true,
+                'meta' => $ch['refresh_token'] !== '' ? ['refresh_token' => $ch['refresh_token']] : null,
+                'last_error' => null,
+            ]
+        );
+
+        return redirect()->route('social.automation')->with('success', "🎬 \"{$ch['account_name']}\" YouTube চ্যানেল সফলভাবে যুক্ত হয়েছে! এখন Shorts অটো-আপলোড করতে পারবেন।");
     }
 
     public function setDefaultAccount(int $id): RedirectResponse

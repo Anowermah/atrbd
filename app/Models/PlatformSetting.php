@@ -42,6 +42,12 @@ class PlatformSetting extends Model
         'custom_footer_scripts',
         'meta_app_secret',
         'cron_secret_token',
+        'telegram_bot_token',
+        'telegram_webhook_secret',
+        'whatsapp_access_token',
+        'whatsapp_verify_token',
+        'whatsapp_custom_api_token',
+        'youtube_client_secret',
     ];
 
     protected $fillable = [
@@ -214,6 +220,51 @@ class PlatformSetting extends Model
             'cron_news_pilot_enabled' => true,
             'social_reels_ai_voice_enabled' => true,
             'social_queue_async_enabled' => false,
+
+            // Package A: Telegram & WhatsApp 2-Way Photocard Bots + Telegram Channel Auto-Post
+            'telegram_bot_enabled' => true,
+            'telegram_bot_token' => '',
+            'telegram_bot_username' => '',
+            'telegram_webhook_secret' => '',
+            'telegram_bot_require_pro' => false,
+            'telegram_bot_allow_guests' => true,
+            'telegram_bot_daily_limit_free' => 15,
+            'telegram_bot_daily_limit_pro' => 200,
+            'telegram_bot_welcome_message' => "স্বাগতম ATRBD ফটোকার্ড বটে! 🎉\nযেকোনো নিউজ লিংক, ছবি + শিরোনাম, অথবা শুধু লেখা পাঠান—২ সেকেন্ডেই আপনার ব্র্যান্ডেড HD ফটোকার্ড তৈরি হয়ে যাবে।",
+            'telegram_autopost_enabled' => true,
+
+            'whatsapp_bot_enabled' => true,
+            'whatsapp_bot_provider' => 'meta_cloud', // meta_cloud | custom_gateway
+            'whatsapp_phone_number_id' => '',
+            'whatsapp_business_account_id' => '',
+            'whatsapp_display_number' => '',
+            'whatsapp_access_token' => '',
+            'whatsapp_verify_token' => '',
+            'whatsapp_custom_api_url' => '',
+            'whatsapp_custom_api_token' => '',
+            'whatsapp_bot_require_pro' => false,
+            'whatsapp_bot_allow_guests' => true,
+            'whatsapp_bot_daily_limit_free' => 15,
+            'whatsapp_bot_daily_limit_pro' => 200,
+            'whatsapp_bot_welcome_message' => "স্বাগতম ATRBD WhatsApp ফটোকার্ড বটে! 📰\nযেকোনো নিউজ লিংক বা ছবি+শিরোনাম পাঠালেই ২ সেকেন্ডে HD ফটোকার্ড পেয়ে যাবেন।",
+
+            // Package B: Facebook Auto First-Comment, YouTube Shorts Auto-Upload & Bangla AI Voice Studio
+            'fb_auto_first_comment_enabled' => true,
+            'fb_default_first_comment_template' => 'বিস্তারিত পড়ুন লিংকে: {link}',
+            'youtube_autopost_enabled' => true,
+            'youtube_autopost_require_pro' => true,
+            'youtube_client_id' => '',
+            'youtube_client_secret' => '',
+            'youtube_default_privacy' => 'public',
+
+            'ai_voice_studio_enabled' => true,
+            'ai_voice_require_login' => false,
+            'ai_voice_require_pro' => false,
+            'ai_voice_free_engine_enabled' => true,
+            'ai_voice_max_chars_free' => 600,
+            'ai_voice_max_chars_pro' => 3000,
+            'ai_voice_daily_limit_free' => 10,
+            'ai_voice_daily_limit_pro' => 100,
             'pack_pricing' => [
                 'voice_10' => 50,
                 'voice_20' => 95,

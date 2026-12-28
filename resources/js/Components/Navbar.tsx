@@ -202,6 +202,8 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                                     >
                                         <Link href="/social-automation" className="block px-3 py-2 rounded-xl bg-emerald-50/80 text-brand-700 hover:bg-brand-100 font-extrabold">সোশ্যাল অটো-পোস্ট (FB / Reels)</Link>
                                         <Link href="/checker" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">🔍 ফ্রি নিউজ সাইট চেকার</Link>
+                                        <Link href="/bots" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">🤖 Telegram ও WhatsApp বট</Link>
+                                        <Link href="/ai-voice" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">🎙️ বাংলা AI ভয়েস স্টুডিও</Link>
                                         {isDailyCardEnabled && <Link href="/daily-card" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">ডেইলি রেডি কার্ড (৬৪ জেলা)</Link>}
                                         {isNewsCardEnabled && <Link href="/news-card/video" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">রিল ভিডিও ও AI ভয়েস</Link>}
                                         {isNewsCardEnabled && <Link href="/news-card/automation" className="block px-3 py-2 rounded-xl hover:bg-brand-50 hover:text-brand-700">নিউজ পাইলট (অটোমেশন)</Link>}

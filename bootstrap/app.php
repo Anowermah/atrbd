@@ -32,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'payments/callback/*',
             'social-automation/meta/deauthorize',
             'social-automation/meta/data-deletion',
+            'webhooks/*',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
