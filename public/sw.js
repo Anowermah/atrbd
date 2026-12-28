@@ -1,5 +1,5 @@
 /* ATRBD PWA Service Worker (Laravel + Inertia.js Safe) */
-const SW_VERSION = 'v6';
+const SW_VERSION = 'v7';
 const STATIC_CACHE = `atrbd-static-${SW_VERSION}`;
 const MEDIA_CACHE = `atrbd-media-${SW_VERSION}`;
 const MAX_MEDIA_ENTRIES = 60;
@@ -153,7 +153,8 @@ self.addEventListener('fetch', (event) => {
                     return cached;
                 }
                 return fetch(request).then((response) => {
-                    if (response && response.ok && response.type === 'basic') {
+                    const ct = (response && response.headers && response.headers.get('content-type')) || '';
+                    if (response && response.ok && response.type === 'basic' && !ct.includes('text/html')) {
                         const clone = response.clone();
                         caches.open(STATIC_CACHE).then((cache) => cache.put(request, clone));
                     }

@@ -9,27 +9,50 @@ import AppErrorBoundary from '@/Components/AppErrorBoundary';
 
 const appName = import.meta.env.VITE_APP_NAME || 'ATRBD';
 
-// Auto-recover from chunk load errors when a new build is deployed
-window.addEventListener('vite:preloadError', (event) => {
-    event.preventDefault();
-    window.location.reload();
-});
+const isChunkLoadError = (msg: string): boolean => {
+    const lower = String(msg || '').toLowerCase();
+    return (
+        lower.includes('dynamically imported module') ||
+        lower.includes('importing a module script failed') ||
+        lower.includes('loading chunk') ||
+        lower.includes('loading css chunk') ||
+        lower.includes('unable to preload css') ||
+        lower.includes('failed to fetch')
+    );
+};
 
-window.addEventListener('error', (event) => {
-    const msg = event?.message || '';
-    if (
-        msg.includes('dynamically imported module') ||
-        msg.includes('Importing a module script failed') ||
-        msg.includes('error loading dynamically imported module') ||
-        msg.includes('Loading chunk')
-    ) {
-        event.preventDefault();
+const recoverFromStaleChunk = (): void => {
+    try {
         const lastReload = sessionStorage.getItem('vite_chunk_reload');
         const now = Date.now();
         if (!lastReload || now - parseInt(lastReload, 10) > 10000) {
             sessionStorage.setItem('vite_chunk_reload', now.toString());
             window.location.reload();
         }
+    } catch {
+        window.location.reload();
+    }
+};
+
+// Auto-recover from chunk load errors when a new build is deployed
+window.addEventListener('vite:preloadError', (event) => {
+    event.preventDefault();
+    recoverFromStaleChunk();
+});
+
+window.addEventListener('error', (event) => {
+    if (isChunkLoadError(event?.message || '')) {
+        event.preventDefault();
+        recoverFromStaleChunk();
+    }
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+    const reason = event?.reason;
+    const msg = typeof reason === 'string' ? reason : reason?.message || '';
+    if (isChunkLoadError(msg)) {
+        event.preventDefault();
+        recoverFromStaleChunk();
     }
 });
 
@@ -39,8 +62,8 @@ router.on('invalid', () => {
 });
 
 router.on('exception', (event: any) => {
-    if (event?.error?.message?.includes?.('Failed to fetch dynamically imported module')) {
-        window.location.reload();
+    if (isChunkLoadError(event?.error?.message || '')) {
+        recoverFromStaleChunk();
     }
 });
 
@@ -54,7 +77,12 @@ createInertiaApp({
         resolvePageComponent(
             `./Pages/${name}.tsx`,
             import.meta.glob('./Pages/**/*.tsx'),
-        ),
+        ).catch((err) => {
+            if (isChunkLoadError(err?.message || '')) {
+                recoverFromStaleChunk();
+            }
+            throw err;
+        }),
     setup({ el, App, props }) {
         const root = createRoot(el);
 

@@ -99,6 +99,16 @@ export default function Notifications({
     const [showPrefs, setShowPrefs] = useState(false);
     const [prefs, setPrefs] = useState(safePrefs);
     const [savingPrefs, setSavingPrefs] = useState(false);
+    const [openingId, setOpeningId] = useState<number | null>(null);
+
+    const getLinkLabel = (raw?: string | null): string => {
+        const val = String(raw || '').trim();
+        if (val.startsWith('/profile')) return 'প্রোফাইল দেখুন';
+        if (val.startsWith('/dashboard')) return 'ড্যাশবোর্ড';
+        if (val.startsWith('/news-card')) return 'নিউজ কার্ড';
+        if (val.startsWith('/explore') || val.startsWith('/campaigns')) return 'ফ্রেম দেখুন';
+        return 'দেখুন';
+    };
 
     const filters = [
         { id: 'all', label: `সব (${totalCount})` },
@@ -114,6 +124,8 @@ export default function Notifications({
     };
 
     const handleOpenNotification = async (n: NotifItem) => {
+        if (openingId !== null) return;
+        setOpeningId(n.id);
         if (!n.read_at) {
             const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
             try {
@@ -141,12 +153,15 @@ export default function Notifications({
                     target = '';
                 }
             }
-            if (target) {
-                router.visit(target);
+            if (target && target !== '/notifications') {
+                router.visit(target, { onFinish: () => setOpeningId(null) });
                 return;
             }
         }
-        router.reload({ only: ['notifications', 'unreadCount', 'totalCount', 'notifications_summary'] });
+        router.reload({
+            only: ['notifications', 'unreadCount', 'totalCount', 'notifications_summary'],
+            onFinish: () => setOpeningId(null),
+        });
     };
 
     const handleToggleBrowserAlerts = async () => {
@@ -347,10 +362,11 @@ export default function Notifications({
                                             {n.link && (
                                                 <button
                                                     type="button"
+                                                    disabled={openingId === n.id}
                                                     onClick={() => handleOpenNotification(n)}
-                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold"
+                                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-brand-50 hover:bg-brand-100 text-brand-700 border border-emerald-200 text-xs font-extrabold disabled:opacity-60"
                                                 >
-                                                    <span>দেখুন</span>
+                                                    <span>{openingId === n.id ? 'খুলছে...' : getLinkLabel(n.link)}</span>
                                                     <ExternalLink className="w-3 h-3" />
                                                 </button>
                                             )}
