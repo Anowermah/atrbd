@@ -3,7 +3,7 @@ export interface FrameInspectionResult {
     height: number;
     hasTransparency: boolean;
     transparentRatio: number;
-    aspectHint: '1:1' | '4:5' | '9:16' | 'other';
+    aspectHint: '1:1' | '4:5' | '3:4' | '9:16' | '16:9' | 'other';
     warnings: string[];
 }
 
@@ -26,10 +26,14 @@ export async function inspectFrameImage(file: File, language: 'bn' | 'en' = 'bn'
         let aspectHint: FrameInspectionResult['aspectHint'] = 'other';
         if (Math.abs(ratio - 1) <= 0.06) {
             aspectHint = '1:1';
-        } else if (Math.abs(ratio - 0.8) <= 0.06) {
+        } else if (Math.abs(ratio - 0.8) <= 0.03) {
             aspectHint = '4:5';
+        } else if (Math.abs(ratio - 0.75) <= 0.04) {
+            aspectHint = '3:4';
         } else if (Math.abs(ratio - 9 / 16) <= 0.06) {
             aspectHint = '9:16';
+        } else if (Math.abs(ratio - 16 / 9) <= 0.08) {
+            aspectHint = '16:9';
         }
 
         // Sample transparency on a lightweight offscreen canvas

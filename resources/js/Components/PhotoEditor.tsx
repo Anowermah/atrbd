@@ -162,11 +162,11 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [sepia, setSepia] = useState(0);
 
     // Export configurations
-    const resolveAspect = (val?: string): '1:1' | '4:5' | '9:16' =>
-        val === '4:5' || val === '9:16' ? val : '1:1';
+    const resolveAspect = (val?: string): '1:1' | '4:5' | '3:4' | '9:16' | '16:9' =>
+        val === '4:5' || val === '3:4' || val === '9:16' || val === '16:9' ? val : '1:1';
     const [exportFormat, setExportFormat] = useState<'png' | 'jpeg' | 'webp'>('png');
     const [exportQuality, setExportQuality] = useState<'standard' | 'high'>('standard');
-    const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>(() =>
+    const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '3:4' | '9:16' | '16:9'>(() =>
         resolveAspect(allFrames[0]?.aspect_ratio)
     );
     const [isDownloading, setIsDownloading] = useState(false);
@@ -815,9 +815,15 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         if (aspectRatio === '4:5') {
             baseW = 1080;
             baseH = 1350;
+        } else if (aspectRatio === '3:4') {
+            baseW = 1080;
+            baseH = 1440;
         } else if (aspectRatio === '9:16') {
             baseW = 1080;
             baseH = 1920;
+        } else if (aspectRatio === '16:9') {
+            baseW = 1920;
+            baseH = 1080;
         }
 
         const width = baseW * scaleMultiplier;
@@ -2842,34 +2848,26 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                 {/* Aspect Ratio */}
                                 <div className="space-y-2">
                                     <label className="text-xs font-bold text-gray-700 block">{t('aspectRatio')}</label>
-                                    <div className="grid grid-cols-3 gap-2">
-                                        <button
-                                            onClick={() => setAspectRatio('1:1')}
-                                            className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-all ${
-                                                aspectRatio === '1:1' ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-                                            }`}
-                                        >
-                                            <span className="block text-sm">1:1</span>
-                                            <span className="text-[10px] text-gray-500 font-normal">Square</span>
-                                        </button>
-                                        <button
-                                            onClick={() => setAspectRatio('4:5')}
-                                            className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-all ${
-                                                aspectRatio === '4:5' ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-                                            }`}
-                                        >
-                                            <span className="block text-sm">4:5</span>
-                                            <span className="text-[10px] text-gray-500 font-normal">Portrait</span>
-                                        </button>
-                                        <button
-                                            onClick={() => setAspectRatio('9:16')}
-                                            className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-all ${
-                                                aspectRatio === '9:16' ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
-                                            }`}
-                                        >
-                                            <span className="block text-sm">9:16</span>
-                                            <span className="text-[10px] text-gray-500 font-normal">Story</span>
-                                        </button>
+                                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                                        {[
+                                            { id: '1:1' as const, sub: 'Square' },
+                                            { id: '4:5' as const, sub: 'Portrait' },
+                                            { id: '3:4' as const, sub: 'Poster' },
+                                            { id: '9:16' as const, sub: 'Story' },
+                                            { id: '16:9' as const, sub: 'Banner' },
+                                        ].map((r) => (
+                                            <button
+                                                key={r.id}
+                                                type="button"
+                                                onClick={() => setAspectRatio(r.id)}
+                                                className={`p-2 rounded-xl border text-xs font-bold text-center transition-all ${
+                                                    aspectRatio === r.id ? 'border-brand-500 bg-brand-50 text-brand-600' : 'border-gray-200 hover:bg-gray-50 text-gray-700'
+                                                }`}
+                                            >
+                                                <span className="block text-xs">{r.id}</span>
+                                                <span className="text-[9.5px] text-gray-500 font-normal">{r.sub}</span>
+                                            </button>
+                                        ))}
                                     </div>
                                 </div>
 

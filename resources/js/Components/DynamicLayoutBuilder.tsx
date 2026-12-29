@@ -148,8 +148,8 @@ interface DynamicLayoutBuilderProps {
     layoutConfig: LayoutConfig;
     onChangeLayout: (config: LayoutConfig) => void;
     previewImageUrl?: string | null;
-    aspectRatio?: '1:1' | '4:5' | '9:16' | string;
-    onChangeAspectRatio?: (ratio: '1:1' | '4:5' | '9:16') => void;
+    aspectRatio?: '1:1' | '4:5' | '3:4' | '9:16' | '16:9' | string;
+    onChangeAspectRatio?: (ratio: '1:1' | '4:5' | '3:4' | '9:16' | '16:9') => void;
 }
 
 export default function DynamicLayoutBuilder({
@@ -197,8 +197,8 @@ export default function DynamicLayoutBuilder({
         onSelectTypeId(typeId);
         const found = campaignTypes.find((t) => String(t.id) === typeId);
         if (found) {
-            if (onChangeAspectRatio && (found.aspect_ratio === '1:1' || found.aspect_ratio === '4:5' || found.aspect_ratio === '9:16')) {
-                onChangeAspectRatio(found.aspect_ratio);
+            if (onChangeAspectRatio && ['1:1', '4:5', '3:4', '9:16', '16:9'].includes(found.aspect_ratio)) {
+                onChangeAspectRatio(found.aspect_ratio as '1:1' | '4:5' | '3:4' | '9:16' | '16:9');
             }
             if (found.default_fields) {
                 const presets = found.field_presets || {};
@@ -356,9 +356,13 @@ export default function DynamicLayoutBuilder({
 
     const aspectClass = aspectRatio === '4:5'
         ? 'aspect-[4/5]'
-        : aspectRatio === '9:16'
-            ? 'aspect-[9/16] max-h-[420px]'
-            : 'aspect-square';
+        : aspectRatio === '3:4'
+            ? 'aspect-[3/4]'
+            : aspectRatio === '9:16'
+                ? 'aspect-[9/16] max-h-[420px]'
+                : aspectRatio === '16:9'
+                    ? 'aspect-video'
+                    : 'aspect-square';
 
     return (
         <div className="p-4 sm:p-6 rounded-3xl bg-gradient-to-br from-emerald-50/70 via-white to-teal-50/60 border border-emerald-200/80 shadow-xs space-y-5">

@@ -68,7 +68,7 @@ export default function CampaignWizard({
     const [draftRestored, setDraftRestored] = useState(false);
 
     // Photo Area & Slots Config
-    const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>('1:1');
+    const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '3:4' | '9:16' | '16:9'>('1:1');
     const [defaultZoom, setDefaultZoom] = useState(1);
     const [slotsConfig, setSlotsConfig] = useState<SlotsConfig>(DEFAULT_SLOTS_CONFIG);
     const [campaignTypeId, setCampaignTypeId] = useState<number | string>('');
@@ -215,8 +215,8 @@ export default function CampaignWizard({
         try {
             const report = await inspectFrameImage(file, isBn ? 'bn' : 'en');
             setFrameInspection(report);
-            if (report.aspectHint === '4:5' || report.aspectHint === '9:16' || report.aspectHint === '1:1') {
-                setAspectRatio(report.aspectHint);
+            if (['1:1', '4:5', '3:4', '9:16', '16:9'].includes(report.aspectHint)) {
+                setAspectRatio(report.aspectHint as '1:1' | '4:5' | '3:4' | '9:16' | '16:9');
             }
         } catch {
             setFrameInspection(null);
@@ -1097,11 +1097,13 @@ export default function CampaignWizard({
                     <div className="space-y-5">
                         <div className="space-y-2">
                             <label className="text-xs font-bold text-gray-700 block">{t('aspectRatio')}</label>
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                                 {[
-                                    { id: '1:1', label: '1:1 Square (1080×1080)', desc: 'Best for avatars & profile pictures' },
-                                    { id: '4:5', label: '4:5 Portrait (1080×1350)', desc: 'Optimized for Instagram & Facebook feeds' },
-                                    { id: '9:16', label: '9:16 Story (1080×1920)', desc: 'Full screen story & TikTok' },
+                                    { id: '1:1', label: '1:1 Square', desc: '1080×1080' },
+                                    { id: '4:5', label: '4:5 Portrait', desc: '1080×1350' },
+                                    { id: '3:4', label: '3:4 Poster', desc: '1080×1440' },
+                                    { id: '9:16', label: '9:16 Story', desc: '1080×1920' },
+                                    { id: '16:9', label: '16:9 Banner', desc: '1920×1080' },
                                 ].map((ratio) => (
                                     <button
                                         key={ratio.id}
@@ -1199,7 +1201,15 @@ export default function CampaignWizard({
                     <div className="flex flex-col sm:flex-row gap-6 items-center">
                         <div
                             className={`w-64 rounded-2xl overflow-hidden border-2 border-brand-200 relative p-2 shadow-lg ${
-                                aspectRatio === '4:5' ? 'aspect-[4/5]' : aspectRatio === '9:16' ? 'aspect-[9/16]' : 'aspect-square'
+                                aspectRatio === '4:5'
+                                    ? 'aspect-[4/5]'
+                                    : aspectRatio === '3:4'
+                                        ? 'aspect-[3/4]'
+                                        : aspectRatio === '9:16'
+                                            ? 'aspect-[9/16]'
+                                            : aspectRatio === '16:9'
+                                                ? 'aspect-video w-80'
+                                                : 'aspect-square'
                             }`}
                             style={{
                                 backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',

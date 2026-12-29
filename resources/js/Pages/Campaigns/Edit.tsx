@@ -96,7 +96,7 @@ export default function Edit({
     const [visibility, setVisibility] = useState<'public' | 'unlisted' | 'private'>(campaign.visibility || 'public');
     const [status, setStatus] = useState<'published' | 'draft'>(campaign.status || 'published');
     const [campaignType, setCampaignType] = useState<string>(campaign.campaign_type || 'frame');
-    const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>(
+    const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '3:4' | '9:16' | '16:9'>(
         (campaign.primary_frame?.aspect_ratio as any) || '1:1'
     );
     const [defaultZoom, setDefaultZoom] = useState<number>(
@@ -791,7 +791,9 @@ export default function Edit({
                                 >
                                     <option value="1:1">1:1 Square (1080x1080)</option>
                                     <option value="4:5">4:5 Portrait (1080x1350)</option>
+                                    <option value="3:4">3:4 Poster (1080x1440)</option>
                                     <option value="9:16">9:16 Story (1080x1920)</option>
+                                    <option value="16:9">16:9 Banner (1920x1080)</option>
                                 </select>
                             </div>
 

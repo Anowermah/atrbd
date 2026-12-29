@@ -1,11 +1,12 @@
 import React, { useMemo, useState } from 'react';
-import { Head, router } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
     Wand2, Plus, Trash2, Edit2, Check, X, Sparkles, UserCheck,
     Calendar, Award, Megaphone, CreditCard, Gift, Heart,
     Type, Palette, AlignLeft, AlignCenter, AlignRight, WrapText,
-    Search, Layers, CheckCircle2, Eye, Sliders, Maximize2, Copy
+    Search, Layers, CheckCircle2, Eye, Sliders, Maximize2, Copy,
+    AlertCircle, ArrowUp, ArrowDown
 } from 'lucide-react';
 import { BANGLA_FONT_OPTIONS, getFontStack } from '@/lib/canvasTextHelpers';
 import {
@@ -46,6 +47,17 @@ const ICON_OPTIONS = [
     { id: 'Heart', icon: Heart, label: 'Social' },
 ];
 
+const RATIO_OPTIONS = ['1:1', '4:5', '3:4', '9:16', '16:9'] as const;
+
+const hexToRgba = (hex: string, opacity: number): string => {
+    const clean = (hex || '#064e3b').replace('#', '');
+    if (clean.length !== 6) return `rgba(6, 78, 59, ${opacity})`;
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, opacity))})`;
+};
+
 const DEFAULT_PRESET = (fieldId: string, idx: number = 0): Partial<TextFieldConfig> => {
     const labelMap: Record<string, string> = {
         name: 'আপনার নাম',
@@ -54,8 +66,8 @@ const DEFAULT_PRESET = (fieldId: string, idx: number = 0): Partial<TextFieldConf
         slogan: 'স্লোগান / বার্তা',
     };
     const defaultYMap: Record<string, number> = {
-        name: 80,
-        designation: 87,
+        name: 78,
+        designation: 86,
         organization: 92,
         slogan: 12,
     };
@@ -102,7 +114,81 @@ const DEFAULT_PRESET = (fieldId: string, idx: number = 0): Partial<TextFieldConf
     };
 };
 
+interface TemplatePack {
+    id: string;
+    label: string;
+    name: string;
+    name_bn: string;
+    icon: string;
+    aspect_ratio: string;
+    fields: string[];
+    presets: Record<string, Partial<TextFieldConfig>>;
+}
+
+const TEMPLATE_PACKS: TemplatePack[] = [
+    {
+        id: 'election',
+        label: 'নির্বাচনী পোস্টার',
+        name: 'Election Poster',
+        name_bn: 'নির্বাচনী পোস্টার',
+        icon: 'Megaphone',
+        aspect_ratio: '4:5',
+        fields: ['photo', 'slogan', 'name', 'designation', 'organization'],
+        presets: {
+            slogan: { ...DEFAULT_PRESET('slogan'), labelBn: 'নির্বাচনী স্লোগান', y: 12, color: '#FDE047', fontSize: 32, bgEnabled: true, bgColor: '#064e3b', bgOpacity: 0.78 },
+            name: { ...DEFAULT_PRESET('name'), labelBn: 'প্রার্থী / সমর্থকের নাম', y: 78, fontFamily: 'Bornomala', fontWeight: '800', fontSize: 46, strokeEnabled: true, strokeColor: '#022c22', strokeWidth: 2 },
+            designation: { ...DEFAULT_PRESET('designation'), labelBn: 'পদবি / প্রতীক', y: 86, color: '#FDE047', fontSize: 28 },
+            organization: { ...DEFAULT_PRESET('organization'), labelBn: 'এলাকা / ওয়ার্ড', y: 92, color: '#FFFFFF', fontSize: 22 },
+        },
+    },
+    {
+        id: 'mahfil',
+        label: 'মাহফিল / ইভেন্ট',
+        name: 'Event & Mahfil Poster',
+        name_bn: 'মাহফিল ও ইভেন্ট পোস্টার',
+        icon: 'Calendar',
+        aspect_ratio: '3:4',
+        fields: ['photo', 'slogan', 'name', 'designation'],
+        presets: {
+            slogan: { ...DEFAULT_PRESET('slogan'), labelBn: 'অনুষ্ঠানের শিরোনাম', y: 14, fontFamily: 'Noto Serif Bengali', color: '#FEF3C7', fontSize: 34 },
+            name: { ...DEFAULT_PRESET('name'), labelBn: 'বক্তা / অতিথির নাম', y: 78, fontFamily: 'Bornomala', color: '#FFFFFF', fontSize: 42 },
+            designation: { ...DEFAULT_PRESET('designation'), labelBn: 'তারিখ ও স্থান', y: 87, fontFamily: 'Hind Siliguri', color: '#FDE047', fontSize: 24, maxLines: 2 },
+        },
+    },
+    {
+        id: 'greeting',
+        label: 'ঈদ / শুভেচ্ছা কার্ড',
+        name: 'Festive Greeting Card',
+        name_bn: 'ঈদ ও শুভেচ্ছা কার্ড',
+        icon: 'Gift',
+        aspect_ratio: '1:1',
+        fields: ['photo', 'slogan', 'name', 'designation'],
+        presets: {
+            slogan: { ...DEFAULT_PRESET('slogan'), labelBn: 'শুভেচ্ছা বার্তা', y: 15, fontFamily: 'Baloo Da 2', color: '#FDE047', fontSize: 34 },
+            name: { ...DEFAULT_PRESET('name'), labelBn: 'শুভেচ্ছান্তে (নাম)', y: 81, fontFamily: 'Bornomala', color: '#FFFFFF', fontSize: 42 },
+            designation: { ...DEFAULT_PRESET('designation'), labelBn: 'পরিচয় / প্রতিষ্ঠান', y: 89, color: '#D1FAE5', fontSize: 24 },
+        },
+    },
+    {
+        id: 'idcard',
+        label: 'অফিসিয়াল আইডি কার্ড',
+        name: 'Official ID Card',
+        name_bn: 'অফিসিয়াল আইডি কার্ড',
+        icon: 'CreditCard',
+        aspect_ratio: '3:4',
+        fields: ['photo', 'name', 'designation', 'organization'],
+        presets: {
+            name: { ...DEFAULT_PRESET('name'), labelBn: 'সদস্যের নাম', y: 68, fontFamily: 'Hind Siliguri', fontWeight: '800', fontSize: 38 },
+            designation: { ...DEFAULT_PRESET('designation'), labelBn: 'পদবি / রোল', y: 76, color: '#FDE047', fontSize: 26, bgEnabled: true, bgColor: '#047857', bgOpacity: 0.85, bgRadius: 20 },
+            organization: { ...DEFAULT_PRESET('organization'), labelBn: 'প্রতিষ্ঠান / আইডি নং', y: 86, color: '#FFFFFF', fontSize: 22 },
+        },
+    },
+];
+
 export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTypes: CampaignType[] }) {
+    const pageProps = usePage().props as any;
+    const serverErrors = (pageProps?.errors || {}) as Record<string, string>;
+
     const [name, setName] = useState('');
     const [nameBn, setNameBn] = useState('');
     const [icon, setIcon] = useState('Sparkles');
@@ -116,8 +202,12 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
     const [customFieldInput, setCustomFieldInput] = useState('');
     const [editingId, setEditingId] = useState<number | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [formErrors, setFormErrors] = useState<Record<string, string>>({});
     const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
     const [samplePreviewText, setSamplePreviewText] = useState('বাংলাদেশ আমাদের প্রিয় জন্মভূমি ও গর্বের প্রতীক');
+
+    const combinedErrors = { ...serverErrors, ...formErrors };
 
     const textFields = useMemo(
         () => defaultFields.filter((f) => f !== 'photo'),
@@ -158,6 +248,17 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
         });
     };
 
+    const moveField = (fieldId: string, dir: -1 | 1) => {
+        setDefaultFields((prev) => {
+            const idx = prev.indexOf(fieldId);
+            const target = idx + dir;
+            if (idx < 0 || target < 0 || target >= prev.length) return prev;
+            const copy = [...prev];
+            [copy[idx], copy[target]] = [copy[target], copy[idx]];
+            return copy;
+        });
+    };
+
     const handleAddCustomField = () => {
         const trimmed = customFieldInput.trim();
         if (!trimmed) return;
@@ -172,8 +273,27 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
         setCustomFieldInput('');
     };
 
+    const applyTemplatePack = (pack: TemplatePack) => {
+        setEditingId(null);
+        setFormErrors({});
+        setName(pack.name);
+        setNameBn(pack.name_bn);
+        setIcon(pack.icon);
+        setAspectRatio(pack.aspect_ratio);
+        setIsActive(true);
+        setDefaultFields([...pack.fields]);
+        const merged: Record<string, Partial<TextFieldConfig>> = {};
+        pack.fields.filter((f) => f !== 'photo').forEach((fid, idx) => {
+            merged[fid] = { ...DEFAULT_PRESET(fid, idx), ...(pack.presets[fid] || {}) };
+        });
+        setFieldPresets(merged);
+        const firstText = pack.fields.find((f) => f !== 'photo');
+        setActivePresetKey(firstText || '');
+    };
+
     const resetForm = () => {
         setEditingId(null);
+        setFormErrors({});
         setName('');
         setNameBn('');
         setIcon('Sparkles');
@@ -186,8 +306,12 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!name.trim()) return;
+        if (!name.trim()) {
+            setFormErrors({ name: 'টাইপের ইংরেজি নাম লেখা আবশ্যক।' });
+            return;
+        }
         setIsSubmitting(true);
+        setFormErrors({});
 
         const activePresets: Record<string, Partial<TextFieldConfig>> = {};
         defaultFields
@@ -206,20 +330,23 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
             is_active: isActive,
         };
 
+        const options = {
+            preserveScroll: true,
+            onSuccess: () => {
+                resetForm();
+            },
+            onError: (errs: Record<string, string>) => {
+                setFormErrors(errs);
+            },
+            onFinish: () => {
+                setIsSubmitting(false);
+            },
+        };
+
         if (editingId) {
-            router.put(`/admin/campaign-types/${editingId}`, payload, {
-                onFinish: () => {
-                    setIsSubmitting(false);
-                    resetForm();
-                },
-            });
+            router.put(`/admin/campaign-types/${editingId}`, payload, options);
         } else {
-            router.post('/admin/campaign-types', payload, {
-                onFinish: () => {
-                    setIsSubmitting(false);
-                    resetForm();
-                },
-            });
+            router.post('/admin/campaign-types', payload, options);
         }
     };
 
@@ -236,6 +363,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                 };
             });
 
+        setFormErrors({});
         setEditingId(ct.id);
         setName(ct.name);
         setNameBn(ct.name_bn || '');
@@ -246,6 +374,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
         setFieldPresets(mergedPresets);
         const firstText = fields.find((f) => f !== 'photo');
         setActivePresetKey(firstText || '');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const handleClone = (ct: CampaignType) => {
@@ -261,6 +390,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                 };
             });
 
+        setFormErrors({});
         setEditingId(null);
         setName(`${ct.name} (Copy)`);
         setNameBn(`${ct.name_bn || ct.name} (কপি)`);
@@ -296,6 +426,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
             bgRadius: src.bgRadius,
             autoShrink: src.autoShrink,
             letterSpacing: src.letterSpacing,
+            lineHeight: src.lineHeight,
         };
         setFieldPresets((prev) => {
             const next = { ...prev };
@@ -322,9 +453,13 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
         }, { preserveScroll: true });
     };
 
-    const handleDelete = (id: number) => {
-        if (!confirm('এই ক্যাম্পেইন টাইপটি মুছে ফেলতে চান?')) return;
-        router.delete(`/admin/campaign-types/${id}`, { preserveScroll: true });
+    const handleDelete = (ct: CampaignType) => {
+        const count = ct.campaigns_count || 0;
+        const msg = count > 0
+            ? `এই ক্যাম্পেইন টাইপটির সাথে ${count}টি ক্যাম্পেইন যুক্ত আছে। মুছে ফেললে সেগুলোর টাইপ লিংক বিচ্ছিন্ন হবে (ফ্রেম মুছবে না)। নিশ্চিত?`
+            : 'এই ক্যাম্পেইন টাইপটি মুছে ফেলতে চান?';
+        if (!confirm(msg)) return;
+        router.delete(`/admin/campaign-types/${ct.id}`, { preserveScroll: true });
     };
 
     const activePreset = activePresetKey && textFields.includes(activePresetKey)
@@ -333,113 +468,163 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
 
     const filteredTypes = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        if (!q) return campaignTypes;
-        return campaignTypes.filter((ct) =>
-            ct.name.toLowerCase().includes(q)
-            || (ct.name_bn || '').toLowerCase().includes(q)
-            || (ct.aspect_ratio || '').toLowerCase().includes(q),
-        );
-    }, [campaignTypes, searchQuery]);
+        return campaignTypes.filter((ct) => {
+            if (statusFilter === 'active' && !ct.is_active) return false;
+            if (statusFilter === 'inactive' && ct.is_active) return false;
+            if (!q) return true;
+            return ct.name.toLowerCase().includes(q)
+                || (ct.name_bn || '').toLowerCase().includes(q)
+                || (ct.slug || '').toLowerCase().includes(q)
+                || (ct.aspect_ratio || '').toLowerCase().includes(q);
+        });
+    }, [campaignTypes, searchQuery, statusFilter]);
 
     const totalLinked = campaignTypes.reduce((sum, ct) => sum + (ct.campaigns_count || 0), 0);
     const activeCount = campaignTypes.filter((ct) => ct.is_active).length;
     const styledCount = campaignTypes.filter((ct) => ct.field_presets && Object.keys(ct.field_presets).length > 0).length;
 
+    const canvasAspectCls =
+        aspectRatio === '4:5'
+            ? 'aspect-[4/5] max-w-[260px]'
+            : aspectRatio === '3:4'
+                ? 'aspect-[3/4] max-w-[250px]'
+                : aspectRatio === '9:16'
+                    ? 'aspect-[9/16] max-w-[210px]'
+                    : aspectRatio === '16:9'
+                        ? 'aspect-video max-w-full'
+                        : 'aspect-square max-w-[280px]';
+
     return (
         <AdminLayout
             title="ক্যাম্পেইন টাইপ ও প্রিসেট স্টুডিও"
-            subtitle="ক্যাম্পেইন তৈরির ডিফল্ট ক্যানভাস রেশিও, ফন্ট, শ্যাডো কালার, অ্যালাইনমেন্ট ও ডাবল-লাইন প্রিসেট সেট করুন"
+            subtitle="ক্যাম্পেইন তৈরির ডিফল্ট ক্যানভাস রেশিও, ফন্ট, শ্যাডো, অ্যালাইনমেন্ট, লাইন গ্যাপ ও অবস্থান প্রিসেট সেট করুন"
         >
             <Head title="ক্যাম্পেইন টাইপ - অ্যাডমিন ATRBD" />
 
             <div className="space-y-6">
                 {/* Summary Metric Strip */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                    <div className="bg-white rounded-2xl border border-emerald-100 p-4 shadow-2xs flex items-center gap-3">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-100 dark:border-slate-800 p-4 shadow-2xs flex items-center gap-3">
                         <div className="w-10 h-10 rounded-xl emerald-gradient text-white flex items-center justify-center shrink-0">
                             <Layers className="w-5 h-5" />
                         </div>
                         <div>
-                            <div className="text-[11px] font-bold text-slate-500">মোট টাইপ</div>
-                            <div className="text-xl font-black text-slate-900">{campaignTypes.length}টি</div>
+                            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">মোট টাইপ</div>
+                            <div className="text-xl font-black text-slate-900 dark:text-white">{campaignTypes.length}টি</div>
                         </div>
                     </div>
-                    <div className="bg-white rounded-2xl border border-emerald-100 p-4 shadow-2xs flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-100 dark:border-slate-800 p-4 shadow-2xs flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 flex items-center justify-center shrink-0">
                             <CheckCircle2 className="w-5 h-5" />
                         </div>
                         <div>
-                            <div className="text-[11px] font-bold text-slate-500">সক্রিয় (Active)</div>
-                            <div className="text-xl font-black text-emerald-700">{activeCount}টি</div>
+                            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">সক্রিয় (Active)</div>
+                            <div className="text-xl font-black text-emerald-700 dark:text-emerald-300">{activeCount}টি</div>
                         </div>
                     </div>
-                    <div className="bg-white rounded-2xl border border-emerald-100 p-4 shadow-2xs flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-100 dark:border-slate-800 p-4 shadow-2xs flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
                             <Sparkles className="w-5 h-5" />
                         </div>
                         <div>
-                            <div className="text-[11px] font-bold text-slate-500">ফন্ট/শ্যাডো প্রিসেট</div>
-                            <div className="text-xl font-black text-amber-700">{styledCount}টি</div>
+                            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">ফন্ট/শ্যাডো প্রিসেট</div>
+                            <div className="text-xl font-black text-amber-700 dark:text-amber-300">{styledCount}টি</div>
                         </div>
                     </div>
-                    <div className="bg-white rounded-2xl border border-emerald-100 p-4 shadow-2xs flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-100 dark:border-slate-800 p-4 shadow-2xs flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
                             <Wand2 className="w-5 h-5" />
                         </div>
                         <div>
-                            <div className="text-[11px] font-bold text-slate-500">যুক্ত ক্যাম্পেইন</div>
-                            <div className="text-xl font-black text-indigo-700">{totalLinked}টি</div>
+                            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">যুক্ত ক্যাম্পেইন</div>
+                            <div className="text-xl font-black text-indigo-700 dark:text-indigo-300">{totalLinked}টি</div>
                         </div>
                     </div>
                 </div>
 
                 <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
                     {/* LEFT: Create / Edit Campaign Type & Preset Designer */}
-                    <form onSubmit={handleSubmit} className="xl:col-span-6 bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-5">
-                        <div className="flex items-center justify-between pb-3 border-b border-emerald-50">
+                    <form onSubmit={handleSubmit} className="xl:col-span-6 bg-white dark:bg-slate-900 rounded-[24px] border border-emerald-100 dark:border-slate-800 shadow-card p-5 sm:p-6 space-y-5">
+                        <div className="flex items-center justify-between pb-3 border-b border-emerald-50 dark:border-slate-800">
                             <div className="flex items-center gap-2.5">
                                 <div className="w-9 h-9 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-xs">
                                     <Wand2 className="w-4 h-4" />
                                 </div>
                                 <div>
-                                    <h2 className="text-sm font-black text-slate-900">
+                                    <h2 className="text-sm font-black text-slate-900 dark:text-white">
                                         {editingId ? 'ক্যাম্পেইন টাইপ এডিট করুন' : 'নতুন ক্যাম্পেইন টাইপ তৈরি করুন'}
                                     </h2>
-                                    <p className="text-[11px] text-slate-500">ফিল্ড ও টেক্সট স্টাইল প্রিসেটসহ</p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400">ফিল্ড ও টেক্সট স্টাইল প্রিসেটসহ</p>
                                 </div>
                             </div>
                             {editingId && (
                                 <button
                                     type="button"
                                     onClick={resetForm}
-                                    className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600 hover:bg-slate-200 flex items-center gap-1"
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-200 flex items-center gap-1"
                                 >
                                     <X className="w-3.5 h-3.5" /> বাতিল
                                 </button>
                             )}
                         </div>
 
+                        {/* Inline Server / Form Errors */}
+                        {Object.keys(combinedErrors).length > 0 && (
+                            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 text-xs text-rose-900 dark:text-rose-200 space-y-1">
+                                <div className="font-black flex items-center gap-1.5">
+                                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                                    <span>দয়া করে নিচের ত্রুটিগুলো ঠিক করুন:</span>
+                                </div>
+                                <ul className="list-disc list-inside text-[11px] font-semibold space-y-0.5">
+                                    {Object.entries(combinedErrors).map(([k, msg]) => (
+                                        <li key={k}>{String(msg)}</li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
+
+                        {/* 1-Click Starter Template Packs */}
+                        {!editingId && (
+                            <div className="space-y-1.5">
+                                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400 block">
+                                    ১-ক্লিক রেডি টেমপ্লেট প্যাক:
+                                </span>
+                                <div className="flex flex-wrap gap-1.5">
+                                    {TEMPLATE_PACKS.map((pack) => (
+                                        <button
+                                            key={pack.id}
+                                            type="button"
+                                            onClick={() => applyTemplatePack(pack)}
+                                            className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 border border-emerald-200 dark:border-emerald-800 text-[10.5px] font-extrabold text-emerald-800 dark:text-emerald-200 transition-colors"
+                                        >
+                                            ✨ {pack.label} ({pack.aspect_ratio})
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         {/* Names & Icon */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Type Name (English) *</label>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Type Name (English) *</label>
                                 <input
                                     type="text"
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
                                     placeholder="e.g. Election Poster, ID Card"
-                                    className="w-full rounded-xl border-slate-200 text-xs focus:ring-emerald-500 focus:border-emerald-500"
+                                    className="w-full rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs focus:ring-emerald-500 focus:border-emerald-500"
                                     required
                                 />
                             </div>
                             <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1">Type Name (বাংলা)</label>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Type Name (বাংলা)</label>
                                 <input
                                     type="text"
                                     value={nameBn}
                                     onChange={(e) => setNameBn(e.target.value)}
                                     placeholder="যেমন: নির্বাচনী পোস্টার, শুভেচ্ছা কার্ড"
-                                    className="w-full rounded-xl border-slate-200 text-xs focus:ring-emerald-500 focus:border-emerald-500"
+                                    className="w-full rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs focus:ring-emerald-500 focus:border-emerald-500"
                                 />
                             </div>
                         </div>
@@ -447,7 +632,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                         {/* Icon Picker + Status + Aspect Ratio */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                                <label className="block text-xs font-bold text-slate-700 mb-1.5">আইকন নির্বাচন করুন</label>
+                                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">আইকন নির্বাচন করুন</label>
                                 <div className="grid grid-cols-4 gap-1.5">
                                     {ICON_OPTIONS.map((opt) => {
                                         const IconComp = opt.icon;
@@ -460,7 +645,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 className={`p-2 rounded-xl border flex items-center justify-center transition-all ${
                                                     icon === opt.id
                                                         ? 'emerald-gradient text-white border-emerald-600 shadow-2xs'
-                                                        : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-emerald-50'
+                                                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-emerald-50'
                                                 }`}
                                             >
                                                 <IconComp className="w-4 h-4" />
@@ -472,9 +657,9 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
 
                             <div className="space-y-2.5">
                                 <div>
-                                    <label className="block text-xs font-bold text-slate-700 mb-1.5">ডিফল্ট ক্যানভাস রেশিও</label>
+                                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">ডিফল্ট ক্যানভাস রেশিও</label>
                                     <div className="grid grid-cols-5 gap-1">
-                                        {['1:1', '4:5', '3:4', '9:16', '16:9'].map((r) => (
+                                        {RATIO_OPTIONS.map((r) => (
                                             <button
                                                 key={r}
                                                 type="button"
@@ -482,7 +667,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 className={`py-1.5 rounded-lg text-[11px] font-bold border transition-all ${
                                                     aspectRatio === r
                                                         ? 'emerald-gradient text-white border-emerald-600'
-                                                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50'
+                                                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-emerald-50'
                                                 }`}
                                             >
                                                 {r}
@@ -491,8 +676,8 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                     </div>
                                 </div>
 
-                                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 border border-slate-200">
-                                    <span className="text-xs font-bold text-slate-700">স্ট্যাটাস</span>
+                                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">স্ট্যাটাস</span>
                                     <button
                                         type="button"
                                         onClick={() => setIsActive(!isActive)}
@@ -508,9 +693,9 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                             </div>
                         </div>
 
-                        {/* Default Enabled Fields */}
+                        {/* Default Enabled Fields + Reorder */}
                         <div className="space-y-2">
-                            <label className="block text-xs font-bold text-slate-700">ডিফল্ট ফিল্ডসমূহ (ক্লিক করে অন/অফ করুন)</label>
+                            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">ডিফল্ট ফিল্ডসমূহ (ক্লিক করে অন/অফ করুন)</label>
                             <div className="flex flex-wrap gap-1.5">
                                 {AVAILABLE_FIELDS.map((f) => {
                                     const active = defaultFields.includes(f.id);
@@ -521,8 +706,8 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                             onClick={() => toggleField(f.id)}
                                             className={`px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center gap-1.5 transition-all ${
                                                 active
-                                                    ? 'bg-emerald-50 border-emerald-400 text-emerald-900 shadow-2xs'
-                                                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
+                                                    ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-400 text-emerald-900 dark:text-emerald-200 shadow-2xs'
+                                                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50'
                                             }`}
                                         >
                                             {active && <Check className="w-3.5 h-3.5 text-emerald-600" />}
@@ -536,9 +721,9 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                     .map((customF) => (
                                         <span
                                             key={customF}
-                                            className="px-3 py-1.5 rounded-xl border bg-indigo-50 border-indigo-300 text-indigo-900 text-xs font-bold flex items-center gap-1.5"
+                                            className="px-3 py-1.5 rounded-xl border bg-indigo-50 dark:bg-indigo-950/50 border-indigo-300 text-indigo-900 dark:text-indigo-200 text-xs font-bold flex items-center gap-1.5"
                                         >
-                                            <span>{customF}</span>
+                                            <span>{getPreset(customF).labelBn || customF}</span>
                                             <button
                                                 type="button"
                                                 onClick={() => toggleField(customF)}
@@ -550,6 +735,23 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                         </span>
                                     ))}
                             </div>
+
+                            {defaultFields.length > 1 && (
+                                <div className="flex flex-wrap items-center gap-1 pt-1">
+                                    <span className="text-[10px] font-bold text-slate-400 mr-1">ক্রমবিন্যাস:</span>
+                                    {defaultFields.map((fid, idx) => (
+                                        <span key={fid} className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                                            <span>{fid === 'photo' ? 'ছবি' : (getPreset(fid).labelBn || fid)}</span>
+                                            <button type="button" disabled={idx === 0} onClick={() => moveField(fid, -1)} className="p-0.5 hover:text-emerald-600 disabled:opacity-30" aria-label="উপরে নিন">
+                                                <ArrowUp className="w-2.5 h-2.5" />
+                                            </button>
+                                            <button type="button" disabled={idx === defaultFields.length - 1} onClick={() => moveField(fid, 1)} className="p-0.5 hover:text-emerald-600 disabled:opacity-30" aria-label="নিচে নিন">
+                                                <ArrowDown className="w-2.5 h-2.5" />
+                                            </button>
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
 
                             <div className="flex gap-2 pt-1">
                                 <input
@@ -563,7 +765,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                         }
                                     }}
                                     placeholder="কাস্টম ফিল্ড যোগ করুন (যেমন: মোবাইল, ওয়ার্ড নং, রক্তের গ্রুপ)"
-                                    className="flex-1 rounded-xl border-slate-200 text-xs focus:ring-emerald-500 focus:border-emerald-500"
+                                    className="flex-1 rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs focus:ring-emerald-500 focus:border-emerald-500"
                                 />
                                 <button
                                     type="button"
@@ -575,13 +777,13 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                             </div>
                         </div>
 
-                        {/* Default Field Typography, Shadow, Alignment & Double-line Preset Configurator */}
+                        {/* Default Field Typography, Shadow, Position & Multi-Line Preset Configurator */}
                         {textFields.length > 0 && (
-                            <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/70 via-white to-amber-50/50 border border-emerald-200/80 space-y-3.5">
-                                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-100">
-                                    <span className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                            <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/70 via-white to-amber-50/50 dark:from-slate-800/80 dark:via-slate-900 dark:to-slate-800/60 border border-emerald-200/80 dark:border-slate-700 space-y-3.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-emerald-100 dark:border-slate-700">
+                                    <span className="text-xs font-black text-slate-900 dark:text-white flex items-center gap-1.5">
                                         <Sliders className="w-3.5 h-3.5 text-emerald-600" />
-                                        <span>ডিফল্ট ফন্ট, শ্যাডো ও ডাবল-লাইন প্রিসেট</span>
+                                        <span>ডিফল্ট ফন্ট, শ্যাডো, অবস্থান ও লাইন প্রিসেট</span>
                                     </span>
                                     <div className="flex flex-wrap gap-1">
                                         {textFields.map((fid) => (
@@ -592,7 +794,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 className={`px-2.5 py-1 rounded-lg text-[10px] font-bold transition-all ${
                                                     activePresetKey === fid
                                                         ? 'emerald-gradient text-white shadow-2xs'
-                                                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                                                        : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 text-slate-600 dark:text-slate-300'
                                                 }`}
                                             >
                                                 {getPreset(fid).labelBn || fid}
@@ -611,60 +813,110 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                     </div>
                                 </div>
 
+                                {/* Full Aspect-Ratio Live Canvas Preview showing ALL enabled text fields together */}
+                                <div className="bg-slate-950 rounded-2xl p-3 border border-slate-800 space-y-2.5">
+                                    <div className="flex items-center justify-between text-[10px] text-slate-400">
+                                        <span className="flex items-center gap-1 font-bold">
+                                            <Eye className="w-3 h-3 text-emerald-400" /> লাইভ ক্যানভাস প্রিভিউ ({aspectRatio})
+                                        </span>
+                                        <span>{textFields.length}টি টেক্সট ফিল্ড</span>
+                                    </div>
+                                    <div className={`relative mx-auto w-full rounded-xl overflow-hidden bg-gradient-to-br from-emerald-900 via-slate-900 to-emerald-950 border border-emerald-700/40 ${canvasAspectCls}`}>
+                                        {defaultFields.includes('photo') && (
+                                            <div className="absolute left-1/2 top-[43%] -translate-x-1/2 -translate-y-1/2 w-2/5 aspect-square rounded-full border-2 border-dashed border-emerald-300/45 bg-white/5 flex items-center justify-center text-[10px] font-bold text-emerald-200/70">
+                                                ছবি
+                                            </div>
+                                        )}
+                                        {textFields.map((fid, idx) => {
+                                            const p = getPreset(fid, idx);
+                                            const isSelected = fid === activePresetKey;
+                                            const textToShow = isSelected ? samplePreviewText : (p.labelBn || fid);
+                                            const bgCol = p.bgEnabled ? hexToRgba(p.bgColor || '#064e3b', p.bgOpacity ?? 0.65) : 'transparent';
+                                            return (
+                                                <button
+                                                    key={fid}
+                                                    type="button"
+                                                    onClick={() => setActivePresetKey(fid)}
+                                                    style={{
+                                                        left: `${p.x ?? 50}%`,
+                                                        top: `${p.y ?? 80}%`,
+                                                        width: `${p.maxWidth ?? 82}%`,
+                                                        textAlign: (p.align as any) || 'center',
+                                                        fontFamily: getFontStack(p.fontFamily),
+                                                        fontWeight: p.fontWeight || 'bold',
+                                                        fontSize: `${Math.max(8, Math.round((p.fontSize || 30) * 0.28))}px`,
+                                                        color: p.color || '#FFFFFF',
+                                                        lineHeight: p.lineHeight ?? 1.25,
+                                                        letterSpacing: p.letterSpacing ? `${(p.letterSpacing * 0.35).toFixed(1)}px` : undefined,
+                                                        transform: `translate(-50%, -50%) rotate(${p.rotation ?? 0}deg)`,
+                                                        backgroundColor: bgCol,
+                                                        borderRadius: `${Math.round((p.bgRadius ?? 16) * 0.4)}px`,
+                                                        textShadow: p.shadowEnabled !== false
+                                                            ? `${Math.round((p.shadowOffsetX ?? 0) * 0.4)}px ${Math.round((p.shadowOffsetY ?? 2) * 0.4)}px ${Math.max(1, Math.round((p.shadowBlur ?? 6) * 0.45))}px ${p.shadowColor || '#000000'}`
+                                                            : 'none',
+                                                        WebkitTextStroke: p.strokeEnabled && (p.strokeWidth ?? 2) > 0
+                                                            ? `${Math.max(0.4, (p.strokeWidth ?? 2) * 0.35)}px ${p.strokeColor || '#000000'}`
+                                                            : undefined,
+                                                        display: '-webkit-box',
+                                                        WebkitLineClamp: p.maxLines ?? 2,
+                                                        WebkitBoxOrient: 'vertical',
+                                                        overflow: 'hidden',
+                                                        wordBreak: 'break-word',
+                                                    }}
+                                                    className={`absolute px-1.5 py-0.5 transition-all ${
+                                                        isSelected ? 'ring-1 ring-dashed ring-amber-400/90 z-10' : 'opacity-85 hover:opacity-100'
+                                                    }`}
+                                                >
+                                                    {textToShow}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                    <input
+                                        type="text"
+                                        value={samplePreviewText}
+                                        onChange={(e) => setSamplePreviewText(e.target.value)}
+                                        placeholder="নির্বাচিত ফিল্ডের প্রিভিউ পরীক্ষা করতে টেক্সট লিখুন..."
+                                        className="w-full rounded-lg bg-slate-900 border-slate-700 text-slate-200 text-[11px] py-1 px-2.5 focus:ring-emerald-500 focus:border-emerald-500"
+                                    />
+                                </div>
+
                                 {activePreset && (
                                     <>
-                                        {/* Live Mini Text Preview */}
-                                        <div className="bg-slate-900 rounded-xl p-3.5 border border-slate-700 space-y-2">
-                                            <div className="flex items-center justify-between text-[10px] text-slate-400">
-                                                <span className="flex items-center gap-1">
-                                                    <Eye className="w-3 h-3 text-emerald-400" /> লাইভ প্রিসেট প্রিভিউ
-                                                </span>
-                                                <span>
-                                                    প্রস্থ {activePreset.maxWidth ?? 82}% · সর্বোচ্চ {activePreset.maxLines ?? 2} লাইন
-                                                </span>
+                                        {/* Field Label (Bangla) + Font Weight */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                            <div>
+                                                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                                                    ফিল্ডের বাংলা নাম (Label)
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={activePreset.labelBn || ''}
+                                                    onChange={(e) => updatePreset(activePresetKey, { labelBn: e.target.value })}
+                                                    className="w-full rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs font-bold"
+                                                />
                                             </div>
-                                            <div
-                                                className="mx-auto border border-dashed border-amber-400/70 px-2.5 py-1.5 transition-all"
-                                                style={{
-                                                    width: `${activePreset.maxWidth ?? 82}%`,
-                                                    textAlign: (activePreset.align as any) || 'center',
-                                                    fontFamily: getFontStack(activePreset.fontFamily),
-                                                    fontWeight: activePreset.fontWeight || 'bold',
-                                                    fontSize: `${Math.max(12, Math.round((activePreset.fontSize || 30) * 0.45))}px`,
-                                                    color: activePreset.color || '#FFFFFF',
-                                                    lineHeight: activePreset.lineHeight ?? 1.25,
-                                                    letterSpacing: activePreset.letterSpacing ? `${(activePreset.letterSpacing * 0.4).toFixed(1)}px` : undefined,
-                                                    transform: activePreset.rotation ? `rotate(${activePreset.rotation}deg)` : undefined,
-                                                    backgroundColor: activePreset.bgEnabled ? (activePreset.bgColor || '#064e3b') : 'transparent',
-                                                    borderRadius: `${Math.round((activePreset.bgRadius ?? 16) * 0.5)}px`,
-                                                    textShadow: activePreset.shadowEnabled !== false
-                                                        ? `${Math.round((activePreset.shadowOffsetX ?? 0) * 0.5)}px ${Math.round((activePreset.shadowOffsetY ?? 2) * 0.5)}px ${Math.max(1, Math.round((activePreset.shadowBlur ?? 6) * 0.6))}px ${activePreset.shadowColor || '#000000'}`
-                                                        : 'none',
-                                                    WebkitTextStroke: activePreset.strokeEnabled && (activePreset.strokeWidth ?? 2) > 0
-                                                        ? `${Math.max(0.5, (activePreset.strokeWidth ?? 2) * 0.45)}px ${activePreset.strokeColor || '#000000'}`
-                                                        : undefined,
-                                                    display: '-webkit-box',
-                                                    WebkitLineClamp: activePreset.maxLines ?? 2,
-                                                    WebkitBoxOrient: 'vertical',
-                                                    overflow: 'hidden',
-                                                    wordBreak: 'break-word',
-                                                }}
-                                            >
-                                                {samplePreviewText}
+                                            <div>
+                                                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">
+                                                    ফন্ট ওয়েট (Weight)
+                                                </label>
+                                                <select
+                                                    value={String(activePreset.fontWeight || 'bold')}
+                                                    onChange={(e) => updatePreset(activePresetKey, { fontWeight: e.target.value as any })}
+                                                    className="w-full rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs font-bold"
+                                                >
+                                                    <option value="normal">সাধারণ (400)</option>
+                                                    <option value="600">মিডিয়াম বোল্ড (600)</option>
+                                                    <option value="bold">বোল্ড (700)</option>
+                                                    <option value="800">এক্সট্রা বোল্ড (800)</option>
+                                                </select>
                                             </div>
-                                            <input
-                                                type="text"
-                                                value={samplePreviewText}
-                                                onChange={(e) => setSamplePreviewText(e.target.value)}
-                                                placeholder="প্রিভিউ পরীক্ষা করতে লম্বা টেক্সট লিখুন..."
-                                                className="w-full rounded-lg bg-slate-800 border-slate-700 text-slate-200 text-[11px] py-1 px-2.5 focus:ring-emerald-500 focus:border-emerald-500"
-                                            />
                                         </div>
 
                                         {/* Font & Alignment */}
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                             <div>
-                                                <label className="text-[10px] font-bold text-slate-600 flex items-center gap-1 mb-1">
+                                                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 mb-1">
                                                     <Type className="w-3 h-3 text-emerald-600" />
                                                     <span>ফন্ট (Font Family)</span>
                                                 </label>
@@ -672,7 +924,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                     value={activePreset.fontFamily || 'Bornomala'}
                                                     onChange={(e) => updatePreset(activePresetKey, { fontFamily: e.target.value })}
                                                     style={{ fontFamily: getFontStack(activePreset.fontFamily) }}
-                                                    className="w-full rounded-xl border-slate-200 text-xs font-bold bg-white"
+                                                    className="w-full rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs font-bold bg-white"
                                                 >
                                                     {BANGLA_FONT_OPTIONS.map((font) => (
                                                         <option key={font.id} value={font.id}>
@@ -683,7 +935,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                             </div>
 
                                             <div>
-                                                <label className="text-[10px] font-bold text-slate-600 block mb-1">অ্যালাইনমেন্ট (Alignment)</label>
+                                                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 block mb-1">অ্যালাইনমেন্ট</label>
                                                 <div className="grid grid-cols-3 gap-1">
                                                     {[
                                                         { id: 'left', icon: AlignLeft, label: 'বামে' },
@@ -699,7 +951,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                                 className={`py-1.5 rounded-lg border text-[10px] font-bold flex items-center justify-center gap-1 ${
                                                                     (activePreset.align || 'center') === item.id
                                                                         ? 'emerald-gradient text-white border-emerald-600'
-                                                                        : 'bg-white text-slate-600 border-slate-200'
+                                                                        : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                                                                 }`}
                                                             >
                                                                 <IconComp className="w-3 h-3" />
@@ -711,12 +963,44 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                             </div>
                                         </div>
 
-                                        {/* Text Area Width + Double Line Control */}
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        {/* Default X / Y Position */}
+                                        <div className="grid grid-cols-2 gap-2.5">
                                             <div>
-                                                <label className="text-[10px] font-bold text-slate-600 flex items-center gap-1 mb-1">
+                                                <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                                    <span>X অবস্থান</span>
+                                                    <span>{activePreset.x ?? 50}%</span>
+                                                </div>
+                                                <input
+                                                    type="range"
+                                                    min="5"
+                                                    max="95"
+                                                    value={activePreset.x ?? 50}
+                                                    onChange={(e) => updatePreset(activePresetKey, { x: Number(e.target.value) })}
+                                                    className="w-full accent-emerald-600 h-1.5"
+                                                />
+                                            </div>
+                                            <div>
+                                                <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                                    <span>Y অবস্থান</span>
+                                                    <span>{activePreset.y ?? 80}%</span>
+                                                </div>
+                                                <input
+                                                    type="range"
+                                                    min="5"
+                                                    max="95"
+                                                    value={activePreset.y ?? 80}
+                                                    onChange={(e) => updatePreset(activePresetKey, { y: Number(e.target.value) })}
+                                                    className="w-full accent-emerald-600 h-1.5"
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* Text Area Width + Double Line Control + Line Height */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                            <div>
+                                                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 mb-1">
                                                     <Maximize2 className="w-3 h-3 text-amber-600" />
-                                                    <span>টেক্সট এরিয়া প্রস্থ ({activePreset.maxWidth ?? 82}%)</span>
+                                                    <span>প্রস্থ ({activePreset.maxWidth ?? 82}%)</span>
                                                 </label>
                                                 <input
                                                     type="range"
@@ -728,37 +1012,48 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 />
                                             </div>
                                             <div>
-                                                <label className="text-[10px] font-bold text-slate-600 flex items-center gap-1 mb-1">
+                                                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1 mb-1">
                                                     <WrapText className="w-3 h-3 text-amber-600" />
-                                                    <span>সর্বোচ্চ লাইন (ডাবল-লাইন)</span>
+                                                    <span>লাইন সংখ্যা</span>
                                                 </label>
                                                 <div className="grid grid-cols-3 gap-1">
-                                                    {[
-                                                        { val: 1, label: '১ লাইন' },
-                                                        { val: 2, label: '২ লাইন' },
-                                                        { val: 3, label: '৩ লাইন' },
-                                                    ].map((opt) => (
+                                                    {[1, 2, 3].map((val) => (
                                                         <button
-                                                            key={opt.val}
+                                                            key={val}
                                                             type="button"
-                                                            onClick={() => updatePreset(activePresetKey, { maxLines: opt.val as 1 | 2 | 3 })}
+                                                            onClick={() => updatePreset(activePresetKey, { maxLines: val as 1 | 2 | 3 })}
                                                             className={`py-1 rounded-lg text-[10px] font-bold border ${
-                                                                (activePreset.maxLines ?? 2) === opt.val
+                                                                (activePreset.maxLines ?? 2) === val
                                                                     ? 'bg-amber-600 text-white border-amber-600'
-                                                                    : 'bg-white text-slate-700 border-slate-200'
+                                                                    : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
                                                             }`}
                                                         >
-                                                            {opt.label}
+                                                            {val}L
                                                         </button>
                                                     ))}
                                                 </div>
                                             </div>
+                                            <div>
+                                                <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                                    <span>লাইন গ্যাপ</span>
+                                                    <span>{(activePreset.lineHeight ?? 1.25).toFixed(2)}</span>
+                                                </div>
+                                                <input
+                                                    type="range"
+                                                    min="1"
+                                                    max="1.7"
+                                                    step="0.05"
+                                                    value={activePreset.lineHeight ?? 1.25}
+                                                    onChange={(e) => updatePreset(activePresetKey, { lineHeight: Number(e.target.value) })}
+                                                    className="w-full accent-amber-600 h-1.5"
+                                                />
+                                            </div>
                                         </div>
 
-                                        {/* Text Color + Shadow Color & Blur */}
+                                        {/* Text Color + Shadow Color, Blur & Offset */}
                                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                                             <div className="space-y-1.5">
-                                                <label className="text-[10px] font-bold text-slate-600 flex items-center gap-1">
+                                                <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1">
                                                     <Palette className="w-3 h-3 text-emerald-600" />
                                                     <span>টেক্সট কালার ও সাইজ ({activePreset.fontSize ?? 30}px)</span>
                                                 </label>
@@ -793,8 +1088,8 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
 
                                             <div className="space-y-1.5">
                                                 <div className="flex items-center justify-between">
-                                                    <label className="text-[10px] font-bold text-slate-600">
-                                                        শ্যাডো কালার ({activePreset.shadowBlur ?? 6}px)
+                                                    <label className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                                        শ্যাডো কালার ও ব্লার ({activePreset.shadowBlur ?? 6}px)
                                                     </label>
                                                     <button
                                                         type="button"
@@ -827,23 +1122,61 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                         />
                                                     ))}
                                                 </div>
+                                                <div className={`grid grid-cols-3 gap-1.5 ${activePreset.shadowEnabled === false ? 'opacity-40 pointer-events-none' : ''}`}>
+                                                    <label className="text-[9px] text-slate-500">
+                                                        Blur
+                                                        <input type="range" min="0" max="24" value={activePreset.shadowBlur ?? 6} onChange={(e) => updatePreset(activePresetKey, { shadowBlur: Number(e.target.value) })} className="w-full accent-slate-800 h-1" />
+                                                    </label>
+                                                    <label className="text-[9px] text-slate-500">
+                                                        Off X ({activePreset.shadowOffsetX ?? 0})
+                                                        <input type="range" min="-12" max="12" value={activePreset.shadowOffsetX ?? 0} onChange={(e) => updatePreset(activePresetKey, { shadowOffsetX: Number(e.target.value) })} className="w-full accent-slate-800 h-1" />
+                                                    </label>
+                                                    <label className="text-[9px] text-slate-500">
+                                                        Off Y ({activePreset.shadowOffsetY ?? 2})
+                                                        <input type="range" min="-12" max="12" value={activePreset.shadowOffsetY ?? 2} onChange={(e) => updatePreset(activePresetKey, { shadowOffsetY: Number(e.target.value) })} className="w-full accent-slate-800 h-1" />
+                                                    </label>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Letter Spacing & Rotation */}
+                                        <div className="grid grid-cols-2 gap-2.5">
+                                            <div>
+                                                <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                                    <span>অক্ষর ফাঁকা (Spacing)</span>
+                                                    <span>{activePreset.letterSpacing ?? 0}px</span>
+                                                </div>
                                                 <input
                                                     type="range"
-                                                    min="0"
-                                                    max="24"
-                                                    disabled={activePreset.shadowEnabled === false}
-                                                    value={activePreset.shadowBlur ?? 6}
-                                                    onChange={(e) => updatePreset(activePresetKey, { shadowBlur: Number(e.target.value) })}
-                                                    className="w-full accent-slate-800 h-1.5"
+                                                    min="-2"
+                                                    max="12"
+                                                    step="0.5"
+                                                    value={activePreset.letterSpacing ?? 0}
+                                                    onChange={(e) => updatePreset(activePresetKey, { letterSpacing: Number(e.target.value) })}
+                                                    className="w-full accent-emerald-600 h-1.5"
+                                                />
+                                            </div>
+                                            <div>
+                                                <div className="flex justify-between text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                                    <span>ঘূর্ণন (Rotation)</span>
+                                                    <span>{activePreset.rotation ?? 0}°</span>
+                                                </div>
+                                                <input
+                                                    type="range"
+                                                    min="-25"
+                                                    max="25"
+                                                    value={activePreset.rotation ?? 0}
+                                                    onChange={(e) => updatePreset(activePresetKey, { rotation: Number(e.target.value) })}
+                                                    className="w-full accent-emerald-600 h-1.5"
                                                 />
                                             </div>
                                         </div>
 
-                                        {/* Pro Preset Effects: Stroke, Background Pill & Auto-Shrink */}
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70">
-                                            <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5">
+                                        {/* Pro Preset Effects: Stroke, Background Pill (with opacity!) & Auto-Shrink */}
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-700">
+                                            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 space-y-1.5">
                                                 <div className="flex items-center justify-between">
-                                                    <span className="text-[10px] font-bold text-slate-700">আউটলাইন / স্ট্রোক ({activePreset.strokeWidth ?? 2}px)</span>
+                                                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">আউটলাইন / স্ট্রোক ({activePreset.strokeWidth ?? 2}px)</span>
                                                     <button
                                                         type="button"
                                                         onClick={() => updatePreset(activePresetKey, { strokeEnabled: !activePreset.strokeEnabled })}
@@ -871,9 +1204,9 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                 </div>
                                             </div>
 
-                                            <div className="p-2.5 rounded-xl bg-white border border-slate-200/80 space-y-1.5">
+                                            <div className="p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 space-y-1.5">
                                                 <div className="flex items-center justify-between">
-                                                    <span className="text-[10px] font-bold text-slate-700">ব্যাকগ্রাউন্ড পিল ও অটো-ফিট</span>
+                                                    <span className="text-[10px] font-bold text-slate-700 dark:text-slate-200">পিল ও অটো-ফিট</span>
                                                     <div className="flex items-center gap-1">
                                                         <button
                                                             type="button"
@@ -891,21 +1224,38 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                         </button>
                                                     </div>
                                                 </div>
-                                                <div className={`flex items-center gap-1.5 ${!activePreset.bgEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
-                                                    <input
-                                                        type="color"
-                                                        value={activePreset.bgColor || '#064e3b'}
-                                                        onChange={(e) => updatePreset(activePresetKey, { bgColor: e.target.value })}
-                                                        className="w-6 h-6 rounded border border-slate-200 p-0.5 cursor-pointer"
-                                                    />
-                                                    <input
-                                                        type="range"
-                                                        min="0"
-                                                        max="40"
-                                                        value={activePreset.bgRadius ?? 16}
-                                                        onChange={(e) => updatePreset(activePresetKey, { bgRadius: Number(e.target.value) })}
-                                                        className="flex-1 accent-emerald-600 h-1"
-                                                    />
+                                                <div className={`space-y-1 ${!activePreset.bgEnabled ? 'opacity-40 pointer-events-none' : ''}`}>
+                                                    <div className="flex items-center gap-1.5">
+                                                        <input
+                                                            type="color"
+                                                            value={activePreset.bgColor || '#064e3b'}
+                                                            onChange={(e) => updatePreset(activePresetKey, { bgColor: e.target.value })}
+                                                            className="w-6 h-6 rounded border border-slate-200 p-0.5 cursor-pointer"
+                                                        />
+                                                        <label className="flex-1 text-[9px] text-slate-500">
+                                                            Radius ({activePreset.bgRadius ?? 16})
+                                                            <input
+                                                                type="range"
+                                                                min="0"
+                                                                max="40"
+                                                                value={activePreset.bgRadius ?? 16}
+                                                                onChange={(e) => updatePreset(activePresetKey, { bgRadius: Number(e.target.value) })}
+                                                                className="w-full accent-emerald-600 h-1"
+                                                            />
+                                                        </label>
+                                                        <label className="flex-1 text-[9px] text-slate-500">
+                                                            Opacity ({Math.round((activePreset.bgOpacity ?? 0.65) * 100)}%)
+                                                            <input
+                                                                type="range"
+                                                                min="0.1"
+                                                                max="1"
+                                                                step="0.05"
+                                                                value={activePreset.bgOpacity ?? 0.65}
+                                                                onChange={(e) => updatePreset(activePresetKey, { bgOpacity: Number(e.target.value) })}
+                                                                className="w-full accent-emerald-600 h-1"
+                                                            />
+                                                        </label>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -917,7 +1267,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                         <button
                             type="submit"
                             disabled={isSubmitting}
-                            className="w-full py-3 px-4 rounded-full emerald-gradient hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-[0.99] transition-all"
+                            className="w-full py-3 px-4 rounded-full emerald-gradient hover:opacity-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 active:scale-[0.99] transition-all disabled:opacity-60"
                         >
                             <Plus className="w-4 h-4" />
                             <span>{editingId ? 'ক্যাম্পেইন টাইপ ও প্রিসেট আপডেট করুন' : 'নতুন ক্যাম্পেইন টাইপ সেভ করুন'}</span>
@@ -925,20 +1275,42 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                     </form>
 
                     {/* RIGHT: Existing Campaign Types Directory */}
-                    <div className="xl:col-span-6 bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 sm:p-6 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-emerald-50">
-                            <h2 className="text-sm font-black text-slate-900">
+                    <div className="xl:col-span-6 bg-white dark:bg-slate-900 rounded-[24px] border border-emerald-100 dark:border-slate-800 shadow-card p-5 sm:p-6 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-emerald-50 dark:border-slate-800">
+                            <h2 className="text-sm font-black text-slate-900 dark:text-white">
                                 তৈরিকৃত ক্যাম্পেইন টাইপসমূহ ({filteredTypes.length}টি)
                             </h2>
-                            <div className="relative w-full sm:w-56">
-                                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                                <input
-                                    type="text"
-                                    value={searchQuery}
-                                    onChange={(e) => setSearchQuery(e.target.value)}
-                                    placeholder="টাইপ খুঁজুন..."
-                                    className="w-full pl-8 pr-3 py-1.5 rounded-xl border-slate-200 text-xs focus:ring-emerald-500 focus:border-emerald-500"
-                                />
+                            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                                <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px] font-bold">
+                                    {[
+                                        { id: 'all' as const, label: 'সব' },
+                                        { id: 'active' as const, label: 'সক্রিয়' },
+                                        { id: 'inactive' as const, label: 'বন্ধ' },
+                                    ].map((f) => (
+                                        <button
+                                            key={f.id}
+                                            type="button"
+                                            onClick={() => setStatusFilter(f.id)}
+                                            className={`px-2.5 py-1 rounded-lg transition-colors ${
+                                                statusFilter === f.id
+                                                    ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-300 shadow-2xs'
+                                                    : 'text-slate-600 dark:text-slate-400'
+                                            }`}
+                                        >
+                                            {f.label}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="relative flex-1 sm:w-48">
+                                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                                    <input
+                                        type="text"
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        placeholder="টাইপ বা slug খুঁজুন..."
+                                        className="w-full pl-8 pr-3 py-1.5 rounded-xl border-slate-200 dark:border-slate-700 dark:bg-slate-800 dark:text-white text-xs focus:ring-emerald-500 focus:border-emerald-500"
+                                    />
+                                </div>
                             </div>
                         </div>
 
@@ -952,8 +1324,8 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                             key={ct.id}
                                             className={`p-4 rounded-2xl border transition-all space-y-2.5 ${
                                                 editingId === ct.id
-                                                    ? 'bg-emerald-50/70 border-emerald-400 ring-2 ring-emerald-200'
-                                                    : 'bg-slate-50/70 border-slate-200/80 hover:border-emerald-200 hover:bg-white'
+                                                    ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-400 ring-2 ring-emerald-200'
+                                                    : 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/80 dark:border-slate-700 hover:border-emerald-200 hover:bg-white dark:hover:bg-slate-800'
                                             }`}
                                         >
                                             <div className="flex items-start justify-between gap-3">
@@ -963,30 +1335,31 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                     </div>
                                                     <div className="min-w-0">
                                                         <div className="flex items-center gap-2 flex-wrap">
-                                                            <span className="text-xs font-black text-slate-900 truncate">
+                                                            <span className="text-xs font-black text-slate-900 dark:text-white truncate">
                                                                 {ct.name_bn || ct.name}
                                                             </span>
                                                             {ct.name_bn && ct.name_bn !== ct.name && (
-                                                                <span className="text-[11px] text-slate-500 truncate">({ct.name})</span>
+                                                                <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">({ct.name})</span>
                                                             )}
                                                             <span className="text-[10px] font-bold bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">
                                                                 {ct.aspect_ratio}
                                                             </span>
-                                                            <span className="text-[10px] font-bold bg-slate-200/80 text-slate-700 px-2 py-0.5 rounded-full">
+                                                            <span className="text-[10px] font-bold bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded-full">
                                                                 {ct.campaigns_count ?? 0} ক্যাম্পেইন
                                                             </span>
                                                         </div>
+                                                        <p className="text-[10px] font-mono text-slate-400 mt-0.5">{ct.slug}</p>
                                                         <div className="flex flex-wrap gap-1 mt-1.5">
                                                             {(ct.default_fields || []).map((f) => {
                                                                 const fp = presets[f];
                                                                 return (
                                                                     <span
                                                                         key={f}
-                                                                        className="text-[10px] font-semibold bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-lg inline-flex items-center gap-1"
+                                                                        className="text-[10px] font-semibold bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 px-2 py-0.5 rounded-lg inline-flex items-center gap-1"
                                                                     >
                                                                         <span>{fp?.labelBn || f}</span>
                                                                         {fp?.fontFamily && (
-                                                                            <span className="text-[9px] text-emerald-700 bg-emerald-50 px-1 rounded">
+                                                                            <span className="text-[9px] text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1 rounded">
                                                                                 {fp.fontFamily} · {fp.maxLines ?? 2}L
                                                                             </span>
                                                                         )}
@@ -1013,7 +1386,7 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                     <button
                                                         type="button"
                                                         onClick={() => handleClone(ct)}
-                                                        className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-indigo-700 hover:border-indigo-300 transition-all"
+                                                        className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-indigo-700 hover:border-indigo-300 transition-all"
                                                         title="ডুপ্লিকেট / ক্লোন করুন"
                                                     >
                                                         <Copy className="w-3.5 h-3.5" />
@@ -1021,15 +1394,15 @@ export default function AdminCampaignTypes({ campaignTypes = [] }: { campaignTyp
                                                     <button
                                                         type="button"
                                                         onClick={() => handleEdit(ct)}
-                                                        className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-300 transition-all"
+                                                        className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-emerald-700 hover:border-emerald-300 transition-all"
                                                         title="Edit"
                                                     >
                                                         <Edit2 className="w-3.5 h-3.5" />
                                                     </button>
                                                     <button
                                                         type="button"
-                                                        onClick={() => handleDelete(ct.id)}
-                                                        className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-rose-600 hover:border-rose-200 transition-all"
+                                                        onClick={() => handleDelete(ct)}
+                                                        className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-200 transition-all"
                                                         title="Delete"
                                                     >
                                                         <Trash2 className="w-3.5 h-3.5" />

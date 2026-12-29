@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Campaign;
 use App\Models\CampaignFrame;
 use App\Models\CampaignSupporter;
+use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\PlatformSetting;
 use App\Models\User;
@@ -209,5 +210,48 @@ class CampaignLifecycleTest extends TestCase
 
         $second = $this->actingAs($user)->postJson(route('campaigns.supporters.like', [$campaign->id, $supporter->id]));
         $second->assertOk()->assertJson(['success' => true, 'already_liked' => true, 'likes_count' => 1]);
+    }
+
+    public function test_admin_campaign_type_supports_bangla_slug_and_nullifies_campaigns_on_delete(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+        $category = Category::create([
+            'name' => 'Posters',
+            'slug' => 'posters',
+            'order' => 1,
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.campaign-types.store'), [
+            'name' => 'নির্বাচনী পোস্টার',
+            'name_bn' => 'নির্বাচনী পোস্টার',
+            'icon' => 'Megaphone',
+            'aspect_ratio' => '3:4',
+            'default_fields' => ['photo', 'name', 'designation'],
+            'field_presets' => ['name' => ['fontFamily' => 'Bornomala', 'maxLines' => 2]],
+            'is_active' => true,
+        ])->assertRedirect();
+
+        $ct = CampaignType::firstOrFail();
+        $this->assertNotEmpty($ct->slug);
+        $this->assertSame('3:4', $ct->aspect_ratio);
+
+        $campaign = Campaign::create([
+            'creator_id' => $admin->id,
+            'category_id' => $category->id,
+            'campaign_type_id' => $ct->id,
+            'title' => 'Linked Poster',
+            'slug' => 'linked-poster',
+            'campaign_type' => 'frame',
+            'frame_url' => '/storage/frames/poster.png',
+            'thumbnail_url' => '/storage/frames/poster.png',
+            'status' => 'draft',
+            'visibility' => 'public',
+        ]);
+
+        $this->actingAs($admin)->delete(route('admin.campaign-types.destroy', $ct->id))
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('campaign_types', ['id' => $ct->id]);
+        $this->assertNull($campaign->fresh()->campaign_type_id);
     }
 }

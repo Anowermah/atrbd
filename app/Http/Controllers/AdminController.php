@@ -27,6 +27,7 @@ use App\Services\DatabaseAutoHealService;
 use App\Services\NewsAutomationService;
 use App\Services\ProfileCompletionService;
 use App\Services\RoleManagementService;
+use App\Services\SeoMetaService;
 use App\Services\SmsService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -1627,14 +1628,14 @@ class AdminController extends Controller implements HasMiddleware
             'name_bn' => 'nullable|string|max:100',
             'icon' => 'nullable|string|max:60',
             'aspect_ratio' => 'required|string|in:1:1,4:5,16:9,3:4,9:16',
-            'default_fields' => 'nullable|array',
-            'field_presets' => 'nullable|array',
+            'default_fields' => 'nullable|array|max:20',
+            'field_presets' => 'nullable|array|max:20',
             'is_active' => 'boolean',
         ]);
 
-        $slug = Str::slug($validated['name']);
+        $slug = SeoMetaService::slugify($validated['name'], 'campaign-type');
         if (CampaignType::where('slug', $slug)->exists()) {
-            $slug .= '-'.Str::random(4);
+            $slug .= '-'.strtolower(Str::random(4));
         }
 
         CampaignType::create([
@@ -1664,8 +1665,8 @@ class AdminController extends Controller implements HasMiddleware
             'name_bn' => 'nullable|string|max:100',
             'icon' => 'nullable|string|max:60',
             'aspect_ratio' => 'required|string|in:1:1,4:5,16:9,3:4,9:16',
-            'default_fields' => 'nullable|array',
-            'field_presets' => 'nullable|array',
+            'default_fields' => 'nullable|array|max:20',
+            'field_presets' => 'nullable|array|max:20',
             'is_active' => 'boolean',
         ]);
 
@@ -1680,9 +1681,14 @@ class AdminController extends Controller implements HasMiddleware
     public function destroyCampaignType($id)
     {
         $campaignType = CampaignType::findOrFail($id);
+
+        if (Schema::hasColumn('campaigns', 'campaign_type_id')) {
+            Campaign::where('campaign_type_id', $campaignType->id)->update(['campaign_type_id' => null]);
+        }
+
         $campaignType->delete();
 
-        return back()->with('success', 'Campaign type deleted successfully.');
+        return back()->with('success', 'ক্যাম্পেইন টাইপ সফলভাবে মুছে ফেলা হয়েছে।');
     }
 
     /**

@@ -903,7 +903,7 @@ class CampaignController extends Controller
             'action_link_text' => 'nullable|string|max:100',
             'visibility' => 'required|in:public,unlisted,private',
             'status' => 'required|in:published,draft',
-            'aspect_ratio' => 'required|in:1:1,4:5,9:16',
+            'aspect_ratio' => 'required|in:1:1,4:5,3:4,9:16,16:9',
             'default_zoom' => 'nullable|numeric|min:0.5|max:2.5',
             'is_premium' => 'nullable|boolean',
             'price' => 'nullable|numeric|min:0|max:50000',
@@ -1148,7 +1148,7 @@ class CampaignController extends Controller
             'action_link_text' => 'nullable|string|max:100',
             'visibility' => 'required|in:public,unlisted,private',
             'status' => 'required|in:published,draft',
-            'aspect_ratio' => 'nullable|in:1:1,4:5,9:16',
+            'aspect_ratio' => 'nullable|in:1:1,4:5,3:4,9:16,16:9',
             'default_zoom' => 'nullable|numeric|min:0.5|max:2.5',
             'is_premium' => 'nullable|boolean',
             'price' => 'nullable|numeric|min:0|max:50000',
@@ -1449,7 +1449,9 @@ class CampaignController extends Controller
     {
         return match ($aspectRatio) {
             '4:5' => [1080, 1350],
+            '3:4' => [1080, 1440],
             '9:16' => [1080, 1920],
+            '16:9' => [1920, 1080],
             default => [1080, 1080],
         };
     }
