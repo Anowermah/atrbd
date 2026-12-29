@@ -7,6 +7,7 @@ use App\Models\Coupon;
 use App\Models\DesignResource;
 use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
+use App\Models\PurchasedItem;
 use App\Models\SubscriptionPlan;
 use App\Models\UserNotification;
 use App\Models\UserSubscription;
@@ -63,11 +64,18 @@ class PaymentController extends Controller
             ? (int) (Auth::user()?->ai_bonus_credits ?? 0)
             : 0;
 
+        $bonusReels = Auth::check() && Schema::hasColumn('users', 'bonus_reels')
+            ? (int) (Auth::user()?->bonus_reels ?? 0)
+            : 0;
+        $bonusVoices = Auth::check() && Schema::hasColumn('users', 'bonus_voices')
+            ? (int) (Auth::user()?->bonus_voices ?? 0)
+            : 0;
+
         return Inertia::render('Pricing/BuyPack', [
             'kind' => $kind,
             'walletBalance' => Auth::check() ? (float) (Auth::user()?->wallet_balance ?? 0) : 0,
-            'remainingReels' => (int) ($activeSub?->remaining_reels ?? 0),
-            'remainingVoices' => (int) ($activeSub?->remaining_voices ?? 0),
+            'remainingReels' => (int) ($activeSub?->remaining_reels ?? 0) + $bonusReels,
+            'remainingVoices' => (int) ($activeSub?->remaining_voices ?? 0) + $bonusVoices,
             'aiBonusCredits' => $bonusCredits,
             'packPricing' => $this->packPricing(),
         ]);
@@ -106,6 +114,10 @@ class PaymentController extends Controller
             return response()->json($eval, 422);
         }
 
+        if (Auth::check() && $this->hasUserUsedCoupon((int) Auth::id(), $code)) {
+            return response()->json(['ok' => false, 'message' => 'আপনি এই কুপন কোডটি ইতিমধ্যেই ব্যবহার করেছেন।'], 422);
+        }
+
         return response()->json([
             'ok' => true,
             'code' => $coupon->code,
@@ -135,120 +147,180 @@ class PaymentController extends Controller
         ]);
 
         $qty = max(1, (int) ($validated['quantity'] ?? 10));
+        $user = Auth::user();
+        $itemType = $validated['item_type'];
+        $itemId = (int) ($validated['item_id'] ?? 0);
 
-        [$payableType, $payableId, $amount, $itemName] = match ($validated['item_type']) {
-            'plan' => (function () use ($validated) {
-                $plan = SubscriptionPlan::findOrFail((int) $validated['item_id']);
-
-                return [SubscriptionPlan::class, $plan->id, (float) $plan->price, $plan->name_bn ?: $plan->name];
-            })(),
-            'campaign' => (function () use ($validated) {
-                $camp = Campaign::findOrFail((int) $validated['item_id']);
-
-                return [Campaign::class, $camp->id, max(10.0, (float) ($camp->price ?: 30)), $camp->title_bn ?: $camp->title];
-            })(),
-            'resource' => (function () use ($validated) {
-                $res = DesignResource::findOrFail((int) $validated['item_id']);
-
-                return [DesignResource::class, $res->id, max(10.0, (float) ($res->price ?: 30)), $res->title_bn ?: $res->title];
-            })(),
-            'voice_pack' => (function () use ($qty) {
-                $p = $this->packPricing();
-                $price = match ($qty) {
-                    10 => (float) $p['voice_10'],
-                    20 => (float) $p['voice_20'],
-                    50 => (float) $p['voice_50'],
-                    default => $qty >= 500
-                        ? round($qty * (float) $p['voice_unit_500'], 2)
-                        : ($qty >= 200
-                            ? round($qty * (float) $p['voice_unit_200'], 2)
-                            : round($qty * (float) $p['voice_unit_default'], 2)),
-                };
-
-                return ['voice_pack', $qty, $price, "AI কণ্ঠ প্যাক ({$qty}টি)"];
-            })(),
-            'reel_pack' => (function () use ($qty) {
-                $p = $this->packPricing();
-                $price = match ($qty) {
-                    10 => (float) $p['reel_10'],
-                    30 => (float) $p['reel_30'],
-                    100 => (float) $p['reel_100'],
-                    default => round($qty * (float) $p['reel_unit_default'], 2),
-                };
-
-                return ['reel_pack', $qty, $price, "রিল ভিডিও প্যাক ({$qty}টি)"];
-            })(),
-            'ai_pack' => (function () use ($qty) {
-                $p = $this->packPricing();
-                $price = match ($qty) {
-                    50 => (float) ($p['ai_50'] ?? 29),
-                    200 => (float) ($p['ai_200'] ?? 99),
-                    500 => (float) ($p['ai_500'] ?? 199),
-                    default => max(10.0, round($qty * (float) ($p['ai_unit_default'] ?? 0.45), 2)),
-                };
-
-                return ['ai_pack', $qty, $price, "AI ক্রেডিট প্যাক ({$qty}টি)"];
-            })(),
-        };
-
-        $originalAmount = $amount;
-        $appliedCouponCode = null;
-        $discountAmount = 0.0;
-
-        $rawCoupon = strtoupper(trim((string) ($validated['coupon_code'] ?? '')));
-        if ($rawCoupon !== '' && (bool) PlatformSetting::get('enable_coupons', true) && Schema::hasTable('coupons')) {
-            $coupon = Coupon::where('code', $rawCoupon)->first();
-            if (! $coupon) {
-                return back()->with('error', "কুপন কোড \"{$rawCoupon}\" সঠিক নয়।");
+        // Guard against duplicate purchases, free items, and self-purchase commission farming
+        if ($itemType === 'campaign') {
+            $camp = Campaign::findOrFail($itemId);
+            if ($user && ((int) $camp->creator_id === (int) $user->id || $user->isAdmin())) {
+                return redirect()->route('campaigns.editor', $camp->slug)
+                    ->with('success', 'এটি আপনার নিজের ফ্রেম — বিনামূল্যে ব্যবহার করতে পারবেন।');
             }
-            $eval = $coupon->evaluate($amount, $validated['item_type']);
-            if (! $eval['ok']) {
-                return back()->with('error', $eval['message']);
+            if (! $camp->is_premium) {
+                return redirect()->route('campaigns.editor', $camp->slug)
+                    ->with('success', 'এটি একটি ফ্রি ফ্রেম — কেনার প্রয়োজন নেই।');
             }
-            $appliedCouponCode = $coupon->code;
-            $discountAmount = $eval['discount'];
-            $amount = $eval['final_amount'];
+            if ($user && Schema::hasTable('purchased_items') && PurchasedItem::where('user_id', $user->id)
+                ->where('purchasable_type', Campaign::class)
+                ->where('purchasable_id', $camp->id)
+                ->exists()) {
+                return redirect()->route('campaigns.editor', $camp->slug)
+                    ->with('success', 'এই ফ্রেমটি আপনি ইতিমধ্যেই কিনেছেন — সরাসরি ব্যবহার করুন!');
+            }
+        } elseif ($itemType === 'resource') {
+            $res = DesignResource::findOrFail($itemId);
+            if ($user && ((int) $res->user_id === (int) $user->id || $user->isAdmin())) {
+                return redirect()->route('resources.show', $res->slug)
+                    ->with('success', 'এটি আপনার নিজের ডিজাইন রিসোর্স — সরাসরি ডাউনলোড করুন।');
+            }
+            if (! $res->is_premium) {
+                return redirect()->route('resources.show', $res->slug)
+                    ->with('success', 'এটি একটি ফ্রি রিসোর্স — সরাসরি ডাউনলোড করুন।');
+            }
+            if ($user && Schema::hasTable('purchased_items') && PurchasedItem::where('user_id', $user->id)
+                ->where('purchasable_type', DesignResource::class)
+                ->where('purchasable_id', $res->id)
+                ->exists()) {
+                return redirect()->route('resources.show', $res->slug)
+                    ->with('success', 'এই রিসোর্সটি আপনি ইতিমধ্যেই কিনেছেন — সরাসরি ডাউনলোড করুন!');
+            }
+        } elseif ($itemType === 'plan' && $user && Schema::hasTable('user_subscriptions')) {
+            $activeSub = $user->activeSubscription();
+            if ($activeSub && (int) $activeSub->subscription_plan_id === $itemId && $activeSub->ends_at && now()->diffInDays($activeSub->ends_at, false) > 3) {
+                return redirect()->route('pricing')
+                    ->with('error', 'এই প্ল্যানটি ইতিমধ্যেই সক্রিয় রয়েছে (মেয়াদ: '.$activeSub->ends_at->format('d M Y').')। মেয়াদ ৩ দিনের মধ্যে নেমে এলে রিনিউ অথবা অন্য প্ল্যানে আপগ্রেড করতে পারবেন।');
+            }
         }
 
-        $init = $this->gatewayManager->initiate(
-            (int) Auth::id(),
-            $payableType,
-            $payableId,
-            $amount,
-            $validated['gateway'],
-            [
-                'item_name' => $itemName,
-                'quantity' => $qty,
-                'original_amount' => $originalAmount,
-                'discount_amount' => $discountAmount,
-                'coupon_code' => $appliedCouponCode,
-                'customer_name' => Auth::user()?->name,
-                'customer_email' => Auth::user()?->email,
-                'customer_phone' => Auth::user()?->phone,
-            ]
-        );
-
-        if (in_array($init['mode'], ['wallet', 'free_coupon'], true)) {
-            $successText = $init['mode'] === 'free_coupon'
-                ? "{$itemName} কুপনের মাধ্যমে সক্রিয় হয়েছে!"
-                : "{$itemName} ওয়ালেট থেকে কেনা সফল হয়েছে!";
-
-            return $this->redirectAfterPaid($init['transaction'], $successText);
+        // Prevent rapid double-click duplicate checkout creation
+        $lock = Cache::lock('checkout_lock:'.$user?->id.':'.$itemType.':'.$itemId, 5);
+        if (! $lock->get()) {
+            return back()->with('error', 'আপনার একটি পেমেন্ট অনুরোধ ইতিমধ্যে প্রসেস হচ্ছে — কয়েক সেকেন্ড অপেক্ষা করুন।');
         }
 
-        if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
-            return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash ব্যবহার করুন।'));
-        }
+        try {
 
-        if (in_array($init['mode'], ['bkash_live', 'bkash_sandbox', 'live_sslcommerz'], true)) {
+            [$payableType, $payableId, $amount, $itemName] = match ($validated['item_type']) {
+                'plan' => (function () use ($validated) {
+                    $plan = SubscriptionPlan::findOrFail((int) $validated['item_id']);
+
+                    return [SubscriptionPlan::class, $plan->id, (float) $plan->price, $plan->name_bn ?: $plan->name];
+                })(),
+                'campaign' => (function () use ($validated) {
+                    $camp = Campaign::findOrFail((int) $validated['item_id']);
+
+                    return [Campaign::class, $camp->id, max(10.0, (float) ($camp->price ?: 30)), $camp->title_bn ?: $camp->title];
+                })(),
+                'resource' => (function () use ($validated) {
+                    $res = DesignResource::findOrFail((int) $validated['item_id']);
+
+                    return [DesignResource::class, $res->id, max(10.0, (float) ($res->price ?: 30)), $res->title_bn ?: $res->title];
+                })(),
+                'voice_pack' => (function () use ($qty) {
+                    $p = $this->packPricing();
+                    $price = match ($qty) {
+                        10 => (float) $p['voice_10'],
+                        20 => (float) $p['voice_20'],
+                        50 => (float) $p['voice_50'],
+                        default => $qty >= 500
+                            ? round($qty * (float) $p['voice_unit_500'], 2)
+                            : ($qty >= 200
+                                ? round($qty * (float) $p['voice_unit_200'], 2)
+                                : round($qty * (float) $p['voice_unit_default'], 2)),
+                    };
+
+                    return ['voice_pack', $qty, $price, "AI কণ্ঠ প্যাক ({$qty}টি)"];
+                })(),
+                'reel_pack' => (function () use ($qty) {
+                    $p = $this->packPricing();
+                    $price = match ($qty) {
+                        10 => (float) $p['reel_10'],
+                        30 => (float) $p['reel_30'],
+                        100 => (float) $p['reel_100'],
+                        default => round($qty * (float) $p['reel_unit_default'], 2),
+                    };
+
+                    return ['reel_pack', $qty, $price, "রিল ভিডিও প্যাক ({$qty}টি)"];
+                })(),
+                'ai_pack' => (function () use ($qty) {
+                    $p = $this->packPricing();
+                    $price = match ($qty) {
+                        50 => (float) ($p['ai_50'] ?? 29),
+                        200 => (float) ($p['ai_200'] ?? 99),
+                        500 => (float) ($p['ai_500'] ?? 199),
+                        default => max(10.0, round($qty * (float) ($p['ai_unit_default'] ?? 0.45), 2)),
+                    };
+
+                    return ['ai_pack', $qty, $price, "AI ক্রেডিট প্যাক ({$qty}টি)"];
+                })(),
+            };
+
+            $originalAmount = $amount;
+            $appliedCouponCode = null;
+            $discountAmount = 0.0;
+
+            $rawCoupon = strtoupper(trim((string) ($validated['coupon_code'] ?? '')));
+            if ($rawCoupon !== '' && (bool) PlatformSetting::get('enable_coupons', true) && Schema::hasTable('coupons')) {
+                $coupon = Coupon::where('code', $rawCoupon)->first();
+                if (! $coupon) {
+                    return back()->with('error', "কুপন কোড \"{$rawCoupon}\" সঠিক নয়।");
+                }
+                $eval = $coupon->evaluate($amount, $validated['item_type']);
+                if (! $eval['ok']) {
+                    return back()->with('error', $eval['message']);
+                }
+                if ($user && $this->hasUserUsedCoupon((int) $user->id, $coupon->code)) {
+                    return back()->with('error', 'আপনি এই কুপন কোডটি ইতিমধ্যেই ব্যবহার করেছেন।');
+                }
+                $appliedCouponCode = $coupon->code;
+                $discountAmount = $eval['discount'];
+                $amount = $eval['final_amount'];
+            }
+
+            $init = $this->gatewayManager->initiate(
+                (int) Auth::id(),
+                $payableType,
+                $payableId,
+                $amount,
+                $validated['gateway'],
+                [
+                    'item_name' => $itemName,
+                    'quantity' => $qty,
+                    'original_amount' => $originalAmount,
+                    'discount_amount' => $discountAmount,
+                    'coupon_code' => $appliedCouponCode,
+                    'customer_name' => Auth::user()?->name,
+                    'customer_email' => Auth::user()?->email,
+                    'customer_phone' => Auth::user()?->phone,
+                ]
+            );
+
+            if (in_array($init['mode'], ['wallet', 'free_coupon'], true)) {
+                $successText = $init['mode'] === 'free_coupon'
+                    ? "{$itemName} কুপনের মাধ্যমে সক্রিয় হয়েছে!"
+                    : "{$itemName} ওয়ালেট থেকে কেনা সফল হয়েছে!";
+
+                return $this->redirectAfterPaid($init['transaction'], $successText);
+            }
+
+            if ($init['mode'] === 'unavailable' || empty($init['redirect_url'])) {
+                return back()->with('error', (string) ($init['error'] ?? 'নির্বাচিত পেমেন্ট গেটওয়েটি লাইভ মোডে কনফিগার করা নেই। অনুগ্রহ করে bKash ব্যবহার করুন।'));
+            }
+
+            if (in_array($init['mode'], ['bkash_live', 'bkash_sandbox', 'live_sslcommerz'], true)) {
+                return Inertia::location($init['redirect_url']);
+            }
+
+            if ($init['mode'] === 'manual_mfs') {
+                return redirect()->route('payments.manual', ['tx' => $init['transaction']->transaction_id]);
+            }
+
             return Inertia::location($init['redirect_url']);
+        } finally {
+            optional($lock)->release();
         }
-
-        if ($init['mode'] === 'manual_mfs') {
-            return redirect()->route('payments.manual', ['tx' => $init['transaction']->transaction_id]);
-        }
-
-        return Inertia::location($init['redirect_url']);
     }
 
     /**
@@ -315,18 +387,34 @@ class PaymentController extends Controller
             'note' => ['nullable', 'string', 'max:250'],
         ]);
 
+        $normalizedTrxId = strtoupper(trim($validated['trx_id']));
+        $duplicateTrx = PaymentTransaction::where('id', '!=', $transaction->id)
+            ->whereIn('status', ['pending_review', 'paid'])
+            ->where(function ($q) use ($normalizedTrxId) {
+                $q->where('gateway_ref', $normalizedTrxId);
+                try {
+                    $q->orWhere('metadata->manual_submission->trx_id', $normalizedTrxId);
+                } catch (\Throwable) {
+                }
+            })
+            ->exists();
+
+        if ($duplicateTrx) {
+            return back()->with('error', "এই TrxID ({$normalizedTrxId}) ইতিমধ্যেই অন্য একটি পেমেন্টে জমা দেওয়া হয়েছে। অনুগ্রহ করে সঠিক নতুন TrxID দিন।");
+        }
+
         $meta = is_array($transaction->metadata) ? $transaction->metadata : [];
         $meta['manual_submission'] = [
             'mfs_provider' => $validated['mfs_provider'],
             'sender_phone' => trim($validated['sender_phone']),
-            'trx_id' => strtoupper(trim($validated['trx_id'])),
+            'trx_id' => $normalizedTrxId,
             'note' => trim((string) ($validated['note'] ?? '')),
             'submitted_at' => now()->toDateTimeString(),
         ];
 
         $transaction->update([
             'status' => 'pending_review',
-            'gateway_ref' => strtoupper(trim($validated['trx_id'])),
+            'gateway_ref' => $normalizedTrxId,
             'metadata' => $meta,
         ]);
 
@@ -652,6 +740,25 @@ class PaymentController extends Controller
         }
 
         return redirect()->route('pricing')->with('error', $message);
+    }
+
+    /**
+     * Check whether the given user has already redeemed a coupon on a paid order.
+     */
+    private function hasUserUsedCoupon(int $userId, string $code): bool
+    {
+        if ($userId <= 0 || $code === '' || ! Schema::hasTable('payment_transactions')) {
+            return false;
+        }
+
+        try {
+            return PaymentTransaction::where('user_id', $userId)
+                ->where('status', 'paid')
+                ->where('metadata->coupon_code', strtoupper($code))
+                ->exists();
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

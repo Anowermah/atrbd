@@ -444,19 +444,10 @@ class PaymentGatewayManager
                 } else {
                     $sub->increment('remaining_reels', $qty);
                 }
-            } else {
-                $fallbackPlan = SubscriptionPlan::first();
-                if ($fallbackPlan) {
-                    UserSubscription::create([
-                        'user_id' => $user->id,
-                        'subscription_plan_id' => $fallbackPlan->id,
-                        'status' => 'active',
-                        'starts_at' => now(),
-                        'ends_at' => now()->addDays($tx->payable_type === 'voice_pack' ? 45 : 90),
-                        'remaining_reels' => $tx->payable_type === 'reel_pack' ? $qty : 0,
-                        'remaining_voices' => $tx->payable_type === 'voice_pack' ? $qty : 0,
-                    ]);
-                }
+            } elseif ($tx->payable_type === 'voice_pack' && Schema::hasColumn('users', 'bonus_voices')) {
+                $user->increment('bonus_voices', $qty);
+            } elseif ($tx->payable_type === 'reel_pack' && Schema::hasColumn('users', 'bonus_reels')) {
+                $user->increment('bonus_reels', $qty);
             }
 
             $this->recordPurchasedItem($user->id, $tx, $itemTitle);
@@ -466,22 +457,40 @@ class PaymentGatewayManager
             return;
         }
 
-        // 3. Subscription Plan
+        // 3. Subscription Plan (carry over unused reels/voices & extend duration on same-plan renewal)
         if ($tx->payable_type === SubscriptionPlan::class) {
             $plan = SubscriptionPlan::find($tx->payable_id);
             if ($plan) {
-                UserSubscription::where('user_id', $user->id)
+                $activeSubs = UserSubscription::where('user_id', $user->id)
                     ->where('status', 'active')
-                    ->update(['status' => 'expired']);
+                    ->get();
+
+                $carryReels = 0;
+                $carryVoices = 0;
+                $newEndsAt = now()->addDays($plan->duration_days);
+
+                foreach ($activeSubs as $oldSub) {
+                    if ($oldSub->ends_at && $oldSub->ends_at->isFuture()) {
+                        $carryReels += max(0, (int) $oldSub->remaining_reels);
+                        $carryVoices += max(0, (int) $oldSub->remaining_voices);
+                        if ((int) $oldSub->subscription_plan_id === (int) $plan->id) {
+                            $candidate = $oldSub->ends_at->copy()->addDays($plan->duration_days);
+                            if ($candidate->gt($newEndsAt)) {
+                                $newEndsAt = $candidate;
+                            }
+                        }
+                    }
+                    $oldSub->update(['status' => 'expired']);
+                }
 
                 UserSubscription::create([
                     'user_id' => $user->id,
                     'subscription_plan_id' => $plan->id,
                     'status' => 'active',
                     'starts_at' => now(),
-                    'ends_at' => now()->addDays($plan->duration_days),
-                    'remaining_reels' => $plan->reel_limit,
-                    'remaining_voices' => $plan->ai_voice_limit,
+                    'ends_at' => $newEndsAt,
+                    'remaining_reels' => (int) $plan->reel_limit + $carryReels,
+                    'remaining_voices' => (int) $plan->ai_voice_limit + $carryVoices,
                 ]);
 
                 $planTitle = $plan->name_bn ?: $plan->name;
@@ -517,10 +526,21 @@ class PaymentGatewayManager
             return;
         }
 
-        PurchasedItem::create([
-            'user_id' => $userId,
-            'purchasable_type' => $tx->payable_type,
-            'purchasable_id' => $tx->payable_id,
+        $isOneTimeItem = in_array($tx->payable_type, [Campaign::class, DesignResource::class], true);
+        $matchAttrs = $isOneTimeItem
+            ? [
+                'user_id' => $userId,
+                'purchasable_type' => $tx->payable_type,
+                'purchasable_id' => $tx->payable_id,
+            ]
+            : [
+                'user_id' => $userId,
+                'purchasable_type' => $tx->payable_type,
+                'purchasable_id' => $tx->payable_id,
+                'payment_transaction_id' => $tx->id,
+            ];
+
+        PurchasedItem::firstOrCreate($matchAttrs, [
             'title' => $title,
             'amount' => $tx->amount,
             'payment_transaction_id' => $tx->id,

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import Breadcrumbs from '@/Components/Breadcrumbs';
@@ -79,6 +80,10 @@ export default function ResourceShow({
                 gateway: selectedGateway,
             },
             {
+                onError: (errs) => {
+                    const first = Object.values(errs || {})[0];
+                    toast.error(first ? String(first) : 'পেমেন্ট শুরু করা যায়নি। আবার চেষ্টা করুন।');
+                },
                 onFinish: () => setCheckingOut(false),
             }
         );

@@ -25,7 +25,7 @@ export default function PricingIndex({
     walletBalance = 0,
 }: {
     plans: PlanItem[];
-    activeSubscription: { plan?: PlanItem; ends_at?: string } | null;
+    activeSubscription: { subscription_plan_id?: number; plan?: PlanItem; ends_at?: string } | null;
     walletBalance?: number;
 }) {
     const { language } = useLanguage();
@@ -245,21 +245,35 @@ export default function PricingIndex({
                     {plans.map((plan) => {
                         const basePrice = Math.round(Number(plan.price));
                         const { finalPrice, saved } = getDiscountedPrice(basePrice);
+                        const isCurrentPlan = Boolean(activeSubscription && Number(activeSubscription.subscription_plan_id) === Number(plan.id));
+                        const endsAtMs = activeSubscription?.ends_at ? Date.parse(activeSubscription.ends_at) : 0;
+                        const daysLeft = endsAtMs > 0 ? Math.ceil((endsAtMs - Date.now()) / (1000 * 60 * 60 * 24)) : 0;
+                        const isLockedCurrent = isCurrentPlan && daysLeft > 3;
+                        const isRenewableCurrent = isCurrentPlan && daysLeft <= 3;
+                        const hasOtherActivePlan = Boolean(activeSubscription && !isCurrentPlan);
                         return (
                         <div
                             key={plan.id}
                             className={`bg-white rounded-[26px] p-6 border flex flex-col justify-between shadow-card transition-all hover:shadow-card-hover ${
-                                plan.is_popular ? 'border-brand-600 ring-2 ring-brand-600/20 relative' : 'border-emerald-100'
+                                isCurrentPlan
+                                    ? 'border-emerald-500 ring-2 ring-emerald-500/25 relative'
+                                    : plan.is_popular
+                                        ? 'border-brand-600 ring-2 ring-brand-600/20 relative'
+                                        : 'border-emerald-100'
                             }`}
                         >
                             <div className="space-y-4">
                                 <div className="flex items-center justify-between gap-2">
                                     <h3 className="text-lg font-black text-slate-900">{plan.name_bn || plan.name}</h3>
-                                    {plan.is_popular && (
+                                    {isCurrentPlan ? (
+                                        <span className="px-3 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                                            ✓ বর্তমান প্ল্যান
+                                        </span>
+                                    ) : plan.is_popular ? (
                                         <span className="px-3 py-0.5 rounded-full emerald-gradient text-white text-[10px] font-black">
                                             জনপ্রিয়
                                         </span>
-                                    )}
+                                    ) : null}
                                 </div>
                                 <div className="flex items-baseline flex-wrap gap-2">
                                     <div className="text-3xl font-black text-brand-700">
@@ -303,21 +317,29 @@ export default function PricingIndex({
 
                             <button
                                 type="button"
-                                disabled={processingPlanId !== null || (isLoggedIn && availableGateways.length === 0)}
+                                disabled={isLockedCurrent || processingPlanId !== null || (isLoggedIn && availableGateways.length === 0)}
                                 onClick={() => handleSubscribe(plan.id)}
-                                className={`mt-6 w-full py-3 rounded-full text-xs font-extrabold transition-all disabled:opacity-60 ${
-                                    plan.is_popular
-                                        ? 'emerald-gradient text-white shadow-sm shadow-brand-600/20 hover:opacity-95'
-                                        : 'bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white border border-emerald-200'
+                                className={`mt-6 w-full py-3 rounded-full text-xs font-extrabold transition-all disabled:opacity-70 ${
+                                    isLockedCurrent
+                                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-300 cursor-default'
+                                        : plan.is_popular || isRenewableCurrent
+                                            ? 'emerald-gradient text-white shadow-sm shadow-brand-600/20 hover:opacity-95'
+                                            : 'bg-brand-50 hover:bg-brand-600 text-brand-700 hover:text-white border border-emerald-200'
                                 }`}
                             >
                                 {!isLoggedIn
                                     ? 'লগইন করে সাবস্ক্রাইব করুন'
-                                    : availableGateways.length === 0
-                                        ? 'পেমেন্ট বর্তমানে বন্ধ'
-                                        : processingPlanId === plan.id
-                                            ? 'পেমেন্ট পেজে নেওয়া হচ্ছে...'
-                                            : `${availableGateways.find((g) => g.id === gateway)?.label || gateway.toUpperCase()} দিয়ে সাবস্ক্রাইব করুন`}
+                                    : isLockedCurrent
+                                        ? `✓ সক্রিয় আছে (মেয়াদ: ${activeSubscription?.ends_at?.slice(0, 10) || ''})`
+                                        : availableGateways.length === 0
+                                            ? 'পেমেন্ট বর্তমানে বন্ধ'
+                                            : processingPlanId === plan.id
+                                                ? 'পেমেন্ট পেজে নেওয়া হচ্ছে...'
+                                                : isRenewableCurrent
+                                                    ? 'রিনিউ করুন (বাকি মেয়াদ ও ক্রেডিট যোগ হবে)'
+                                                    : hasOtherActivePlan
+                                                        ? 'প্ল্যান বদলান / আপগ্রেড করুন (ক্রেডিট যোগ হবে)'
+                                                        : `${availableGateways.find((g) => g.id === gateway)?.label || gateway.toUpperCase()} দিয়ে সাবস্ক্রাইব করুন`}
                             </button>
                         </div>
                         );

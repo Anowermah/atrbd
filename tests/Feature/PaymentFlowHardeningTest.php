@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Campaign;
 use App\Models\Category;
+use App\Models\Coupon;
 use App\Models\NewsCardTemplate;
 use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
@@ -12,8 +13,10 @@ use App\Models\SubscriptionPlan;
 use App\Models\User;
 use App\Models\UserSubscription;
 use App\Services\PaymentGatewayManager;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class PaymentFlowHardeningTest extends TestCase
@@ -446,5 +449,190 @@ class PaymentFlowHardeningTest extends TestCase
         // 5. Gateway manager generates ATR prefix for new transactions
         $init = app(PaymentGatewayManager::class)->initiate($buyer->id, 'wallet_deposit', $buyer->id, 100, 'sandbox');
         $this->assertStringStartsWith('ATR', $init['transaction']->transaction_id);
+    }
+
+    public function test_duplicate_purchase_self_buy_pack_pro_leak_carry_over_trx_id_and_coupon_reuse_guards(): void
+    {
+        $creator = User::factory()->create(['role' => 'creator', 'wallet_balance' => 500]);
+        $buyer = User::factory()->create(['role' => 'user', 'wallet_balance' => 500]);
+        $category = Category::create(['name' => 'Frames', 'slug' => 'frames-dup']);
+
+        $paidCampaign = Campaign::create([
+            'creator_id' => $creator->id,
+            'category_id' => $category->id,
+            'title' => 'Paid Frame',
+            'slug' => 'paid-frame',
+            'frame_url' => '/storage/frames/paid.png',
+            'status' => 'published',
+            'visibility' => 'public',
+            'is_premium' => true,
+            'price' => 40,
+        ]);
+
+        // 1. Self-purchase by creator is blocked (no balance deducted)
+        $this->actingAs($creator)->post('/checkout', [
+            'item_type' => 'campaign',
+            'item_id' => $paidCampaign->id,
+            'gateway' => 'wallet',
+        ])->assertRedirect(route('campaigns.editor', $paidCampaign->slug));
+        $this->assertEquals(500.0, (float) $creator->fresh()->wallet_balance);
+
+        // 2. First purchase by buyer succeeds; second purchase is blocked with zero extra charge
+        $this->actingAs($buyer)->post('/checkout', [
+            'item_type' => 'campaign',
+            'item_id' => $paidCampaign->id,
+            'gateway' => 'wallet',
+        ])->assertRedirect(route('campaigns.editor', $paidCampaign->slug));
+        $this->assertEquals(460.0, (float) $buyer->fresh()->wallet_balance);
+
+        $this->actingAs($buyer)->post('/checkout', [
+            'item_type' => 'campaign',
+            'item_id' => $paidCampaign->id,
+            'gateway' => 'wallet',
+        ])->assertRedirect(route('campaigns.editor', $paidCampaign->slug));
+        $this->assertEquals(460.0, (float) $buyer->fresh()->wallet_balance);
+
+        // 3. Buying a reel_pack with NO subscription grants bonus_reels and does NOT grant fake PRO
+        $packUser = User::factory()->create(['role' => 'user', 'wallet_balance' => 500]);
+        $this->actingAs($packUser)->post('/checkout', [
+            'item_type' => 'reel_pack',
+            'quantity' => 10,
+            'gateway' => 'wallet',
+        ])->assertRedirect(route('news-card.video'));
+
+        $this->assertFalse($packUser->fresh()->hasActiveProSubscription());
+        $this->assertSame(10, (int) $packUser->fresh()->bonus_reels);
+
+        // Consuming 1 reel deducts bonus_reels even without a subscription
+        $this->actingAs($packUser)->postJson('/api/news-card/consume-reel')
+            ->assertOk()
+            ->assertJsonPath('remaining_reels', 9);
+        $this->assertSame(9, (int) $packUser->fresh()->bonus_reels);
+
+        // 4. Same active plan (>3 days left) blocked; upgrading carries over remaining reels/voices
+        $basicPlan = SubscriptionPlan::create([
+            'name' => 'Basic Plan',
+            'name_bn' => 'বেসিক',
+            'slug' => 'basic-test-plan',
+            'billing_cycle' => 'monthly',
+            'duration_days' => 30,
+            'price' => 100,
+            'reel_limit' => 5,
+            'ai_voice_limit' => 4,
+            'features' => ['Basic'],
+            'is_active' => true,
+        ]);
+        $proPlan = SubscriptionPlan::create([
+            'name' => 'Pro Plan',
+            'name_bn' => 'প্রো',
+            'slug' => 'pro-test-plan',
+            'billing_cycle' => 'monthly',
+            'duration_days' => 30,
+            'price' => 200,
+            'reel_limit' => 20,
+            'ai_voice_limit' => 15,
+            'features' => ['Pro'],
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($buyer)->post('/checkout', [
+            'item_type' => 'plan',
+            'item_id' => $basicPlan->id,
+            'gateway' => 'wallet',
+        ])->assertRedirect(route('pricing'));
+        $this->assertEquals(360.0, (float) $buyer->fresh()->wallet_balance);
+
+        // Same active plan with >3 days remaining is blocked
+        $this->actingAs($buyer)->post('/checkout', [
+            'item_type' => 'plan',
+            'item_id' => $basicPlan->id,
+            'gateway' => 'wallet',
+        ])->assertSessionHas('error');
+        $this->assertEquals(360.0, (float) $buyer->fresh()->wallet_balance);
+
+        // Upgrade to Pro Plan carries over remaining 5 reels + 4 voices
+        $this->actingAs($buyer)->post('/checkout', [
+            'item_type' => 'plan',
+            'item_id' => $proPlan->id,
+            'gateway' => 'wallet',
+        ])->assertRedirect(route('pricing'));
+        $newSub = $buyer->fresh()->activeSubscription();
+        $this->assertSame($proPlan->id, $newSub->subscription_plan_id);
+        $this->assertSame(25, (int) $newSub->remaining_reels);
+        $this->assertSame(19, (int) $newSub->remaining_voices);
+
+        // 5. Duplicate manual Send Money TrxID is rejected
+        $tx1 = PaymentTransaction::create([
+            'user_id' => $buyer->id,
+            'payable_type' => 'wallet_deposit',
+            'payable_id' => $buyer->id,
+            'gateway' => 'manual_mfs',
+            'transaction_id' => 'ATRM1',
+            'gateway_ref' => 'TRXUNIQUE99',
+            'amount' => 100,
+            'currency' => 'BDT',
+            'status' => 'pending_review',
+        ]);
+        $tx2 = PaymentTransaction::create([
+            'user_id' => $packUser->id,
+            'payable_type' => 'wallet_deposit',
+            'payable_id' => $packUser->id,
+            'gateway' => 'manual_mfs',
+            'transaction_id' => 'ATRM2',
+            'amount' => 100,
+            'currency' => 'BDT',
+            'status' => 'pending',
+        ]);
+        $this->actingAs($packUser)->post('/payments/manual/'.$tx2->transaction_id, [
+            'mfs_provider' => 'bkash',
+            'sender_phone' => '01711111111',
+            'trx_id' => 'trxunique99',
+        ])->assertSessionHas('error');
+        $this->assertSame('pending', $tx2->fresh()->status);
+
+        // 6. Per-user coupon reuse is blocked
+        if (! Schema::hasTable('coupons')) {
+            Schema::create('coupons', function (Blueprint $table) {
+                $table->id();
+                $table->string('code', 40)->unique();
+                $table->string('description', 200)->nullable();
+                $table->string('discount_type', 20)->default('percent');
+                $table->decimal('discount_value', 10, 2)->default(10);
+                $table->decimal('min_amount', 10, 2)->default(0);
+                $table->decimal('max_discount', 10, 2)->nullable();
+                $table->string('applies_to', 30)->default('all');
+                $table->unsignedInteger('usage_limit')->nullable();
+                $table->unsignedInteger('used_count')->default(0);
+                $table->timestamp('expires_at')->nullable();
+                $table->boolean('is_active')->default(true)->index();
+                $table->timestamps();
+            });
+        }
+        $coupon = Coupon::create([
+            'code' => 'ONCEONLY',
+            'discount_type' => 'fixed',
+            'discount_value' => 20,
+            'min_amount' => 50,
+            'applies_to' => 'all',
+            'usage_limit' => 100,
+            'used_count' => 1,
+            'is_active' => true,
+        ]);
+        PaymentTransaction::create([
+            'user_id' => $packUser->id,
+            'payable_type' => 'wallet_deposit',
+            'payable_id' => $packUser->id,
+            'gateway' => 'wallet',
+            'transaction_id' => 'ATRCOUP1',
+            'amount' => 80,
+            'currency' => 'BDT',
+            'status' => 'paid',
+            'metadata' => ['coupon_code' => $coupon->code],
+        ]);
+        $this->actingAs($packUser)->postJson('/api/coupons/validate', [
+            'code' => 'ONCEONLY',
+            'amount' => 100,
+            'item_type' => 'plan',
+        ])->assertStatus(422);
     }
 }

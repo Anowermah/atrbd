@@ -7,6 +7,7 @@ use App\Models\AutoNewsDraft;
 use App\Models\AutoNewsSource;
 use App\Models\PlatformSetting;
 use App\Models\PortalAutomation;
+use App\Models\User;
 use App\Services\AiProviderService;
 use App\Services\AiUsageService;
 use App\Services\NewsAutomationService;
@@ -39,6 +40,8 @@ class NewsAutomationController extends Controller
 
         $user = Auth::user();
         $activeSub = $user?->activeSubscription();
+        $bonusReels = ($user && Schema::hasColumn('users', 'bonus_reels')) ? max(0, (int) ($user->bonus_reels ?? 0)) : 0;
+        $bonusVoices = ($user && Schema::hasColumn('users', 'bonus_voices')) ? max(0, (int) ($user->bonus_voices ?? 0)) : 0;
 
         return Inertia::render('NewsCard/VideoMaker', [
             'initialHeadline' => (string) $request->query('headline', 'ব্রেকিং নিউজ: আজকের বিশেষ ফটো কার্ড রিল'),
@@ -46,8 +49,8 @@ class NewsAutomationController extends Controller
                 'isAuthenticated' => (bool) $user,
                 'hasActivePro' => $user ? $user->hasActiveProSubscription() : false,
                 'isAdmin' => $user ? $user->isAdmin() : false,
-                'remainingReels' => $user?->isAdmin() ? 9999 : (int) ($activeSub?->remaining_reels ?? 0),
-                'remainingVoices' => $user?->isAdmin() ? 9999 : (int) ($activeSub?->remaining_voices ?? 0),
+                'remainingReels' => $user?->isAdmin() ? 9999 : ((int) ($activeSub?->remaining_reels ?? 0) + $bonusReels),
+                'remainingVoices' => $user?->isAdmin() ? 9999 : ((int) ($activeSub?->remaining_voices ?? 0) + $bonusVoices),
             ],
         ]);
     }
@@ -74,7 +77,12 @@ class NewsAutomationController extends Controller
         }
 
         $activeSub = $user->activeSubscription();
-        if (! $activeSub || (int) $activeSub->remaining_reels <= 0) {
+        $subReels = (int) ($activeSub?->remaining_reels ?? 0);
+        $bonusReels = Schema::hasColumn('users', 'bonus_reels')
+            ? max(0, (int) (User::whereKey($user->id)->value('bonus_reels') ?? 0))
+            : 0;
+
+        if ($subReels <= 0 && $bonusReels <= 0) {
             return response()->json([
                 'success' => false,
                 'requires_pack' => true,
@@ -84,11 +92,17 @@ class NewsAutomationController extends Controller
             ], 403);
         }
 
-        $activeSub->decrement('remaining_reels');
+        if ($subReels > 0 && $activeSub) {
+            $activeSub->decrement('remaining_reels');
+            $subReels = max(0, (int) $activeSub->fresh()->remaining_reels);
+        } else {
+            User::whereKey($user->id)->where('bonus_reels', '>', 0)->decrement('bonus_reels');
+            $bonusReels = max(0, (int) ($user->fresh()?->bonus_reels ?? 0));
+        }
 
         return response()->json([
             'success' => true,
-            'remaining_reels' => (int) $activeSub->fresh()->remaining_reels,
+            'remaining_reels' => $subReels + $bonusReels,
         ]);
     }
 
@@ -182,7 +196,12 @@ class NewsAutomationController extends Controller
         ]);
 
         $activeSub = $user->isAdmin() ? null : $user->activeSubscription();
-        if (! $user->isAdmin() && (! $activeSub || (int) $activeSub->remaining_voices <= 0)) {
+        $subVoices = (int) ($activeSub?->remaining_voices ?? 0);
+        $bonusVoices = (! $user->isAdmin() && Schema::hasColumn('users', 'bonus_voices'))
+            ? max(0, (int) (User::whereKey($user->id)->value('bonus_voices') ?? 0))
+            : 0;
+
+        if (! $user->isAdmin() && $subVoices <= 0 && $bonusVoices <= 0) {
             return response()->json([
                 'success' => false,
                 'requires_pack' => true,
@@ -215,9 +234,15 @@ class NewsAutomationController extends Controller
         }
 
         $remainingVoices = 9999;
-        if (! $user->isAdmin() && $activeSub) {
-            $activeSub->decrement('remaining_voices');
-            $remainingVoices = (int) $activeSub->fresh()->remaining_voices;
+        if (! $user->isAdmin()) {
+            if ($subVoices > 0 && $activeSub) {
+                $activeSub->decrement('remaining_voices');
+                $subVoices = max(0, (int) $activeSub->fresh()->remaining_voices);
+            } else {
+                User::whereKey($user->id)->where('bonus_voices', '>', 0)->decrement('bonus_voices');
+                $bonusVoices = max(0, (int) ($user->fresh()?->bonus_voices ?? 0));
+            }
+            $remainingVoices = $subVoices + $bonusVoices;
         }
 
         return response()->json([

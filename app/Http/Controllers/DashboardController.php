@@ -135,8 +135,8 @@ class DashboardController extends Controller
             ],
             'quotas' => [
                 'freeCards' => (int) ($user->free_news_cards_remaining ?? 5),
-                'reels' => (int) ($activeSub?->remaining_reels ?? 0),
-                'voices' => (int) ($activeSub?->remaining_voices ?? 0),
+                'reels' => (int) ($activeSub?->remaining_reels ?? 0) + (Schema::hasColumn('users', 'bonus_reels') ? (int) ($user->bonus_reels ?? 0) : 0),
+                'voices' => (int) ($activeSub?->remaining_voices ?? 0) + (Schema::hasColumn('users', 'bonus_voices') ? (int) ($user->bonus_voices ?? 0) : 0),
                 'planName' => $activeSub?->plan?->name_bn ?: $activeSub?->plan?->name,
                 'planEndsAt' => $activeSub?->ends_at?->format('d M Y'),
             ],
