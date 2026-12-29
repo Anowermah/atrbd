@@ -2,6 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\AutomationLog;
+use App\Models\Campaign;
+use App\Models\CampaignFrame;
+use App\Models\Category;
 use App\Models\NewsCardTemplate;
 use App\Models\PaymentTransaction;
 use App\Models\PlatformSetting;
@@ -220,5 +224,113 @@ class PhotocardFeaturesTest extends TestCase
 
         $this->actingAs($user)->get('/admin/photocard-hub')->assertStatus(403);
         $this->actingAs($admin)->get('/admin/photocard-hub')->assertStatus(200);
+    }
+
+    public function test_bulk_studio_renders_with_published_campaign_and_frames(): void
+    {
+        $creator = User::factory()->create(['role' => 'creator']);
+        $category = Category::create(['name' => 'General', 'slug' => 'general', 'order' => 1]);
+        $campaign = Campaign::create([
+            'creator_id' => $creator->id,
+            'category_id' => $category->id,
+            'title' => 'Certificate Template',
+            'slug' => 'certificate-template',
+            'frame_url' => '/images/cert.png',
+            'status' => 'published',
+            'visibility' => 'public',
+        ]);
+        CampaignFrame::create([
+            'campaign_id' => $campaign->id,
+            'label' => 'Primary',
+            'frame_url' => '/images/cert-primary.png',
+        ]);
+
+        $this->get('/bulk-studio')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Tools/BulkStudio')
+                ->has('frames', 1)
+                ->where('frames.0.frame_url', '/images/cert-primary.png')
+            );
+    }
+
+    public function test_webhook_guards_empty_key_supports_test_ping_and_portal_uses_atr_prefix(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post('/news-card/automation/portals', [
+            'name' => 'My News',
+            'site_url' => 'https://mynews.example.com',
+            'feed_type' => 'wordpress',
+            'auto_post_fb' => false,
+            'first_comment_link' => true,
+        ])->assertRedirect();
+
+        $portal = PortalAutomation::where('user_id', $user->id)->firstOrFail();
+        $this->assertStringStartsWith('atr_', $portal->api_key);
+
+        // Missing/empty API key immediately returns 401
+        $this->postJson('/api/v1/news-card/webhook', [
+            'title' => 'No Key',
+            'url' => 'https://example.com/1',
+        ])->assertStatus(401)->assertJsonPath('success', false);
+
+        // Connection test ping succeeds with zero log side effects
+        $logCountBefore = AutomationLog::count();
+        $this->postJson('/api/v1/news-card/webhook', [
+            'test' => true,
+        ], ['X-API-Key' => $portal->api_key])
+            ->assertOk()
+            ->assertJson([
+                'success' => true,
+                'test' => true,
+                'portal_name' => 'My News',
+            ]);
+        $this->assertSame($logCountBefore, AutomationLog::count());
+
+        // API docs expose live webhook URL & WP plugin flag
+        $this->actingAs($user)
+            ->get('/news-card/api-docs')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('NewsCard/ApiDocs')
+                ->where('hasPortalKey', true)
+                ->where('wpPluginEnabled', true)
+            );
+    }
+
+    public function test_wordpress_plugin_zip_contains_valid_v11_gutenberg_safe_php(): void
+    {
+        $user = User::factory()->create();
+        PortalAutomation::create([
+            'user_id' => $user->id,
+            'name' => 'WP News',
+            'site_url' => 'https://wp.example.com',
+            'feed_type' => 'wordpress',
+            'api_key' => 'atr_wp_key_test_999',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($user)->get('/news-card/wordpress-plugin/download');
+        $response->assertOk();
+
+        $file = $response->getFile();
+        $zip = new \ZipArchive;
+        $this->assertTrue($zip->open($file->getPathname()) === true);
+        $php = $zip->getFromName('atrbd-auto-photocard/atrbd-auto-photocard.php');
+        $zip->close();
+
+        $this->assertIsString($php);
+        $this->assertStringContainsString('Version: 1.1.0', $php);
+        $this->assertStringContainsString('wp_after_insert_post', $php);
+        $this->assertStringContainsString('sanitize_callback', $php);
+        $this->assertStringContainsString('atrbd_test_nonce', $php);
+        $this->assertStringContainsString('atr_wp_key_test_999', $php);
+
+        $tmpPhp = sys_get_temp_dir().DIRECTORY_SEPARATOR.'atrbd_wp_lint_'.uniqid().'.php';
+        file_put_contents($tmpPhp, $php);
+        exec(escapeshellarg(PHP_BINARY).' -d auto_prepend_file= -l '.escapeshellarg($tmpPhp), $out, $exitCode);
+        @unlink($tmpPhp);
+        $this->assertSame(0, $exitCode, implode("\n", $out));
     }
 }

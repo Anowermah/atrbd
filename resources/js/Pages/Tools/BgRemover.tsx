@@ -25,7 +25,7 @@ interface Campaign {
     category?: { id: number; name: string; name_bn?: string; slug: string };
     creator?: { id: number; name: string };
     primary_frame_url?: string;
-    frames?: Array<{ id: number; frame_url: string; is_primary: boolean }>;
+    frames?: Array<{ id: number; frame_url: string; label?: string | null }>;
     supporters_count?: number;
 }
 

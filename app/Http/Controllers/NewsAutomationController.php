@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -274,7 +275,17 @@ class NewsAutomationController extends Controller
      */
     public function apiDocs(): Response
     {
-        return Inertia::render('NewsCard/ApiDocs');
+        $baseUrl = rtrim((string) config('app.url', 'https://atrbd.com'), '/');
+        $hasKey = Auth::check() && Schema::hasTable('portal_automations')
+            ? PortalAutomation::where('user_id', Auth::id())->where('is_active', true)->exists()
+            : false;
+
+        return Inertia::render('NewsCard/ApiDocs', [
+            'webhookUrl' => $baseUrl.'/api/v1/news-card/webhook',
+            'appUrl' => $baseUrl,
+            'wpPluginEnabled' => (bool) PlatformSetting::get('wp_plugin_download_enabled', true),
+            'hasPortalKey' => $hasKey,
+        ]);
     }
 
     /**
@@ -299,7 +310,7 @@ class NewsAutomationController extends Controller
             'site_url' => $validated['site_url'],
             'feed_type' => $validated['feed_type'],
             'feed_url' => $validated['feed_url'] ?? null,
-            'api_key' => 'ff_'.Str::random(32),
+            'api_key' => 'atr_'.Str::random(32),
             'fb_page_id' => $validated['fb_page_id'] ?? null,
             'fb_access_token' => $validated['fb_access_token'] ?? null,
             'auto_post_fb' => $request->boolean('auto_post_fb'),
@@ -325,11 +336,26 @@ class NewsAutomationController extends Controller
      */
     public function webhookGenerate(Request $request): JsonResponse
     {
-        $apiKey = (string) ($request->header('X-API-Key') ?: $request->input('api_key', ''));
+        $apiKey = trim((string) ($request->header('X-API-Key') ?: $request->input('api_key', '')));
+        if ($apiKey === '') {
+            return response()->json(['success' => false, 'message' => 'Missing API key.'], 401);
+        }
+
         $portal = PortalAutomation::where('api_key', $apiKey)->where('is_active', true)->first();
 
-        if (! $portal) {
-            return response()->json(['success' => false, 'message' => 'Invalid API key'], 401);
+        if (! $portal || ! hash_equals((string) $portal->api_key, $apiKey)) {
+            return response()->json(['success' => false, 'message' => 'Invalid or inactive API key.'], 401);
+        }
+
+        // Safe zero-side-effect connection test for WordPress plugin & API integrators
+        if ($request->boolean('test')) {
+            return response()->json([
+                'success' => true,
+                'test' => true,
+                'portal_name' => $portal->name,
+                'auto_post_fb' => (bool) $portal->auto_post_fb,
+                'message' => 'Connection verified successfully.',
+            ]);
         }
 
         $validated = $request->validate([
@@ -339,11 +365,11 @@ class NewsAutomationController extends Controller
         ]);
 
         $fbPostId = null;
-        $status = 'posted';
-        $message = 'Webhook received & branded HD card generated.';
+        $cardRendered = false;
+        $renderError = null;
+        $cardImageUrl = $validated['image_url'] ?? null;
 
         // Render a real branded HD News Photocard PNG via SocialCardRenderService
-        $cardImageUrl = $validated['image_url'] ?? null;
         try {
             $renderer = app(SocialCardRenderService::class);
             $rendered = $renderer->renderNewsCard(
@@ -355,8 +381,24 @@ class NewsAutomationController extends Controller
             );
             if ($rendered['ok'] && ! empty($rendered['url'])) {
                 $cardImageUrl = rtrim((string) config('app.url', 'https://atrbd.com'), '/').'/'.ltrim((string) $rendered['url'], '/');
+                $cardRendered = true;
+            } else {
+                $renderError = (string) ($rendered['error'] ?? 'Card renderer returned empty result.');
             }
-        } catch (\Throwable) {
+        } catch (\Throwable $e) {
+            $renderError = 'Card rendering error.';
+            Log::warning('News webhook card render failed', [
+                'portal_id' => $portal->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        if ($cardRendered) {
+            $status = 'posted';
+            $message = 'Webhook received & branded HD card generated.';
+        } else {
+            $status = $cardImageUrl ? 'partial' : 'failed';
+            $message = $renderError ? "Webhook received, but card render failed: {$renderError}" : 'Card rendering failed.';
         }
 
         if ($portal->auto_post_fb && $portal->fb_page_id && $portal->fb_access_token) {
@@ -383,9 +425,20 @@ class NewsAutomationController extends Controller
         ]);
 
         return response()->json([
-            'success' => true,
+            'success' => $status !== 'failed',
+            'status' => $status,
+            'card_rendered' => $cardRendered,
             'card_image_url' => $cardImageUrl,
-            'log' => $log,
+            'fb_post_id' => $fbPostId,
+            'message' => $message,
+            'log' => [
+                'id' => $log->id,
+                'article_url' => $log->article_url,
+                'article_title' => $log->article_title,
+                'status' => $log->status,
+                'message' => $log->message,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ],
         ]);
     }
 
@@ -415,8 +468,8 @@ class NewsAutomationController extends Controller
 /**
  * Plugin Name: ATRBD Auto Photocard & Facebook Publisher
  * Plugin URI: https://atrbd.com/news-card/automation
- * Description: Automatically sends newly published WordPress news posts to ATRBD to generate branded HD Bangla photocards and auto-post to Facebook with first-comment link.
- * Version: 1.0.0
+ * Description: Automatically sends newly published WordPress news posts (Gutenberg & Classic safe) to ATRBD to generate branded HD Bangla photocards and auto-post to Facebook with first-comment link.
+ * Version: 1.1.0
  * Author: ATRBD (atrbd.com)
  * License: GPLv2 or later
  */
@@ -436,18 +489,83 @@ add_action('admin_menu', function () {
 });
 
 add_action('admin_init', function () {
-    register_setting('atrbd_photocard_group', 'atrbd_api_key');
-    register_setting('atrbd_photocard_group', 'atrbd_webhook_url');
-    register_setting('atrbd_photocard_group', 'atrbd_auto_enabled');
+    register_setting('atrbd_photocard_group', 'atrbd_api_key', [
+        'type' => 'string',
+        'sanitize_callback' => 'sanitize_text_field',
+        'default' => '{$safeKey}',
+    ]);
+    register_setting('atrbd_photocard_group', 'atrbd_webhook_url', [
+        'type' => 'string',
+        'sanitize_callback' => 'esc_url_raw',
+        'default' => '{$safeUrl}',
+    ]);
+    register_setting('atrbd_photocard_group', 'atrbd_auto_enabled', [
+        'type' => 'string',
+        'sanitize_callback' => function (\$val) {
+            return (\$val === '1' || \$val === 1 || \$val === true) ? '1' : '0';
+        },
+        'default' => '1',
+    ]);
+});
+
+add_action('admin_post_atrbd_test_connection', function () {
+    if (! current_user_can('manage_options')) {
+        wp_die('Unauthorized');
+    }
+    check_admin_referer('atrbd_test_nonce');
+
+    \$api_key = trim((string) get_option('atrbd_api_key', '{$safeKey}'));
+    \$webhook = trim((string) get_option('atrbd_webhook_url', '{$safeUrl}'));
+
+    if (\$api_key === '' || \$webhook === '') {
+        update_option('atrbd_last_status', 'ERROR: API Key অথবা Webhook URL ফাঁকা রয়েছে।');
+    } else {
+        \$resp = wp_remote_post(\$webhook, [
+            'timeout' => 10,
+            'headers' => [
+                'Content-Type' => 'application/json',
+                'Accept' => 'application/json',
+                'X-API-Key' => \$api_key,
+            ],
+            'body' => wp_json_encode([
+                'test' => true,
+                'title' => 'ATRBD Connection Test',
+                'url' => home_url('/'),
+            ]),
+        ]);
+
+        if (is_wp_error(\$resp)) {
+            update_option('atrbd_last_status', 'ERROR: ' . \$resp->get_error_message());
+        } else {
+            \$code = (int) wp_remote_retrieve_response_code(\$resp);
+            \$body = json_decode((string) wp_remote_retrieve_body(\$resp), true);
+            if (\$code === 200 && ! empty(\$body['success'])) {
+                \$portal = isset(\$body['portal_name']) ? sanitize_text_field(\$body['portal_name']) : 'Portal';
+                update_option('atrbd_last_status', 'OK: Connected to ' . \$portal . ' (' . current_time('mysql') . ')');
+            } else {
+                \$msg = isset(\$body['message']) ? sanitize_text_field(\$body['message']) : 'Unexpected response';
+                update_option('atrbd_last_status', 'ERROR (HTTP ' . \$code . '): ' . \$msg);
+            }
+        }
+    }
+
+    wp_safe_redirect(admin_url('options-general.php?page=atrbd-auto-photocard'));
+    exit;
 });
 
 function atrbd_render_settings_page() {
     \$api_key = get_option('atrbd_api_key', '{$safeKey}');
     \$webhook = get_option('atrbd_webhook_url', '{$safeUrl}');
     \$enabled = get_option('atrbd_auto_enabled', '1');
+    \$last_status = (string) get_option('atrbd_last_status', '');
     ?>
     <div class="wrap">
-        <h1>ATRBD Auto Photocard & Facebook Auto-Post</h1>
+        <h1>ATRBD Auto Photocard & Facebook Auto-Post (v1.1.0)</h1>
+        <?php if (\$last_status !== '') : ?>
+            <div class="notice <?php echo strpos(\$last_status, 'OK:') === 0 ? 'notice-success' : 'notice-error'; ?> inline">
+                <p><strong>Last Status:</strong> <?php echo esc_html(\$last_status); ?></p>
+            </div>
+        <?php endif; ?>
         <form method="post" action="options.php">
             <?php settings_fields('atrbd_photocard_group'); ?>
             <table class="form-table">
@@ -466,12 +584,25 @@ function atrbd_render_settings_page() {
             </table>
             <?php submit_button('Save ATRBD Settings'); ?>
         </form>
+        <hr />
+        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+            <input type="hidden" name="action" value="atrbd_test_connection" />
+            <?php wp_nonce_field('atrbd_test_nonce'); ?>
+            <?php submit_button('Test Connection to ATRBD', 'secondary', 'submit', false); ?>
+        </form>
     </div>
     <?php
 }
 
-add_action('transition_post_status', function (\$new_status, \$old_status, \$post) {
-    if (\$new_status !== 'publish' || \$old_status === 'publish' || \$post->post_type !== 'post') {
+function atrbd_dispatch_post_webhook(\$post_id) {
+    if (wp_is_post_revision(\$post_id) || wp_is_post_autosave(\$post_id)) {
+        return;
+    }
+    \$post = get_post(\$post_id);
+    if (! \$post || \$post->post_type !== 'post' || \$post->post_status !== 'publish') {
+        return;
+    }
+    if (get_post_meta(\$post_id, '_atrbd_photocard_sent', true) === '1') {
         return;
     }
     if (get_option('atrbd_auto_enabled', '1') !== '1') {
@@ -483,21 +614,44 @@ add_action('transition_post_status', function (\$new_status, \$old_status, \$pos
         return;
     }
 
-    \$image_url = get_the_post_thumbnail_url(\$post->ID, 'large');
+    \$image_url = get_the_post_thumbnail_url(\$post_id, 'large');
+    update_post_meta(\$post_id, '_atrbd_photocard_sent', '1');
+
     wp_remote_post(\$webhook, [
         'timeout' => 15,
         'blocking' => false,
         'headers' => [
             'Content-Type' => 'application/json',
+            'Accept' => 'application/json',
             'X-API-Key' => \$api_key,
         ],
         'body' => wp_json_encode([
-            'title' => wp_strip_all_tags(get_the_title(\$post->ID)),
-            'url' => get_permalink(\$post->ID),
+            'title' => wp_strip_all_tags(get_the_title(\$post_id)),
+            'url' => get_permalink(\$post_id),
             'image_url' => \$image_url ?: null,
         ]),
     ]);
-}, 10, 3);
+}
+
+// WP 5.6+ hook fires AFTER Gutenberg saves featured image & metadata
+if (function_exists('wp_after_insert_post')) {
+    add_action('wp_after_insert_post', function (\$post_id, \$post, \$update, \$post_before) {
+        if (\$post->post_status !== 'publish') {
+            return;
+        }
+        if (\$post_before && \$post_before->post_status === 'publish') {
+            return;
+        }
+        atrbd_dispatch_post_webhook(\$post_id);
+    }, 10, 4);
+} else {
+    add_action('transition_post_status', function (\$new_status, \$old_status, \$post) {
+        if (\$new_status !== 'publish' || \$old_status === 'publish' || ! \$post) {
+            return;
+        }
+        atrbd_dispatch_post_webhook(\$post->ID);
+    }, 10, 3);
+}
 PHP;
 
         $tempZip = sys_get_temp_dir().DIRECTORY_SEPARATOR.'atrbd_wp_plugin_'.time().'_'.uniqid().'.zip';
@@ -508,7 +662,12 @@ PHP;
         $zip->addFromString('atrbd-auto-photocard/atrbd-auto-photocard.php', $pluginPhp);
         $zip->addFromString(
             'atrbd-auto-photocard/README.txt',
-            "ATRBD Auto Photocard WordPress Plugin\n\n1. WordPress Admin -> Plugins -> Add New -> Upload Plugin -> Select this ZIP.\n2. Activate plugin.\n3. Go to Settings -> ATRBD Photocard and enter your API Key from https://atrbd.com/news-card/automation.\n"
+            "ATRBD Auto Photocard WordPress Plugin (v1.1.0)\n\n"
+            ."1. WordPress Admin -> Plugins -> Add New -> Upload Plugin -> Select this ZIP.\n"
+            ."2. Activate the plugin.\n"
+            ."3. Go to Settings -> ATRBD Photocard and enter your API Key from https://atrbd.com/news-card/automation.\n"
+            ."4. Click 'Test Connection to ATRBD' to verify your API Key immediately.\n"
+            ."5. Gutenberg-safe: uses wp_after_insert_post so featured images are included automatically.\n"
         );
         $zip->close();
 

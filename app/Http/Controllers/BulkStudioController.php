@@ -31,18 +31,16 @@ class BulkStudioController extends Controller
             ->where(function ($q): void {
                 $q->where('is_premium', false)->orWhereNull('is_premium');
             })
-            ->with('frames:id,campaign_id,frame_url,is_primary')
+            ->with('primaryFrame:id,campaign_id,frame_url')
             ->latest('id')
             ->limit(24)
             ->get(['id', 'title', 'title_bn', 'slug', 'frame_url'])
             ->map(function (Campaign $c): array {
-                $primary = $c->frames->firstWhere('is_primary', true) ?? $c->frames->first();
-
                 return [
                     'id' => $c->id,
                     'title' => $c->title_bn ?: $c->title,
                     'slug' => $c->slug,
-                    'frame_url' => $primary?->frame_url ?: $c->frame_url,
+                    'frame_url' => $c->primaryFrame?->frame_url ?: $c->frame_url,
                 ];
             })
             ->filter(fn (array $f): bool => ! empty($f['frame_url']))
