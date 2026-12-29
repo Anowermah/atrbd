@@ -23,26 +23,14 @@ export default function ApplicationLogo({ className = '', showTagline = false, s
                 <img src={siteLogo} alt={siteName} style={{ height: iconSize }} className="object-contain shrink-0" />
             ) : (
                 <div className="relative flex items-center justify-center shrink-0">
-                    <svg
+                    <img
+                        src="/icons/icon-192.png?v=5"
+                        alt={siteName}
                         width={iconSize}
                         height={iconSize}
-                        viewBox="0 0 48 48"
-                        fill="none"
-                        xmlns="http://www.w3.org/2000/svg"
-                        className="drop-shadow-sm transition-transform hover:scale-105 duration-200"
-                    >
-                        <rect x="4" y="4" width="40" height="40" rx="13" fill="url(#brandEmeraldGrad)" />
-                        <rect x="11" y="11" width="26" height="26" rx="8" stroke="#FFFFFF" strokeWidth="3" strokeDasharray="6 3" />
-                        <circle cx="24" cy="24" r="6" fill="#FFFFFF" />
-                        <circle cx="34" cy="14" r="3.2" fill="#FBBF24" />
-                        <defs>
-                            <linearGradient id="brandEmeraldGrad" x1="4" y1="4" x2="44" y2="44" gradientUnits="userSpaceOnUse">
-                                <stop stopColor="#0a6b0a" />
-                                <stop offset="0.55" stopColor="#047857" />
-                                <stop offset="1" stopColor="#10b981" />
-                            </linearGradient>
-                        </defs>
-                    </svg>
+                        style={{ width: iconSize, height: iconSize }}
+                        className="rounded-xl object-contain shrink-0 drop-shadow-sm transition-transform hover:scale-105 duration-200"
+                    />
                 </div>
             )}
             <div className="flex flex-col shrink-0">

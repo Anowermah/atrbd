@@ -1,5 +1,5 @@
 /* ATRBD PWA Service Worker (Laravel + Inertia.js Safe) */
-const SW_VERSION = 'v7';
+const SW_VERSION = 'v8';
 const STATIC_CACHE = `atrbd-static-${SW_VERSION}`;
 const MEDIA_CACHE = `atrbd-media-${SW_VERSION}`;
 const MAX_MEDIA_ENTRIES = 60;
@@ -7,12 +7,13 @@ const OFFLINE_URL = '/offline.html';
 
 const PRECACHE_URLS = [
     OFFLINE_URL,
-    '/favicon.svg?v=4',
-    '/icons/icon-192.png?v=4',
-    '/icons/icon-512.png?v=4',
-    '/icons/icon-maskable-192.png?v=4',
-    '/icons/icon-maskable-512.png?v=4',
-    '/apple-touch-icon.png?v=4',
+    '/favicon.svg?v=5',
+    '/favicon-32x32.png?v=5',
+    '/icons/icon-192.png?v=5',
+    '/icons/icon-512.png?v=5',
+    '/icons/icon-maskable-192.png?v=5',
+    '/icons/icon-maskable-512.png?v=5',
+    '/apple-touch-icon.png?v=5',
     '/fonts/bornomala/bornomala-regular.woff2',
     '/fonts/bornomala/bornomala-bold.woff2',
 ];
@@ -170,6 +171,8 @@ self.addEventListener('fetch', (event) => {
         url.pathname.startsWith('/icons/') ||
         url.pathname === '/favicon.svg' ||
         url.pathname === '/favicon.ico' ||
+        url.pathname === '/favicon-16x16.png' ||
+        url.pathname === '/favicon-32x32.png' ||
         url.pathname === '/apple-touch-icon.png'
     ) {
         event.respondWith(
@@ -237,8 +240,8 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
         self.registration.showNotification(title, {
             body: String(payload.body || payload.message || ''),
-            icon: '/icons/icon-192.png?v=4',
-            badge: '/icons/icon-192.png?v=4',
+            icon: '/icons/icon-192.png?v=5',
+            badge: '/icons/icon-192.png?v=5',
             data: { url: safeUrl },
         })
     );

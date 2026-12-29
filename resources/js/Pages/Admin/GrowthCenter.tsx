@@ -100,7 +100,7 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
     const [pwaChecks, setPwaChecks] = useState<PwaCheckItem[]>([]);
     const [checkingPwa, setCheckingPwa] = useState(false);
     const [swUpdateMsg, setSwUpdateMsg] = useState<string | null>(null);
-    const [iconPreview, setIconPreview] = useState<string>(pwaSettings?.pwa_custom_icon || '/icons/icon-192.png?v=4');
+    const [iconPreview, setIconPreview] = useState<string>(pwaSettings?.pwa_custom_icon || '/icons/icon-192.png?v=5');
 
     const pwaForm = useForm<{
         enable_pwa_install_prompt: boolean;
@@ -186,7 +186,7 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
         // 4. Required Icons check
         try {
             const iconChecks = await Promise.all(
-                ['/icons/icon-192.png?v=4', '/icons/icon-512.png?v=4', '/icons/icon-maskable-512.png?v=4', '/apple-touch-icon.png?v=4'].map(async (u) => {
+                ['/icons/icon-192.png?v=5', '/icons/icon-512.png?v=5', '/icons/icon-maskable-512.png?v=5', '/apple-touch-icon.png?v=5'].map(async (u) => {
                     const r = await fetch(u, { method: 'HEAD', cache: 'no-store' });
                     return r.ok;
                 })
@@ -858,7 +858,7 @@ export default function GrowthCenter({ isSuperAdmin, coupons = [], referralStats
                                                     onClick={() => {
                                                         pwaForm.setData('pwa_icon_file', null);
                                                         pwaForm.setData('remove_custom_icon', true);
-                                                        setIconPreview('/icons/icon-192.png?v=4');
+                                                        setIconPreview('/icons/icon-192.png?v=5');
                                                     }}
                                                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold"
                                                 >

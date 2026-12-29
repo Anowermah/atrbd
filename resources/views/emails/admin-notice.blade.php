@@ -12,13 +12,22 @@
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background-color:#ffffff;border-radius:20px;overflow:hidden;border:1px solid #bbf7d0;box-shadow:0 12px 32px rgba(10,107,10,0.08);">
                     <!-- Header -->
                     <tr>
-                        <td style="background:linear-gradient(135deg,#0a6b0a 0%,#047857 100%);padding:26px 32px;text-align:left;">
-                            <div style="font-size:22px;font-weight:900;color:#ffffff;letter-spacing:-0.3px;">
-                                {{ $siteName }}
-                            </div>
-                            <div style="font-size:12px;color:#d1fae5;margin-top:4px;font-weight:600;">
-                                অফিসিয়াল নোটিশ · atrbd.com
-                            </div>
+                        <td style="background:linear-gradient(135deg,#0a6b0a 0%,#047857 100%);padding:24px 32px;text-align:left;">
+                            <table role="presentation" cellspacing="0" cellpadding="0">
+                                <tr>
+                                    <td style="vertical-align:middle;padding-right:12px;">
+                                        <img src="{{ url('/icons/icon-192.png?v=5') }}" alt="{{ $siteName }}" width="40" height="40" style="display:block;width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,0.28);">
+                                    </td>
+                                    <td style="vertical-align:middle;">
+                                        <div style="font-size:22px;font-weight:900;color:#ffffff;letter-spacing:-0.3px;line-height:1.1;">
+                                            {{ $siteName }}
+                                        </div>
+                                        <div style="font-size:12px;color:#d1fae5;margin-top:3px;font-weight:600;">
+                                            অফিসিয়াল নোটিশ · atrbd.com
+                                        </div>
+                                    </td>
+                                </tr>
+                            </table>
                         </td>
                     </tr>
 

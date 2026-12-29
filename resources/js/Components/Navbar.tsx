@@ -90,7 +90,7 @@ export default function Navbar({ onSearchClick }: NavbarProps) {
                             try {
                                 const pop = new window.Notification(top.title || 'ATRBD', {
                                     body: top.message || '',
-                                    icon: '/icons/icon-192.png?v=4',
+                                    icon: '/icons/icon-192.png?v=5',
                                 });
                                 pop.onclick = () => {
                                     window.focus();

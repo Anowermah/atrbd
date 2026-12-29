@@ -107,7 +107,7 @@ class SeoMetaService
                     'name' => $siteName,
                     'logo' => [
                         '@type' => 'ImageObject',
-                        'url' => url('/icons/icon-512.png?v=4'),
+                        'url' => url('/icons/icon-512.png?v=5'),
                     ],
                 ],
             ];
@@ -949,7 +949,7 @@ class SeoMetaService
             'name' => $siteName,
             'url' => url('/'),
             'description' => $defaultDescription,
-            'logo' => url('/icons/icon-512.png?v=4'),
+            'logo' => url('/icons/icon-512.png?v=5'),
             'email' => $orgEmail,
             'telephone' => $orgPhone,
             'contactPoint' => [

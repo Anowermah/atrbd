@@ -128,6 +128,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     };
     const isMaintenance = Boolean(platformSettings?.maintenance_mode);
     const siteName = platformSettings?.site_name || 'ATRBD';
+    const siteLogo = platformSettings?.site_logo || '';
 
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState<boolean>(() => {
@@ -561,9 +562,13 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             <div className={`px-3.5 pt-3.5 pb-3 border-b border-slate-200/70 bg-white/75 backdrop-blur-sm shrink-0 transition-all duration-300 ${isCompact ? 'px-2' : ''}`}>
                 <div className={`flex items-center ${isCompact ? 'justify-center' : 'justify-between'} gap-2`}>
                     <Link href="/admin" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 min-w-0 group">
-                        <div className="w-8 h-8 rounded-xl emerald-gradient text-white flex items-center justify-center shadow-sm shadow-brand-600/20 shrink-0 group-hover:scale-105 transition-transform">
-                            <ShieldCheck className="w-4 h-4" />
-                        </div>
+                        <img
+                            src={siteLogo || '/icons/icon-192.png?v=5'}
+                            alt={siteName}
+                            width={32}
+                            height={32}
+                            className="w-8 h-8 rounded-xl object-cover shadow-sm shadow-brand-600/20 shrink-0 group-hover:scale-105 transition-transform"
+                        />
                         {!isCompact && (
                             <div className="min-w-0 leading-none">
                                 <div className="text-[14px] font-black text-slate-900 tracking-tight truncate font-sans">

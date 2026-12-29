@@ -367,38 +367,38 @@ class AdminGrowthController extends Controller implements HasMiddleware
 
         $icons = array_merge($icons, [
             [
-                'src' => '/icons/icon-192.png?v=4',
+                'src' => '/icons/icon-192.png?v=5',
                 'sizes' => '192x192',
                 'type' => 'image/png',
                 'purpose' => 'any',
             ],
             [
-                'src' => '/icons/icon-512.png?v=4',
+                'src' => '/icons/icon-512.png?v=5',
                 'sizes' => '512x512',
                 'type' => 'image/png',
                 'purpose' => 'any',
             ],
             [
-                'src' => '/icons/icon-maskable-192.png?v=4',
+                'src' => '/icons/icon-maskable-192.png?v=5',
                 'sizes' => '192x192',
                 'type' => 'image/png',
                 'purpose' => 'maskable',
             ],
             [
-                'src' => '/icons/icon-maskable-512.png?v=4',
+                'src' => '/icons/icon-maskable-512.png?v=5',
                 'sizes' => '512x512',
                 'type' => 'image/png',
                 'purpose' => 'maskable',
             ],
             [
-                'src' => '/favicon.svg?v=4',
+                'src' => '/favicon.svg?v=5',
                 'sizes' => 'any',
                 'type' => 'image/svg+xml',
                 'purpose' => 'any',
             ],
         ]);
 
-        $shortcutIcon = $customIcon !== '' ? $customIcon : '/icons/icon-192.png?v=4';
+        $shortcutIcon = $customIcon !== '' ? $customIcon : '/icons/icon-192.png?v=5';
 
         return [
             'id' => '/',

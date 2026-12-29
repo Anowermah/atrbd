@@ -3,8 +3,8 @@
     $siteName = $seo['site_name'];
     $faviconUrl = \App\Models\PlatformSetting::get('site_favicon', '/favicon.ico');
     $pwaCustomIcon = trim((string) \App\Models\PlatformSetting::get('pwa_custom_icon', ''));
-    $pwaIcon192 = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/icons/icon-192.png?v=4';
-    $pwaAppleIcon = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/apple-touch-icon.png?v=4';
+    $pwaIcon192 = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/icons/icon-192.png?v=5';
+    $pwaAppleIcon = $pwaCustomIcon !== '' ? $pwaCustomIcon : '/apple-touch-icon.png?v=5';
     $pwaShortName = trim((string) \App\Models\PlatformSetting::get('pwa_short_name', $siteName)) ?: $siteName;
     $pwaThemeColor = (string) \App\Models\PlatformSetting::get('primary_color', '#0a6b0a');
 @endphp
@@ -64,12 +64,13 @@
         <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
         <meta name="apple-mobile-web-app-title" content="{{ $pwaShortName }}">
-        <link rel="icon" type="image/x-icon" href="{{ $faviconUrl === '/favicon.ico' ? '/favicon.ico?v=4' : $faviconUrl }}">
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4">
-        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=4">
+        <link rel="icon" type="image/x-icon" href="{{ $faviconUrl === '/favicon.ico' ? '/favicon.ico?v=5' : $faviconUrl }}">
+        <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=5">
+        <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=5">
+        <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=5">
         <link rel="icon" type="image/png" sizes="192x192" href="{{ $pwaIcon192 }}">
         <link rel="apple-touch-icon" sizes="180x180" href="{{ $pwaAppleIcon }}">
-        <link rel="shortcut icon" href="{{ $faviconUrl === '/favicon.ico' ? '/favicon.ico?v=4' : $faviconUrl }}">
+        <link rel="shortcut icon" href="{{ $faviconUrl === '/favicon.ico' ? '/favicon.ico?v=5' : $faviconUrl }}">
         <meta name="theme-color" content="{{ $pwaThemeColor }}">
 
         <!-- Structured Data (JSON-LD @graph) -->
@@ -181,12 +182,7 @@
                 <div style="position:relative;width:72px;height:72px;display:flex;align-items:center;justify-content:center;">
                     <span style="position:absolute;inset:0;border-radius:999px;border:3px solid rgba(16,185,129,0.14);border-top-color:{{ e($uiPrimaryColor) }};border-right-color:#34d399;animation:atrbdSpin 0.9s linear infinite;"></span>
                     <span style="position:absolute;inset:8px;border-radius:999px;border:2px dashed rgba(251,191,36,0.75);animation:atrbdSpinRev 2.6s linear infinite;"></span>
-                    <div style="width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,{{ e($uiPrimaryColor) }},{{ e($uiSecondaryColor) }});display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px -4px rgba(10,107,10,0.45);animation:atrbdPulse 1.6s ease-in-out infinite;">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                            <path d="M12 4.5L6.5 19H9.3L10.5 15.6H13.5L14.7 19H17.5L12 4.5ZM11.2 13.2L12 10.7L12.8 13.2H11.2Z" fill="#ffffff"/>
-                            <circle cx="18.2" cy="6.2" r="2" fill="#fbbf24"/>
-                        </svg>
-                    </div>
+                    <img src="/icons/icon-192.png?v=5" alt="{{ e($siteName) }}" width="46" height="46" style="width:46px;height:46px;border-radius:14px;box-shadow:0 8px 20px -4px rgba(10,107,10,0.45);animation:atrbdPulse 1.6s ease-in-out infinite;object-fit:cover;">
                 </div>
                 <div style="text-align:center;">
                     <div style="font-size:15px;font-weight:800;letter-spacing:0.06em;color:#064e3b;line-height:1.1;">{{ e($siteName) }}</div>
