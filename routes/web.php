@@ -183,6 +183,7 @@ Route::get('/campaigns/{slug}/og-image', [CampaignController::class, 'ogImage'])
 
 // Clean SEO Category Landing Pages
 Route::get('/categories/{slug}', [CampaignController::class, 'category'])->name('categories.show');
+Route::get('/categories/{slug}/og-image', [CampaignController::class, 'categoryOgImage'])->name('categories.og-image');
 
 // Aliases & permanent 301 redirects
 Route::get('/campaign/{slug}', fn ($slug) => redirect()->route('campaigns.show', ['slug' => $slug], 301));

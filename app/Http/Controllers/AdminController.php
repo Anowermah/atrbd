@@ -861,49 +861,63 @@ class AdminController extends Controller implements HasMiddleware
 
     public function storeCategory(Request $request)
     {
+        $slug = SeoMetaService::slugify((string) ($request->input('slug') ?: $request->input('name')), 'category');
+        $request->merge(['slug' => $slug]);
+
         $request->validate([
             'name' => 'required|string|max:100',
             'name_bn' => 'nullable|string|max:100',
-            'slug' => 'required|string|unique:categories,slug',
-            'description' => 'nullable|string',
-            'icon' => 'nullable|string',
+            'slug' => 'required|string|max:120|unique:categories,slug',
+            'description' => 'nullable|string|max:500',
+            'description_bn' => 'nullable|string|max:500',
+            'icon' => 'nullable|string|max:60',
             'order' => 'nullable|integer',
+            'is_featured' => 'nullable|boolean',
         ]);
 
         Category::create([
             'name' => $request->name,
             'name_bn' => $request->name_bn,
-            'slug' => $request->slug,
+            'slug' => $slug,
             'description' => $request->description,
+            'description_bn' => $request->description_bn,
             'icon' => $request->icon ?? 'Briefcase',
             'order' => (int) ($request->order ?? 0),
+            'is_featured' => $request->boolean('is_featured'),
         ]);
 
-        return back()->with('success', 'Category created successfully.');
+        return back()->with('success', 'ক্যাটাগরি সফলভাবে তৈরি হয়েছে।');
     }
 
     public function updateCategory(Request $request, int $id)
     {
+        $slug = SeoMetaService::slugify((string) ($request->input('slug') ?: $request->input('name')), 'category-'.$id);
+        $request->merge(['slug' => $slug]);
+
         $request->validate([
             'name' => 'required|string|max:100',
             'name_bn' => 'nullable|string|max:100',
-            'slug' => 'required|string|unique:categories,slug,'.$id,
-            'description' => 'nullable|string',
-            'icon' => 'nullable|string',
+            'slug' => 'required|string|max:120|unique:categories,slug,'.$id,
+            'description' => 'nullable|string|max:500',
+            'description_bn' => 'nullable|string|max:500',
+            'icon' => 'nullable|string|max:60',
             'order' => 'nullable|integer',
+            'is_featured' => 'nullable|boolean',
         ]);
 
         $category = Category::findOrFail($id);
         $category->update([
             'name' => $request->name,
             'name_bn' => $request->name_bn,
-            'slug' => $request->slug,
+            'slug' => $slug,
             'description' => $request->description,
+            'description_bn' => $request->description_bn,
             'icon' => $request->icon ?? $category->icon ?? 'Briefcase',
             'order' => (int) ($request->order ?? 0),
+            'is_featured' => $request->boolean('is_featured'),
         ]);
 
-        return back()->with('success', 'Category updated successfully.');
+        return back()->with('success', 'ক্যাটাগরি সফলভাবে আপডেট হয়েছে।');
     }
 
     public function destroyCategory(int $id)

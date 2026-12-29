@@ -9,7 +9,9 @@ use App\Models\CampaignType;
 use App\Models\Category;
 use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Services\SeoMetaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
@@ -253,5 +255,102 @@ class CampaignLifecycleTest extends TestCase
 
         $this->assertDatabaseMissing('campaign_types', ['id' => $ct->id]);
         $this->assertNull($campaign->fresh()->campaign_type_id);
+    }
+
+    public function test_primary_frame_remains_original_after_adding_variations(): void
+    {
+        $user = User::factory()->create(['role' => 'creator']);
+        $category = Category::create([
+            'name' => 'Events',
+            'slug' => 'events',
+            'order' => 1,
+        ]);
+
+        $campaign = Campaign::create([
+            'creator_id' => $user->id,
+            'category_id' => $category->id,
+            'title' => 'Multi Frame Campaign',
+            'slug' => 'multi-frame-campaign',
+            'campaign_type' => 'frame',
+            'frame_url' => '/storage/frames/original.png',
+            'thumbnail_url' => '/storage/frames/original.png',
+            'status' => 'published',
+            'visibility' => 'public',
+        ]);
+
+        $first = CampaignFrame::create([
+            'campaign_id' => $campaign->id,
+            'label' => 'Original',
+            'frame_url' => '/storage/frames/original.png',
+            'canvas_width' => 1080,
+            'canvas_height' => 1080,
+            'aspect_ratio' => '1:1',
+        ]);
+
+        CampaignFrame::create([
+            'campaign_id' => $campaign->id,
+            'label' => 'Variation 2',
+            'frame_url' => '/storage/frames/var2.png',
+            'canvas_width' => 1080,
+            'canvas_height' => 1350,
+            'aspect_ratio' => '4:5',
+        ]);
+
+        $this->assertSame($first->id, $campaign->fresh()->primaryFrame->id);
+        $this->assertSame('Original', $campaign->fresh()->primaryFrame->label);
+    }
+
+    public function test_category_fields_og_image_endpoint_and_cache_buster(): void
+    {
+        $admin = User::factory()->create(['role' => 'super_admin']);
+
+        $this->actingAs($admin)->post(route('admin.categories.store'), [
+            'name' => 'উৎসব',
+            'name_bn' => 'উৎসব ও আনন্দ',
+            'description_bn' => 'সব উৎসবের বাংলা ফটো ফ্রেম',
+            'icon' => 'Gift',
+            'order' => 2,
+            'is_featured' => true,
+        ])->assertRedirect();
+
+        $cat = Category::firstOrFail();
+        $this->assertNotEmpty($cat->slug);
+        $this->assertSame('সব উৎসবের বাংলা ফটো ফ্রেম', $cat->description_bn);
+        $this->assertTrue($cat->is_featured);
+
+        $catOgResponse = $this->get(route('categories.og-image', $cat->slug));
+        $catOgResponse->assertOk();
+        $this->assertStringContainsString('image/png', (string) $catOgResponse->headers->get('Content-Type'));
+
+        $campaign = Campaign::create([
+            'creator_id' => $admin->id,
+            'category_id' => $cat->id,
+            'title' => 'Eid Frame',
+            'title_bn' => 'ঈদ ফ্রেম',
+            'slug' => 'eid-frame',
+            'campaign_type' => 'frame',
+            'frame_url' => '/storage/frames/eid.png',
+            'thumbnail_url' => '/storage/frames/eid.png',
+            'status' => 'published',
+            'visibility' => 'public',
+        ]);
+
+        $seo = app(SeoMetaService::class)->resolve(
+            Request::create('/campaigns/'.$campaign->slug),
+            [
+                'component' => 'Campaigns/Show',
+                'props' => ['campaign' => $campaign->fresh('category')->toArray()],
+            ]
+        );
+        $this->assertStringContainsString('?v=', $seo['og_image']);
+
+        $catSeo = app(SeoMetaService::class)->resolve(
+            Request::create('/categories/'.$cat->slug),
+            [
+                'component' => 'Campaigns/Explore',
+                'props' => ['activeCategory' => $cat->fresh()->toArray()],
+            ]
+        );
+        $this->assertStringContainsString('/categories/'.$cat->slug.'/og-image', rawurldecode($catSeo['og_image']));
     }
 }

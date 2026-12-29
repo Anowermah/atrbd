@@ -66,10 +66,11 @@ class SeoMetaService
             $canonicalUrl = $slug !== '' ? route('campaigns.show', $slug) : url()->current();
             $robots = 'noindex, follow';
             if ($slug !== '') {
-                $ogImage = route('campaigns.og-image', $slug);
+                $ver = ! empty($campaignData['updated_at']) ? strtotime((string) $campaignData['updated_at']) : null;
+                $ogImage = route('campaigns.og-image', $slug).($ver ? '?v='.$ver : '');
                 $ogImageWidth = 1200;
                 $ogImageHeight = 630;
-                $ogImageType = 'image/png';
+                $ogImageType = $this->resolveOgMimeType((string) ($campaignData['og_image_url'] ?? ''));
                 $ogImageAlt = (string) ($campaignData['title'] ?? $siteName);
             }
         } elseif ($component === 'Campaigns/Show' && is_array($props['campaign'] ?? null) && ! empty($props['campaign']['slug'])) {
@@ -84,10 +85,11 @@ class SeoMetaService
             $metaKeywords = (! empty($campaignData['tags']) ? $campaignData['tags'].', ' : '').$defaultKeywords;
             $canonicalUrl = route('campaigns.show', $slug);
             $ogType = 'article';
-            $ogImage = route('campaigns.og-image', $slug);
+            $ver = ! empty($campaignData['updated_at']) ? strtotime((string) $campaignData['updated_at']) : null;
+            $ogImage = route('campaigns.og-image', $slug).($ver ? '?v='.$ver : '');
             $ogImageWidth = 1200;
             $ogImageHeight = 630;
-            $ogImageType = 'image/png';
+            $ogImageType = $this->resolveOgMimeType((string) ($campaignData['og_image_url'] ?? ''));
             $ogImageAlt = (string) ($campaignData['title_bn'] ?? $campaignData['title'] ?? $siteName);
 
             $creativeWork = [
@@ -247,6 +249,12 @@ class SeoMetaService
                     : "{$catTitle} সম্পর্কিত জনপ্রিয় বাংলা ফটো ফ্রেম, টুইবন ও সোশ্যাল ক্যাম্পেইন। ১ ক্লিকে নিজের ছবি যুক্ত করে HD ডাউনলোড করুন।";
                 $metaKeywords = "{$catTitle}, {$activeCategory['slug']} frame, {$defaultKeywords}";
                 $canonicalUrl = route('categories.show', $activeCategory['slug']);
+                $catVer = ! empty($activeCategory['updated_at']) ? strtotime((string) $activeCategory['updated_at']) : null;
+                $ogImage = route('categories.og-image', $activeCategory['slug']).($catVer ? '?v='.$catVer : '');
+                $ogImageWidth = 1200;
+                $ogImageHeight = 630;
+                $ogImageType = 'image/png';
+                $ogImageAlt = $catTitle;
                 $graph[] = $this->breadcrumbSchema([
                     $homeCrumb,
                     ['name' => 'ক্যাটাগরি', 'url' => route('campaigns.categories')],
@@ -334,6 +342,20 @@ class SeoMetaService
                 '@graph' => $graph,
             ],
         ];
+    }
+
+    /**
+     * Resolve MIME type for an optional custom OG image URL.
+     */
+    private function resolveOgMimeType(string $path): string
+    {
+        $ext = strtolower(pathinfo(parse_url($path, PHP_URL_PATH) ?: '', PATHINFO_EXTENSION));
+
+        return match ($ext) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'webp' => 'image/webp',
+            default => 'image/png',
+        };
     }
 
     /**

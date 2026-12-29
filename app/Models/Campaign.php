@@ -38,6 +38,7 @@ class Campaign extends Model
         'campaign_type',
         'frame_url',
         'thumbnail_url',
+        'og_image_url',
         'background_url',
         'status',
         'visibility',
@@ -100,7 +101,7 @@ class Campaign extends Model
 
     public function primaryFrame()
     {
-        return $this->hasOne(CampaignFrame::class)->latestOfMany();
+        return $this->hasOne(CampaignFrame::class)->oldestOfMany();
     }
 
     public function supporters(): HasMany

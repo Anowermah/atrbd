@@ -38,6 +38,7 @@ interface CampaignEditProps {
         description_bn?: string;
         frame_url: string;
         thumbnail_url?: string;
+        og_image_url?: string | null;
         campaign_type?: string;
         caption_template?: string;
         action_link_url?: string;
@@ -152,6 +153,9 @@ export default function Edit({
     const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
     const initialFrame = campaign.frame_url ? (campaign.frame_url.startsWith('http') || campaign.frame_url.startsWith('/') ? campaign.frame_url : '/' + campaign.frame_url) : '';
     const [previewUrl, setPreviewUrl] = useState<string>(initialFrame);
+    const [ogImageFile, setOgImageFile] = useState<File | null>(null);
+    const [ogPreviewUrl, setOgPreviewUrl] = useState<string>(campaign.og_image_url || '');
+    const [removeOgImage, setRemoveOgImage] = useState(false);
 
     // AI Campaign Co-Pilot
     const [copilotTopic, setCopilotTopic] = useState('');
@@ -315,6 +319,11 @@ export default function Edit({
 
         if (frameFile) {
             formData.append('frame_file', frameFile);
+        }
+        if (ogImageFile) {
+            formData.append('og_image_file', ogImageFile);
+        } else if (removeOgImage) {
+            formData.append('remove_og_image', '1');
         }
 
         Object.entries(existingExtraLabels).forEach(([fid, val]) => {
@@ -851,6 +860,59 @@ export default function Edit({
                                 placeholder={isBn ? 'যেমন: মূল ফ্রেম / পুরুষ' : 'e.g. Main Frame'}
                                 className="w-full sm:max-w-xs px-3.5 py-2 text-xs rounded-xl border border-gray-200"
                             />
+                        </div>
+
+                        {/* Optional Custom 1200x630 Share Banner (Ideal for Bangla OG Preview) */}
+                        <div className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <p className="text-xs font-extrabold text-slate-900">
+                                        {isBn ? 'কাস্টম সোশ্যাল শেয়ার ইমেজ (1200×630 — ঐচ্ছিক)' : 'Custom Social Share Image (1200×630 — Optional)'}
+                                    </p>
+                                    <p className="text-[11px] text-slate-600">
+                                        {isBn
+                                            ? 'Facebook/WhatsApp শেয়ারে নিখুঁত বাংলা টেক্সট দেখাতে আপনার তৈরি 1200×630 ব্যানার আপলোড করুন। ফাঁকা রাখলে অটো-ব্যানার তৈরি হবে।'
+                                            : 'Upload a 1200×630 banner for crisp Bangla typography on Facebook/WhatsApp link previews.'}
+                                    </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <label className="px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer">
+                                        {isBn ? 'শেয়ার ব্যানার আপলোড' : 'Upload Banner'}
+                                        <input
+                                            type="file"
+                                            accept="image/png,image/jpeg,image/webp"
+                                            className="hidden"
+                                            onChange={(e) => {
+                                                const file = e.target.files?.[0];
+                                                if (!file) return;
+                                                setOgImageFile(file);
+                                                setRemoveOgImage(false);
+                                                setOgPreviewUrl(URL.createObjectURL(file));
+                                            }}
+                                        />
+                                    </label>
+                                    {ogPreviewUrl && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setOgImageFile(null);
+                                                setOgPreviewUrl('');
+                                                setRemoveOgImage(true);
+                                            }}
+                                            className="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold"
+                                        >
+                                            {isBn ? 'মুছুন' : 'Remove'}
+                                        </button>
+                                    )}
+                                </div>
+                            </div>
+                            {ogPreviewUrl && (
+                                <img
+                                    src={ogPreviewUrl}
+                                    alt="OG Preview"
+                                    className="w-full max-w-sm aspect-[1200/630] object-cover rounded-xl border border-emerald-200 bg-slate-900"
+                                />
+                            )}
                         </div>
 
                         {allowMultiFrame && (

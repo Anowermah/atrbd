@@ -36,12 +36,15 @@ export default function CampaignWizard({
 }: CampaignWizardProps) {
     const { language, t } = useLanguage();
     const isBn = language === 'bn';
-    const [step, setStep] = useState(1);
+    const [wizardMode, setWizardMode] = useState<'quick' | 'full'>('quick');
+    const [step, setStep] = useState(2);
 
     // Form State
     const [campaignType, setCampaignType] = useState<'frame' | 'custom_text' | 'event_notice' | 'greeting_card' | 'sticker_badge' | 'background'>('frame');
     const [frameFile, setFrameFile] = useState<File | null>(null);
     const [framePreviewUrl, setFramePreviewUrl] = useState<string | null>(null);
+    const [ogImageFile, setOgImageFile] = useState<File | null>(null);
+    const [ogPreviewUrl, setOgPreviewUrl] = useState<string | null>(null);
     const [primaryFrameLabel, setPrimaryFrameLabel] = useState('');
     const [frameInspection, setFrameInspection] = useState<FrameInspectionResult | null>(null);
     const [frameError, setFrameError] = useState<string | null>(null);
@@ -283,6 +286,9 @@ export default function CampaignWizard({
         const formData = new FormData();
         formData.append('campaign_type', campaignType);
         formData.append('frame_file', frameFile);
+        if (ogImageFile) {
+            formData.append('og_image_file', ogImageFile);
+        }
         if (primaryFrameLabel.trim()) {
             formData.append('primary_frame_label', primaryFrameLabel.trim());
         }
@@ -330,27 +336,73 @@ export default function CampaignWizard({
         });
     };
 
-    const stepsList = [
-        { num: 1, label: t('step1'), icon: Layers },
-        { num: 2, label: t('step2'), icon: ImageIcon },
-        { num: 3, label: t('step3'), icon: FileText },
-        { num: 4, label: t('step4'), icon: Sliders },
-        { num: 5, label: t('step5'), icon: Eye },
-        { num: 6, label: t('step6'), icon: CheckCircle2 },
-    ];
+    const stepsList = wizardMode === 'quick'
+        ? [
+            { num: 2, label: isBn ? 'ডিজাইন আপলোড' : 'Upload Frame', icon: ImageIcon },
+            { num: 3, label: isBn ? 'তথ্য ও ক্যাটাগরি' : 'Details', icon: FileText },
+            { num: 6, label: isBn ? 'পাবলিশ' : 'Publish', icon: CheckCircle2 },
+        ]
+        : [
+            { num: 1, label: t('step1'), icon: Layers },
+            { num: 2, label: t('step2'), icon: ImageIcon },
+            { num: 3, label: t('step3'), icon: FileText },
+            { num: 4, label: t('step4'), icon: Sliders },
+            { num: 5, label: t('step5'), icon: Eye },
+            { num: 6, label: t('step6'), icon: CheckCircle2 },
+        ];
+
+    const stepOrder = wizardMode === 'quick' ? [2, 3, 6] : [1, 2, 3, 4, 5, 6];
+    const currentIdx = Math.max(0, stepOrder.indexOf(step));
+    const prevStepNum = currentIdx > 0 ? stepOrder[currentIdx - 1] : null;
+    const nextStepNum = currentIdx < stepOrder.length - 1 ? stepOrder[currentIdx + 1] : null;
 
     return (
         <div className="max-w-4xl mx-auto bg-white rounded-3xl border border-gray-100 shadow-card p-3.5 sm:p-10 space-y-6 sm:space-y-8">
+            {/* Quick 3-Step vs Full 6-Step Mode Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200/80 text-xs font-extrabold">
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setWizardMode('quick');
+                            if (![2, 3, 6].includes(step)) {
+                                setStep(step < 3 ? 2 : step === 3 ? 3 : 6);
+                            }
+                        }}
+                        className={`px-3.5 py-1.5 rounded-xl transition-all ${
+                            wizardMode === 'quick' ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                        }`}
+                    >
+                        {isBn ? '⚡ দ্রুত ৩ ধাপ' : '⚡ Quick 3-Step'}
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => setWizardMode('full')}
+                        className={`px-3.5 py-1.5 rounded-xl transition-all ${
+                            wizardMode === 'full' ? 'bg-white text-brand-700 shadow-xs' : 'text-slate-500 hover:text-slate-900'
+                        }`}
+                    >
+                        {isBn ? '🛠️ অ্যাডভান্সড (৬ ধাপ)' : '🛠️ Advanced (6-Step)'}
+                    </button>
+                </div>
+                {wizardMode === 'quick' && (
+                    <span className="text-[11px] font-semibold text-slate-500">
+                        {isBn ? 'কাস্টম স্লট/লেআউট দরকার হলে অ্যাডভান্সড মোডে যান' : 'Switch to Advanced for custom slot builders'}
+                    </span>
+                )}
+            </div>
+
             {/* Step Wizard Progress Bar */}
             <div className="border-b border-gray-100 pb-5 sm:pb-6">
                 <div className="flex items-center justify-between">
                     {stepsList.map((s, idx) => {
                         const Icon = s.icon;
                         const isCurrent = step === s.num;
-                        const isCompleted = step > s.num;
+                        const isCompleted = currentIdx > idx;
                         return (
                             <div key={s.num} className="flex-1 flex flex-col items-center relative">
                                 <button
+                                    type="button"
                                     onClick={() => isCompleted && setStep(s.num)}
                                     disabled={!isCompleted && !isCurrent}
                                     className={`w-7 h-7 sm:w-10 sm:h-10 rounded-full flex items-center justify-center font-bold text-xs transition-all z-10 ${
@@ -371,7 +423,7 @@ export default function CampaignWizard({
                                 {idx < stepsList.length - 1 && (
                                     <div 
                                         className={`absolute top-3.5 sm:top-5 left-1/2 w-full h-[2px] -z-0 ${
-                                            step > s.num ? 'bg-green-500' : 'bg-gray-100'
+                                            currentIdx > idx ? 'bg-green-500' : 'bg-gray-100'
                                         }`}
                                     />
                                 )}
@@ -1288,6 +1340,62 @@ export default function CampaignWizard({
                         </div>
                     )}
 
+                    {/* Optional Custom 1200x630 Share Banner */}
+                    <div className="max-w-md mx-auto p-4 rounded-2xl bg-emerald-50/60 border border-emerald-200 text-left space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <div>
+                                <p className="text-xs font-extrabold text-slate-900">
+                                    {isBn ? 'কাস্টম শেয়ার ইমেজ (1200×630 — ঐচ্ছিক)' : 'Custom Share Banner (1200×630 — Optional)'}
+                                </p>
+                                <p className="text-[11px] text-slate-600">
+                                    {isBn ? 'বাংলায় নিখুঁত Facebook/WhatsApp প্রিভিউ চাইলে দিন।' : 'Optional custom banner for Facebook/WhatsApp link previews.'}
+                                </p>
+                            </div>
+                            <label className="px-3 py-1.5 rounded-xl bg-emerald-700 text-white text-[11px] font-bold cursor-pointer shrink-0">
+                                {isBn ? 'আপলোড' : 'Upload'}
+                                <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        const f = e.target.files?.[0];
+                                        if (!f) return;
+                                        setOgImageFile(f);
+                                        setOgPreviewUrl(URL.createObjectURL(f));
+                                    }}
+                                />
+                            </label>
+                        </div>
+                        {ogPreviewUrl && (
+                            <div className="relative">
+                                <img src={ogPreviewUrl} alt="Share Banner Preview" className="w-full aspect-[1200/630] object-cover rounded-xl border border-emerald-200" />
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setOgImageFile(null);
+                                        setOgPreviewUrl(null);
+                                    }}
+                                    className="absolute top-2 right-2 px-2 py-0.5 rounded-lg bg-slate-900/80 text-white text-[10px] font-bold"
+                                >
+                                    {isBn ? 'বাদ দিন' : 'Clear'}
+                                </button>
+                            </div>
+                        )}
+                    </div>
+
+                    {wizardMode === 'quick' && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setWizardMode('full');
+                                setStep(4);
+                            }}
+                            className="text-xs font-bold text-brand-700 hover:underline"
+                        >
+                            {isBn ? '⚙️ স্লট বা কাস্টম লেআউট কনফিগার করতে চান? অ্যাডভান্সড ধাপ ৪ খুলুন' : '⚙️ Want custom slots or layout? Open Advanced Step 4'}
+                        </button>
+                    )}
+
                     <div className="flex flex-col sm:flex-row gap-3 justify-center max-w-sm mx-auto pt-4">
                         <button
                             type="button"
@@ -1312,21 +1420,21 @@ export default function CampaignWizard({
 
             {/* Bottom Wizard Navigation Buttons */}
             <div className="border-t border-gray-100 pt-6 flex items-center justify-between">
-                {step > 1 ? (
+                {prevStepNum !== null ? (
                     <button
                         type="button"
-                        onClick={() => setStep(step - 1)}
+                        onClick={() => setStep(prevStepNum)}
                         className="flex items-center gap-2 px-4 py-2 text-xs font-bold text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-xl transition-all"
                     >
                         <ArrowLeft className="w-4 h-4" />
-                        <span>Previous</span>
+                        <span>{isBn ? 'আগের ধাপ' : 'Previous'}</span>
                     </button>
                 ) : <div />}
 
-                {step < 6 && (
+                {nextStepNum !== null && (
                     <button
                         type="button"
-                        onClick={() => setStep(step + 1)}
+                        onClick={() => setStep(nextStepNum)}
                         disabled={!canProceed()}
                         className={`flex items-center gap-2 px-6 py-2.5 text-xs font-bold text-white rounded-xl shadow-md transition-all ${
                             canProceed()
@@ -1334,7 +1442,7 @@ export default function CampaignWizard({
                                 : 'bg-gray-300 cursor-not-allowed'
                         }`}
                     >
-                        <span>Next Step</span>
+                        <span>{isBn ? 'পরবর্তী ধাপ' : 'Next Step'}</span>
                         <ArrowRight className="w-4 h-4" />
                     </button>
                 )}

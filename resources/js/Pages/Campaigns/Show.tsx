@@ -722,19 +722,46 @@ export default function Show({
                                 </a>
 
                                 <a
-                                    href={`https://api.whatsapp.com/send?text=${encodeURIComponent(campaign.title + ' ' + currentUrl)}`}
+                                    href={`https://api.whatsapp.com/send?text=${encodeURIComponent(title + '\n' + currentUrl)}`}
                                     target="_blank"
                                     rel="noreferrer"
-                                    className="px-3.5 py-1.5 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#25D366] border border-[#25D366]/20 rounded-full text-xs font-semibold active:scale-95 transition-all"
+                                    className="px-3.5 py-1.5 bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#15803d] dark:text-[#4ade80] border border-[#25D366]/25 rounded-full text-xs font-semibold active:scale-95 transition-all"
                                 >
                                     WhatsApp
+                                </a>
+
+                                <a
+                                    href={`https://t.me/share/url?url=${encodeURIComponent(currentUrl)}&text=${encodeURIComponent(title)}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="px-3.5 py-1.5 bg-sky-50 hover:bg-sky-100 text-[#0284c7] border border-sky-200/70 rounded-full text-xs font-semibold active:scale-95 transition-all"
+                                >
+                                    Telegram
+                                </a>
+
+                                <a
+                                    href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(currentUrl)}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="hidden sm:inline-flex px-3.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-[#0a66c2] border border-blue-200/70 rounded-full text-xs font-semibold active:scale-95 transition-all"
+                                >
+                                    LinkedIn
+                                </a>
+
+                                <a
+                                    href={`https://twitter.com/intent/tweet?text=${encodeURIComponent(title)}&url=${encodeURIComponent(currentUrl)}`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="hidden sm:inline-flex px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-full text-xs font-semibold active:scale-95 transition-all"
+                                >
+                                    X
                                 </a>
 
                                 <button
                                     onClick={handleNativeShare}
                                     className="px-3.5 py-1.5 bg-brand-50 hover:bg-brand-100 text-brand-600 border border-brand-200/50 rounded-full text-xs font-semibold active:scale-95 transition-all"
                                 >
-                                    More
+                                    {language === 'bn' ? 'আরও' : 'More'}
                                 </button>
 
                                 <button
@@ -745,6 +772,49 @@ export default function Show({
                                     <span>{t('reportCampaign')}</span>
                                 </button>
                             </div>
+
+                            {/* Live OG Share Card Preview (Creator / Admin Only) */}
+                            {canManageShowcase && (
+                                <details className="rounded-2xl border border-emerald-200/70 bg-emerald-50/40 dark:bg-slate-800/50 p-3 text-xs">
+                                    <summary className="cursor-pointer font-extrabold text-emerald-900 dark:text-emerald-300 flex items-center justify-between list-none">
+                                        <span>👁️ {language === 'bn' ? 'সোশ্যাল শেয়ার প্রিভিউ (Facebook / WhatsApp কার্ড)' : 'Social Share Card Preview'}</span>
+                                        <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">1200×630</span>
+                                    </summary>
+                                    <div className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+                                        <a
+                                            href={shareImageUrl}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="sm:col-span-5 block overflow-hidden rounded-xl border border-slate-200 bg-slate-900 aspect-[1200/630]"
+                                        >
+                                            <img src={shareImageUrl} alt={title} className="w-full h-full object-cover" loading="lazy" />
+                                        </a>
+                                        <div className="sm:col-span-7 space-y-1.5">
+                                            <div className="text-[11px] font-mono text-slate-500 uppercase">atrbd.com</div>
+                                            <div className="font-black text-slate-900 dark:text-slate-100 leading-snug">{title}</div>
+                                            <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2">
+                                                {description || `${title} — ATRBD ফটো ফ্রেমে নিজের ছবি বসিয়ে ১ ক্লিকে HD ডাউনলোড করুন।`}
+                                            </p>
+                                            <div className="flex flex-wrap gap-2 pt-1">
+                                                <Link
+                                                    href={`/campaigns/${campaign.id}/edit`}
+                                                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-emerald-200 text-emerald-700 font-bold hover:bg-emerald-50"
+                                                >
+                                                    {language === 'bn' ? 'কাস্টম শেয়ার ইমেজ বদলান' : 'Change Share Image'}
+                                                </Link>
+                                                <a
+                                                    href={`https://developers.facebook.com/tools/debug/?q=${encodeURIComponent(campaign.canonical_url || currentUrl)}`}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50"
+                                                >
+                                                    FB Debugger ↗
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </details>
+                            )}
 
                             {/* Campaign Sidebar / Half-page Banner Ad */}
                             <div className="pt-2">

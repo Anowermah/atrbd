@@ -600,10 +600,19 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [showSuccessModal]);
 
+    // Simple vs Pro Editor Mode (keeps default mobile experience clean & uncluttered)
+    const [editorMode, setEditorMode] = useState<'simple' | 'pro'>('simple');
     // Tab view for mobile sidebar
     const [activeTab, setActiveTab] = useState<'transform' | 'text' | 'event' | 'filters' | 'export' | 'bg'>(
         isEventNotice ? 'event' : ((campaign.campaign_type === 'custom_text' || campaign.campaign_type === 'greeting_card') ? 'text' : 'transform')
     );
+
+    // Auto-switch to Pro mode if a workflow jumps directly into BG removal or filters
+    useEffect(() => {
+        if (activeTab === 'bg' || activeTab === 'filters') {
+            setEditorMode('pro');
+        }
+    }, [activeTab]);
 
     // Revert tab if Super-Admin disables AI background removal
     useEffect(() => {
@@ -2056,6 +2065,40 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                             );
                         })()}
 
+                        {/* Simple / Pro Controls Mode Switch */}
+                        <div className="flex items-center justify-between gap-2 pb-1">
+                            <span className="text-[11px] font-bold text-slate-500">
+                                {editorMode === 'simple'
+                                    ? (language === 'bn' ? 'সহজ মোড: দ্রুত ফিট ও ডাউনলোড' : 'Simple: quick fit & download')
+                                    : (language === 'bn' ? 'প্রো মোড: সব এডিটিং টুলস চালু' : 'Pro: all tools visible')}
+                            </span>
+                            <div className="inline-flex p-0.5 bg-slate-100 rounded-xl border border-slate-200/80 text-[11px] font-extrabold shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setEditorMode('simple');
+                                        if (activeTab === 'bg' || activeTab === 'filters') {
+                                            setActiveTab(isEventNotice ? 'event' : 'transform');
+                                        }
+                                    }}
+                                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                                        editorMode === 'simple' ? 'bg-white text-brand-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                                    }`}
+                                >
+                                    {language === 'bn' ? '✨ সহজ' : '✨ Simple'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setEditorMode('pro')}
+                                    className={`px-2.5 py-1 rounded-lg transition-all ${
+                                        editorMode === 'pro' ? 'bg-white text-purple-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                                    }`}
+                                >
+                                    {language === 'bn' ? '🛠️ প্রো টুলস' : '🛠️ Pro'}
+                                </button>
+                            </div>
+                        </div>
+
                         {/* Tabs */}
                         <div className="flex p-1 bg-slate-100 rounded-xl text-xs font-semibold text-slate-600 gap-1 overflow-x-auto scrollbar-none [-webkit-overflow-scrolling:touch]">
                             {isEventNotice ? (
@@ -2070,7 +2113,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                                         <span className="whitespace-nowrap">{language === 'bn' ? 'পোস্টার তথ্য' : 'Poster Info'}</span>
                                     </button>
-                                    {enableAiBgRemoval && (
+                                    {editorMode === 'pro' && enableAiBgRemoval && (
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('bg')}
@@ -2095,16 +2138,18 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                         <Move className="w-3.5 h-3.5 shrink-0" />
                                         <span className="whitespace-nowrap">{language === 'bn' ? 'পজিশন' : 'Position'}</span>
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setActiveTab('filters')}
-                                        className={`flex-1 min-w-[60px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                                            activeTab === 'filters' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
-                                        }`}
-                                    >
-                                        <Sliders className="w-3.5 h-3.5 shrink-0" />
-                                        <span className="whitespace-nowrap">{language === 'bn' ? 'ফিল্টার' : 'Filters'}</span>
-                                    </button>
+                                    {editorMode === 'pro' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab('filters')}
+                                            className={`flex-1 min-w-[60px] py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                                                activeTab === 'filters' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <Sliders className="w-3.5 h-3.5 shrink-0" />
+                                            <span className="whitespace-nowrap">{language === 'bn' ? 'ফিল্টার' : 'Filters'}</span>
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('export')}
@@ -2118,7 +2163,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                 </>
                             ) : (
                                 <>
-                                    {enableAiBgRemoval && (
+                                    {editorMode === 'pro' && enableAiBgRemoval && (
                                         <button
                                             type="button"
                                             onClick={() => setActiveTab('bg')}
@@ -2142,27 +2187,31 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                     >
                                         {language === 'bn' ? 'পজিশন' : 'Position'}
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setActiveTab('text')}
-                                        className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all relative ${
-                                            activeTab === 'text' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
-                                        }`}
-                                    >
-                                        <span>{language === 'bn' ? 'নাম ও লেখা' : 'Text'}</span>
-                                        {enableText && primaryText && (
-                                            <span className="w-1.5 h-1.5 rounded-full bg-purple-600 absolute top-1.5 right-1.5" />
-                                        )}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => setActiveTab('filters')}
-                                        className={`flex-1 min-w-[60px] py-2 rounded-lg transition-all ${
-                                            activeTab === 'filters' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
-                                        }`}
-                                    >
-                                        {language === 'bn' ? 'ফিল্টার' : 'Filters'}
-                                    </button>
+                                    {(editorMode === 'pro' || campaign.campaign_type === 'custom_text' || campaign.campaign_type === 'greeting_card') && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab('text')}
+                                            className={`flex-1 min-w-[65px] py-2 rounded-lg transition-all relative ${
+                                                activeTab === 'text' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
+                                            }`}
+                                        >
+                                            <span>{language === 'bn' ? 'নাম ও লেখা' : 'Text'}</span>
+                                            {enableText && primaryText && (
+                                                <span className="w-1.5 h-1.5 rounded-full bg-purple-600 absolute top-1.5 right-1.5" />
+                                            )}
+                                        </button>
+                                    )}
+                                    {editorMode === 'pro' && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setActiveTab('filters')}
+                                            className={`flex-1 min-w-[60px] py-2 rounded-lg transition-all ${
+                                                activeTab === 'filters' ? 'bg-white text-purple-700 shadow-xs font-bold' : 'hover:text-slate-900'
+                                            }`}
+                                        >
+                                            {language === 'bn' ? 'ফিল্টার' : 'Filters'}
+                                        </button>
+                                    )}
                                     <button
                                         type="button"
                                         onClick={() => setActiveTab('export')}
@@ -4223,23 +4272,39 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                 </p>
 
                                 {/* Share Buttons */}
-                                <div className="grid grid-cols-2 gap-2 pt-0.5">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
                                     <button
                                         type="button"
                                         onClick={handleNativeShare}
-                                        className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
+                                        className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:opacity-95 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
                                     >
                                         <Share2 className="w-3.5 h-3.5" />
-                                        <span>{language === 'bn' ? '📲 শেয়ার করুন' : '📲 Share'}</span>
+                                        <span>{language === 'bn' ? 'শেয়ার' : 'Share'}</span>
                                     </button>
+                                    <a
+                                        href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin + `/campaigns/${campaign.slug}` : '')}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl bg-[#1877F2] hover:opacity-95 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
+                                    >
+                                        <span>Facebook</span>
+                                    </a>
                                     <button
                                         type="button"
                                         onClick={handleWhatsAppShare}
-                                        className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
+                                        className="flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl bg-[#25D366] hover:opacity-95 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
                                     >
                                         <MessageCircle className="w-3.5 h-3.5" />
                                         <span>WhatsApp</span>
                                     </button>
+                                    <a
+                                        href={`https://t.me/share/url?url=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin + `/campaigns/${campaign.slug}` : '')}&text=${encodeURIComponent(studioCaption)}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl bg-[#0088cc] hover:opacity-95 text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
+                                    >
+                                        <span>Telegram</span>
+                                    </a>
                                 </div>
                             </div>
 

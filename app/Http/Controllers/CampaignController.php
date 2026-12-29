@@ -223,7 +223,8 @@ class CampaignController extends Controller
             }
         }
 
-        $ogImageUrl = route('campaigns.og-image', $campaign->slug);
+        $ogVersion = $campaign->updated_at ? '?v='.$campaign->updated_at->timestamp : '';
+        $ogImageUrl = route('campaigns.og-image', $campaign->slug).$ogVersion;
         $directFrameUrl = ! empty($campaign->frame_url) ? url($campaign->frame_url) : (! empty($campaign->thumbnail_url) ? url($campaign->thumbnail_url) : null);
 
         $gw = app(PaymentGatewayManager::class);
@@ -314,12 +315,36 @@ class CampaignController extends Controller
             return redirect($fallbackOg);
         }
 
+        // If creator/admin uploaded a custom 1200x630 share banner (ideal for Bangla typography), serve it directly
+        if (! empty($campaign->og_image_url)) {
+            $customClean = ltrim(str_replace('/storage/', '', $campaign->og_image_url), '/');
+            $customPath = null;
+            if (file_exists(storage_path('app/public/'.$customClean))) {
+                $customPath = storage_path('app/public/'.$customClean);
+            } elseif (file_exists(public_path($campaign->og_image_url))) {
+                $customPath = public_path($campaign->og_image_url);
+            }
+            if ($customPath) {
+                $ext = strtolower(pathinfo($customPath, PATHINFO_EXTENSION));
+                $mime = match ($ext) {
+                    'jpg', 'jpeg' => 'image/jpeg',
+                    'webp' => 'image/webp',
+                    default => 'image/png',
+                };
+
+                return response()->file($customPath, [
+                    'Content-Type' => $mime,
+                    'Cache-Control' => 'public, max-age=604800, immutable',
+                ]);
+            }
+        }
+
         // Cache directory
         $cacheDir = storage_path('app/public/og-cache');
         if (! file_exists($cacheDir)) {
             @mkdir($cacheDir, 0755, true);
         }
-        $cacheFile = $cacheDir.'/v2_'.md5($campaign->slug).'.png';
+        $cacheFile = $cacheDir.'/v3_'.md5($campaign->slug).'.png';
 
         // Serve cached version if fresh
         $lastModified = $campaign->updated_at ? $campaign->updated_at->timestamp : 0;
@@ -394,10 +419,18 @@ class CampaignController extends Controller
                 $frameImg = $frameData ? @imagecreatefromstring($frameData) : null;
 
                 if ($frameImg) {
-                    $fw = imagesx($frameImg);
-                    $fh = imagesy($frameImg);
+                    $fw = max(1, imagesx($frameImg));
+                    $fh = max(1, imagesy($frameImg));
+                    $innerPad = 14;
+                    $maxW = $targetSize - ($innerPad * 2);
+                    $maxH = $targetSize - ($innerPad * 2);
+                    $fitScale = min($maxW / $fw, $maxH / $fh);
+                    $drawW = max(1, (int) round($fw * $fitScale));
+                    $drawH = max(1, (int) round($fh * $fitScale));
+                    $drawX = $targetX + (int) round(($targetSize - $drawW) / 2);
+                    $drawY = $targetY + (int) round(($targetSize - $drawH) / 2);
                     imagealphablending($frameImg, true);
-                    imagecopyresampled($img, $frameImg, $targetX, $targetY, 0, 0, $targetSize, $targetSize, $fw, $fh);
+                    imagecopyresampled($img, $frameImg, $drawX, $drawY, 0, 0, $drawW, $drawH, $fw, $fh);
                     imagedestroy($frameImg);
 
                     $fontBold = resource_path('fonts/HindSiliguri-Bold.ttf');
@@ -494,6 +527,153 @@ class CampaignController extends Controller
         }
 
         return redirect($fallbackOg);
+    }
+
+    /**
+     * Generate a dynamic 1200x630 Open Graph preview image for a category landing page.
+     */
+    public function categoryOgImage(string $slug)
+    {
+        $fallbackOg = file_exists(public_path('images/og-default.png'))
+            ? asset('/images/og-default.png')
+            : asset('/apple-touch-icon.png');
+
+        $category = Category::where('slug', $slug)->first();
+        if (! $category || ! function_exists('imagecreatetruecolor')) {
+            return redirect($fallbackOg);
+        }
+
+        $cacheDir = storage_path('app/public/og-cache');
+        if (! file_exists($cacheDir)) {
+            @mkdir($cacheDir, 0755, true);
+        }
+        $cacheFile = $cacheDir.'/cat_v1_'.md5($category->slug).'.png';
+        $lastModified = $category->updated_at ? $category->updated_at->timestamp : 0;
+
+        if (file_exists($cacheFile) && filemtime($cacheFile) >= $lastModified) {
+            return response()->file($cacheFile, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=86400',
+            ]);
+        }
+
+        try {
+            $width = 1200;
+            $height = 630;
+            $img = imagecreatetruecolor($width, $height);
+            imagealphablending($img, true);
+
+            for ($row = 0; $row < $height; $row++) {
+                $t = $row / ($height - 1);
+                $r = (int) round(6 + ($t * (2 - 6)));
+                $g = (int) round(78 + ($t * (44 - 78)));
+                $b = (int) round(59 + ($t * (34 - 59)));
+                $rowColor = imagecolorallocate($img, max(0, $r), max(0, $g), max(0, $b));
+                imageline($img, 0, $row, $width, $row, $rowColor);
+            }
+
+            $topAccent = imagecolorallocate($img, 52, 211, 153);
+            imagefilledrectangle($img, 0, 0, $width, 10, $topAccent);
+            $white = imagecolorallocate($img, 255, 255, 255);
+            $mint = imagecolorallocate($img, 167, 243, 208);
+            $emeraldDark = imagecolorallocate($img, 6, 78, 59);
+            $siteName = (string) PlatformSetting::get('site_name', 'ATRBD');
+
+            $fontBold = resource_path('fonts/HindSiliguri-Bold.ttf');
+            $fontReg = resource_path('fonts/HindSiliguri-Regular.ttf');
+            $hasTtf = function_exists('imagettftext') && file_exists($fontBold) && file_exists($fontReg);
+
+            $badge = 'PHOTO FRAME CATEGORY';
+            imagefilledrectangle($img, 60, 78, 360, 118, $topAccent);
+            if ($hasTtf) {
+                imagettftext($img, 13, 0, 78, 104, $emeraldDark, $fontBold, $badge);
+            } else {
+                imagestring($img, 4, 78, 90, $badge, $emeraldDark);
+            }
+
+            $title = trim((string) preg_replace('/[^\x20-\x7E]/', '', (string) $category->name));
+            if ($title === '') {
+                $title = Str::title(str_replace('-', ' ', $category->slug));
+            }
+            $lines = array_slice(explode("\n", wordwrap($title, 20, "\n", true)), 0, 2);
+            $y = 210;
+            foreach ($lines as $line) {
+                if ($hasTtf) {
+                    imagettftext($img, 36, 0, 60, $y, $white, $fontBold, $line);
+                    $y += 58;
+                } else {
+                    imagestring($img, 5, 60, $y - 20, $line, $white);
+                    $y += 38;
+                }
+            }
+
+            $count = $category->campaigns()->where('status', 'published')->where('visibility', 'public')->count();
+            $sub = $count.' Ready Frames  •  1-Click HD Download';
+            if ($hasTtf) {
+                imagettftext($img, 18, 0, 60, max($y + 20, 360), $mint, $fontReg, $sub);
+                imagettftext($img, 17, 0, 60, 548, $white, $fontBold, $siteName.'  •  atrbd.com');
+            } else {
+                imagestring($img, 5, 60, max($y + 10, 345), $sub, $mint);
+                imagestring($img, 4, 60, 535, $siteName.' | atrbd.com', $white);
+            }
+
+            // Draw up to 3 top published frames on the right side without distortion
+            $topFrames = $category->campaigns()
+                ->where('status', 'published')
+                ->where('visibility', 'public')
+                ->orderByDesc('supporters_count')
+                ->take(3)
+                ->get(['frame_url', 'thumbnail_url']);
+
+            $slots = [
+                ['x' => 640, 'y' => 96, 'size' => 240],
+                ['x' => 900, 'y' => 140, 'size' => 240],
+                ['x' => 760, 'y' => 352, 'size' => 220],
+            ];
+            foreach ($topFrames as $idx => $item) {
+                $slot = $slots[$idx] ?? null;
+                if (! $slot) {
+                    continue;
+                }
+                $raw = $item->frame_url ?: $item->thumbnail_url;
+                if (! $raw) {
+                    continue;
+                }
+                $cleaned = ltrim(str_replace('/storage/', '', (string) $raw), '/');
+                $path = file_exists(storage_path('app/public/'.$cleaned))
+                    ? storage_path('app/public/'.$cleaned)
+                    : (file_exists(public_path((string) $raw)) ? public_path((string) $raw) : null);
+                if (! $path) {
+                    continue;
+                }
+                $bytes = @file_get_contents($path);
+                $fImg = $bytes ? @imagecreatefromstring($bytes) : null;
+                if (! $fImg) {
+                    continue;
+                }
+                imagefilledrectangle($img, $slot['x'], $slot['y'], $slot['x'] + $slot['size'], $slot['y'] + $slot['size'], $white);
+                $fw = max(1, imagesx($fImg));
+                $fh = max(1, imagesy($fImg));
+                $scale = min(($slot['size'] - 16) / $fw, ($slot['size'] - 16) / $fh);
+                $dw = max(1, (int) round($fw * $scale));
+                $dh = max(1, (int) round($fh * $scale));
+                $dx = $slot['x'] + (int) round(($slot['size'] - $dw) / 2);
+                $dy = $slot['y'] + (int) round(($slot['size'] - $dh) / 2);
+                imagealphablending($fImg, true);
+                imagecopyresampled($img, $fImg, $dx, $dy, 0, 0, $dw, $dh, $fw, $fh);
+                imagedestroy($fImg);
+            }
+
+            imagepng($img, $cacheFile, 8);
+            imagedestroy($img);
+
+            return response()->file($cacheFile, [
+                'Content-Type' => 'image/png',
+                'Cache-Control' => 'public, max-age=86400',
+            ]);
+        } catch (\Throwable) {
+            return redirect($fallbackOg);
+        }
     }
 
     /**
@@ -909,6 +1089,7 @@ class CampaignController extends Controller
             'extra_frames.*' => 'nullable|image|mimes:png,webp|max:10240',
             'extra_frame_labels' => 'nullable|array|max:10',
             'extra_frame_labels.*' => 'nullable|string|max:60',
+            'og_image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:5120',
         ]);
 
         // Upload frame image
@@ -1002,6 +1183,25 @@ class CampaignController extends Controller
             if (is_array($decodedLayout)) {
                 $campaignData['layout_config'] = $decodedLayout;
             }
+        }
+
+        if ($request->hasFile('og_image_file') && Schema::hasColumn('campaigns', 'og_image_url')) {
+            $ogFile = $request->file('og_image_file');
+            $ogName = time().'_'.uniqid().'_og_'.SeoMetaService::slugify($request->title, 'share').'.'.$ogFile->getClientOriginalExtension();
+            $ogFile->storeAs('og-custom', $ogName, 'public');
+            $storedOg = storage_path('app/public/og-custom/'.$ogName);
+            $publicOgDir = public_path('storage/og-custom');
+            if (! file_exists($publicOgDir)) {
+                @mkdir($publicOgDir, 0755, true);
+            }
+            if (file_exists($storedOg)) {
+                @chmod($storedOg, 0644);
+                if (! file_exists($publicOgDir.'/'.$ogName)) {
+                    @copy($storedOg, $publicOgDir.'/'.$ogName);
+                    @chmod($publicOgDir.'/'.$ogName, 0644);
+                }
+            }
+            $campaignData['og_image_url'] = '/storage/og-custom/'.$ogName;
         }
 
         $campaign = Campaign::create($campaignData);
@@ -1156,6 +1356,8 @@ class CampaignController extends Controller
             'existing_frame_labels.*' => 'nullable|string|max:60',
             'remove_frame_ids' => 'nullable|array',
             'remove_frame_ids.*' => 'integer',
+            'og_image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:5120',
+            'remove_og_image' => 'nullable|boolean',
         ]);
 
         $oldFrameUrl = $campaign->frame_url;
@@ -1255,6 +1457,29 @@ class CampaignController extends Controller
             $decodedLayout = is_string($rawLayout) ? json_decode($rawLayout, true) : $rawLayout;
             if (is_array($decodedLayout)) {
                 $updateData['layout_config'] = $decodedLayout;
+            }
+        }
+
+        if (Schema::hasColumn('campaigns', 'og_image_url')) {
+            if ($request->hasFile('og_image_file')) {
+                $ogFile = $request->file('og_image_file');
+                $ogName = time().'_'.uniqid().'_og_'.SeoMetaService::slugify($request->title, 'share').'.'.$ogFile->getClientOriginalExtension();
+                $ogFile->storeAs('og-custom', $ogName, 'public');
+                $storedOg = storage_path('app/public/og-custom/'.$ogName);
+                $publicOgDir = public_path('storage/og-custom');
+                if (! file_exists($publicOgDir)) {
+                    @mkdir($publicOgDir, 0755, true);
+                }
+                if (file_exists($storedOg)) {
+                    @chmod($storedOg, 0644);
+                    if (! file_exists($publicOgDir.'/'.$ogName)) {
+                        @copy($storedOg, $publicOgDir.'/'.$ogName);
+                        @chmod($publicOgDir.'/'.$ogName, 0644);
+                    }
+                }
+                $updateData['og_image_url'] = '/storage/og-custom/'.$ogName;
+            } elseif ($request->boolean('remove_og_image')) {
+                $updateData['og_image_url'] = null;
             }
         }
 
