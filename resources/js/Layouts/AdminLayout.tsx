@@ -969,6 +969,19 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                     setCommandQuery('');
                                     setCommandOpen(true);
                                 }}
+                                className="md:hidden p-2 rounded-full bg-brand-50/80 hover:bg-brand-100 text-brand-700 border border-emerald-200/70 transition-all"
+                                title="দ্রুত খুঁজুন"
+                                aria-label="দ্রুত খুঁজুন"
+                            >
+                                <Search className="w-4 h-4" />
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setCommandQuery('');
+                                    setCommandOpen(true);
+                                }}
                                 className="hidden md:flex items-center gap-2 px-3 py-2 rounded-full bg-brand-50/70 hover:bg-brand-50 border border-emerald-200/70 text-xs text-slate-500 transition-all w-36 xl:w-48 justify-between"
                             >
                                 <span className="flex items-center gap-1.5 truncate">
