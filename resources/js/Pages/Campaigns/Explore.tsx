@@ -238,7 +238,7 @@ export default function Explore({ campaigns, categories, activeCategory = null, 
                         {campaignList.map((c, index) => (
                             <React.Fragment key={c.id}>
                                 <CampaignCard campaign={c} />
-                                {index === 2 && (
+                                {index === Math.min(2, campaignList.length - 1) && (
                                     <div className="col-span-1 flex items-center justify-center">
                                         <AdSlot slot="explore_in_feed" className="my-0 w-full" />
                                     </div>

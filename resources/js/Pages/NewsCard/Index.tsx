@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import { Newspaper, Sparkles, Lock, Heart, ArrowRight, Video, CalendarDays, Palette, Search } from 'lucide-react';
 
@@ -256,6 +257,7 @@ export default function NewsCardIndex({ templates, activeCategory, search = '', 
                     })}
                 </div>
                 )}
+                <AdSlot slot="news_card_panel" className="my-2" />
             </div>
         </MainLayout>
     );

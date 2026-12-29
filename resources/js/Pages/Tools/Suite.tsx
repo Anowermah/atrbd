@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 
 interface Props {
@@ -394,6 +395,7 @@ export default function ToolsSuite({ activeTool, districts, bundle, examRoutines
                         </>
                     )}
                 </div>
+                <AdSlot slot="utility_tools_page" className="my-2" />
             </div>
         </MainLayout>
     );

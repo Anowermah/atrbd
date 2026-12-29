@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import { profileHref } from '@/lib/profileUrl';
 import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
@@ -351,6 +352,9 @@ export default function ResourcesIndex({
                     </div>
                 </div>
             )}
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-4">
+                <AdSlot slot="resources_hub" className="my-2" />
+            </div>
         </MainLayout>
     );
 }

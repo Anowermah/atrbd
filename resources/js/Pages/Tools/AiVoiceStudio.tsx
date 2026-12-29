@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import {
     Mic,
     Sparkles,
@@ -422,6 +423,7 @@ export default function AiVoiceStudio({ voiceConfig, history: initialHistory = [
                         </div>
                     </div>
                 </div>
+                <AdSlot slot="checker_voice_page" className="my-2" />
             </div>
         </MainLayout>
     );

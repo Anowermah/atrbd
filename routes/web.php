@@ -216,6 +216,7 @@ Route::get('/sitemaps/categories.xml', [SitemapController::class, 'categories'])
 Route::get('/sitemaps/campaigns-{page}.xml', [SitemapController::class, 'campaigns'])->whereNumber('page')->name('sitemaps.campaigns');
 Route::get('/sitemaps/resources.xml', [SitemapController::class, 'resources'])->name('sitemaps.resources');
 Route::get('/robots.txt', [SitemapController::class, 'robots'])->name('robots');
+Route::get('/ads.txt', [AdvertisementController::class, 'adsTxt'])->name('ads.txt');
 
 // Dynamic PWA Web App Manifest synced with Super Admin branding & theme
 Route::get('/pwa/manifest.webmanifest', [AdminGrowthController::class, 'manifest'])->name('pwa.manifest');
@@ -614,6 +615,7 @@ Route::middleware(['auth'])->prefix('admin')->group(function () {
 
     // Advertisements Management
     Route::get('/advertisements', [AdvertisementController::class, 'index'])->name('admin.advertisements');
+    Route::post('/advertisements/settings', [AdvertisementController::class, 'saveSettings'])->name('admin.advertisements.settings');
     Route::post('/advertisements', [AdvertisementController::class, 'store'])->name('admin.advertisements.store');
     Route::post('/advertisements/{id}', [AdvertisementController::class, 'update'])->name('admin.advertisements.update');
     Route::post('/advertisements/{id}/toggle', [AdvertisementController::class, 'toggle'])->name('admin.advertisements.toggle');

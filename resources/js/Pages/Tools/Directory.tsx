@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import {
     Calculator, Banknote, Ruler, GraduationCap, HeartHandshake,
     Clock, Moon, Calendar, Flag, Timer, MapPin, BookOpen, Scissors, Search, ShieldCheck
@@ -84,6 +85,7 @@ export default function ToolsDirectory() {
                     })}
                 </div>
                 )}
+                <AdSlot slot="utility_tools_page" className="my-2" />
             </div>
         </MainLayout>
     );

@@ -2,21 +2,40 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 class Advertisement extends Model
 {
     use HasFactory;
 
     public const SLOT_POPUP_MODAL = 'popup_modal';
+
     public const SLOT_HEADER_TOP = 'header_top';
+
     public const SLOT_HOME_BETWEEN = 'home_between_sections';
+
     public const SLOT_EXPLORE_IN_FEED = 'explore_in_feed';
+
     public const SLOT_CAMPAIGN_SIDEBAR = 'campaign_single_sidebar';
+
     public const SLOT_DOWNLOAD_MODAL = 'download_success_modal';
+
     public const SLOT_FOOTER_STICKY = 'footer_sticky';
+
+    public const SLOT_NEWS_CARD = 'news_card_panel';
+
+    public const SLOT_DAILY_CARD = 'daily_card_page';
+
+    public const SLOT_RESOURCES = 'resources_hub';
+
+    public const SLOT_TOOLS = 'utility_tools_page';
+
+    public const SLOT_CHECKER_VOICE = 'checker_voice_page';
 
     public const VARIANTS = [
         // Popups / Interstitials
@@ -25,21 +44,21 @@ class Advertisement extends Model
             'width' => 600,
             'height' => 600,
             'aspect' => '1/1',
-            'desc' => '600x600 px — অফার, ডিসকাউন্ট ও ঘোষণা প্রদর্শনের পপআপ'
+            'desc' => '600x600 px — অফার, ডিসকাউন্ট ও ঘোষণা প্রদর্শনের পপআপ',
         ],
         'popup_portrait' => [
             'label' => 'পপআপ পোর্ট্রেট (Portrait Modal)',
             'width' => 500,
             'height' => 700,
             'aspect' => '5/7',
-            'desc' => '500x700 px — লম্বা অফার ও পোস্টার স্টাইল পপআপ'
+            'desc' => '500x700 px — লম্বা অফার ও পোস্টার স্টাইল পপআপ',
         ],
         'popup_landscape' => [
             'label' => 'পপআপ ল্যান্ডস্কেপ (Landscape Modal)',
             'width' => 800,
             'height' => 500,
             'aspect' => '8/5',
-            'desc' => '800x500 px — ওয়াইডস্ক্রিন মোডাল অফার'
+            'desc' => '800x500 px — ওয়াইডস্ক্রিন মোডাল অফার',
         ],
 
         // Mega & Billboard
@@ -48,14 +67,14 @@ class Advertisement extends Model
             'width' => 1200,
             'height' => 300,
             'aspect' => '4/1',
-            'desc' => '1200x300 px — হোম ও এক্সপ্লোর পেজের সেকশনের মাঝে বড় ব্যানার'
+            'desc' => '1200x300 px — হোম ও এক্সপ্লোর পেজের সেকশনের মাঝে বড় ব্যানার',
         ],
         'billboard_mega' => [
             'label' => 'বিলবোর্ড ব্যানার (Large Billboard)',
             'width' => 970,
             'height' => 250,
             'aspect' => '97/25',
-            'desc' => '970x250 px — আইএবি স্ট্যান্ডার্ড মেগা ব্যানার (যেমন দারাজ ১১.১১)'
+            'desc' => '970x250 px — আইএবি স্ট্যান্ডার্ড মেগা ব্যানার (যেমন দারাজ ১১.১১)',
         ],
 
         // Leaderboards
@@ -64,14 +83,14 @@ class Advertisement extends Model
             'width' => 970,
             'height' => 90,
             'aspect' => '97/9',
-            'desc' => '970x90 px — হেডার বা পেজ টপ ওয়াইড ব্যানার'
+            'desc' => '970x90 px — হেডার বা পেজ টপ ওয়াইড ব্যানার',
         ],
         'leaderboard_standard' => [
             'label' => 'স্ট্যান্ডার্ড লিডারবোর্ড (Standard Leaderboard)',
             'width' => 728,
             'height' => 90,
             'aspect' => '728/90',
-            'desc' => '728x90 px — ক্লাসিক ডেক্সটপ হেডার ব্যানার'
+            'desc' => '728x90 px — ক্লাসিক ডেক্সটপ হেডার ব্যানার',
         ],
 
         // In-feed & Cards
@@ -80,21 +99,21 @@ class Advertisement extends Model
             'width' => 336,
             'height' => 280,
             'aspect' => '336/280',
-            'desc' => '336x280 px — ক্যাম্পেইন গ্রিড ও ফিডের মাঝে ম্যাচিং কার্ড'
+            'desc' => '336x280 px — ক্যাম্পেইন গ্রিড ও ফিডের মাঝে ম্যাচিং কার্ড',
         ],
         'rect_medium' => [
             'label' => 'মিডিয়াম রেক্ট্যাঙ্গেল (Medium Rectangle MPU)',
             'width' => 300,
             'height' => 250,
             'aspect' => '300/250',
-            'desc' => '300x250 px — সাইডবার ও ফিড অ্যাড'
+            'desc' => '300x250 px — সাইডবার ও ফিড অ্যাড',
         ],
         'square_small' => [
             'label' => 'স্কয়ার কার্ড (Square Card)',
             'width' => 250,
             'height' => 250,
             'aspect' => '1/1',
-            'desc' => '250x250 px — ছোট গ্রিড কার্ড অ্যাড'
+            'desc' => '250x250 px — ছোট গ্রিড কার্ড অ্যাড',
         ],
 
         // Skyscraper / Sidebar
@@ -103,14 +122,14 @@ class Advertisement extends Model
             'width' => 300,
             'height' => 600,
             'aspect' => '1/2',
-            'desc' => '300x600 px — ক্যাম্পেইন সিঙ্গেল পেজের সাইডবার ব্যানার'
+            'desc' => '300x600 px — ক্যাম্পেইন সিঙ্গেল পেজের সাইডবার ব্যানার',
         ],
         'skyscraper_wide' => [
             'label' => 'ওয়াইড স্কাইস্ক্র্যাপার (Wide Skyscraper)',
             'width' => 160,
             'height' => 600,
             'aspect' => '16/60',
-            'desc' => '160x600 px — দীর্ঘ সাইডবার ব্যানার'
+            'desc' => '160x600 px — দীর্ঘ সাইডবার ব্যানার',
         ],
 
         // Mobile
@@ -119,14 +138,14 @@ class Advertisement extends Model
             'width' => 320,
             'height' => 100,
             'aspect' => '32/10',
-            'desc' => '320x100 px — মোবাইলের হেডারে বা নিচে স্পষ্ট ব্যানার'
+            'desc' => '320x100 px — মোবাইলের হেডারে বা নিচে স্পষ্ট ব্যানার',
         ],
         'mobile_leaderboard' => [
             'label' => 'মোবাইল ব্যানার (Mobile Standard Banner)',
             'width' => 320,
             'height' => 50,
             'aspect' => '32/5',
-            'desc' => '320x50 px — কমপ্যাক্ট মোবাইল ব্যানার'
+            'desc' => '320x50 px — কমপ্যাক্ট মোবাইল ব্যানার',
         ],
 
         // Sticky & Action modals
@@ -135,14 +154,14 @@ class Advertisement extends Model
             'width' => 1200,
             'height' => 80,
             'aspect' => 'fluid',
-            'desc' => 'স্ক্রিনের নিচে ফিক্সড স্টিকি ফ্লটিং বার'
+            'desc' => 'স্ক্রিনের নিচে ফিক্সড স্টিকি ফ্লটিং বার',
         ],
         'download_dialog_banner' => [
             'label' => 'ডাউনলোড মডাল স্পন্সর (Download Modal Sponsor)',
             'width' => 600,
             'height' => 160,
             'aspect' => '60/16',
-            'desc' => '600x160 px — ছবি ডাউনলোডের পর সাকসেস পপআপে স্পন্সর বিজ্ঞাপন'
+            'desc' => '600x160 px — ছবি ডাউনলোডের পর সাকসেস পপআপে স্পন্সর বিজ্ঞাপন',
         ],
 
         // Custom
@@ -151,7 +170,7 @@ class Advertisement extends Model
             'width' => null,
             'height' => null,
             'aspect' => 'auto',
-            'desc' => 'কাস্টম বা যেকোনো সাইজের বিজ্ঞাপন বা স্ক্রিপ্ট'
+            'desc' => 'কাস্টম বা যেকোনো সাইজের বিজ্ঞাপন বা স্ক্রিপ্ট',
         ],
     ];
 
@@ -169,6 +188,7 @@ class Advertisement extends Model
         'code_snippet',
         'device_target',
         'audience_target',
+        'hide_for_pro',
         'can_skip',
         'skip_timer_seconds',
         'popup_delay_seconds',
@@ -184,6 +204,7 @@ class Advertisement extends Model
     protected $casts = [
         'open_in_new_tab' => 'boolean',
         'is_active' => 'boolean',
+        'hide_for_pro' => 'boolean',
         'can_skip' => 'boolean',
         'skip_timer_seconds' => 'integer',
         'custom_width' => 'integer',
@@ -202,16 +223,17 @@ class Advertisement extends Model
     public function scopeActive(Builder $query): Builder
     {
         $now = now();
+
         return $query->where('is_active', true)
             ->where(function ($q) use ($now) {
                 $q->whereNull('start_date')
-                  ->orWhere('start_date', '')
-                  ->orWhere('start_date', '<=', $now->copy()->endOfDay());
+                    ->orWhere('start_date', '')
+                    ->orWhere('start_date', '<=', $now->copy()->endOfDay());
             })
             ->where(function ($q) use ($now) {
                 $q->whereNull('end_date')
-                  ->orWhere('end_date', '')
-                  ->orWhere('end_date', '>=', $now->copy()->startOfDay());
+                    ->orWhere('end_date', '')
+                    ->orWhere('end_date', '>=', $now->copy()->startOfDay());
             })
             ->orderBy('order', 'asc')
             ->orderBy('id', 'desc');
@@ -226,12 +248,42 @@ class Advertisement extends Model
     }
 
     /**
-     * Scope for audience targeting (guests, logged-in users, creators/admins)
+     * Invalidate all cached advertisement buckets across every audience key.
+     */
+    public static function clearCache(): void
+    {
+        Cache::forget('active_ads_by_slot');
+        foreach (['guest', 'user', 'pro', 'admin'] as $audienceKey) {
+            Cache::forget("inertia:ads:{$audienceKey}");
+        }
+    }
+
+    /**
+     * Scope for audience targeting (guests, logged-in users, PRO subscribers, creators/admins)
      */
     public function scopeForAudience(Builder $query, $user = null): Builder
     {
         if ($user === null) {
             return $query->whereIn('audience_target', ['all', 'guests_only']);
+        }
+
+        $isAdmin = method_exists($user, 'isAdmin') && $user->isAdmin();
+        $isPro = ! $isAdmin && method_exists($user, 'hasActiveProSubscription') && $user->hasActiveProSubscription();
+
+        if ($isPro) {
+            try {
+                if ((bool) PlatformSetting::get('ad_free_for_pro', true)) {
+                    return $query->whereRaw('1 = 0');
+                }
+            } catch (\Throwable) {
+                // fallback safely
+            }
+
+            if (Schema::hasColumn('advertisements', 'hide_for_pro')) {
+                $query->where(function (Builder $q): void {
+                    $q->where('hide_for_pro', false)->orWhereNull('hide_for_pro');
+                });
+            }
         }
 
         $roles = ['all', 'users_only'];
@@ -248,8 +300,8 @@ class Advertisement extends Model
     public static function ensureTableExists(): void
     {
         try {
-            if (!\Illuminate\Support\Facades\Schema::hasTable('advertisements')) {
-                \Illuminate\Support\Facades\Schema::create('advertisements', function (\Illuminate\Database\Schema\Blueprint $table) {
+            if (! Schema::hasTable('advertisements')) {
+                Schema::create('advertisements', function (Blueprint $table) {
                     $table->id();
                     $table->string('title');
                     $table->string('slot');
@@ -282,23 +334,23 @@ class Advertisement extends Model
                 });
             } else {
                 // Ensure new audience and skip timer columns exist if table already exists
-                \Illuminate\Support\Facades\Schema::table('advertisements', function (\Illuminate\Database\Schema\Blueprint $table) {
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'audience_target')) {
+                Schema::table('advertisements', function (Blueprint $table) {
+                    if (! Schema::hasColumn('advertisements', 'audience_target')) {
                         $table->string('audience_target')->default('all');
                     }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'can_skip')) {
+                    if (! Schema::hasColumn('advertisements', 'can_skip')) {
                         $table->boolean('can_skip')->default(true);
                     }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'skip_timer_seconds')) {
+                    if (! Schema::hasColumn('advertisements', 'skip_timer_seconds')) {
                         $table->integer('skip_timer_seconds')->default(5);
                     }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'image_fit')) {
+                    if (! Schema::hasColumn('advertisements', 'image_fit')) {
                         $table->string('image_fit')->default('contain');
                     }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'custom_width')) {
+                    if (! Schema::hasColumn('advertisements', 'custom_width')) {
                         $table->integer('custom_width')->nullable();
                     }
-                    if (!\Illuminate\Support\Facades\Schema::hasColumn('advertisements', 'custom_height')) {
+                    if (! Schema::hasColumn('advertisements', 'custom_height')) {
                         $table->integer('custom_height')->nullable();
                     }
                 });

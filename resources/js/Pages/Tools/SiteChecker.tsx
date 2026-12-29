@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import {
     Search,
     CheckCircle2,
@@ -298,6 +299,7 @@ export default function SiteChecker({ initialDomain = '', ctaText, ctaUrl, recen
                         </div>
                     </div>
                 )}
+                <AdSlot slot="checker_voice_page" className="my-2" />
             </div>
         </MainLayout>
     );

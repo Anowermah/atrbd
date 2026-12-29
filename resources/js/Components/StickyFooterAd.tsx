@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePage } from '@inertiajs/react';
 import { X } from 'lucide-react';
+import AdCodeEmbed, { filterAdsByDevice, isSafeAdUrl, trackAdClick } from './AdCodeEmbed';
 
 export default function StickyFooterAd() {
     const { active_ads } = usePage().props as { active_ads?: Record<string, any[]> };
@@ -11,24 +12,19 @@ export default function StickyFooterAd() {
         const stickyAds = active_ads?.['footer_sticky'] || [];
         if (stickyAds.length === 0) return;
 
-        const candidateAd = stickyAds[0];
         const isMobile = typeof window !== 'undefined' ? window.innerWidth < 768 : false;
         const isPreview = typeof window !== 'undefined' && (window.location.search.includes('preview_ad') || window.location.search.includes('test_ad'));
 
-        if (!isPreview) {
-            if (candidateAd.device_target === 'desktop' && isMobile) return;
-            if (candidateAd.device_target === 'mobile' && !isMobile) return;
+        const deviceEligible = isPreview ? stickyAds : filterAdsByDevice(stickyAds, isMobile);
+        const candidateAd = deviceEligible.find((item) => isPreview || !sessionStorage.getItem(`ad_sticky_dismissed_${item.id}`));
 
-            const sessionKey = `ad_sticky_dismissed_${candidateAd.id}`;
-            if (sessionStorage.getItem(sessionKey)) {
-                setIsDismissed(true);
-                return;
-            }
+        if (!candidateAd) {
+            setIsDismissed(true);
+            return;
         }
 
         setAd(candidateAd);
 
-        // Record impression
         const impKey = `ad_sticky_imp_${candidateAd.id}`;
         if (!sessionStorage.getItem(impKey)) {
             sessionStorage.setItem(impKey, '1');
@@ -52,23 +48,9 @@ export default function StickyFooterAd() {
         sessionStorage.setItem(`ad_sticky_dismissed_${ad.id}`, '1');
     };
 
-    const handleClick = () => {
-        try {
-            fetch(`/ads/${ad.id}/click`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Requested-With': 'XMLHttpRequest',
-                    'X-CSRF-TOKEN': (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '',
-                },
-            }).catch(() => {});
-        } catch (_) {}
-    };
-
     return (
         <div className="fixed bottom-[4.25rem] lg:bottom-0 left-0 right-0 z-40 px-2 sm:px-4 pb-1.5 pt-1 pointer-events-none">
-            <div className="max-w-4xl mx-auto relative pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200/80 overflow-hidden flex items-center justify-between p-1 sm:p-2 animate-in slide-in-from-bottom-5 duration-300">
-                {/* Close Button */}
+            <div className="max-w-4xl mx-auto relative pointer-events-auto bg-white/95 dark:bg-slate-900/95 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200/80 dark:border-slate-700 overflow-hidden flex items-center justify-between p-1 sm:p-2 animate-in slide-in-from-bottom-5 duration-300">
                 <button
                     type="button"
                     onClick={handleDismiss}
@@ -78,15 +60,14 @@ export default function StickyFooterAd() {
                     <X className="w-3.5 h-3.5" />
                 </button>
 
-                {/* Banner Content */}
                 <div className="w-full flex items-center justify-center">
-                    {ad.type === 'image' && ad.image_url ? (
-                        ad.target_url && (ad.target_url.startsWith('/') || /^https?:\/\//i.test(ad.target_url.trim())) ? (
+                    {ad.type === 'image' && isSafeAdUrl(ad.image_url) ? (
+                        isSafeAdUrl(ad.target_url) ? (
                             <a
                                 href={ad.target_url}
                                 target={ad.open_in_new_tab ? '_blank' : '_self'}
                                 rel="noreferrer noopener"
-                                onClick={handleClick}
+                                onClick={() => trackAdClick(ad.id)}
                                 className="w-full flex items-center justify-center overflow-hidden rounded-xl max-h-14 sm:max-h-20"
                             >
                                 <img
@@ -105,9 +86,9 @@ export default function StickyFooterAd() {
                             </div>
                         )
                     ) : ad.type === 'code' && ad.code_snippet ? (
-                        <div
+                        <AdCodeEmbed
+                            html={ad.code_snippet}
                             className="w-full text-center max-h-20 overflow-hidden"
-                            dangerouslySetInnerHTML={{ __html: ad.code_snippet }}
                         />
                     ) : null}
                 </div>

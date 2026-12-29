@@ -3,6 +3,7 @@ import PaymentRedirectOverlay from '@/Components/PaymentRedirectOverlay';
 import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import Breadcrumbs from '@/Components/Breadcrumbs';
 import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
 import { useLanguage } from '@/Context/LanguageContext';
@@ -284,6 +285,7 @@ export default function ResourceShow({
                         </div>
                     </section>
                 )}
+                <AdSlot slot="resources_hub" className="my-2" />
             </div>
         </MainLayout>
     );

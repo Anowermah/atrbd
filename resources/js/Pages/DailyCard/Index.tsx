@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Head } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import { getFontStack } from '@/lib/canvasTextHelpers';
 import { CalendarDays, Download, Package, Upload, MapPin, Sun, Clock, History, Loader2 } from 'lucide-react';
@@ -482,6 +483,7 @@ export default function DailyCardIndex({ districts, bundle: initialBundle }: { d
                         />
                     ))}
                 </div>
+                <AdSlot slot="daily_card_page" className="my-2" />
             </div>
         </MainLayout>
     );

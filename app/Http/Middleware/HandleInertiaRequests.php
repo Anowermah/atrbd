@@ -204,6 +204,19 @@ class HandleInertiaRequests extends Middleware
                     ? $loader()
                     : Cache::remember("inertia:ads:{$audienceKey}", 60, $loader);
             },
+            'ads_meta' => function () {
+                try {
+                    return [
+                        'placeholder_enabled' => (bool) PlatformSetting::get('ads_placeholder_enabled', false),
+                        'placeholder_url' => (string) PlatformSetting::get('ads_placeholder_url', '/contact'),
+                    ];
+                } catch (\Throwable) {
+                    return [
+                        'placeholder_enabled' => false,
+                        'placeholder_url' => '/contact',
+                    ];
+                }
+            },
             'active_campaigns_pool' => function () use ($request) {
                 if ($request->is('admin', 'admin/*')) {
                     return [];

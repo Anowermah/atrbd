@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
 import { Head, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import { toast } from '@/Context/ToastContext';
 import {
     Megaphone, Plus, Trash2, Edit2, Eye, EyeOff,
     ExternalLink, Upload, X, Calendar, Monitor,
     Smartphone, Laptop, MousePointerClick, BarChart3,
     CheckCircle2, AlertCircle, Info, Sparkles, Filter,
-    Layers, RefreshCw, Code2, Image as ImageIcon, Clock
+    Layers, RefreshCw, Code2, Image as ImageIcon, Clock,
+    Crown, FileText, Settings,
 } from 'lucide-react';
 
 interface AdItem {
@@ -24,6 +26,7 @@ interface AdItem {
     code_snippet?: string;
     device_target: 'all' | 'desktop' | 'mobile';
     audience_target?: 'all' | 'guests_only' | 'users_only' | 'creators_only';
+    hide_for_pro?: boolean;
     can_skip?: boolean;
     skip_timer_seconds?: number;
     popup_delay_seconds: number;
@@ -52,16 +55,26 @@ interface VariantMeta {
     desc: string;
 }
 
+interface AdsSettingsProp {
+    ad_free_for_pro: boolean;
+    ads_placeholder_enabled: boolean;
+    ads_placeholder_url: string;
+    ads_txt_content: string;
+    is_super_admin: boolean;
+}
+
 export default function AdminAdvertisements({
     advertisements = [],
     slots = [],
     variants = {},
+    adsSettings,
     stats = { total: 0, active: 0, impressions: 0, clicks: 0, ctr: '0%' },
     filters = { slot: '', status: '', audience: '' }
 }: {
     advertisements: AdItem[];
     slots: SlotMeta[];
     variants: Record<string, VariantMeta>;
+    adsSettings?: AdsSettingsProp;
     stats: {
         total: number;
         active: number;
@@ -80,6 +93,14 @@ export default function AdminAdvertisements({
     const [selectedAudienceFilter, setSelectedAudienceFilter] = useState<string>(filters.audience || '');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [savingSettings, setSavingSettings] = useState(false);
+    const [settingsForm, setSettingsForm] = useState({
+        ad_free_for_pro: adsSettings?.ad_free_for_pro ?? true,
+        ads_placeholder_enabled: adsSettings?.ads_placeholder_enabled ?? false,
+        ads_placeholder_url: adsSettings?.ads_placeholder_url ?? '/contact',
+        ads_txt_content: adsSettings?.ads_txt_content ?? '',
+    });
     const [editingAd, setEditingAd] = useState<AdItem | null>(null);
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const [imageFile, setImageFile] = useState<File | null>(null);
@@ -100,6 +121,7 @@ export default function AdminAdvertisements({
         code_snippet: '',
         device_target: 'all' as 'all' | 'desktop' | 'mobile',
         audience_target: 'all' as 'all' | 'guests_only' | 'users_only' | 'creators_only',
+        hide_for_pro: false,
         can_skip: true,
         skip_timer_seconds: 5,
         popup_delay_seconds: 3,
@@ -126,6 +148,7 @@ export default function AdminAdvertisements({
             code_snippet: '',
             device_target: 'all',
             audience_target: 'all',
+            hide_for_pro: false,
             can_skip: true,
             skip_timer_seconds: 5,
             popup_delay_seconds: 3,
@@ -156,6 +179,7 @@ export default function AdminAdvertisements({
             code_snippet: ad.code_snippet || '',
             device_target: ad.device_target || 'all',
             audience_target: ad.audience_target || 'all',
+            hide_for_pro: Boolean(ad.hide_for_pro),
             can_skip: ad.can_skip !== false,
             skip_timer_seconds: ad.skip_timer_seconds ?? 5,
             popup_delay_seconds: ad.popup_delay_seconds || 3,
@@ -204,6 +228,7 @@ export default function AdminAdvertisements({
         payload.append('code_snippet', formData.code_snippet);
         payload.append('device_target', formData.device_target);
         payload.append('audience_target', formData.audience_target);
+        payload.append('hide_for_pro', formData.hide_for_pro ? '1' : '0');
         payload.append('can_skip', formData.can_skip ? '1' : '0');
         payload.append('skip_timer_seconds', formData.skip_timer_seconds.toString());
         payload.append('popup_delay_seconds', formData.popup_delay_seconds.toString());
@@ -239,6 +264,28 @@ export default function AdminAdvertisements({
                 onError: () => setIsSubmitting(false),
             });
         }
+    };
+
+    const handleSaveSettings = (e: React.FormEvent) => {
+        e.preventDefault();
+        setSavingSettings(true);
+        const body: Record<string, string | boolean> = {
+            ad_free_for_pro: settingsForm.ad_free_for_pro,
+            ads_placeholder_enabled: settingsForm.ads_placeholder_enabled,
+            ads_placeholder_url: settingsForm.ads_placeholder_url,
+        };
+        if (adsSettings?.is_super_admin) {
+            body.ads_txt_content = settingsForm.ads_txt_content;
+        }
+        router.post('/admin/advertisements/settings', body, {
+            preserveScroll: true,
+            onSuccess: () => toast.success('বিজ্ঞাপন সেটিংস সংরক্ষিত হয়েছে!'),
+            onError: (errs) => {
+                const first = Object.values(errs || {})[0];
+                toast.error(first ? String(first) : 'সেটিংস সংরক্ষণ করা যায়নি।');
+            },
+            onFinish: () => setSavingSettings(false),
+        });
     };
 
     const handleToggle = (id: number) => {
@@ -329,6 +376,104 @@ export default function AdminAdvertisements({
                         </div>
                         <p className="text-2xl font-black text-teal-700">{stats.ctr}</p>
                     </div>
+                </div>
+
+                {/* Global Settings: PRO Ad-Free, Sponsor Placeholder & ads.txt */}
+                <div className="bg-white rounded-[22px] border border-emerald-100 shadow-card overflow-hidden">
+                    <button
+                        type="button"
+                        onClick={() => setIsSettingsOpen((v) => !v)}
+                        className="w-full px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-left hover:bg-emerald-50/40 transition-colors"
+                    >
+                        <div className="flex items-center gap-2.5">
+                            <span className="w-8 h-8 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center">
+                                <Settings className="w-4 h-4" />
+                            </span>
+                            <div>
+                                <p className="text-xs sm:text-sm font-black text-slate-900">
+                                    গ্লোবাল অ্যাড সেটিংস: PRO অ্যাড-ফ্রি, স্পন্সর ফলব্যাক ও ads.txt
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                    {settingsForm.ad_free_for_pro ? 'PRO ইউজাররা অ্যাড-ফ্রি ✓' : 'PRO ইউজাররাও বিজ্ঞাপন দেখবে'} ·{' '}
+                                    {settingsForm.ads_placeholder_enabled ? '“এখানে বিজ্ঞাপন দিন” চালু ✓' : 'ফলব্যাক কার্ড বন্ধ'} ·{' '}
+                                    <a href="/ads.txt" target="_blank" rel="noreferrer" className="text-brand-700 hover:underline" onClick={(e) => e.stopPropagation()}>/ads.txt</a>
+                                </p>
+                            </div>
+                        </div>
+                        <span className="text-xs font-extrabold text-brand-700">
+                            {isSettingsOpen ? 'বন্ধ করুন' : 'সেটিংস খুলুন'}
+                        </span>
+                    </button>
+
+                    {isSettingsOpen && (
+                        <form onSubmit={handleSaveSettings} className="px-5 pb-5 pt-2 border-t border-emerald-50 space-y-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                                <label className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200/70 cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        checked={settingsForm.ad_free_for_pro}
+                                        onChange={(e) => setSettingsForm({ ...settingsForm, ad_free_for_pro: e.target.checked })}
+                                        className="w-4 h-4 mt-0.5 text-brand-600 rounded focus:ring-brand-500"
+                                    />
+                                    <div className="text-xs">
+                                        <p className="font-extrabold text-amber-950 flex items-center gap-1">
+                                            <Crown className="w-3.5 h-3.5 text-amber-600" />
+                                            PRO সাবস্ক্রাইবারদের জন্য সম্পূর্ণ অ্যাড-ফ্রি
+                                        </p>
+                                        <p className="text-[11px] text-amber-800/80 mt-0.5">চালু থাকলে অ্যাক্টিভ PRO প্ল্যানের সদস্যরা কোনো পপআপ, স্টিকি বা ব্যানার দেখবে না।</p>
+                                    </div>
+                                </label>
+
+                                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                                    <label className="flex items-start gap-2.5 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={settingsForm.ads_placeholder_enabled}
+                                            onChange={(e) => setSettingsForm({ ...settingsForm, ads_placeholder_enabled: e.target.checked })}
+                                            className="w-4 h-4 mt-0.5 text-brand-600 rounded focus:ring-brand-500"
+                                        />
+                                        <div className="text-xs">
+                                            <p className="font-extrabold text-slate-900">খালি স্লটে “এখানে বিজ্ঞাপন দিন” ফলব্যাক দেখান</p>
+                                            <p className="text-[11px] text-slate-500">যে স্লটে কোনো অ্যাক্টিভ অ্যাড নেই সেখানে ছোট স্পন্সর যোগাযোগ কার্ড দেখাবে।</p>
+                                        </div>
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={settingsForm.ads_placeholder_url}
+                                        onChange={(e) => setSettingsForm({ ...settingsForm, ads_placeholder_url: e.target.value })}
+                                        placeholder="/contact অথবা https://wa.me/8801XXXXXXXXX"
+                                        className="w-full text-xs rounded-xl border-slate-200 bg-white focus:border-brand-500 focus:ring-brand-500"
+                                    />
+                                </div>
+                            </div>
+
+                            {adsSettings?.is_super_admin && (
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                                        <FileText className="w-3.5 h-3.5 text-brand-600" />
+                                        <span>Google AdSense /ads.txt কন্টেন্ট (শুধু সুপার অ্যাডমিন)</span>
+                                    </label>
+                                    <textarea
+                                        rows={3}
+                                        value={settingsForm.ads_txt_content}
+                                        onChange={(e) => setSettingsForm({ ...settingsForm, ads_txt_content: e.target.value })}
+                                        placeholder="google.com, pub-0000000000000000, DIRECT, f08c47fec0942fa0"
+                                        className="w-full font-mono text-[11px] rounded-xl border-slate-200 bg-slate-50 focus:border-brand-500 focus:ring-brand-500"
+                                    />
+                                </div>
+                            )}
+
+                            <div className="flex justify-end">
+                                <button
+                                    type="submit"
+                                    disabled={savingSettings}
+                                    className="px-5 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold shadow-xs hover:opacity-95 disabled:opacity-60"
+                                >
+                                    {savingSettings ? 'সংরক্ষণ হচ্ছে...' : 'সেটিংস সংরক্ষণ করুন'}
+                                </button>
+                            </div>
+                        </form>
+                    )}
                 </div>
 
                 {/* Filters */}
@@ -935,6 +1080,17 @@ export default function AdminAdvertisements({
                                     </select>
                                 </div>
                             </div>
+
+                            <label className="flex items-center gap-2 p-3 bg-emerald-50/60 rounded-xl border border-emerald-200/70 cursor-pointer text-xs font-bold text-emerald-950">
+                                <input
+                                    type="checkbox"
+                                    checked={formData.hide_for_pro}
+                                    onChange={(e) => setFormData({ ...formData, hide_for_pro: e.target.checked })}
+                                    className="w-4 h-4 text-brand-600 rounded focus:ring-brand-500"
+                                />
+                                <Crown className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                <span>PRO সাবস্ক্রাইবারদের কাছে এই বিজ্ঞাপনটি লুকিয়ে রাখুন (গ্লোবাল অ্যাড-ফ্রি বন্ধ থাকলেও)</span>
+                            </label>
 
                             {/* Popup Specific Controls: Skip, Timer, Delay, Frequency */}
                             {formData.slot === 'popup_modal' ? (

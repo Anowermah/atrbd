@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import AdSlot from '@/Components/AdSlot';
 import { useLanguage } from '@/Context/LanguageContext';
 import { BANGLA_FONT_OPTIONS } from '@/lib/canvasTextHelpers';
 import { NewsCardPayload, NewsCardTemplateConfig, renderNewsCardToCanvas } from '@/lib/newsCardRenderer';
@@ -978,6 +979,7 @@ export default function NewsCardMaker({
                         </div>
                     </div>
                 )}
+                <AdSlot slot="news_card_panel" className="my-2" />
             </div>
         </MainLayout>
     );
