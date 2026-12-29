@@ -144,7 +144,7 @@ class BkashPaymentService
                 'password' => $c['password'],
             ])->withOptions([
                 'force_ip_resolve' => 'v4',
-            ])->timeout(15)->post($this->baseUrl().'/tokenized/checkout/token/grant', [
+            ])->connectTimeout(6)->timeout(15)->post($this->baseUrl().'/tokenized/checkout/token/grant', [
                 'app_key' => $c['app_key'],
                 'app_secret' => $c['app_secret'],
             ]);
@@ -247,9 +247,9 @@ class BkashPaymentService
      * @param  array<string, mixed>  $metadata
      * @return array{success: bool, bkash_url: ?string, payment_id: ?string, message: string}
      */
-    public function createPayment(PaymentTransaction $tx, array $metadata = []): array
+    public function createPayment(PaymentTransaction $tx, array $metadata = [], bool $isRetry = false): array
     {
-        $tokenRes = $this->grantToken();
+        $tokenRes = $this->grantToken($isRetry);
         if (! $tokenRes['success'] || empty($tokenRes['id_token'])) {
             return [
                 'success' => false,
@@ -282,7 +282,7 @@ class BkashPaymentService
                 'X-APP-Key' => $c['app_key'],
             ])->withOptions([
                 'force_ip_resolve' => 'v4',
-            ])->timeout(20)->post($this->baseUrl().'/tokenized/checkout/create', [
+            ])->connectTimeout(6)->timeout(20)->post($this->baseUrl().'/tokenized/checkout/create', [
                 'mode' => '0011',
                 'payerReference' => substr($payerRef, 0, 50),
                 'callbackURL' => $callbackUrl,
@@ -326,9 +326,11 @@ class BkashPaymentService
                 ];
             }
 
-            // If token expired unexpectedly, retry once with a fresh token
-            if ($resp->status() === 401) {
+            // If token expired unexpectedly, clear cache and automatically retry once
+            if ($resp->status() === 401 && ! $isRetry) {
                 $this->clearTokenCache();
+
+                return $this->createPayment($tx, $metadata, true);
             }
 
             Log::warning('bKash create payment failed', [
@@ -392,7 +394,7 @@ class BkashPaymentService
                 'X-APP-Key' => $c['app_key'],
             ])->withOptions([
                 'force_ip_resolve' => 'v4',
-            ])->timeout(30)->post($this->baseUrl().'/tokenized/checkout/execute', [
+            ])->connectTimeout(6)->timeout(30)->post($this->baseUrl().'/tokenized/checkout/execute', [
                 'paymentID' => $paymentId,
             ]);
 
@@ -411,7 +413,7 @@ class BkashPaymentService
                 'X-APP-Key' => $c['app_key'],
             ])->withOptions([
                 'force_ip_resolve' => 'v4',
-            ])->timeout(15)->post($this->baseUrl().'/tokenized/checkout/payment/status', [
+            ])->connectTimeout(6)->timeout(15)->post($this->baseUrl().'/tokenized/checkout/payment/status', [
                 'paymentID' => $paymentId,
             ]);
 

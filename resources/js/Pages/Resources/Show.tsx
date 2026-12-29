@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import PaymentRedirectOverlay from '@/Components/PaymentRedirectOverlay';
 import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
@@ -95,12 +96,15 @@ export default function ResourceShow({
                 <title>{`${displayTitle} (${resource.file_format}) | ATRBD`}</title>
                 <meta head-key="description" name="description" content={metaDesc} />
                 <link head-key="canonical" rel="canonical" href={canonical} />
+                <link rel="dns-prefetch" href="https://payment.bkash.com" />
+                <link rel="preconnect" href="https://payment.bkash.com" crossOrigin="anonymous" />
                 <meta head-key="og:title" property="og:title" content={`${displayTitle} | ATRBD`} />
                 <meta head-key="og:description" property="og:description" content={metaDesc} />
                 <meta head-key="og:url" property="og:url" content={canonical} />
             </Head>
 
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 space-y-6">
+                <PaymentRedirectOverlay show={checkingOut} gateway={selectedGateway} />
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <Breadcrumbs
                         items={[

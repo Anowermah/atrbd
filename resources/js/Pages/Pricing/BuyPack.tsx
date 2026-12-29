@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import PaymentRedirectOverlay from '@/Components/PaymentRedirectOverlay';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
@@ -124,7 +125,11 @@ export default function BuyPack({ kind: initialKind, walletBalance, remainingRee
 
     return (
         <MainLayout>
-            <Head title="AI কণ্ঠ ও রিল ভিডিও প্যাক কিনুন" />
+            <Head title="AI কণ্ঠ ও রিল ভিডিও প্যাক কিনুন">
+                <link rel="dns-prefetch" href="https://payment.bkash.com" />
+                <link rel="preconnect" href="https://payment.bkash.com" crossOrigin="anonymous" />
+            </Head>
+            <PaymentRedirectOverlay show={processing} gateway={gateway} />
             <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-6">
                 <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-slate-900">
                     <ArrowLeft className="w-4 h-4" /> ড্যাশবোর্ডে ফিরুন

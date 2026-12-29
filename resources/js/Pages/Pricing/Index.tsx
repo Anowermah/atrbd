@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import PaymentRedirectOverlay from '@/Components/PaymentRedirectOverlay';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
@@ -143,7 +144,11 @@ export default function PricingIndex({
 
     return (
         <MainLayout>
-            <Head title={language === 'bn' ? 'সহজ ও সাশ্রয়ী প্রাইসিং প্ল্যান | ATRBD' : 'Pricing & Plans | ATRBD'} />
+            <Head title={language === 'bn' ? 'সহজ ও সাশ্রয়ী প্রাইসিং প্ল্যান | ATRBD' : 'Pricing & Plans | ATRBD'}>
+                <link rel="dns-prefetch" href="https://payment.bkash.com" />
+                <link rel="preconnect" href="https://payment.bkash.com" crossOrigin="anonymous" />
+            </Head>
+            <PaymentRedirectOverlay show={processingPlanId !== null} gateway={gateway} />
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
                 <div className="text-center max-w-2xl mx-auto space-y-3">
                     <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-emerald-200 text-xs font-extrabold">

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import PaymentRedirectOverlay from '@/Components/PaymentRedirectOverlay';
 import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
@@ -438,6 +439,8 @@ export default function Show({
                 <meta head-key="description" name="description" content={description || `${title} — ATRBD ফটো ফ্রেমে নিজের ছবি বসিয়ে ১ ক্লিকে HD ডাউনলোড করুন।`} />
                 <meta head-key="keywords" name="keywords" content={`${campaign.tags || ''}, ${title}, photo frame, twibbon, campaign`} />
                 <link head-key="canonical" rel="canonical" href={campaign.canonical_url || currentUrl} />
+                <link rel="dns-prefetch" href="https://payment.bkash.com" />
+                <link rel="preconnect" href="https://payment.bkash.com" crossOrigin="anonymous" />
 
                 {/* Open Graph / Facebook / WhatsApp */}
                 <meta head-key="og:type" property="og:type" content="article" />
@@ -456,6 +459,7 @@ export default function Show({
             </Head>
 
             <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-12 pb-36 sm:pb-32 md:pb-12 space-y-6 sm:space-y-12">
+                <PaymentRedirectOverlay show={checkingOut} gateway={selectedGateway} />
                 <Breadcrumbs
                     items={[
                         { label: language === 'bn' ? 'হোম' : 'Home', href: '/' },
