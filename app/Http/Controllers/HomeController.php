@@ -10,7 +10,11 @@ use App\Models\HeroSlide;
 use App\Models\NewsCardTemplate;
 use App\Models\PlatformSetting;
 use App\Models\Poll;
+use App\Models\SubscriptionPlan;
 use App\Models\TutorialVideo;
+use App\Models\User;
+use App\Services\GamificationService;
+use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Cache;
@@ -301,6 +305,175 @@ class HomeController extends Controller
             // Keep zero defaults on partial schemas
         }
 
+        // Subscription Plans & Add-on Pack Pricing for Homepage Preview
+        $subscriptionPlans = [];
+        try {
+            if (Schema::hasTable('subscription_plans')) {
+                PlatformStarterDataService::ensurePlans();
+                $subscriptionPlans = SubscriptionPlan::query()
+                    ->where('is_active', true)
+                    ->whereNotIn('billing_cycle', ['pack', 'voice_pack', 'reel_pack', 'ai_pack'])
+                    ->orderBy('sort_order')
+                    ->orderBy('price')
+                    ->take(6)
+                    ->get([
+                        'id',
+                        'name',
+                        'name_bn',
+                        'slug',
+                        'billing_cycle',
+                        'duration_days',
+                        'price',
+                        'features',
+                        'reel_limit',
+                        'ai_voice_limit',
+                        'is_popular',
+                    ])
+                    ->map(fn (SubscriptionPlan $plan): array => [
+                        'id' => $plan->id,
+                        'name' => $plan->name,
+                        'name_bn' => $plan->name_bn ?: $plan->name,
+                        'slug' => $plan->slug,
+                        'billing_cycle' => $plan->billing_cycle,
+                        'duration_days' => (int) $plan->duration_days,
+                        'price' => (float) $plan->price,
+                        'features' => is_array($plan->features) ? array_values($plan->features) : [],
+                        'reel_limit' => (int) ($plan->reel_limit ?? 0),
+                        'ai_voice_limit' => (int) ($plan->ai_voice_limit ?? 0),
+                        'is_popular' => (bool) $plan->is_popular,
+                    ])
+                    ->values()
+                    ->all();
+            }
+        } catch (\Throwable) {
+            $subscriptionPlans = [];
+        }
+
+        $defaultPackPricing = PlatformSetting::defaults()['pack_pricing'];
+        $savedPackPricing = PlatformSetting::get('pack_pricing');
+        $packPricing = is_array($savedPackPricing)
+            ? array_merge($defaultPackPricing, $savedPackPricing)
+            : $defaultPackPricing;
+
+        $paymentMethods = [
+            'bkash' => true,
+            'nagad' => true,
+            'rocket' => true,
+            'sslcommerz' => false,
+            'wallet' => true,
+            'manual' => false,
+        ];
+        try {
+            $gw = app(PaymentGatewayManager::class);
+            $paymentMethods = [
+                'bkash' => $gw->isGatewayEnabled('bkash'),
+                'nagad' => $gw->isGatewayEnabled('nagad'),
+                'rocket' => $gw->isGatewayEnabled('rocket'),
+                'sslcommerz' => $gw->isGatewayEnabled('sslcommerz'),
+                'wallet' => $gw->isGatewayEnabled('wallet'),
+                'manual' => (bool) PlatformSetting::get('manual_payment_enabled', false),
+            ];
+        } catch (\Throwable) {
+            // Keep safe defaults
+        }
+
+        // Top Creators preview (single SQL query, zero N+1, published public campaigns only)
+        $topCreators = [];
+        try {
+            if (Schema::hasTable('users') && Schema::hasTable('campaigns')) {
+                $hasFollows = Schema::hasTable('creator_follows');
+                $publishedFilter = fn ($q) => $q->where('status', 'published')->where('visibility', 'public');
+                $creatorQuery = User::query()
+                    ->where('status', 'active')
+                    ->where(function ($q) use ($publishedFilter): void {
+                        $q->where('role', 'creator')
+                            ->orWhere(function ($adminQ) use ($publishedFilter): void {
+                                $adminQ->whereIn('role', ['admin', 'super_admin'])
+                                    ->whereHas('campaigns', $publishedFilter);
+                            });
+                    })
+                    ->select(['id', 'name', 'username', 'avatar_url', 'bio', 'role', 'is_verified'])
+                    ->withCount(['campaigns as campaigns_count' => $publishedFilter])
+                    ->withSum(['campaigns as supporters_sum' => $publishedFilter], 'supporters_count');
+
+                if ($hasFollows) {
+                    $creatorQuery->withCount('followers');
+                }
+
+                $creatorQuery->orderByDesc('supporters_sum');
+                if ($hasFollows) {
+                    $creatorQuery->orderByDesc('followers_count');
+                }
+
+                $topCreators = $creatorQuery
+                    ->orderByDesc('campaigns_count')
+                    ->orderBy('id')
+                    ->take(6)
+                    ->get()
+                    ->values()
+                    ->map(function (User $u, int $index) use ($hasFollows): array {
+                        $username = trim((string) ($u->username ?? ''));
+
+                        return [
+                            'id' => $u->id,
+                            'rank' => $index + 1,
+                            'name' => $u->name ?: 'ক্রিয়েটর',
+                            'username' => $username !== '' ? $username : null,
+                            'avatar_url' => $u->avatar_url,
+                            'is_verified' => (bool) $u->is_verified,
+                            'campaigns_count' => (int) ($u->campaigns_count ?? 0),
+                            'supporters_sum' => (int) ($u->supporters_sum ?? 0),
+                            'followers_count' => $hasFollows ? (int) ($u->followers_count ?? 0) : 0,
+                        ];
+                    })
+                    ->all();
+            }
+        } catch (\Throwable) {
+            $topCreators = [];
+        }
+
+        // Top XP Members preview (reuses cached lifetime XP leaderboard)
+        $topXpMembers = [];
+        try {
+            if (filter_var(PlatformSetting::get('points_system_enabled', true), FILTER_VALIDATE_BOOLEAN)) {
+                $topXpMembers = app(GamificationService::class)->leaderboard(6)->values()->all();
+            }
+        } catch (\Throwable) {
+            $topXpMembers = [];
+        }
+
+        // Recent Design Resources preview
+        $recentResources = [];
+        try {
+            if ((bool) PlatformSetting::get('design_resources_enabled', true) && Schema::hasTable('design_resources')) {
+                $recentResources = DesignResource::query()
+                    ->where('status', 'published')
+                    ->latest()
+                    ->take(6)
+                    ->get(['id', 'title', 'title_bn', 'slug', 'category', 'file_format', 'preview_url', 'is_premium', 'price', 'downloads_count'])
+                    ->map(function (DesignResource $r): array {
+                        $previewRaw = (string) ($r->preview_url ?? '');
+
+                        return [
+                            'id' => $r->id,
+                            'title' => $r->title,
+                            'title_bn' => $r->title_bn ?: $r->title,
+                            'slug' => $r->slug,
+                            'category' => $r->category,
+                            'file_format' => $r->file_format ?: 'PNG',
+                            'preview_url' => $previewRaw !== '' ? $previewRaw : null,
+                            'thumb_url' => $previewRaw !== '' ? MediaThumbnailController::url($previewRaw, 360) : null,
+                            'is_premium' => (bool) $r->is_premium,
+                            'price' => (float) ($r->price ?? 0),
+                            'downloads_count' => (int) ($r->downloads_count ?? 0),
+                        ];
+                    })
+                    ->all();
+            }
+        } catch (\Throwable) {
+            $recentResources = [];
+        }
+
         $attachThumbs = function ($items) {
             return collect($items)->map(function ($c) {
                 $arr = is_array($c) ? $c : $c->toArray();
@@ -361,7 +534,14 @@ class HomeController extends Controller
                 'creatorsCount' => $creatorsCount,
                 'pollsCount' => $pollsCount,
                 'toolsCount' => 14,
+                'plansCount' => count($subscriptionPlans),
             ],
+            'subscriptionPlans' => $subscriptionPlans,
+            'packPricing' => $packPricing,
+            'paymentMethods' => $paymentMethods,
+            'topCreators' => $topCreators,
+            'topXpMembers' => $topXpMembers,
+            'recentResources' => $recentResources,
             'stats' => [
                 'totalSupporters' => $totalSupporters,
                 'totalCampaigns' => $totalCampaigns,

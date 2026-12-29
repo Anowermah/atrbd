@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\DesignResource;
 use App\Models\PlatformSetting;
 use App\Models\Poll;
+use App\Models\SubscriptionPlan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -30,18 +32,44 @@ class HomepageBuilderTest extends TestCase
             'is_active' => true,
         ]);
 
+        $creator = User::factory()->create(['role' => 'creator', 'status' => 'active', 'username' => 'home_creator', 'xp_points' => 300, 'user_level' => 3]);
+        DesignResource::create([
+            'user_id' => $creator->id,
+            'title' => 'Eid Vector Pack',
+            'title_bn' => 'ঈদ ভেক্টর প্যাক',
+            'slug' => 'eid-vector-pack',
+            'category' => 'vector',
+            'file_url' => '/images/v.svg',
+            'preview_url' => '/images/v.png',
+            'file_format' => 'SVG',
+            'status' => 'published',
+        ]);
+
         $response = $this->get('/');
         $response->assertStatus(200);
         $response->assertInertia(fn ($page) => $page
             ->component('Home')
             ->where('homeLayoutTemplate', 'minimal_mobile')
-            ->has('homeSections', 9)
+            ->has('homeSections', 12)
             ->where('homeSections.0.key', 'hero_search')
             ->where('homeSections.1.key', 'quick_launcher')
+            ->where('homeSections.4.key', 'pricing_plans')
+            ->where('homeSections.5.key', 'automation_ai_suite')
+            ->where('homeSections.7.key', 'creators_resources_preview')
             ->has('activePolls', 1)
+            ->has('subscriptionPlans', 4)
+            ->has('topCreators', 1)
+            ->has('topXpMembers', 1)
+            ->has('recentResources', 1)
             ->where('ecosystemStats.toolsCount', 14)
             ->where('ecosystemStats.pollsCount', 1)
+            ->where('ecosystemStats.plansCount', 4)
         );
+
+        // Updating a subscription plan invalidates home cache automatically
+        Cache::put('home:payload:v1', ['stale' => true], 60);
+        SubscriptionPlan::firstOrFail()->update(['price' => 349]);
+        $this->assertFalse(Cache::has('home:payload:v1'));
     }
 
     public function test_super_admin_can_save_reorder_toggle_and_reset_homepage_layout(): void
@@ -71,9 +99,9 @@ class HomepageBuilderTest extends TestCase
 
         $this->assertFalse(Cache::has('home:payload:v1'));
 
-        // Verify normalized sections retain all 9 factory sections with custom order & disabled flag preserved
+        // Verify normalized sections retain all 12 factory sections with custom order & disabled flag preserved
         $resolved = PlatformSetting::resolvedHomeSections();
-        $this->assertCount(9, $resolved);
+        $this->assertCount(12, $resolved);
         $this->assertSame('hero_search', $resolved[0]['key']);
         $this->assertSame('utility_tools', $resolved[1]['key']);
         $this->assertSame('জনপ্রিয় টুলস', $resolved[1]['label_bn']);
@@ -104,7 +132,7 @@ class HomepageBuilderTest extends TestCase
         $this->assertFalse(Cache::has('home:payload:v1'));
         $this->assertSame('minimal_mobile', PlatformSetting::resolvedHomeLayoutTemplate());
         $this->assertSame('quick_launcher', PlatformSetting::resolvedHomeSections()[1]['key']);
-        $this->assertTrue(PlatformSetting::resolvedHomeSections()[7]['enabled']);
+        $this->assertTrue(PlatformSetting::resolvedHomeSections()[10]['enabled']);
     }
 
     public function test_non_super_admin_cannot_modify_or_reset_homepage_layout(): void
@@ -139,7 +167,7 @@ class HomepageBuilderTest extends TestCase
             ->where('homeBuilderConfig.is_super_admin', true)
             ->where('homeBuilderConfig.template', 'minimal_mobile')
             ->has('homeBuilderConfig.templates', 3)
-            ->has('homeBuilderConfig.sections', 9)
+            ->has('homeBuilderConfig.sections', 12)
         );
 
         $bad = $this->actingAs($superAdmin)->postJson('/admin/homepage-layout', [

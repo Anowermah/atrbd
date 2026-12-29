@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from '@inertiajs/react';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
 import {
@@ -6,14 +6,19 @@ import {
     Award,
     Banknote,
     BookOpen,
+    Bot,
     Briefcase,
     Calculator,
     Calendar,
     Camera,
+    Check,
     ChevronRight,
     Clock,
+    Code2,
     Compass,
     Cpu,
+    CreditCard,
+    Crown,
     Download,
     Film,
     Flag,
@@ -22,14 +27,17 @@ import {
     GraduationCap,
     Heart,
     HeartHandshake,
+    Layers,
     Mail,
     MapPin,
     MessageCircle,
+    Mic,
     Moon,
     Newspaper,
     PhoneCall,
     Play,
     PlayCircle,
+    Radio,
     Ruler,
     Scissors,
     Share2,
@@ -40,7 +48,9 @@ import {
     Trophy,
     Upload,
     User,
+    Users,
     Vote,
+    Wallet,
     Wand2,
     Zap,
 } from 'lucide-react';
@@ -115,6 +125,72 @@ export interface EcosystemStats {
     creatorsCount: number;
     pollsCount: number;
     toolsCount: number;
+    plansCount?: number;
+}
+
+export interface SubscriptionPlanItem {
+    id: number;
+    name: string;
+    name_bn: string;
+    slug: string;
+    billing_cycle: string;
+    duration_days: number;
+    price: number;
+    features: string[];
+    reel_limit: number;
+    ai_voice_limit: number;
+    is_popular: boolean;
+}
+
+export type PackPricingMap = Record<string, number>;
+
+export interface PaymentMethodsMap {
+    bkash: boolean;
+    nagad: boolean;
+    rocket: boolean;
+    sslcommerz: boolean;
+    wallet: boolean;
+    manual: boolean;
+}
+
+export interface HomeCreatorItem {
+    id: number;
+    rank: number;
+    name: string;
+    username?: string | null;
+    avatar_url?: string | null;
+    is_verified: boolean;
+    campaigns_count: number;
+    supporters_sum: number;
+    followers_count: number;
+}
+
+export interface HomeXpMemberItem {
+    id: number;
+    rank: number;
+    name: string;
+    username?: string | null;
+    avatar_url?: string | null;
+    is_verified: boolean;
+    xp_points: number;
+    lifetime_xp: number;
+    user_level: number;
+    level_title_bn: string;
+    badges_count: number;
+}
+
+export interface HomeResourceItem {
+    id: number;
+    title: string;
+    title_bn: string;
+    slug: string;
+    category?: string;
+    file_format: string;
+    preview_url?: string | null;
+    thumb_url?: string | null;
+    is_premium: boolean;
+    price: number;
+    downloads_count: number;
 }
 
 export interface HomeLegacyConfig {
@@ -202,12 +278,18 @@ export function QuickLauncherSection({
     ].slice(0, Math.max(3, Math.min(6, section.item_limit || 6)));
 
     const quickPills = [
+        { href: '/pricing', labelBn: 'প্রাইসিং ও প্যাকেজ', labelEn: 'Pricing & Plans', icon: Crown },
         { href: '/news-card/video', labelBn: 'রিলস মেকার', labelEn: 'Reels Maker', icon: Film },
+        { href: '/ai-voice', labelBn: 'AI ভয়েস স্টুডিও', labelEn: 'AI Voice', icon: Mic },
+        { href: '/bots', labelBn: 'বট স্টুডিও', labelEn: 'Bot Studio', icon: Bot },
+        { href: '/monitor', labelBn: 'লাইভ মনিটর', labelEn: 'Live Monitor', icon: Radio },
+        { href: '/bulk-studio', labelBn: 'বাল্ক স্টুডিও', labelEn: 'Bulk Studio', icon: Layers },
+        { href: '/checker', labelBn: 'সাইট চেকার', labelEn: 'Site Checker', icon: ShieldCheck },
         { href: '/social-automation', labelBn: 'সোশ্যাল অটো-পোস্ট', labelEn: 'Social Auto-Post', icon: Share2 },
         { href: '/design-resources', labelBn: 'ডিজাইন রিসোর্স', labelEn: 'Resources', icon: FolderOpen },
-        { href: '/creators', labelBn: 'ক্রিয়েটর মার্কেট', labelEn: 'Creators', icon: Award },
+        { href: '/creators', labelBn: 'টপ ক্রিয়েটর', labelEn: 'Creators', icon: Award },
+        { href: '/creators?tab=xp', labelBn: 'XP লিডারবোর্ড', labelEn: 'XP Board', icon: Trophy },
         { href: '/polls', labelBn: 'পাবলিক পোল', labelEn: 'Polls', icon: Vote },
-        { href: '/pricing', labelBn: 'PRO ও বিকাশ', labelEn: 'Pricing', icon: Zap },
     ];
 
     const compact = section.mobile_compact && template !== 'feature_hub';
@@ -251,17 +333,17 @@ export function QuickLauncherSection({
                 })}
             </div>
 
-            {/* Extra shortcut pills shown only on tablet/desktop to keep mobile calm & non-repetitive */}
-            <div className="hidden sm:flex items-center gap-2 overflow-x-auto scrollbar-none pt-3 pb-1">
+            {/* Extra shortcut pills visible on ALL devices (horizontal scroll on mobile, wrap/scroll on desktop) */}
+            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pt-3 pb-1 [-webkit-overflow-scrolling:touch]">
                 {quickPills.map((pill) => {
                     const Icon = pill.icon;
                     return (
                         <Link
                             key={pill.href}
                             href={pill.href}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-emerald-100 hover:border-brand-400 hover:bg-emerald-50/60 text-xs font-bold text-slate-700 hover:text-brand-700 shrink-0 transition-all"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white dark:bg-slate-900 border border-emerald-100 dark:border-slate-700 hover:border-brand-400 hover:bg-emerald-50/60 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-brand-700 dark:hover:text-emerald-300 shrink-0 transition-all"
                         >
-                            <Icon className="w-3.5 h-3.5 text-brand-600" />
+                            <Icon className="w-3.5 h-3.5 text-brand-600 dark:text-emerald-400" />
                             <span>{language === 'bn' ? pill.labelBn : pill.labelEn}</span>
                         </Link>
                     );
@@ -722,15 +804,15 @@ export function FeatureEcosystemSection({
                                 </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                                 {card.links.map((link, idx) => (
                                     <Link
                                         key={link.href}
                                         href={link.href}
-                                        className={`items-center gap-1.5 px-4 sm:px-3.5 py-2 sm:py-1.5 rounded-full text-xs font-extrabold transition-all ${
+                                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all ${
                                             idx === 0
-                                                ? 'inline-flex emerald-gradient text-white shadow-2xs hover:opacity-95'
-                                                : 'hidden sm:inline-flex bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-brand-700 border border-slate-200 hover:border-emerald-200'
+                                                ? 'emerald-gradient text-white shadow-2xs hover:opacity-95'
+                                                : 'bg-slate-50 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-brand-700 dark:hover:text-emerald-300 border border-slate-200 dark:border-slate-700 hover:border-emerald-200'
                                         }`}
                                     >
                                         <span>{language === 'bn' ? link.labelBn : link.labelEn}</span>
@@ -1330,6 +1412,715 @@ export function CreatorCtaSection({
                     </div>
                 </div>
             </div>
+        </section>
+    );
+}
+
+function billingCycleLabel(cycle: string, durationDays: number, language: string): string {
+    if (cycle === 'annual') return language === 'bn' ? 'বার্ষিক (৩৬৫ দিন)' : 'Annual (365d)';
+    if (cycle === '15_days') return language === 'bn' ? '১৫ দিন' : '15 Days';
+    if (cycle === 'monthly') return language === 'bn' ? 'মাসিক (৩০ দিন)' : 'Monthly (30d)';
+    return language === 'bn' ? `${durationDays} দিন` : `${durationDays} Days`;
+}
+
+function HomeMiniAvatar({ name, avatarUrl }: { name?: string | null; avatarUrl?: string | null }) {
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        setFailed(false);
+    }, [avatarUrl]);
+
+    const initial = ((name || '').trim().charAt(0) || '?').toUpperCase();
+
+    return (
+        <div className="w-10 h-10 rounded-full emerald-gradient text-white font-black text-sm flex items-center justify-center shrink-0 overflow-hidden">
+            {avatarUrl && !failed ? (
+                <img
+                    src={avatarUrl}
+                    alt={name || 'User'}
+                    loading="lazy"
+                    onError={() => setFailed(true)}
+                    className="w-full h-full object-cover"
+                />
+            ) : (
+                initial
+            )}
+        </div>
+    );
+}
+
+export function PricingPlansSection({
+    section,
+    template,
+    language,
+    plans = [],
+    packPricing,
+    paymentMethods,
+}: {
+    section: HomeSectionConfig;
+    template: HomeLayoutTemplate;
+    language: string;
+    plans: SubscriptionPlanItem[];
+    packPricing?: PackPricingMap;
+    paymentMethods?: PaymentMethodsMap;
+}) {
+    const [tab, setTab] = useState<'plans' | 'packs'>('plans');
+    const limit = Math.max(2, Math.min(6, section.item_limit || 4));
+    const visiblePlans = plans.slice(0, limit);
+    const swipeOnMobile = section.mobile_compact && template !== 'feature_hub';
+
+    const addonPacks = [
+        {
+            key: 'voice',
+            href: '/news-card/buy-pack?kind=voice',
+            titleBn: 'বাংলা AI ভয়েস প্যাক',
+            titleEn: 'Bangla AI Voice Pack',
+            descBn: 'রিলস ও ভিডিও স্ক্রিপ্টের জন্য ন্যাচারাল বাংলা AI ভয়েস ক্রেডিট।',
+            descEn: 'Natural Bangla AI narration credits for news reels and videos.',
+            priceFrom: packPricing?.voice_10 ?? 50,
+            sampleBn: `১০টি ৳${packPricing?.voice_10 ?? 50} · ২০টি ৳${packPricing?.voice_20 ?? 95} · ৫০টি ৳${packPricing?.voice_50 ?? 225}`,
+            sampleEn: `10 for ৳${packPricing?.voice_10 ?? 50} · 20 for ৳${packPricing?.voice_20 ?? 95} · 50 for ৳${packPricing?.voice_50 ?? 225}`,
+            tone: 'from-violet-600 to-indigo-600',
+            icon: Mic,
+        },
+        {
+            key: 'reel',
+            href: '/news-card/buy-pack?kind=reel',
+            titleBn: 'রিল ভিডিও এক্সপোর্ট প্যাক',
+            titleEn: 'Reel Video Export Pack',
+            descBn: 'সাবস্ক্রিপশন ছাড়াই প্রয়োজনমতো MP4 নিউজ রিলস এক্সপোর্ট করুন।',
+            descEn: 'Export watermark-free MP4 news reels anytime without a plan.',
+            priceFrom: packPricing?.reel_10 ?? 49,
+            sampleBn: `১০টি ৳${packPricing?.reel_10 ?? 49} · ৩০টি ৳${packPricing?.reel_30 ?? 129} · ১০০টি ৳${packPricing?.reel_100 ?? 349}`,
+            sampleEn: `10 for ৳${packPricing?.reel_10 ?? 49} · 30 for ৳${packPricing?.reel_30 ?? 129} · 100 for ৳${packPricing?.reel_100 ?? 349}`,
+            tone: 'from-rose-500 to-orange-500',
+            icon: Film,
+        },
+        {
+            key: 'ai',
+            href: '/news-card/buy-pack?kind=ai',
+            titleBn: 'AI ডিজাইন ক্রেডিট প্যাক',
+            titleEn: 'AI Design Credit Pack',
+            descBn: 'AI পোস্টার, ব্যাকড্রপ, ক্যাপশন ও হেডলাইন তৈরির এক্সট্রা ক্রেডিট।',
+            descEn: 'Extra credits for AI posters, backdrops, headlines & captions.',
+            priceFrom: packPricing?.ai_50 ?? 29,
+            sampleBn: `৫০টি ৳${packPricing?.ai_50 ?? 29} · ২০০টি ৳${packPricing?.ai_200 ?? 99} · ৫০০টি ৳${packPricing?.ai_500 ?? 199}`,
+            sampleEn: `50 for ৳${packPricing?.ai_50 ?? 29} · 200 for ৳${packPricing?.ai_200 ?? 99} · 500 for ৳${packPricing?.ai_500 ?? 199}`,
+            tone: 'from-emerald-600 to-teal-600',
+            icon: Sparkles,
+        },
+    ];
+
+    const methodBadges = [
+        { key: 'bkash', label: 'bKash', active: paymentMethods?.bkash ?? true, className: 'bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 border-pink-200 dark:border-pink-800' },
+        { key: 'nagad', label: 'Nagad', active: paymentMethods?.nagad ?? true, className: 'bg-orange-50 dark:bg-orange-950/50 text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800' },
+        { key: 'rocket', label: 'Rocket', active: paymentMethods?.rocket ?? true, className: 'bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200 dark:border-purple-800' },
+        { key: 'sslcommerz', label: 'Card / SSL', active: Boolean(paymentMethods?.sslcommerz), className: 'bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-800' },
+        { key: 'wallet', label: language === 'bn' ? 'ওয়ালেট' : 'Wallet', active: paymentMethods?.wallet ?? true, className: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' },
+        { key: 'manual', label: language === 'bn' ? 'ম্যানুয়াল TrxID' : 'Manual TrxID', active: Boolean(paymentMethods?.manual), className: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700' },
+    ].filter((m) => m.active);
+
+    return (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-9">
+            <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+                <div>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[11px] font-extrabold mb-1.5">
+                        <Crown className="w-3 h-3 text-amber-500" />
+                        <span>{language === 'bn' ? 'স্বচ্ছ মূল্য ও ইনস্ট্যান্ট অ্যাক্টিভেশন' : 'Transparent Pricing'}</span>
+                    </span>
+                    <h2 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">
+                        {sectionHeading(section, language, 'প্রাইসিং, প্যাকেজ ও অ্যাড-অন প্যাক', 'Pricing Plans & Add-on Packs')}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                        {language === 'bn'
+                            ? 'ফ্রি দিয়ে শুরু করুন অথবা প্রয়োজন অনুযায়ী সাশ্রয়ী PRO প্ল্যান ও ক্রেডিট প্যাক নিন।'
+                            : 'Start free or upgrade with flexible plans and pay-as-you-go credit packs.'}
+                    </p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <div
+                        role="tablist"
+                        aria-label={language === 'bn' ? 'প্রাইসিং ট্যাব' : 'Pricing Tabs'}
+                        className="inline-flex rounded-full bg-white dark:bg-slate-900 border border-emerald-100 dark:border-slate-800 p-1 shadow-2xs"
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === 'plans'}
+                            onClick={() => setTab('plans')}
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all ${
+                                tab === 'plans' ? 'emerald-gradient text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                            }`}
+                        >
+                            {language === 'bn' ? 'প্যাকেজ প্ল্যান' : 'Plans'}
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={tab === 'packs'}
+                            onClick={() => setTab('packs')}
+                            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold transition-all ${
+                                tab === 'packs' ? 'emerald-gradient text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                            }`}
+                        >
+                            {language === 'bn' ? 'অ্যাড-অন প্যাক' : 'Add-on Packs'}
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            {tab === 'plans' ? (
+                visiblePlans.length === 0 ? (
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300">
+                            {language === 'bn'
+                                ? 'সকল ফ্রি ও প্রিমিয়াম প্যাকেজ দেখতে প্রাইসিং পেজে যান।'
+                                : 'Visit the Pricing page to explore all free and PRO plans.'}
+                        </p>
+                        <Link href="/pricing" className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full emerald-gradient text-white text-xs font-extrabold">
+                            <span>{language === 'bn' ? 'প্রাইসিং দেখুন' : 'View Pricing'}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+                ) : (
+                    <div
+                        className={
+                            swipeOnMobile
+                                ? 'flex md:grid md:grid-cols-2 lg:grid-cols-4 gap-3.5 overflow-x-auto md:overflow-visible snap-x snap-mandatory scrollbar-none pb-2 [-webkit-overflow-scrolling:touch]'
+                                : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5'
+                        }
+                    >
+                        {visiblePlans.map((plan) => (
+                            <div
+                                key={plan.id}
+                                className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${
+                                    plan.is_popular
+                                        ? 'bg-gradient-to-b from-emerald-50/90 to-white dark:from-emerald-950/50 dark:to-slate-900 border-brand-500 shadow-card ring-1 ring-emerald-500/20'
+                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-brand-300 shadow-xs'
+                                } ${swipeOnMobile ? 'min-w-[80%] sm:min-w-[48%] md:min-w-0 snap-start' : ''}`}
+                            >
+                                <div className="space-y-3">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div>
+                                            <h3 className="text-base font-black text-slate-900 dark:text-white leading-snug">
+                                                {language === 'bn' ? plan.name_bn : plan.name}
+                                            </h3>
+                                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                                                {billingCycleLabel(plan.billing_cycle, plan.duration_days, language)}
+                                            </p>
+                                        </div>
+                                        {plan.is_popular && (
+                                            <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black shrink-0">
+                                                {language === 'bn' ? 'জনপ্রিয়' : 'Popular'}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <div className="flex items-baseline gap-1">
+                                        <span className="text-2xl sm:text-3xl font-black text-brand-700 dark:text-emerald-400">
+                                            ৳{Math.round(plan.price).toLocaleString('en-US')}
+                                        </span>
+                                        <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                            / {plan.duration_days} {language === 'bn' ? 'দিন' : 'days'}
+                                        </span>
+                                    </div>
+
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {plan.reel_limit > 0 && (
+                                            <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-[10px] font-extrabold border border-rose-100 dark:border-rose-900">
+                                                {plan.reel_limit >= 9999
+                                                    ? language === 'bn' ? 'আনলিমিটেড রিল' : 'Unlimited Reels'
+                                                    : language === 'bn' ? `${plan.reel_limit}টি রিল` : `${plan.reel_limit} Reels`}
+                                            </span>
+                                        )}
+                                        {plan.ai_voice_limit > 0 && (
+                                            <span className="px-2 py-0.5 rounded-md bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 text-[10px] font-extrabold border border-violet-100 dark:border-violet-900">
+                                                {language === 'bn' ? `${plan.ai_voice_limit}টি AI ভয়েস` : `${plan.ai_voice_limit} AI Voices`}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <ul className="space-y-1.5 pt-1">
+                                        {(plan.features || []).slice(0, 4).map((feat, i) => (
+                                            <li key={i} className="flex items-start gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                                                <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                                <span className="line-clamp-2">{feat}</span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+
+                                <Link
+                                    href="/pricing"
+                                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all ${
+                                        plan.is_popular
+                                            ? 'emerald-gradient text-white shadow-sm hover:opacity-95'
+                                            : 'bg-slate-900 dark:bg-slate-800 hover:bg-brand-700 text-white'
+                                    }`}
+                                >
+                                    <span>{language === 'bn' ? 'প্ল্যানটি বেছে নিন' : 'Choose Plan'}</span>
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                </Link>
+                            </div>
+                        ))}
+                    </div>
+                )
+            ) : (
+                <div
+                    className={
+                        swipeOnMobile
+                            ? 'flex md:grid md:grid-cols-3 gap-3.5 overflow-x-auto md:overflow-visible snap-x snap-mandatory scrollbar-none pb-2 [-webkit-overflow-scrolling:touch]'
+                            : 'grid grid-cols-1 md:grid-cols-3 gap-3.5'
+                    }
+                >
+                    {addonPacks.map((pack) => {
+                        const Icon = pack.icon;
+                        return (
+                            <div
+                                key={pack.key}
+                                className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4 shadow-xs ${
+                                    swipeOnMobile ? 'min-w-[82%] md:min-w-0 snap-start' : ''
+                                }`}
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className={`w-10 h-10 rounded-xl bg-gradient-to-br ${pack.tone} text-white flex items-center justify-center shadow-sm`}>
+                                            <Icon className="w-5 h-5" />
+                                        </span>
+                                        <span className="text-xs font-black text-brand-700 dark:text-emerald-400">
+                                            {language === 'bn' ? `শুরু ৳${pack.priceFrom}` : `From ৳${pack.priceFrom}`}
+                                        </span>
+                                    </div>
+                                    <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                                        {language === 'bn' ? pack.titleBn : pack.titleEn}
+                                    </h3>
+                                    <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                                        {language === 'bn' ? pack.descBn : pack.descEn}
+                                    </p>
+                                    <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/70 rounded-xl px-3 py-1.5">
+                                        {language === 'bn' ? pack.sampleBn : pack.sampleEn}
+                                    </p>
+                                </div>
+                                <Link
+                                    href={pack.href}
+                                    className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl emerald-gradient text-white text-xs font-extrabold hover:opacity-95"
+                                >
+                                    <span>{language === 'bn' ? 'প্যাক কিনুন' : 'Buy Pack'}</span>
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                </Link>
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
+            {/* Payment Trust Strip */}
+            <div className="mt-4 bg-white dark:bg-slate-900 rounded-2xl border border-emerald-100 dark:border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+                        <CreditCard className="w-3.5 h-3.5 text-brand-600 dark:text-emerald-400" />
+                        <span>{language === 'bn' ? 'নিরাপদ পেমেন্ট:' : 'Payments:'}</span>
+                    </span>
+                    {methodBadges.map((m) => (
+                        <span key={m.key} className={`px-2 py-0.5 rounded-full border text-[10px] font-black ${m.className}`}>
+                            {m.label}
+                        </span>
+                    ))}
+                </div>
+                <Link
+                    href="/pricing"
+                    className="inline-flex items-center gap-1 text-xs font-extrabold text-brand-700 dark:text-emerald-400 hover:underline shrink-0"
+                >
+                    <span>{language === 'bn' ? 'সব প্ল্যান ও বিস্তারিত তুলনা' : 'Compare all plans'}</span>
+                    <ChevronRight className="w-4 h-4" />
+                </Link>
+            </div>
+        </section>
+    );
+}
+
+export function AutomationAiSuiteSection({
+    section,
+    template,
+    language,
+}: {
+    section: HomeSectionConfig;
+    template: HomeLayoutTemplate;
+    language: string;
+}) {
+    const items = [
+        {
+            href: '/ai-voice',
+            titleBn: 'বাংলা AI ভয়েস স্টুডিও',
+            titleEn: 'Bangla AI Voice Studio',
+            descBn: 'খবরের লিংক বা স্ক্রিপ্ট দিয়ে রিলসের জন্য স্পষ্ট বাংলা ভয়েস তৈরি করুন।',
+            descEn: 'Turn news links or scripts into natural Bangla voiceovers for reels.',
+            badgeBn: 'AI অডিও',
+            icon: Mic,
+            tone: 'from-violet-600 to-purple-600',
+        },
+        {
+            href: '/bots',
+            titleBn: 'Telegram ও WhatsApp বট',
+            titleEn: 'Telegram & WhatsApp Bots',
+            descBn: 'চ্যাটে খবরের লিংক পাঠিয়েই সাথে সাথে ব্র্যান্ডেড ফটোকার্ড তৈরি ও পোস্ট করুন।',
+            descEn: 'Send a news link in chat to generate & auto-publish cards instantly.',
+            badgeBn: '২-ওয়ে বট',
+            icon: Bot,
+            tone: 'from-sky-500 to-blue-600',
+        },
+        {
+            href: '/monitor',
+            titleBn: 'নিউজরুম লাইভ মনিটর',
+            titleEn: 'Newsroom Live Monitor',
+            descBn: 'তাজা ব্রেকিং নিউজ এক স্ক্রিনে দেখে ১ ক্লিকে কার্ড ও রিলস বানান।',
+            descEn: 'Track breaking news feeds live and turn headlines into cards in 1 click.',
+            badgeBn: 'রিয়েল-টাইম',
+            icon: Radio,
+            tone: 'from-rose-500 to-red-600',
+        },
+        {
+            href: '/bulk-studio',
+            titleBn: 'বাল্ক সার্টিফিকেট ও আইডি স্টুডিও',
+            titleEn: 'Bulk Certificate & ID Studio',
+            descBn: 'CSV/তালিকা দিয়ে একসাথে শত শত সার্টিফিকেট, আইডি কার্ড ও ফ্রেম তৈরি করুন।',
+            descEn: 'Generate hundreds of certificates, ID cards & frames in one batch.',
+            badgeBn: 'ব্যাচ প্রসেস',
+            icon: Layers,
+            tone: 'from-amber-500 to-orange-500',
+        },
+        {
+            href: '/checker',
+            titleBn: 'ফ্রি নিউজ সাইট চেকার',
+            titleEn: 'Free News Site Checker',
+            descBn: 'যেকোনো নিউজ ওয়েবসাইটের স্পিড, SEO, SSL ও টেকনিক্যাল রিপোর্ট দেখুন।',
+            descEn: 'Instant speed, SEO, SSL & technical audit report for news sites.',
+            badgeBn: '১০০% ফ্রি',
+            icon: ShieldCheck,
+            tone: 'from-emerald-600 to-teal-600',
+        },
+        {
+            href: '/news-card/api-docs',
+            secondaryHref: '/news-card/wordpress-plugin/download',
+            secondaryLabelBn: 'WP প্লাগইন',
+            secondaryLabelEn: 'WP Plugin',
+            titleBn: 'WordPress প্লাগইন ও REST API',
+            titleEn: 'WordPress Plugin & REST API',
+            descBn: 'নিজের ওয়েবসাইটে অটো ফটোকার্ড ইন্টিগ্রেশন, ওয়েবহুক ও ডেভেলপার API ডকস।',
+            descEn: 'Auto-generate photocards directly from WordPress or REST API webhooks.',
+            badgeBn: 'ডেভেলপার',
+            icon: Code2,
+            tone: 'from-slate-700 to-slate-900',
+        },
+    ].slice(0, Math.max(2, Math.min(6, section.item_limit || 6)));
+
+    const swipeOnMobile = section.mobile_compact && template !== 'feature_hub';
+
+    return (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            <div className="flex items-end justify-between gap-3 mb-4">
+                <div>
+                    <h2 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">
+                        {sectionHeading(section, language, 'AI ভয়েস, বট ও অ্যাডভান্সড টুলস', 'AI Voice, Bots & Pro Suite')}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                        {language === 'bn'
+                            ? 'নিউজ পোর্টাল, এজেন্সি ও ক্রিয়েটরদের জন্য সময় বাঁচানো অটোমেশন স্টুডিও।'
+                            : 'Time-saving automation suites built for newsrooms, agencies & creators.'}
+                    </p>
+                </div>
+            </div>
+
+            <div
+                className={
+                    swipeOnMobile
+                        ? 'flex md:grid md:grid-cols-2 lg:grid-cols-3 gap-3.5 overflow-x-auto md:overflow-visible snap-x snap-mandatory scrollbar-none pb-2 [-webkit-overflow-scrolling:touch]'
+                        : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5'
+                }
+            >
+                {items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                        <div
+                            key={item.href}
+                            className={`bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 hover:border-brand-400 hover:shadow-card transition-all flex flex-col justify-between gap-3.5 ${
+                                swipeOnMobile ? 'min-w-[80%] sm:min-w-[52%] md:min-w-0 snap-start' : ''
+                            }`}
+                        >
+                            <div className="space-y-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className={`w-10 h-10 rounded-xl bg-gradient-to-br ${item.tone} text-white flex items-center justify-center shadow-sm`}>
+                                        <Icon className="w-5 h-5" />
+                                    </span>
+                                    <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-extrabold">
+                                        {item.badgeBn}
+                                    </span>
+                                </div>
+                                <h3 className="text-sm sm:text-base font-black text-slate-900 dark:text-white leading-snug">
+                                    {language === 'bn' ? item.titleBn : item.titleEn}
+                                </h3>
+                                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-2">
+                                    {language === 'bn' ? item.descBn : item.descEn}
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                                <Link
+                                    href={item.href}
+                                    className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full emerald-gradient text-white text-xs font-extrabold hover:opacity-95"
+                                >
+                                    <span>{language === 'bn' ? 'চালু করুন' : 'Open'}</span>
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                </Link>
+                                {item.secondaryHref && (
+                                    <a
+                                        href={item.secondaryHref}
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-700 text-xs font-bold border border-slate-200 dark:border-slate-700"
+                                    >
+                                        <Download className="w-3.5 h-3.5" />
+                                        <span>{language === 'bn' ? item.secondaryLabelBn : item.secondaryLabelEn}</span>
+                                    </a>
+                                )}
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        </section>
+    );
+}
+
+export function CreatorsResourcesPreviewSection({
+    section,
+    language,
+    topCreators = [],
+    topXpMembers = [],
+    recentResources = [],
+}: {
+    section: HomeSectionConfig;
+    language: string;
+    topCreators: HomeCreatorItem[];
+    topXpMembers: HomeXpMemberItem[];
+    recentResources: HomeResourceItem[];
+}) {
+    const defaultTab: 'creators' | 'xp' | 'resources' =
+        topCreators.length > 0 ? 'creators' : topXpMembers.length > 0 ? 'xp' : 'resources';
+    const [activeTab, setActiveTab] = useState<'creators' | 'xp' | 'resources'>(defaultTab);
+    const limit = Math.max(2, Math.min(6, section.item_limit || 4));
+
+    if (topCreators.length === 0 && topXpMembers.length === 0 && recentResources.length === 0) {
+        return null;
+    }
+
+    const viewAllHref =
+        activeTab === 'xp' ? '/creators?tab=xp' : activeTab === 'resources' ? '/design-resources' : '/creators';
+
+    return (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+            <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
+                <div>
+                    <h2 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white">
+                        {sectionHeading(section, language, 'টপ ক্রিয়েটর, XP ও রিসোর্স হাব', 'Top Creators, XP & Resources')}
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                        {language === 'bn'
+                            ? 'সেরা ডিজাইনারদের ফলো করুন, XP লিডারবোর্ডে এগিয়ে থাকুন ও রেডি রিসোর্স নিন।'
+                            : 'Follow top designers, climb the XP leaderboard & download ready design assets.'}
+                    </p>
+                </div>
+                <Link
+                    href={viewAllHref}
+                    className="text-xs font-extrabold text-brand-700 dark:text-emerald-400 bg-white dark:bg-slate-900 border border-emerald-200 dark:border-slate-700 rounded-full px-3.5 py-1.5 inline-flex items-center gap-1 hover:bg-emerald-50 dark:hover:bg-slate-800 shrink-0"
+                >
+                    <span>{language === 'bn' ? 'সব দেখুন' : 'View All'}</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                </Link>
+            </div>
+
+            <div
+                role="tablist"
+                aria-label={language === 'bn' ? 'কমিউনিটি প্রিভিউ ট্যাব' : 'Community preview tabs'}
+                className="inline-flex rounded-full bg-white dark:bg-slate-900 border border-emerald-100 dark:border-slate-800 p-1 shadow-2xs mb-4 gap-1 flex-wrap"
+            >
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'creators'}
+                    onClick={() => setActiveTab('creators')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                        activeTab === 'creators' ? 'emerald-gradient text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                    }`}
+                >
+                    <Award className="w-3.5 h-3.5" />
+                    <span>{language === 'bn' ? 'টপ ক্রিয়েটর' : 'Top Creators'}</span>
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'xp'}
+                    onClick={() => setActiveTab('xp')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                        activeTab === 'xp' ? 'emerald-gradient text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                    }`}
+                >
+                    <Trophy className="w-3.5 h-3.5" />
+                    <span>{language === 'bn' ? 'XP লিডারবোর্ড' : 'XP Board'}</span>
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'resources'}
+                    onClick={() => setActiveTab('resources')}
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                        activeTab === 'resources' ? 'emerald-gradient text-white shadow-xs' : 'text-slate-600 dark:text-slate-300 hover:bg-emerald-50 dark:hover:bg-slate-800'
+                    }`}
+                >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>{language === 'bn' ? 'ডিজাইন রিসোর্স' : 'Resources'}</span>
+                </button>
+            </div>
+
+            {activeTab === 'creators' && (
+                topCreators.length === 0 ? (
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                        {language === 'bn' ? 'শীঘ্রই টপ ক্রিয়েটরদের তালিকা যুক্ত হবে।' : 'Top creators will appear here soon.'}
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        {topCreators.slice(0, limit).map((c) => {
+                            const content = (
+                                <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-brand-400 p-4 space-y-3 transition-all h-full">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <HomeMiniAvatar name={c.name} avatarUrl={c.avatar_url} />
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-1 min-w-0">
+                                                <span className="text-sm font-extrabold text-slate-900 dark:text-white truncate">{c.name}</span>
+                                                {c.is_verified && <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                                            </div>
+                                            <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                                                {c.username ? `@${c.username} · ` : ''}#{c.rank}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800 text-center">
+                                        <div>
+                                            <p className="text-xs font-black text-slate-900 dark:text-white">{c.campaigns_count.toLocaleString('en-US')}</p>
+                                            <p className="text-[10px] text-slate-500 dark:text-slate-400">{language === 'bn' ? 'ডিজাইন' : 'Frames'}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-black text-slate-900 dark:text-white">{c.supporters_sum.toLocaleString('en-US')}</p>
+                                            <p className="text-[10px] text-slate-500 dark:text-slate-400">{language === 'bn' ? 'ব্যবহার' : 'Uses'}</p>
+                                        </div>
+                                        <div>
+                                            <p className="text-xs font-black text-slate-900 dark:text-white flex items-center justify-center gap-0.5">
+                                                <Users className="w-3 h-3 text-brand-600 dark:text-emerald-400" />
+                                                {c.followers_count.toLocaleString('en-US')}
+                                            </p>
+                                            <p className="text-[10px] text-slate-500 dark:text-slate-400">{language === 'bn' ? 'ফলোয়ার' : 'Followers'}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                            return c.username ? (
+                                <Link key={c.id} href={`/@${c.username}`} className="block">{content}</Link>
+                            ) : (
+                                <div key={c.id}>{content}</div>
+                            );
+                        })}
+                    </div>
+                )
+            )}
+
+            {activeTab === 'xp' && (
+                topXpMembers.length === 0 ? (
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                        {language === 'bn' ? 'এখনো XP লিডারবোর্ড তৈরি হয়নি।' : 'No XP leaders yet.'}
+                    </div>
+                ) : (
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800 overflow-hidden">
+                        {topXpMembers.slice(0, limit).map((m) => {
+                            const rowBody = (
+                                <div className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <span className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black shrink-0 ${
+                                            m.rank === 1 ? 'bg-amber-400 text-slate-950' : m.rank === 2 ? 'bg-slate-200 text-slate-800' : m.rank === 3 ? 'bg-orange-200 text-orange-900' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                        }`}>
+                                            #{m.rank}
+                                        </span>
+                                        <HomeMiniAvatar name={m.name} avatarUrl={m.avatar_url} />
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-1">
+                                                <span className="text-sm font-extrabold text-slate-900 dark:text-white truncate">{m.name}</span>
+                                                {m.is_verified && <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />}
+                                            </div>
+                                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                                {m.username ? `@${m.username} · ` : ''}Lv.{m.user_level} {m.level_title_bn} · {m.badges_count} {language === 'bn' ? 'ব্যাজ' : 'badges'}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border border-amber-200 dark:border-amber-800 text-xs font-black shrink-0">
+                                        <Zap className="w-3 h-3 text-amber-500" />
+                                        {m.lifetime_xp.toLocaleString('en-US')} XP
+                                    </span>
+                                </div>
+                            );
+                            return m.username ? (
+                                <Link key={m.id} href={`/@${m.username}`} className="block">{rowBody}</Link>
+                            ) : (
+                                <div key={m.id}>{rowBody}</div>
+                            );
+                        })}
+                    </div>
+                )
+            )}
+
+            {activeTab === 'resources' && (
+                recentResources.length === 0 ? (
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                        {language === 'bn' ? 'ডিজাইন রিসোর্স দেখতে রিসোর্স হাবে ভিজিট করুন।' : 'Visit Design Resources Hub to browse assets.'}
+                    </div>
+                ) : (
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        {recentResources.slice(0, limit).map((r) => (
+                            <Link
+                                key={r.id}
+                                href={`/design-resources/${r.slug}`}
+                                className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-brand-400 overflow-hidden transition-all"
+                            >
+                                <div className="aspect-[4/3] bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
+                                    {(r.thumb_url || r.preview_url) ? (
+                                        <img
+                                            src={r.thumb_url || r.preview_url || ''}
+                                            alt={language === 'bn' ? r.title_bn : r.title}
+                                            loading="lazy"
+                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                        />
+                                    ) : (
+                                        <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                            <FolderOpen className="w-8 h-8" />
+                                        </div>
+                                    )}
+                                    <span className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                        r.is_premium ? 'bg-amber-400 text-slate-950' : 'bg-emerald-600 text-white'
+                                    }`}>
+                                        {r.is_premium ? `PRO ৳${Math.round(r.price)}` : language === 'bn' ? 'ফ্রি' : 'FREE'}
+                                    </span>
+                                </div>
+                                <div className="p-3 space-y-1">
+                                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-1">
+                                        {language === 'bn' ? r.title_bn : r.title}
+                                    </h3>
+                                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center justify-between gap-1">
+                                        <span>{r.file_format}</span>
+                                        <span className="inline-flex items-center gap-0.5">
+                                            <Download className="w-3 h-3" /> {r.downloads_count.toLocaleString('en-US')}
+                                        </span>
+                                    </p>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                )
+            )}
         </section>
     );
 }

@@ -3,9 +3,16 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class SubscriptionPlan extends Model
 {
+    protected static function booted(): void
+    {
+        static::saved(static fn () => Cache::forget('home:payload:v1'));
+        static::deleted(static fn () => Cache::forget('home:payload:v1'));
+    }
+
     protected $fillable = [
         'name',
         'name_bn',

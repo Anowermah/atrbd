@@ -5,20 +5,29 @@ import { CampaignData } from '@/Components/CampaignCard';
 import HeroEventSlider, { HeroSlideData } from '@/Components/HeroEventSlider';
 import AdSlot from '@/Components/AdSlot';
 import {
+    AutomationAiSuiteSection,
     CategoriesStripSection,
     CategoryData,
     CommunityHubSection,
     CommunitySupporterItem,
     CreatorCtaSection,
+    CreatorsResourcesPreviewSection,
     EcosystemStats,
     FeatureEcosystemSection,
     FramesShowroomSection,
+    HomeCreatorItem,
     HomeLayoutTemplate,
     HomeLegacyConfig,
     HomePollItem,
+    HomeResourceItem,
     HomeSectionConfig,
+    HomeXpMemberItem,
     HowItWorksSection,
+    PackPricingMap,
+    PaymentMethodsMap,
+    PricingPlansSection,
     QuickLauncherSection,
+    SubscriptionPlanItem,
     TutorialVideoItem,
     UtilityToolsStripSection,
 } from '@/Components/HomeSections';
@@ -52,6 +61,12 @@ interface HomeProps {
     homeSections?: HomeSectionConfig[];
     homeConfig?: HomeLegacyConfig;
     ecosystemStats?: EcosystemStats;
+    subscriptionPlans?: SubscriptionPlanItem[];
+    packPricing?: PackPricingMap;
+    paymentMethods?: PaymentMethodsMap;
+    topCreators?: HomeCreatorItem[];
+    topXpMembers?: HomeXpMemberItem[];
+    recentResources?: HomeResourceItem[];
     stats: {
         totalSupporters: number;
         totalCampaigns: number;
@@ -63,7 +78,10 @@ const FALLBACK_SECTIONS: HomeSectionConfig[] = [
     { key: 'quick_launcher', enabled: true, label_bn: 'কুইক ফিচার লঞ্চার', label_en: 'Quick Feature Launcher', mobile_compact: true, item_limit: 6 },
     { key: 'frames_showroom', enabled: true, label_bn: 'ফটো ফ্রেম শোরুম', label_en: 'Photo Frames Showroom', mobile_compact: true, item_limit: 8 },
     { key: 'feature_ecosystem', enabled: true, label_bn: 'সব ফিচার ইকোসিস্টেম', label_en: 'Platform Feature Ecosystem', mobile_compact: true, item_limit: 4 },
+    { key: 'pricing_plans', enabled: true, label_bn: 'প্রাইসিং, প্যাকেজ ও অ্যাড-অন প্যাক', label_en: 'Pricing Plans & Add-on Packs', mobile_compact: true, item_limit: 4 },
+    { key: 'automation_ai_suite', enabled: true, label_bn: 'AI ভয়েস, বট ও অ্যাডভান্সড টুলস', label_en: 'AI Voice, Bots & Pro Suite', mobile_compact: true, item_limit: 6 },
     { key: 'utility_tools', enabled: true, label_bn: '১৪+ ফ্রি বাংলাদেশি টুলস', label_en: '14+ Free Bangladesh Tools', mobile_compact: true, item_limit: 14 },
+    { key: 'creators_resources_preview', enabled: true, label_bn: 'টপ ক্রিয়েটর, XP ও রিসোর্স হাব', label_en: 'Top Creators, XP & Resources', mobile_compact: true, item_limit: 4 },
     { key: 'categories_strip', enabled: true, label_bn: 'ক্যাটাগরি ডিরেক্টরি', label_en: 'Categories Directory', mobile_compact: true, item_limit: 8 },
     { key: 'how_it_works', enabled: true, label_bn: 'কীভাবে কাজ করে (৩ ধাপ)', label_en: 'How It Works (3 Steps)', mobile_compact: true, item_limit: 3 },
     { key: 'community_hub', enabled: true, label_bn: 'কমিউনিটি, ভিডিও ও পোল', label_en: 'Community, Tutorials & Polls', mobile_compact: true, item_limit: 6 },
@@ -85,6 +103,12 @@ export default function Home({
     homeSections,
     homeConfig,
     ecosystemStats,
+    subscriptionPlans = [],
+    packPricing,
+    paymentMethods,
+    topCreators = [],
+    topXpMembers = [],
+    recentResources = [],
     stats,
 }: HomeProps) {
     const { platform_settings } = usePage().props as any;
@@ -448,6 +472,44 @@ export default function Home({
                             template={activeTemplate}
                             language={language}
                             stats={ecosystemStats}
+                        />
+                    </div>
+                );
+
+            case 'pricing_plans':
+                return (
+                    <div key="pricing_plans" data-home-section="pricing_plans">
+                        <PricingPlansSection
+                            section={section}
+                            template={activeTemplate}
+                            language={language}
+                            plans={subscriptionPlans}
+                            packPricing={packPricing}
+                            paymentMethods={paymentMethods}
+                        />
+                    </div>
+                );
+
+            case 'automation_ai_suite':
+                return (
+                    <div key="automation_ai_suite" data-home-section="automation_ai_suite">
+                        <AutomationAiSuiteSection
+                            section={section}
+                            template={activeTemplate}
+                            language={language}
+                        />
+                    </div>
+                );
+
+            case 'creators_resources_preview':
+                return (
+                    <div key="creators_resources_preview" data-home-section="creators_resources_preview">
+                        <CreatorsResourcesPreviewSection
+                            section={section}
+                            language={language}
+                            topCreators={topCreators}
+                            topXpMembers={topXpMembers}
+                            recentResources={recentResources}
                         />
                     </div>
                 );
