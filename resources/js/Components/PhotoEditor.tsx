@@ -29,6 +29,7 @@ interface CampaignProps {
     slots_config?: any;
     frames?: {
         id: number;
+        label?: string | null;
         frame_url: string;
         aspect_ratio?: string;
         slots_config?: any;
@@ -161,14 +162,32 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [sepia, setSepia] = useState(0);
 
     // Export configurations
+    const resolveAspect = (val?: string): '1:1' | '4:5' | '9:16' =>
+        val === '4:5' || val === '9:16' ? val : '1:1';
     const [exportFormat, setExportFormat] = useState<'png' | 'jpeg' | 'webp'>('png');
     const [exportQuality, setExportQuality] = useState<'standard' | 'high'>('standard');
-    const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>('1:1');
+    const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>(() =>
+        resolveAspect(allFrames[0]?.aspect_ratio)
+    );
     const [isDownloading, setIsDownloading] = useState(false);
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [downloadedImageUrl, setDownloadedImageUrl] = useState<string | null>(null);
     const [shareToGallery, setShareToGallery] = useState(true);
-    const [supporterName, setSupporterName] = useState((usePage().props as any)?.auth?.user?.name || '');
+    const [supporterName, setSupporterName] = useState(auth?.user?.name || '');
+
+    useEffect(() => {
+        if (activeFrame?.aspect_ratio) {
+            setAspectRatio(resolveAspect(activeFrame.aspect_ratio));
+        }
+    }, [activeFrame?.aspect_ratio]);
+
+    useEffect(() => {
+        return () => {
+            if (downloadedImageUrl) {
+                URL.revokeObjectURL(downloadedImageUrl);
+            }
+        };
+    }, [downloadedImageUrl]);
     const [showcaseSubmittedStatus, setShowcaseSubmittedStatus] = useState<string | null>(null);
     const [isUploadingShowcase, setIsUploadingShowcase] = useState(false);
     const uploadPromiseRef = useRef<Promise<any> | null>(null);
@@ -553,7 +572,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     // Read preloaded user photo from AI Studio / Chatbot if passed
     useEffect(() => {
         try {
-            const preloaded = sessionStorage.getItem('framefusion_preloaded_photo');
+            const preloaded = sessionStorage.getItem('atrbd_preloaded_photo') || sessionStorage.getItem('framefusion_preloaded_photo');
             if (preloaded) {
                 const img = new Image();
                 img.onload = () => {
@@ -561,7 +580,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     setOriginalUserImage(img);
                     setCutoutImage(null);
                     setIsBgRemoved(false);
-                    const savedPos = sessionStorage.getItem('framefusion_preloaded_pos');
+                    const savedPos = sessionStorage.getItem('atrbd_preloaded_pos') || sessionStorage.getItem('framefusion_preloaded_pos');
                     if (savedPos) {
                         try {
                             const parsed = JSON.parse(savedPos);
@@ -570,6 +589,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                             if (parsed.rotation) setRotation(parsed.rotation);
                         } catch (e) {}
                     }
+                    sessionStorage.removeItem('atrbd_preloaded_photo');
+                    sessionStorage.removeItem('atrbd_preloaded_pos');
                     sessionStorage.removeItem('framefusion_preloaded_photo');
                     sessionStorage.removeItem('framefusion_preloaded_pos');
                 };
@@ -964,8 +985,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     ctx.lineWidth = Math.max(1, 1.5 * scaleMultiplier);
                 } else if (textBgStyle === 'brand_pill') {
                     const grad = ctx.createLinearGradient(rx, ry, rx + pillW, ry + pillH);
-                    grad.addColorStop(0, '#635BFF');
-                    grad.addColorStop(1, '#8B5CF6');
+                    grad.addColorStop(0, '#0a6b0a');
+                    grad.addColorStop(1, '#047857');
                     ctx.fillStyle = grad;
                     ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
                     ctx.lineWidth = Math.max(1, 1.5 * scaleMultiplier);
@@ -1067,169 +1088,66 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             ctx.save();
             ctx.filter = 'none';
 
-            // ZONE 1: Date Slot
-            if (effectiveSlots.date_slot.enabled !== false && eventDate.trim()) {
+            const drawSlotText = (slot: any, textValue: string, defaults: { fontSize: number; color: string; fontFamily: string; fontWeight: string; shadow: boolean; maxWidth?: number; maxLines: number; shadowBlur: number }) => {
+                const raw = textValue.trim();
+                if (slot.enabled === false || !raw) return;
                 ctx.save();
-                ctx.textAlign = effectiveSlots.date_slot.align || 'center';
+                ctx.textAlign = slot.align || 'center';
                 ctx.textBaseline = 'middle';
-                const dateX = (effectiveSlots.date_slot.x / 100) * width;
-                const dateY = (effectiveSlots.date_slot.y / 100) * height;
+                const tx = (slot.x / 100) * width;
+                const ty = (slot.y / 100) * height;
+                const maxW = ((slot.max_width || defaults.maxWidth || 90) / 100) * width;
 
-                if (effectiveSlots.date_slot.shadow ?? true) {
-                    ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
-                    ctx.shadowBlur = Math.round(5 * scaleMultiplier);
+                if (slot.shadow ?? defaults.shadow) {
+                    ctx.shadowColor = slot.shadow_color || 'rgba(0, 0, 0, 0.75)';
+                    ctx.shadowBlur = Math.round((slot.shadow_blur ?? defaults.shadowBlur) * scaleMultiplier);
                     ctx.shadowOffsetX = 0;
                     ctx.shadowOffsetY = Math.round(1.5 * scaleMultiplier);
                 }
 
-                const dateFontSize = Math.round((effectiveSlots.date_slot.font_size || 18) * scaleMultiplier);
-                const dateFont = `"${effectiveSlots.date_slot.font_family || 'Hind Siliguri'}", "Noto Serif Bengali", sans-serif`;
-                const dateWeight = effectiveSlots.date_slot.font_weight || 'bold';
-                ctx.font = `${dateWeight} ${dateFontSize}px ${dateFont}`;
-                ctx.fillStyle = effectiveSlots.date_slot.color || '#FFFFFF';
-                ctx.fillText(eventDate.trim(), dateX, dateY);
-                ctx.restore();
-            }
+                const fontSize = Math.round((slot.font_size || defaults.fontSize) * scaleMultiplier);
+                const fontStack = getFontStack(slot.font_family || defaults.fontFamily);
+                const fontWeight = slot.font_weight || defaults.fontWeight;
+                ctx.font = `${fontWeight} ${fontSize}px ${fontStack}`;
+                ctx.fillStyle = slot.color || defaults.color;
 
-            // ZONE 1B: Time Slot
-            if (effectiveSlots.time_slot.enabled !== false && eventTime.trim()) {
-                ctx.save();
-                ctx.textAlign = effectiveSlots.time_slot.align || 'center';
-                ctx.textBaseline = 'middle';
-                const timeX = (effectiveSlots.time_slot.x / 100) * width;
-                const timeY = (effectiveSlots.time_slot.y / 100) * height;
-
-                if (effectiveSlots.time_slot.shadow ?? true) {
-                    ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
-                    ctx.shadowBlur = Math.round(5 * scaleMultiplier);
-                    ctx.shadowOffsetX = 0;
-                    ctx.shadowOffsetY = Math.round(1.5 * scaleMultiplier);
+                const maxLines = Math.max(1, Math.min(3, Number(slot.max_lines ?? defaults.maxLines)));
+                if (maxLines === 1 && !raw.includes('\n')) {
+                    ctx.fillText(raw, tx, ty, maxW);
+                    ctx.restore();
+                    return;
                 }
 
-                const timeFontSize = Math.round((effectiveSlots.time_slot.font_size || 15) * scaleMultiplier);
-                const timeFont = `"${effectiveSlots.time_slot.font_family || 'Hind Siliguri'}", "Noto Serif Bengali", sans-serif`;
-                const timeWeight = effectiveSlots.time_slot.font_weight || '600';
-                ctx.font = `${timeWeight} ${timeFontSize}px ${timeFont}`;
-                ctx.fillStyle = effectiveSlots.time_slot.color || '#FEF3C7';
-                ctx.fillText(eventTime.trim(), timeX, timeY);
-                ctx.restore();
-            }
-
-            // ZONE 2: Venue Slot
-            if (effectiveSlots.venue_slot.enabled !== false && eventVenue.trim()) {
-                ctx.save();
-                ctx.textAlign = effectiveSlots.venue_slot.align || 'center';
-                ctx.textBaseline = 'middle';
-                const venueX = (effectiveSlots.venue_slot.x / 100) * width;
-                const venueY = (effectiveSlots.venue_slot.y / 100) * height;
-                const venueMaxW = ((effectiveSlots.venue_slot.max_width || 41) / 100) * width;
-
-                if (effectiveSlots.venue_slot.shadow) {
-                    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-                    ctx.shadowBlur = Math.round(4 * scaleMultiplier);
-                }
-
-                const venueFontSize = Math.round((effectiveSlots.venue_slot.font_size || 19) * scaleMultiplier);
-                const venueFont = `"${effectiveSlots.venue_slot.font_family || 'Hind Siliguri'}", "Noto Serif Bengali", sans-serif`;
-                const venueWeight = effectiveSlots.venue_slot.font_weight || 'bold';
-                ctx.font = `${venueWeight} ${venueFontSize}px ${venueFont}`;
-                ctx.fillStyle = effectiveSlots.venue_slot.color || '#0B2559';
-                ctx.fillText(eventVenue.trim(), venueX, venueY, venueMaxW);
-                ctx.restore();
-            }
-
-            // ZONE 2B: Topic / Notice Slot (with auto word wrap at max_width)
-            if (effectiveSlots.topic_slot.enabled !== false && eventTopic.trim()) {
-                ctx.save();
-                ctx.textAlign = effectiveSlots.topic_slot.align || 'center';
-                ctx.textBaseline = 'middle';
-                const topicX = (effectiveSlots.topic_slot.x / 100) * width;
-                const topicY = (effectiveSlots.topic_slot.y / 100) * height;
-                const topicMaxW = ((effectiveSlots.topic_slot.max_width || 41) / 100) * width;
-
-                if (effectiveSlots.topic_slot.shadow) {
-                    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-                    ctx.shadowBlur = Math.round(4 * scaleMultiplier);
-                }
-
-                const topicFontSize = Math.round((effectiveSlots.topic_slot.font_size || 17) * scaleMultiplier);
-                const topicFont = `"${effectiveSlots.topic_slot.font_family || 'Hind Siliguri'}", "Noto Serif Bengali", sans-serif`;
-                const topicWeight = effectiveSlots.topic_slot.font_weight || '600';
-                ctx.font = `${topicWeight} ${topicFontSize}px ${topicFont}`;
-                ctx.fillStyle = effectiveSlots.topic_slot.color || '#1E3A8A';
-                
-                const words = eventTopic.trim().split(' ');
-                let line = '';
+                const paragraphs = raw.split('\n');
                 const lines: string[] = [];
-                for (let n = 0; n < words.length; n++) {
-                    const testLine = line + words[n] + ' ';
-                    const metrics = ctx.measureText(testLine);
-                    if (metrics.width > topicMaxW && n > 0) {
-                        lines.push(line.trim());
-                        line = words[n] + ' ';
-                    } else {
-                        line = testLine;
+                for (const p of paragraphs) {
+                    const words = p.trim().split(/\s+/).filter(Boolean);
+                    let current = '';
+                    for (let i = 0; i < words.length; i++) {
+                        const candidate = current ? `${current} ${words[i]}` : words[i];
+                        if (ctx.measureText(candidate).width > maxW && current) {
+                            lines.push(current);
+                            current = words[i];
+                        } else {
+                            current = candidate;
+                        }
                     }
-                }
-                lines.push(line.trim());
-
-                const lineHeight = topicFontSize * 1.35;
-                const displayLines = lines.slice(0, 3);
-                const startY = topicY - ((displayLines.length - 1) * lineHeight) / 2;
-
-                displayLines.forEach((l, i) => {
-                    ctx.fillText(l, topicX, startY + (i * lineHeight), topicMaxW);
-                });
-                ctx.restore();
-            }
-
-            // ZONE 3: Designation Badge Slot ("খতীব" / "প্রধান আলোচক")
-            if (effectiveSlots.badge_slot.enabled !== false && speakerTitle.trim()) {
-                ctx.save();
-                ctx.textAlign = effectiveSlots.badge_slot.align || 'center';
-                ctx.textBaseline = 'middle';
-                const badgeX = (effectiveSlots.badge_slot.x / 100) * width;
-                const badgeY = (effectiveSlots.badge_slot.y / 100) * height;
-
-                if (effectiveSlots.badge_slot.shadow ?? true) {
-                    ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-                    ctx.shadowBlur = Math.round(3 * scaleMultiplier);
-                    ctx.shadowOffsetY = Math.round(1 * scaleMultiplier);
+                    if (current) lines.push(current);
                 }
 
-                const badgeFontSize = Math.round((effectiveSlots.badge_slot.font_size || 17) * scaleMultiplier);
-                const badgeFont = `"${effectiveSlots.badge_slot.font_family || 'Anek Bangla'}", "Hind Siliguri", sans-serif`;
-                const badgeWeight = effectiveSlots.badge_slot.font_weight || '800';
-                ctx.font = `${badgeWeight} ${badgeFontSize}px ${badgeFont}`;
-                ctx.fillStyle = effectiveSlots.badge_slot.color || '#FFFFFF';
-                ctx.fillText(speakerTitle.trim(), badgeX, badgeY);
+                const lineHeight = fontSize * (Number(slot.line_height) || 1.35);
+                const displayLines = lines.slice(0, maxLines);
+                const startY = ty - ((displayLines.length - 1) * lineHeight) / 2;
+                displayLines.forEach((l, i) => ctx.fillText(l, tx, startY + i * lineHeight, maxW));
                 ctx.restore();
-            }
+            };
 
-            // ZONE 4: Speaker / Supporter Name Slot
-            if (effectiveSlots.name_slot.enabled !== false && speakerName.trim()) {
-                ctx.save();
-                ctx.textAlign = effectiveSlots.name_slot.align || 'center';
-                ctx.textBaseline = 'middle';
-                const nameX = (effectiveSlots.name_slot.x / 100) * width;
-                const nameY = (effectiveSlots.name_slot.y / 100) * height;
-                const nameMaxW = ((effectiveSlots.name_slot.max_width || 42) / 100) * width;
-
-                if (effectiveSlots.name_slot.shadow ?? true) {
-                    ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
-                    ctx.shadowBlur = Math.round(6 * scaleMultiplier);
-                    ctx.shadowOffsetX = 0;
-                    ctx.shadowOffsetY = Math.round(2 * scaleMultiplier);
-                }
-
-                const nameFontSize = Math.round((effectiveSlots.name_slot.font_size || 33) * scaleMultiplier);
-                const nameFont = `"${effectiveSlots.name_slot.font_family || 'Hind Siliguri'}", "Noto Serif Bengali", sans-serif`;
-                const nameWeight = effectiveSlots.name_slot.font_weight || 'bold';
-                ctx.font = `${nameWeight} ${nameFontSize}px ${nameFont}`;
-                ctx.fillStyle = effectiveSlots.name_slot.color || '#FFFFFF';
-                ctx.fillText(speakerName.trim(), nameX, nameY, nameMaxW);
-                ctx.restore();
-            }
+            drawSlotText(effectiveSlots.date_slot, eventDate, { fontSize: 18, color: '#FFFFFF', fontFamily: 'Hind Siliguri', fontWeight: 'bold', shadow: true, maxLines: 1, shadowBlur: 5 });
+            drawSlotText(effectiveSlots.time_slot, eventTime, { fontSize: 15, color: '#FEF3C7', fontFamily: 'Hind Siliguri', fontWeight: '600', shadow: true, maxLines: 1, shadowBlur: 5 });
+            drawSlotText(effectiveSlots.venue_slot, eventVenue, { fontSize: 19, color: '#0B2559', fontFamily: 'Hind Siliguri', fontWeight: 'bold', shadow: false, maxWidth: 41, maxLines: 1, shadowBlur: 4 });
+            drawSlotText(effectiveSlots.topic_slot, eventTopic, { fontSize: 17, color: '#1E3A8A', fontFamily: 'Hind Siliguri', fontWeight: '600', shadow: false, maxWidth: 41, maxLines: 3, shadowBlur: 4 });
+            drawSlotText(effectiveSlots.badge_slot, speakerTitle, { fontSize: 17, color: '#FFFFFF', fontFamily: 'Anek Bangla', fontWeight: '800', shadow: true, maxLines: 1, shadowBlur: 3 });
+            drawSlotText(effectiveSlots.name_slot, speakerName, { fontSize: 33, color: '#FFFFFF', fontFamily: 'Hind Siliguri', fontWeight: 'bold', shadow: true, maxWidth: 42, maxLines: 1, shadowBlur: 6 });
 
             ctx.restore();
         }
@@ -1575,13 +1493,16 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 link.click();
                 document.body.removeChild(link);
 
-                // Confetti fireworks!
-                confetti({
-                    particleCount: 80,
-                    spread: 70,
-                    origin: { y: 0.6 },
-                    colors: ['#635BFF', '#8B5CF6', '#FF6B8A', '#10B981', '#F59E0B'],
-                });
+                // Confetti fireworks (respects prefers-reduced-motion)
+                const prefersReducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                if (!prefersReducedMotion) {
+                    confetti({
+                        particleCount: 70,
+                        spread: 65,
+                        origin: { y: 0.6 },
+                        colors: ['#0a6b0a', '#047857', '#10B981', '#F59E0B', '#FDE047'],
+                    });
+                }
 
                 // Generate high quality showcase image (~40-60KB JPEG) for community wall
                 let showcaseBase64 = '';
@@ -1850,8 +1771,8 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                             : 'border-slate-200 text-slate-600 hover:border-slate-300'
                                     }`}
                                 >
-                                    <img src={f.frame_url} alt={`ফ্রেম ভেরিয়েশন ${idx + 1}`} className="w-6 h-6 object-contain" />
-                                    <span className="text-xs font-bold">Variation #{idx + 1}</span>
+                                    <img src={f.frame_url} alt={f.label || `ফ্রেম ভেরিয়েশন ${idx + 1}`} className="w-6 h-6 object-contain" />
+                                    <span className="text-xs font-bold">{f.label?.trim() || (language === 'bn' ? `ভেরিয়েশন #${idx + 1}` : `Variation #${idx + 1}`)}</span>
                                 </button>
                             ))}
                         </div>

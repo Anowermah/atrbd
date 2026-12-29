@@ -173,6 +173,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
     Route::get('/campaigns/{id}/edit', [CampaignController::class, 'edit'])->name('campaigns.edit');
     Route::post('/campaigns/{id}', [CampaignController::class, 'update'])->name('campaigns.update');
+    Route::post('/campaigns/{id}/duplicate', [CampaignController::class, 'duplicate'])->name('campaigns.duplicate');
 });
 
 // Campaign Details & Interactive Photo Editor
@@ -354,7 +355,7 @@ Route::options('/storage/{path}', function () {
 // Campaign Actions (Guest & User)
 Route::get('/campaigns/{id}/supporters', [CampaignController::class, 'getSupporters'])->whereNumber('id')->name('campaigns.supporters.list');
 Route::post('/campaigns/{id}/generate', [CampaignController::class, 'generate'])->whereNumber('id')->name('campaigns.generate')->middleware('throttle:60,1');
-Route::post('/campaigns/{id}/supporters/{supporterId}/like', [CampaignController::class, 'likeSupporter'])->whereNumber(['id', 'supporterId'])->name('campaigns.supporters.like')->middleware('throttle:60,1');
+Route::post('/campaigns/{id}/supporters/{supporterId}/like', [CampaignController::class, 'likeSupporter'])->whereNumber(['id', 'supporterId'])->name('campaigns.supporters.like')->middleware('throttle:30,1');
 Route::post('/campaigns/{id}/supporters/{supporterId}/status', [CampaignController::class, 'updateSupporterStatus'])->whereNumber(['id', 'supporterId'])->name('campaigns.supporters.status')->middleware('auth');
 Route::delete('/campaigns/{id}/supporters/{supporterId}', [CampaignController::class, 'deleteSupporter'])->whereNumber(['id', 'supporterId'])->name('campaigns.supporters.delete')->middleware('auth');
 Route::post('/campaigns/{id}/save', [CampaignController::class, 'toggleSave'])->whereNumber('id')->name('campaigns.save')->middleware('throttle:60,1');

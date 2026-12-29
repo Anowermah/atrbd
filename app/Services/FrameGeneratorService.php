@@ -7,7 +7,7 @@ class FrameGeneratorService
     public static function generateSampleFrames(): array
     {
         $dir = public_path('storage/frames');
-        if (!file_exists($dir)) {
+        if (! file_exists($dir)) {
             mkdir($dir, 0755, true);
         }
 
@@ -33,8 +33,8 @@ class FrameGeneratorService
             'tech-summit-2026.png' => [
                 'title' => 'Global AI & Tech Summit 2026',
                 'title_bn' => 'গ্লোবাল এআই ও টেক সামিট',
-                'primary_color' => [99, 91, 255], // Primary #635BFF
-                'accent_color' => [139, 92, 246], // Secondary #8B5CF6
+                'primary_color' => [10, 107, 10], // ATRBD Emerald #0a6b0a
+                'accent_color' => [4, 120, 87],   // Secondary #047857
                 'banner_text' => 'FUTURE TECH SUMMIT 2026',
                 'sub_text' => 'Innovator & Official Delegate',
                 'style' => 'rounded',
@@ -73,8 +73,8 @@ class FrameGeneratorService
         $h = 1080;
 
         foreach ($frames as $fileName => $meta) {
-            $filePath = $dir . DIRECTORY_SEPARATOR . $fileName;
-            
+            $filePath = $dir.DIRECTORY_SEPARATOR.$fileName;
+
             // Create truecolor canvas with transparency
             $img = imagecreatetruecolor($w, $h);
             imagealphablending($img, false);
@@ -128,21 +128,20 @@ class FrameGeneratorService
             }
 
             // Top text label
-            imagestring($img, 5, 60, 55, "FRAMEFUSION CAMPAIGN: " . strtoupper($meta['title']), $white);
+            imagestring($img, 5, 60, 55, 'ATRBD CAMPAIGN: '.strtoupper($meta['title']), $white);
 
             // Bottom Banner Text
             imagestring($img, 5, 80, $h - 160, $meta['banner_text'], $gold);
             imagestring($img, 4, 80, $h - 110, $meta['sub_text'], $white);
-            imagestring($img, 3, $w - 280, $h - 70, "#ATRBDCampaign", $gold);
+            imagestring($img, 3, $w - 280, $h - 70, '#ATRBDCampaign', $gold);
 
             // Save PNG with transparency
             imagepng($img, $filePath, 8);
             imagedestroy($img);
 
-            $generated[$fileName] = '/storage/frames/' . $fileName;
+            $generated[$fileName] = '/storage/frames/'.$fileName;
         }
 
         return $generated;
     }
 }
-

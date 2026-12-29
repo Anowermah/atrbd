@@ -1,19 +1,30 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { 
-    Layers, Image as ImageIcon, FileText, Sliders, 
-    Upload, ArrowLeft, CheckCircle2, AlertCircle, Save, Sparkles 
+import {
+    Layers, Image as ImageIcon, FileText, Sliders,
+    Upload, ArrowLeft, CheckCircle2, AlertCircle, Save, Sparkles, Copy, Trash2
 } from 'lucide-react';
 import SlotConfigurator, { DEFAULT_SLOTS_CONFIG, SlotsConfig } from '@/Components/SlotConfigurator';
 import DynamicLayoutBuilder, { DEFAULT_LAYOUT_CONFIG, LayoutConfig } from '@/Components/DynamicLayoutBuilder';
+import { inspectFrameImage, FrameInspectionResult } from '@/lib/frameInspect';
 
 interface CategoryItem {
     id: number;
     name: string;
     name_bn?: string;
     slug: string;
+}
+
+interface FrameRecord {
+    id: number;
+    label?: string | null;
+    frame_url: string;
+    aspect_ratio?: string;
+    photo_area_config?: {
+        zoom?: number;
+    };
 }
 
 interface CampaignEditProps {
@@ -34,22 +45,31 @@ interface CampaignEditProps {
         enable_showcase?: boolean;
         showcase_mode?: string;
         slots_config?: any;
+        is_premium?: boolean;
+        price?: number;
         visibility: 'public' | 'unlisted' | 'private';
         status: 'published' | 'draft';
         tags?: string;
-        primary_frame?: {
-            aspect_ratio?: string;
-            photo_area_config?: {
-                zoom?: number;
-            };
-        };
+        primary_frame?: FrameRecord & { id?: number };
+        frames?: FrameRecord[];
     };
     categories: CategoryItem[];
     campaignTypes?: any[];
+    canSellPaid?: boolean;
+    allowMultiFrame?: boolean;
+    maxFrames?: number;
 }
 
-export default function Edit({ campaign, categories, campaignTypes = [] }: CampaignEditProps) {
-    const { language, t } = useLanguage();
+export default function Edit({
+    campaign,
+    categories,
+    campaignTypes = [],
+    canSellPaid = false,
+    allowMultiFrame = true,
+    maxFrames = 5,
+}: CampaignEditProps) {
+    const { language } = useLanguage();
+    const isBn = language === 'bn';
     const { errors: serverErrors } = usePage().props as any;
 
     // Form State
@@ -103,32 +123,164 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
         };
     });
 
-    // Frame replacement file
+    const [isPremium, setIsPremium] = useState<boolean>(Boolean(campaign.is_premium));
+    const [price, setPrice] = useState<number>(Math.max(10, Number(campaign.price || 30)));
+
+    // Frame replacement & multi-frame variation management
+    const allExistingFrames = campaign.frames || [];
+    const primaryFrameId = campaign.primary_frame?.id ?? allExistingFrames[0]?.id ?? null;
+    const [primaryFrameLabel, setPrimaryFrameLabel] = useState<string>(
+        campaign.primary_frame?.label || allExistingFrames[0]?.label || ''
+    );
+    const [existingExtraLabels, setExistingExtraLabels] = useState<Record<number, string>>(() => {
+        const map: Record<number, string> = {};
+        allExistingFrames.forEach((f) => {
+            if (f.id !== primaryFrameId) {
+                map[f.id] = f.label || '';
+            }
+        });
+        return map;
+    });
+    const [removedFrameIds, setRemovedFrameIds] = useState<number[]>([]);
+    const [newExtraFrames, setNewExtraFrames] = useState<File[]>([]);
+    const [newExtraPreviewUrls, setNewExtraPreviewUrls] = useState<string[]>([]);
+    const [newExtraLabels, setNewExtraLabels] = useState<string[]>([]);
+
     const [frameFile, setFrameFile] = useState<File | null>(null);
+    const [frameInspection, setFrameInspection] = useState<FrameInspectionResult | null>(null);
+    const [frameError, setFrameError] = useState<string | null>(null);
+    const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
     const initialFrame = campaign.frame_url ? (campaign.frame_url.startsWith('http') || campaign.frame_url.startsWith('/') ? campaign.frame_url : '/' + campaign.frame_url) : '';
     const [previewUrl, setPreviewUrl] = useState<string>(initialFrame);
+
+    // AI Campaign Co-Pilot
+    const [copilotTopic, setCopilotTopic] = useState('');
+    const [copilotLoading, setCopilotLoading] = useState(false);
+    const [copilotNotice, setCopilotNotice] = useState<string | null>(null);
 
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errors, setErrors] = useState<Record<string, string>>({});
 
-    const handleFrameChange = (file: File) => {
-        if (!file.type.includes('png') && !file.type.includes('webp')) {
-            alert('Please upload a transparent PNG or WebP image.');
+    useEffect(() => {
+        return () => {
+            if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+        };
+    }, [previewObjectUrl]);
+
+    useEffect(() => {
+        return () => {
+            newExtraPreviewUrls.forEach((u) => URL.revokeObjectURL(u));
+        };
+    }, [newExtraPreviewUrls]);
+
+    const visibleExistingExtras = allExistingFrames.filter(
+        (f) => f.id !== primaryFrameId && !removedFrameIds.includes(f.id)
+    );
+    const totalActiveFrames = 1 + visibleExistingExtras.length + newExtraFrames.length;
+    const remainingSlots = allowMultiFrame ? Math.max(0, maxFrames - totalActiveFrames) : 0;
+
+    const handleRunCopilot = async () => {
+        const topic = (copilotTopic || titleBn || title).trim();
+        if (!topic || copilotLoading) {
+            setCopilotNotice(isBn ? 'প্রথমে ক্যাম্পেইনের মূল বিষয় লিখুন।' : 'Enter a short topic first.');
+            return;
+        }
+        setCopilotLoading(true);
+        setCopilotNotice(null);
+        try {
+            const cat = categories.find((c) => Number(c.id) === Number(categoryId));
+            const csrf = (document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement)?.content || '';
+            const res = await fetch('/api/ai/campaign-copilot', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrf,
+                },
+                body: JSON.stringify({ topic, category_name: cat?.name || 'Photo Frame' }),
+            });
+            const data = await res.json().catch(() => null);
+            if (!res.ok || !data?.success || !data?.suggestion) {
+                setCopilotNotice(data?.message || (isBn ? 'AI পরামর্শ আনা যায়নি।' : 'Failed to fetch AI suggestion.'));
+                return;
+            }
+            const s = data.suggestion;
+            if (s.title) setTitle(s.title);
+            if (s.title_bn) setTitleBn(s.title_bn);
+            if (s.description) setDescription(s.description);
+            if (s.description_bn) setDescriptionBn(s.description_bn);
+            if (s.tags) setTags(s.tags);
+            if (s.caption_template) setCaptionTemplate(s.caption_template);
+            setCopilotNotice(isBn ? '✨ সব তথ্য AI দিয়ে আপডেট করা হয়েছে!' : '✨ Campaign details updated via AI!');
+        } catch {
+            setCopilotNotice(isBn ? 'নেটওয়ার্ক সমস্যা হয়েছে। আবার চেষ্টা করুন।' : 'Network error. Please try again.');
+        } finally {
+            setCopilotLoading(false);
+        }
+    };
+
+    const handleFrameChange = async (file: File) => {
+        setFrameError(null);
+        if (!['image/png', 'image/webp'].includes(file.type)) {
+            setFrameError(isBn ? 'অনুগ্রহ করে স্বচ্ছ PNG অথবা WebP ফাইল আপলোড করুন।' : 'Please upload a transparent PNG or WebP image.');
             return;
         }
         if (file.size > 10 * 1024 * 1024) {
-            alert('File exceeds 10MB limit.');
+            setFrameError(isBn ? 'ফাইলের সাইজ ১০MB-এর বেশি হতে পারবে না।' : 'File exceeds 10MB limit.');
             return;
         }
 
+        if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
+        const objUrl = URL.createObjectURL(file);
         setFrameFile(file);
-        setPreviewUrl(URL.createObjectURL(file));
+        setPreviewObjectUrl(objUrl);
+        setPreviewUrl(objUrl);
+
+        try {
+            const report = await inspectFrameImage(file, isBn ? 'bn' : 'en');
+            setFrameInspection(report);
+        } catch {
+            setFrameInspection(null);
+        }
     };
+
+    const handleAddExtraFrames = (files: FileList | null) => {
+        if (!files || remainingSlots <= 0) return;
+        setFrameError(null);
+        const valid: File[] = [];
+        for (const f of Array.from(files)) {
+            if (!['image/png', 'image/webp'].includes(f.type)) {
+                setFrameError(isBn ? `"${f.name}" — শুধু PNG বা WebP সমর্থিত।` : `"${f.name}" must be PNG or WebP.`);
+                continue;
+            }
+            if (f.size > 10 * 1024 * 1024) {
+                setFrameError(isBn ? `"${f.name}" — ফাইলের সাইজ ১০MB-এর বেশি।` : `"${f.name}" exceeds 10MB.`);
+                continue;
+            }
+            valid.push(f);
+            if (valid.length >= remainingSlots) break;
+        }
+        if (valid.length === 0) return;
+        setNewExtraFrames((prev) => [...prev, ...valid]);
+        setNewExtraPreviewUrls((prev) => [...prev, ...valid.map((f) => URL.createObjectURL(f))]);
+        setNewExtraLabels((prev) => [...prev, ...valid.map(() => '')]);
+    };
+
+    const handleRemoveNewExtra = (idx: number) => {
+        const u = newExtraPreviewUrls[idx];
+        if (u) URL.revokeObjectURL(u);
+        setNewExtraFrames((prev) => prev.filter((_, i) => i !== idx));
+        setNewExtraPreviewUrls((prev) => prev.filter((_, i) => i !== idx));
+        setNewExtraLabels((prev) => prev.filter((_, i) => i !== idx));
+    };
+
+    const combinedErrors: Record<string, string> = { ...(serverErrors || {}), ...errors };
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         setIsSubmitting(true);
         setErrors({});
+        setFrameError(null);
 
         const formData = new FormData();
         formData.append('title', title);
@@ -148,6 +300,11 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
         formData.append('status', status);
         formData.append('aspect_ratio', aspectRatio);
         formData.append('default_zoom', String(defaultZoom));
+        formData.append('primary_frame_label', primaryFrameLabel.trim());
+        if (canSellPaid) {
+            formData.append('is_premium', isPremium ? '1' : '0');
+            formData.append('price', String(isPremium ? Math.max(10, price || 30) : 0));
+        }
         if (campaignType === 'event_notice') {
             formData.append('slots_config', JSON.stringify(slotsConfig));
         }
@@ -159,6 +316,17 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
         if (frameFile) {
             formData.append('frame_file', frameFile);
         }
+
+        Object.entries(existingExtraLabels).forEach(([fid, val]) => {
+            formData.append(`existing_frame_labels[${fid}]`, val.trim());
+        });
+        removedFrameIds.forEach((fid) => {
+            formData.append('remove_frame_ids[]', String(fid));
+        });
+        newExtraFrames.forEach((f, idx) => {
+            formData.append('extra_frames[]', f);
+            formData.append('extra_frame_labels[]', (newExtraLabels[idx] || '').trim());
+        });
 
         router.post(`/campaigns/${campaign.id}`, formData, {
             onSuccess: () => {
@@ -196,7 +364,16 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => router.post(`/campaigns/${campaign.id}/duplicate`)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors"
+                            title="একই ডিজাইন দিয়ে নতুন খসড়া ক্লোন করুন"
+                        >
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>{isBn ? 'ক্লোন' : 'Clone'}</span>
+                        </button>
                         <Link
                             href={`/campaigns/${campaign.slug}`}
                             className="px-4 py-2 text-xs font-semibold text-gray-600 hover:text-gray-900 border border-gray-200 rounded-xl hover:bg-gray-50 transition-colors"
@@ -215,6 +392,21 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
                     </div>
                 </div>
 
+                {/* Inline Server / Form Error Summary */}
+                {Object.keys(combinedErrors).length > 0 && (
+                    <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1.5">
+                        <div className="font-black flex items-center gap-1.5">
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                            <span>{isBn ? 'দয়া করে নিচের ত্রুটিগুলো ঠিক করুন:' : 'Please fix the following errors:'}</span>
+                        </div>
+                        <ul className="list-disc list-inside space-y-0.5 text-[11px] font-semibold">
+                            {Object.entries(combinedErrors).map(([k, v]) => (
+                                <li key={k}>{String(v)}</li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
+
                 {/* Form Body */}
                 <form onSubmit={handleSubmit} className="space-y-6">
                     {/* General Information */}
@@ -223,6 +415,32 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
                             <FileText className="w-5 h-5 text-brand-500" />
                             <span>Basic Details</span>
                         </h2>
+
+                        {/* AI Campaign Co-Pilot */}
+                        <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 to-teal-50/70 border border-emerald-200 space-y-2">
+                            <span className="text-xs font-black text-emerald-950 flex items-center gap-1.5">
+                                <Sparkles className="w-4 h-4 text-emerald-600" />
+                                <span>{isBn ? 'AI কো-পাইলট (১ ক্লিকে বাংলা + ইংরেজি তথ্য আপডেট)' : 'AI Campaign Co-Pilot'}</span>
+                            </span>
+                            <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                    type="text"
+                                    value={copilotTopic}
+                                    onChange={(e) => setCopilotTopic(e.target.value)}
+                                    placeholder={isBn ? 'বিষয় লিখুন (খালি রাখলে বর্তমান টাইটেল ব্যবহৃত হবে)...' : 'Short topic...'}
+                                    className="flex-1 px-3.5 py-2 text-xs rounded-xl border border-emerald-200 bg-white"
+                                />
+                                <button
+                                    type="button"
+                                    disabled={copilotLoading}
+                                    onClick={handleRunCopilot}
+                                    className="px-4 py-2 rounded-xl emerald-gradient text-white text-xs font-extrabold whitespace-nowrap disabled:opacity-60"
+                                >
+                                    {copilotLoading ? (isBn ? 'তৈরি হচ্ছে...' : 'Generating...') : (isBn ? 'AI দিয়ে লিখুন' : 'Auto-Fill')}
+                                </button>
+                            </div>
+                            {copilotNotice && <p className="text-[11px] font-bold text-emerald-800">{copilotNotice}</p>}
+                        </div>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
@@ -593,6 +811,148 @@ export default function Edit({ campaign, categories, campaignTypes = [] }: Campa
                             </div>
                         </div>
                     </div>
+
+                    {/* Frame Inspection, Labels & Variations Manager */}
+                    <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-xs space-y-4">
+                        <h2 className="text-base font-extrabold text-gray-900 flex items-center gap-2 border-b border-gray-100 pb-3">
+                            <Layers className="w-5 h-5 text-violet-600" />
+                            <span>{isBn ? 'ফ্রেম লেবেল ও অতিরিক্ত ভেরিয়েশন' : 'Frame Labels & Variations'}</span>
+                        </h2>
+
+                        {frameError && (
+                            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2">
+                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                <span>{frameError}</span>
+                            </div>
+                        )}
+
+                        {frameInspection && (
+                            <div className={`p-3 rounded-xl border text-xs space-y-1 ${
+                                frameInspection.warnings.length > 0 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            }`}>
+                                <p className="font-extrabold">
+                                    {frameInspection.width}×{frameInspection.height}px · {frameInspection.hasTransparency ? (isBn ? `স্বচ্ছ অংশ ${Math.round(frameInspection.transparentRatio * 100)}% ✓` : `Transparent ${Math.round(frameInspection.transparentRatio * 100)}% ✓`) : (isBn ? 'স্বচ্ছ অংশ পাওয়া যায়নি!' : 'No transparency!')}
+                                </p>
+                                {frameInspection.warnings.map((w, i) => <p key={i} className="text-[11px]">{w}</p>)}
+                            </div>
+                        )}
+
+                        <div>
+                            <label className="block text-xs font-bold text-gray-700 mb-1">
+                                {isBn ? 'মূল ফ্রেমের লেবেল (ঐচ্ছিক)' : 'Primary Frame Label (Optional)'}
+                            </label>
+                            <input
+                                type="text"
+                                maxLength={60}
+                                value={primaryFrameLabel}
+                                onChange={(e) => setPrimaryFrameLabel(e.target.value)}
+                                placeholder={isBn ? 'যেমন: মূল ফ্রেম / পুরুষ' : 'e.g. Main Frame'}
+                                className="w-full sm:max-w-xs px-3.5 py-2 text-xs rounded-xl border border-gray-200"
+                            />
+                        </div>
+
+                        {allowMultiFrame && (
+                            <div className="space-y-3 pt-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-bold text-slate-700">
+                                        {isBn ? `মোট ভেরিয়েশন: ${totalActiveFrames}/${maxFrames}` : `Total Frames: ${totalActiveFrames}/${maxFrames}`}
+                                    </span>
+                                    {remainingSlots > 0 && (
+                                        <label className="px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold cursor-pointer">
+                                            + {isBn ? 'নতুন ভেরিয়েশন যোগ করুন' : 'Add Variation'}
+                                            <input
+                                                type="file"
+                                                accept="image/png,image/webp"
+                                                multiple
+                                                className="hidden"
+                                                onChange={(e) => {
+                                                    handleAddExtraFrames(e.target.files);
+                                                    e.target.value = '';
+                                                }}
+                                            />
+                                        </label>
+                                    )}
+                                </div>
+
+                                {(visibleExistingExtras.length > 0 || newExtraFrames.length > 0) && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                        {visibleExistingExtras.map((f, idx) => (
+                                            <div key={f.id} className="flex items-center gap-2.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
+                                                <img src={f.frame_url} alt={f.label || `Variation ${idx + 2}`} className="w-11 h-11 rounded-lg object-contain bg-white border border-slate-200 shrink-0" />
+                                                <input
+                                                    type="text"
+                                                    maxLength={60}
+                                                    value={existingExtraLabels[f.id] ?? ''}
+                                                    onChange={(e) => setExistingExtraLabels((prev) => ({ ...prev, [f.id]: e.target.value }))}
+                                                    placeholder={isBn ? `লেবেল #${idx + 2}` : `Label #${idx + 2}`}
+                                                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-lg border border-slate-200 bg-white"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setRemovedFrameIds((prev) => [...prev, f.id])}
+                                                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 shrink-0"
+                                                    aria-label="মুছে ফেলুন"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                        {newExtraFrames.map((f, idx) => (
+                                            <div key={`new-${idx}`} className="flex items-center gap-2.5 p-2 rounded-xl bg-violet-50/70 border border-violet-200">
+                                                <img src={newExtraPreviewUrls[idx]} alt={f.name} className="w-11 h-11 rounded-lg object-contain bg-white border border-violet-200 shrink-0" />
+                                                <input
+                                                    type="text"
+                                                    maxLength={60}
+                                                    value={newExtraLabels[idx] || ''}
+                                                    onChange={(e) => setNewExtraLabels((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
+                                                    placeholder={isBn ? 'নতুন লেবেল (যেমন: অতিথি)' : 'New label'}
+                                                    className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-bold rounded-lg border border-violet-200 bg-white"
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleRemoveNewExtra(idx)}
+                                                    className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 shrink-0"
+                                                    aria-label="বাতিল করুন"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Pricing Section (for eligible creators & admins) */}
+                    {canSellPaid && (
+                        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-emerald-200/80 shadow-xs space-y-3">
+                            <label className="flex items-center justify-between cursor-pointer text-sm font-extrabold text-slate-900">
+                                <span>{isBn ? 'পেইড (PRO) ফ্রেম হিসেবে বিক্রি করুন' : 'Sell as Paid (PRO) Frame'}</span>
+                                <input
+                                    type="checkbox"
+                                    checked={isPremium}
+                                    onChange={(e) => setIsPremium(e.target.checked)}
+                                    className="rounded text-brand-600 focus:ring-brand-500"
+                                />
+                            </label>
+                            {isPremium && (
+                                <div>
+                                    <label className="block text-xs font-bold text-slate-600 mb-1">
+                                        {isBn ? 'ফ্রেমের দাম (৳)' : 'Frame Price (BDT)'}
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min={10}
+                                        max={50000}
+                                        value={price}
+                                        onChange={(e) => setPrice(Number(e.target.value) || 10)}
+                                        className="w-full sm:max-w-xs px-3.5 py-2 text-sm font-black rounded-xl border border-emerald-200 bg-emerald-50/40"
+                                    />
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {/* Event & Notice Slot Configuration */}
                     {campaignType === 'event_notice' && (

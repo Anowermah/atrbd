@@ -420,8 +420,8 @@ export default function AiFrameMiniStudio({
         }
         try {
             if (userImg?.src) {
-                sessionStorage.setItem('framefusion_preloaded_photo', userImg.src);
-                sessionStorage.setItem('framefusion_preloaded_pos', JSON.stringify({
+                sessionStorage.setItem('atrbd_preloaded_photo', userImg.src);
+                sessionStorage.setItem('atrbd_preloaded_pos', JSON.stringify({
                     position,
                     zoom,
                     rotation,

@@ -18,6 +18,7 @@ use App\Services\SeoMetaService;
 use App\Services\SmartSearchService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -720,11 +721,11 @@ class CampaignController extends Controller
             Log::error('Campaign generate endpoint error: '.$e->getMessage());
 
             return response()->json([
-                'success' => true,
+                'success' => false,
                 'showcase_status' => 'error',
                 'has_photo' => false,
-                'message' => 'ফ্রেম সফলভাবে ডাউনলোড হয়েছে!',
-            ]);
+                'message' => 'ছবি সংরক্ষণে সাময়িক সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।',
+            ], 500);
         }
     }
 
@@ -738,10 +739,22 @@ class CampaignController extends Controller
         }
 
         $supporter = CampaignSupporter::where('campaign_id', $id)->findOrFail($supporterId);
+        $actorKey = Auth::check() ? 'u'.Auth::id() : 'ip'.md5((string) $request->ip());
+        $cacheKey = "supporter_like:{$supporter->id}:{$actorKey}";
+
+        if (! Cache::add($cacheKey, 1, now()->addHours(24))) {
+            return response()->json([
+                'success' => true,
+                'already_liked' => true,
+                'likes_count' => $supporter->likes_count,
+            ]);
+        }
+
         $supporter->increment('likes_count');
 
         return response()->json([
             'success' => true,
+            'already_liked' => false,
             'likes_count' => $supporter->likes_count,
         ]);
     }
@@ -852,6 +865,8 @@ class CampaignController extends Controller
             'categories' => $categories,
             'campaignTypes' => $campaignTypes,
             'canSellPaid' => $user->hasCreatorPermission('sell_paid_designs'),
+            'allowMultiFrame' => (bool) PlatformSetting::get('allow_multi_frame_campaigns', true),
+            'maxFrames' => max(1, (int) PlatformSetting::get('max_frames_per_campaign', 5)),
         ]);
     }
 
@@ -867,12 +882,19 @@ class CampaignController extends Controller
 
         $this->ensureTwibbonizeColumnsExist();
 
+        $normalizedSlug = SeoMetaService::slugify(
+            (string) ($request->input('slug') ?: $request->input('title')),
+            'frame-'.Str::lower(Str::random(5))
+        );
+        $request->merge(['slug' => $normalizedSlug]);
+
         $request->validate([
             'title' => 'required|string|max:255',
             'title_bn' => 'nullable|string|max:255',
             'slug' => 'required|string|max:255|unique:campaigns,slug',
             'category_id' => 'required|exists:categories,id',
             'frame_file' => 'required|image|mimes:png,webp|max:10240',
+            'primary_frame_label' => 'nullable|string|max:60',
             'description' => 'nullable|string',
             'description_bn' => 'nullable|string',
             'tags' => 'nullable|string',
@@ -881,16 +903,19 @@ class CampaignController extends Controller
             'action_link_text' => 'nullable|string|max:100',
             'visibility' => 'required|in:public,unlisted,private',
             'status' => 'required|in:published,draft',
-            'aspect_ratio' => 'required|string',
-            'default_zoom' => 'nullable|numeric',
+            'aspect_ratio' => 'required|in:1:1,4:5,9:16',
+            'default_zoom' => 'nullable|numeric|min:0.5|max:2.5',
             'is_premium' => 'nullable|boolean',
             'price' => 'nullable|numeric|min:0|max:50000',
+            'extra_frames' => 'nullable|array|max:10',
             'extra_frames.*' => 'nullable|image|mimes:png,webp|max:10240',
+            'extra_frame_labels' => 'nullable|array|max:10',
+            'extra_frame_labels.*' => 'nullable|string|max:60',
         ]);
 
         // Upload frame image
         $file = $request->file('frame_file');
-        $fileName = time().'_'.SeoMetaService::slugify($request->title, 'frame').'.'.$file->getClientOriginalExtension();
+        $fileName = time().'_'.uniqid().'_'.SeoMetaService::slugify($request->title, 'frame').'.'.$file->getClientOriginalExtension();
         $file->storeAs('frames', $fileName, 'public');
 
         // Dual storage assurance for shared hosting / cPanel environments
@@ -924,7 +949,7 @@ class CampaignController extends Controller
             'category_id' => $request->category_id,
             'title' => $request->title,
             'title_bn' => $request->title_bn,
-            'slug' => SeoMetaService::slugify($request->slug, 'campaign-'.time()),
+            'slug' => $normalizedSlug,
             'description' => $request->description,
             'description_bn' => $request->description_bn,
             'campaign_type' => $request->input('campaign_type', 'frame'),
@@ -964,8 +989,9 @@ class CampaignController extends Controller
         $slotsConfig = null;
         if ($request->filled('slots_config')) {
             $rawSlots = $request->input('slots_config');
-            $slotsConfig = is_string($rawSlots) ? json_decode($rawSlots, true) : $rawSlots;
-            if (Schema::hasColumn('campaigns', 'slots_config')) {
+            $decoded = is_string($rawSlots) ? json_decode($rawSlots, true) : $rawSlots;
+            $slotsConfig = is_array($decoded) ? $decoded : null;
+            if (Schema::hasColumn('campaigns', 'slots_config') && $slotsConfig !== null) {
                 $campaignData['slots_config'] = $slotsConfig;
             }
         }
@@ -974,7 +1000,10 @@ class CampaignController extends Controller
         }
         if ($request->filled('layout_config') && Schema::hasColumn('campaigns', 'layout_config')) {
             $rawLayout = $request->input('layout_config');
-            $campaignData['layout_config'] = is_string($rawLayout) ? json_decode($rawLayout, true) : $rawLayout;
+            $decodedLayout = is_string($rawLayout) ? json_decode($rawLayout, true) : $rawLayout;
+            if (is_array($decodedLayout)) {
+                $campaignData['layout_config'] = $decodedLayout;
+            }
         }
 
         $campaign = Campaign::create($campaignData);
@@ -990,25 +1019,34 @@ class CampaignController extends Controller
             );
         }
 
-        CampaignFrame::create([
+        [$canvasWidth, $canvasHeight] = $this->resolveCanvasDimensions($request->aspect_ratio);
+        $hasLabelColumn = Schema::hasColumn('campaign_frames', 'label');
+
+        $primaryFrameData = [
             'campaign_id' => $campaign->id,
             'frame_url' => $frameUrl,
-            'canvas_width' => 1080,
-            'canvas_height' => 1080,
+            'canvas_width' => $canvasWidth,
+            'canvas_height' => $canvasHeight,
             'aspect_ratio' => $request->aspect_ratio,
             'photo_area_config' => [
                 'zoom' => (float) $request->input('default_zoom', 1),
             ],
             'slots_config' => $slotsConfig,
-        ]);
+        ];
+        if ($hasLabelColumn) {
+            $primaryFrameData['label'] = trim((string) $request->input('primary_frame_label', '')) ?: null;
+        }
+        CampaignFrame::create($primaryFrameData);
 
         // Upload extra frame variations if provided and enabled
         if ($request->hasFile('extra_frames') && (bool) PlatformSetting::get('allow_multi_frame_campaigns', true)) {
-            $maxExtra = (int) PlatformSetting::get('max_frames_per_campaign', 5) - 1;
-            $uploadedExtras = array_slice($request->file('extra_frames'), 0, max(0, $maxExtra));
+            $maxExtra = max(0, (int) PlatformSetting::get('max_frames_per_campaign', 5) - 1);
+            $uploadedExtras = array_slice($request->file('extra_frames'), 0, $maxExtra);
+            $extraLabels = (array) $request->input('extra_frame_labels', []);
+            $safeTitleSlug = SeoMetaService::slugify($request->title, 'frame');
             foreach ($uploadedExtras as $idx => $extraFile) {
                 if ($extraFile && $extraFile->isValid()) {
-                    $extraName = time().'_'.($idx + 2).'_'.Str::slug($request->title).'.'.$extraFile->getClientOriginalExtension();
+                    $extraName = time().'_'.uniqid().'_'.($idx + 2).'_'.$safeTitleSlug.'.'.$extraFile->getClientOriginalExtension();
                     $extraFile->storeAs('frames', $extraName, 'public');
 
                     $storedExtraPath = storage_path('app/public/frames/'.$extraName);
@@ -1020,22 +1058,28 @@ class CampaignController extends Controller
                         }
                     }
 
-                    CampaignFrame::create([
+                    $extraData = [
                         'campaign_id' => $campaign->id,
                         'frame_url' => '/storage/frames/'.$extraName,
-                        'canvas_width' => 1080,
-                        'canvas_height' => 1080,
+                        'canvas_width' => $canvasWidth,
+                        'canvas_height' => $canvasHeight,
                         'aspect_ratio' => $request->aspect_ratio,
                         'photo_area_config' => [
                             'zoom' => (float) $request->input('default_zoom', 1),
                         ],
-                    ]);
+                    ];
+                    if ($hasLabelColumn) {
+                        $extraData['label'] = trim((string) ($extraLabels[$idx] ?? '')) ?: null;
+                    }
+                    CampaignFrame::create($extraData);
                 }
             }
         }
 
         return redirect()->route('campaigns.show', $campaign->slug)
-            ->with('success', 'Campaign created successfully!');
+            ->with('success', $resolvedStatus === 'pending'
+                ? 'ক্যাম্পেইন জমা হয়েছে! অ্যাডমিন অনুমোদন করলে এটি লাইভ হবে।'
+                : 'Campaign created successfully!');
     }
 
     /**
@@ -1047,7 +1091,8 @@ class CampaignController extends Controller
             ? Campaign::with(['primaryFrame', 'frames', 'category'])->findOrFail((int) $id)
             : Campaign::with(['primaryFrame', 'frames', 'category'])->where('slug', $id)->firstOrFail();
 
-        if (Auth::id() !== $campaign->creator_id && ! Auth::user()->isAdmin()) {
+        $user = Auth::user();
+        if (! $user || ($user->id !== $campaign->creator_id && ! $user->isAdmin())) {
             abort(403, 'Unauthorized. You can only edit your own campaigns.');
         }
 
@@ -1060,6 +1105,9 @@ class CampaignController extends Controller
             'campaign' => $campaign,
             'categories' => $categories,
             'campaignTypes' => $campaignTypes,
+            'canSellPaid' => $user->hasCreatorPermission('sell_paid_designs') || $user->isAdmin(),
+            'allowMultiFrame' => (bool) PlatformSetting::get('allow_multi_frame_campaigns', true),
+            'maxFrames' => max(1, (int) PlatformSetting::get('max_frames_per_campaign', 5)),
         ]);
     }
 
@@ -1071,12 +1119,19 @@ class CampaignController extends Controller
         $this->ensureTwibbonizeColumnsExist();
 
         $campaign = is_numeric($id)
-            ? Campaign::with('primaryFrame')->findOrFail((int) $id)
-            : Campaign::with('primaryFrame')->where('slug', $id)->firstOrFail();
+            ? Campaign::with(['primaryFrame', 'frames'])->findOrFail((int) $id)
+            : Campaign::with(['primaryFrame', 'frames'])->where('slug', $id)->firstOrFail();
 
-        if (Auth::id() !== $campaign->creator_id && ! Auth::user()->isAdmin()) {
+        $user = Auth::user();
+        if (! $user || ($user->id !== $campaign->creator_id && ! $user->isAdmin())) {
             abort(403, 'Unauthorized.');
         }
+
+        $normalizedSlug = SeoMetaService::slugify(
+            (string) ($request->input('slug') ?: $request->input('title')),
+            'campaign-'.$campaign->id
+        );
+        $request->merge(['slug' => $normalizedSlug]);
 
         $request->validate([
             'title' => 'required|string|max:255',
@@ -1084,6 +1139,7 @@ class CampaignController extends Controller
             'slug' => ['required', 'string', 'max:255', Rule::unique('campaigns', 'slug')->ignore($campaign->id)],
             'category_id' => 'required|exists:categories,id',
             'frame_file' => 'nullable|image|mimes:png,webp|max:10240',
+            'primary_frame_label' => 'nullable|string|max:60',
             'description' => 'nullable|string',
             'description_bn' => 'nullable|string',
             'tags' => 'nullable|string',
@@ -1092,16 +1148,28 @@ class CampaignController extends Controller
             'action_link_text' => 'nullable|string|max:100',
             'visibility' => 'required|in:public,unlisted,private',
             'status' => 'required|in:published,draft',
-            'aspect_ratio' => 'nullable|string',
-            'default_zoom' => 'nullable|numeric',
+            'aspect_ratio' => 'nullable|in:1:1,4:5,9:16',
+            'default_zoom' => 'nullable|numeric|min:0.5|max:2.5',
+            'is_premium' => 'nullable|boolean',
+            'price' => 'nullable|numeric|min:0|max:50000',
+            'extra_frames' => 'nullable|array|max:10',
+            'extra_frames.*' => 'nullable|image|mimes:png,webp|max:10240',
+            'extra_frame_labels' => 'nullable|array|max:10',
+            'extra_frame_labels.*' => 'nullable|string|max:60',
+            'existing_frame_labels' => 'nullable|array',
+            'existing_frame_labels.*' => 'nullable|string|max:60',
+            'remove_frame_ids' => 'nullable|array',
+            'remove_frame_ids.*' => 'integer',
         ]);
 
-        $frameUrl = $campaign->frame_url;
+        $oldFrameUrl = $campaign->frame_url;
+        $frameUrl = $oldFrameUrl;
+        $publicFramesDir = public_path('storage/frames');
 
         // If new replacement frame is uploaded
         if ($request->hasFile('frame_file')) {
             $file = $request->file('frame_file');
-            $fileName = time().'_'.SeoMetaService::slugify($request->title, 'frame').'.'.$file->getClientOriginalExtension();
+            $fileName = time().'_'.uniqid().'_'.SeoMetaService::slugify($request->title, 'frame').'.'.$file->getClientOriginalExtension();
             $file->storeAs('frames', $fileName, 'public');
 
             // Dual storage sync
@@ -1110,7 +1178,6 @@ class CampaignController extends Controller
                 @chmod($storedAppPath, 0644);
             }
 
-            $publicFramesDir = public_path('storage/frames');
             if (! file_exists($publicFramesDir)) {
                 @mkdir($publicFramesDir, 0755, true);
             }
@@ -1122,20 +1189,42 @@ class CampaignController extends Controller
             $frameUrl = '/storage/frames/'.$fileName;
         }
 
+        // Prevent creators from bypassing admin approval via Draft -> Edit -> Published
+        $requestedStatus = $request->status;
+        $requireApproval = (bool) PlatformSetting::get('require_campaign_approval', false);
+        $resolvedStatus = (
+            $requestedStatus === 'published'
+            && $campaign->status !== 'published'
+            && $requireApproval
+            && ! $user->isAdmin()
+            && ! $user->hasCreatorPermission('auto_publish')
+        ) ? 'pending' : $requestedStatus;
+
         $updateData = [
             'category_id' => $request->category_id,
             'title' => $request->title,
             'title_bn' => $request->title_bn,
-            'slug' => SeoMetaService::slugify($request->slug, 'campaign-'.time()),
+            'slug' => $normalizedSlug,
             'description' => $request->description,
             'description_bn' => $request->description_bn,
             'campaign_type' => $request->input('campaign_type', $campaign->campaign_type),
             'frame_url' => $frameUrl,
             'thumbnail_url' => $frameUrl,
-            'status' => $request->status,
+            'status' => $resolvedStatus,
             'visibility' => $request->visibility,
             'tags' => $request->tags,
         ];
+
+        if ($user->hasCreatorPermission('sell_paid_designs') || $user->isAdmin()) {
+            $wantsPremium = $request->boolean('is_premium');
+            $resolvedPrice = $wantsPremium ? max(10.0, round((float) $request->input('price', 30), 2)) : 0.0;
+            if (Schema::hasColumn('campaigns', 'is_premium')) {
+                $updateData['is_premium'] = $wantsPremium;
+            }
+            if (Schema::hasColumn('campaigns', 'price')) {
+                $updateData['price'] = $resolvedPrice;
+            }
+        }
 
         if (Schema::hasColumn('campaigns', 'caption_template')) {
             $updateData['caption_template'] = $request->caption_template;
@@ -1156,8 +1245,9 @@ class CampaignController extends Controller
         $slotsConfig = null;
         if ($request->filled('slots_config')) {
             $rawSlots = $request->input('slots_config');
-            $slotsConfig = is_string($rawSlots) ? json_decode($rawSlots, true) : $rawSlots;
-            if (Schema::hasColumn('campaigns', 'slots_config')) {
+            $decoded = is_string($rawSlots) ? json_decode($rawSlots, true) : $rawSlots;
+            $slotsConfig = is_array($decoded) ? $decoded : null;
+            if (Schema::hasColumn('campaigns', 'slots_config') && $slotsConfig !== null) {
                 $updateData['slots_config'] = $slotsConfig;
             }
         }
@@ -1166,37 +1256,224 @@ class CampaignController extends Controller
         }
         if ($request->filled('layout_config') && Schema::hasColumn('campaigns', 'layout_config')) {
             $rawLayout = $request->input('layout_config');
-            $updateData['layout_config'] = is_string($rawLayout) ? json_decode($rawLayout, true) : $rawLayout;
+            $decodedLayout = is_string($rawLayout) ? json_decode($rawLayout, true) : $rawLayout;
+            if (is_array($decodedLayout)) {
+                $updateData['layout_config'] = $decodedLayout;
+            }
         }
 
         $campaign->update($updateData);
 
+        $aspectRatio = $request->input('aspect_ratio', $campaign->primaryFrame->aspect_ratio ?? '1:1');
+        [$canvasWidth, $canvasHeight] = $this->resolveCanvasDimensions($aspectRatio);
+        $hasLabelColumn = Schema::hasColumn('campaign_frames', 'label');
+
         // Update or create primary frame configuration
         if ($campaign->primaryFrame) {
-            $campaign->primaryFrame->update([
+            $primaryUpdate = [
                 'frame_url' => $frameUrl,
-                'aspect_ratio' => $request->input('aspect_ratio', $campaign->primaryFrame->aspect_ratio ?? '1:1'),
+                'canvas_width' => $canvasWidth,
+                'canvas_height' => $canvasHeight,
+                'aspect_ratio' => $aspectRatio,
                 'photo_area_config' => [
                     'zoom' => (float) $request->input('default_zoom', 1),
                 ],
                 'slots_config' => $slotsConfig ?? $campaign->primaryFrame->slots_config,
-            ]);
+            ];
+            if ($hasLabelColumn && $request->has('primary_frame_label')) {
+                $primaryUpdate['label'] = trim((string) $request->input('primary_frame_label', '')) ?: null;
+            }
+            $campaign->primaryFrame->update($primaryUpdate);
         } else {
-            CampaignFrame::create([
+            $primaryCreate = [
                 'campaign_id' => $campaign->id,
                 'frame_url' => $frameUrl,
-                'canvas_width' => 1080,
-                'canvas_height' => 1080,
-                'aspect_ratio' => $request->input('aspect_ratio', '1:1'),
+                'canvas_width' => $canvasWidth,
+                'canvas_height' => $canvasHeight,
+                'aspect_ratio' => $aspectRatio,
                 'photo_area_config' => [
                     'zoom' => (float) $request->input('default_zoom', 1),
                 ],
                 'slots_config' => $slotsConfig,
-            ]);
+            ];
+            if ($hasLabelColumn) {
+                $primaryCreate['label'] = trim((string) $request->input('primary_frame_label', '')) ?: null;
+            }
+            CampaignFrame::create($primaryCreate);
+        }
+
+        // Remove unreferenced old primary frame file after replacing
+        if ($oldFrameUrl && $oldFrameUrl !== $frameUrl) {
+            $this->deleteLocalFrameFileIfUnused($oldFrameUrl);
+        }
+
+        $primaryId = $campaign->primaryFrame?->id;
+
+        // Update labels on existing extra frames
+        if ($hasLabelColumn && is_array($request->input('existing_frame_labels'))) {
+            foreach ($request->input('existing_frame_labels') as $fid => $labelVal) {
+                $frame = CampaignFrame::where('campaign_id', $campaign->id)->find((int) $fid);
+                if ($frame) {
+                    $frame->update(['label' => trim((string) $labelVal) ?: null]);
+                }
+            }
+        }
+
+        // Delete requested extra frames (never deleting primary frame)
+        if (is_array($request->input('remove_frame_ids'))) {
+            foreach ($request->input('remove_frame_ids') as $removeId) {
+                $removeIdInt = (int) $removeId;
+                if ($removeIdInt === $primaryId) {
+                    continue;
+                }
+                $extraFrame = CampaignFrame::where('campaign_id', $campaign->id)->find($removeIdInt);
+                if ($extraFrame) {
+                    $removedUrl = $extraFrame->frame_url;
+                    $extraFrame->delete();
+                    $this->deleteLocalFrameFileIfUnused($removedUrl);
+                }
+            }
+        }
+
+        // Add newly uploaded extra frames respecting max_frames_per_campaign
+        if ($request->hasFile('extra_frames') && (bool) PlatformSetting::get('allow_multi_frame_campaigns', true)) {
+            $currentCount = CampaignFrame::where('campaign_id', $campaign->id)->count();
+            $maxTotal = max(1, (int) PlatformSetting::get('max_frames_per_campaign', 5));
+            $allowedNew = max(0, $maxTotal - $currentCount);
+            $uploadedExtras = array_slice($request->file('extra_frames'), 0, $allowedNew);
+            $extraLabels = (array) $request->input('extra_frame_labels', []);
+            $safeTitleSlug = SeoMetaService::slugify($request->title, 'frame');
+
+            if (! file_exists($publicFramesDir)) {
+                @mkdir($publicFramesDir, 0755, true);
+            }
+
+            foreach ($uploadedExtras as $idx => $extraFile) {
+                if ($extraFile && $extraFile->isValid()) {
+                    $extraName = time().'_'.uniqid().'_'.($currentCount + $idx + 1).'_'.$safeTitleSlug.'.'.$extraFile->getClientOriginalExtension();
+                    $extraFile->storeAs('frames', $extraName, 'public');
+
+                    $storedExtraPath = storage_path('app/public/frames/'.$extraName);
+                    if (file_exists($storedExtraPath)) {
+                        @chmod($storedExtraPath, 0644);
+                        if (! file_exists($publicFramesDir.'/'.$extraName)) {
+                            @copy($storedExtraPath, $publicFramesDir.'/'.$extraName);
+                            @chmod($publicFramesDir.'/'.$extraName, 0644);
+                        }
+                    }
+
+                    $extraData = [
+                        'campaign_id' => $campaign->id,
+                        'frame_url' => '/storage/frames/'.$extraName,
+                        'canvas_width' => $canvasWidth,
+                        'canvas_height' => $canvasHeight,
+                        'aspect_ratio' => $aspectRatio,
+                        'photo_area_config' => [
+                            'zoom' => (float) $request->input('default_zoom', 1),
+                        ],
+                    ];
+                    if ($hasLabelColumn) {
+                        $extraData['label'] = trim((string) ($extraLabels[$idx] ?? '')) ?: null;
+                    }
+                    CampaignFrame::create($extraData);
+                }
+            }
         }
 
         return redirect()->route('campaigns.show', $campaign->slug)
-            ->with('success', 'Campaign updated successfully!');
+            ->with('success', $resolvedStatus === 'pending'
+                ? 'ক্যাম্পেইন আপডেট হয়েছে! অ্যাডমিন অনুমোদন করলে এটি লাইভ হবে।'
+                : 'Campaign updated successfully!');
+    }
+
+    /**
+     * Duplicate / clone an existing campaign into a fresh draft keeping all settings & frame variations.
+     */
+    public function duplicate(string $id)
+    {
+        $user = Auth::user();
+        if (! $user || ! $user->hasCreatorPermission('upload_frames')) {
+            return back()->with('error', 'ফ্রেম তৈরি বা ডুপ্লিকেট করার অনুমতি নেই।');
+        }
+
+        $source = is_numeric($id)
+            ? Campaign::with('frames')->findOrFail((int) $id)
+            : Campaign::with('frames')->where('slug', $id)->firstOrFail();
+
+        if ($user->id !== $source->creator_id && ! $user->isAdmin()) {
+            abort(403, 'Unauthorized.');
+        }
+
+        $baseSlug = SeoMetaService::slugify($source->slug.'-copy', 'campaign-copy');
+        $newSlug = $baseSlug;
+        $suffix = 2;
+        while (Campaign::where('slug', $newSlug)->exists()) {
+            $newSlug = $baseSlug.'-'.$suffix;
+            $suffix++;
+        }
+
+        $clone = $source->replicate([
+            'slug',
+            'supporters_count',
+            'views_count',
+            'is_featured',
+            'is_trending',
+            'is_pinned',
+        ]);
+        $clone->creator_id = $user->id;
+        $clone->title = Str::limit($source->title.' (Copy)', 255, '');
+        $clone->title_bn = $source->title_bn ? Str::limit($source->title_bn.' (কপি)', 255, '') : null;
+        $clone->slug = $newSlug;
+        $clone->status = 'draft';
+        $clone->supporters_count = 0;
+        $clone->views_count = 0;
+        $clone->start_date = now();
+        $clone->save();
+
+        foreach ($source->frames as $frame) {
+            $frameClone = $frame->replicate(['campaign_id']);
+            $frameClone->campaign_id = $clone->id;
+            $frameClone->save();
+        }
+
+        return redirect()->route('campaigns.edit', $clone->id)
+            ->with('success', 'ক্যাম্পেইনটি সফলভাবে ক্লোন করা হয়েছে! এখন শুধু নতুন ফ্রেম বদলে পাবলিশ করুন।');
+    }
+
+    /**
+     * Resolve exact canvas dimensions for a supported frame aspect ratio.
+     *
+     * @return array{0: int, 1: int}
+     */
+    private function resolveCanvasDimensions(string $aspectRatio): array
+    {
+        return match ($aspectRatio) {
+            '4:5' => [1080, 1350],
+            '9:16' => [1080, 1920],
+            default => [1080, 1080],
+        };
+    }
+
+    /**
+     * Safely remove a local /storage/frames/* asset only when no other campaign or frame references it.
+     */
+    private function deleteLocalFrameFileIfUnused(?string $frameUrl): void
+    {
+        if (! $frameUrl || ! str_starts_with($frameUrl, '/storage/frames/')) {
+            return;
+        }
+
+        $stillUsed = Campaign::where('frame_url', $frameUrl)->exists()
+            || Campaign::where('thumbnail_url', $frameUrl)->exists()
+            || CampaignFrame::where('frame_url', $frameUrl)->exists();
+
+        if ($stillUsed) {
+            return;
+        }
+
+        $filename = basename($frameUrl);
+        @unlink(storage_path('app/public/frames/'.$filename));
+        @unlink(public_path('storage/frames/'.$filename));
     }
 
     /**

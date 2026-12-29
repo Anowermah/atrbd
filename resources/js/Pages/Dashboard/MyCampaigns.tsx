@@ -2,7 +2,7 @@ import React from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import { useLanguage } from '@/Context/LanguageContext';
-import { PlusCircle, Trash2, Eye, Power, Edit, Layers } from 'lucide-react';
+import { PlusCircle, Trash2, Eye, Power, Edit, Layers, Copy } from 'lucide-react';
 
 interface PaginationLink {
     url: string | null;
@@ -36,6 +36,10 @@ export default function MyCampaigns({ campaigns }: { campaigns: { data?: any[]; 
         if (confirm('আপনি কি নিশ্চিতভাবে এই ক্যাম্পেইনটি স্থায়ীভাবে মুছে ফেলতে চান?')) {
             router.delete(`/dashboard/campaigns/${id}`, { preserveScroll: true });
         }
+    };
+
+    const handleDuplicate = (id: number) => {
+        router.post(`/campaigns/${id}/duplicate`, {}, { preserveScroll: true });
     };
 
     return (
@@ -113,6 +117,15 @@ export default function MyCampaigns({ campaigns }: { campaigns: { data?: any[]; 
                                                     <span>এডিট</span>
                                                 </Link>
                                                 <button
+                                                    type="button"
+                                                    onClick={() => handleDuplicate(c.id)}
+                                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 border border-indigo-200/80 rounded-full hover:bg-indigo-100"
+                                                    title="ক্লোন করুন"
+                                                >
+                                                    <Copy className="w-3.5 h-3.5" />
+                                                    <span>ক্লোন</span>
+                                                </button>
+                                                <button
                                                     onClick={() => handleToggleStatus(c.id)}
                                                     className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200/80 rounded-full hover:bg-amber-100"
                                                     title="স্ট্যাটাস পরিবর্তন"
@@ -189,6 +202,14 @@ export default function MyCampaigns({ campaigns }: { campaigns: { data?: any[]; 
                                                         >
                                                             <Edit className="w-4 h-4" />
                                                         </Link>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleDuplicate(c.id)}
+                                                            className="p-2 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-xl transition-colors"
+                                                            title="ক্লোন / ডুপ্লিকেট করুন"
+                                                        >
+                                                            <Copy className="w-4 h-4" />
+                                                        </button>
                                                         <button
                                                             onClick={() => handleToggleStatus(c.id)}
                                                             className="p-2 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition-colors"

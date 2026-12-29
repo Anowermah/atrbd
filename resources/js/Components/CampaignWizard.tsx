@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
-import { router, usePage } from '@inertiajs/react';
+import React, { useEffect, useState } from 'react';
+import { router } from '@inertiajs/react';
 import { useLanguage } from '@/Context/LanguageContext';
-import { 
-    Layers, Image as ImageIcon, FileText, Sliders, 
-    Eye, CheckCircle2, Upload, ArrowRight, ArrowLeft, 
-    Sparkles, AlertCircle, Info, Type, Gift, Award, Calendar
+import {
+    Layers, Image as ImageIcon, FileText, Sliders,
+    Eye, CheckCircle2, Upload, ArrowRight, ArrowLeft,
+    Sparkles, AlertCircle, Info, Type, Gift, Award, Calendar, Trash2
 } from 'lucide-react';
 import SlotConfigurator, { DEFAULT_SLOTS_CONFIG, SlotsConfig } from './SlotConfigurator';
 import DynamicLayoutBuilder, { DEFAULT_LAYOUT_CONFIG, LayoutConfig } from './DynamicLayoutBuilder';
+import { inspectFrameImage, slugifyCampaignTitle, FrameInspectionResult } from '@/lib/frameInspect';
+
+const WIZARD_DRAFT_KEY = 'atrbd_campaign_wizard_draft_v1';
 
 interface CategoryItem {
     id: number;
@@ -20,20 +23,33 @@ interface CampaignWizardProps {
     categories: CategoryItem[];
     campaignTypes?: any[];
     canSellPaid?: boolean;
+    allowMultiFrame?: boolean;
+    maxFrames?: number;
 }
 
-export default function CampaignWizard({ categories, campaignTypes = [], canSellPaid = false }: CampaignWizardProps) {
+export default function CampaignWizard({
+    categories,
+    campaignTypes = [],
+    canSellPaid = false,
+    allowMultiFrame = true,
+    maxFrames = 5,
+}: CampaignWizardProps) {
     const { language, t } = useLanguage();
+    const isBn = language === 'bn';
     const [step, setStep] = useState(1);
 
     // Form State
     const [campaignType, setCampaignType] = useState<'frame' | 'custom_text' | 'event_notice' | 'greeting_card' | 'sticker_badge' | 'background'>('frame');
     const [frameFile, setFrameFile] = useState<File | null>(null);
     const [framePreviewUrl, setFramePreviewUrl] = useState<string | null>(null);
+    const [primaryFrameLabel, setPrimaryFrameLabel] = useState('');
+    const [frameInspection, setFrameInspection] = useState<FrameInspectionResult | null>(null);
+    const [frameError, setFrameError] = useState<string | null>(null);
 
     const [title, setTitle] = useState('');
     const [titleBn, setTitleBn] = useState('');
     const [slug, setSlug] = useState('');
+    const [slugEdited, setSlugEdited] = useState(false);
     const [description, setDescription] = useState('');
     const [descriptionBn, setDescriptionBn] = useState('');
     const [categoryId, setCategoryId] = useState<number | ''>(categories[0]?.id || '');
@@ -42,11 +58,14 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
     const [actionLinkUrl, setActionLinkUrl] = useState('');
     const [actionLinkText, setActionLinkText] = useState('');
     const [extraFrames, setExtraFrames] = useState<File[]>([]);
+    const [extraPreviewUrls, setExtraPreviewUrls] = useState<string[]>([]);
+    const [extraFrameLabels, setExtraFrameLabels] = useState<string[]>([]);
     const [visibility, setVisibility] = useState<'public' | 'unlisted' | 'private'>('public');
     const [enableShowcase, setEnableShowcase] = useState(true);
     const [showcaseMode, setShowcaseMode] = useState<'instant' | 'approval'>('instant');
     const [isPremium, setIsPremium] = useState(false);
     const [price, setPrice] = useState<number>(30);
+    const [draftRestored, setDraftRestored] = useState(false);
 
     // Photo Area & Slots Config
     const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>('1:1');
@@ -108,39 +127,144 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
         }
     };
 
-    // Auto slug generator from title
+    // Restore saved local draft on mount (prevents losing work on refresh)
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        try {
+            const raw = localStorage.getItem(WIZARD_DRAFT_KEY);
+            if (!raw) return;
+            const d = JSON.parse(raw);
+            if (d.title || d.titleBn || d.description) {
+                if (d.campaignType) setCampaignType(d.campaignType);
+                if (d.title) setTitle(d.title);
+                if (d.titleBn) setTitleBn(d.titleBn);
+                if (d.slug) setSlug(d.slug);
+                if (d.description) setDescription(d.description);
+                if (d.descriptionBn) setDescriptionBn(d.descriptionBn);
+                if (d.categoryId) setCategoryId(d.categoryId);
+                if (d.tags) setTags(d.tags);
+                if (d.captionTemplate) setCaptionTemplate(d.captionTemplate);
+                if (d.actionLinkUrl) setActionLinkUrl(d.actionLinkUrl);
+                if (d.actionLinkText) setActionLinkText(d.actionLinkText);
+                if (d.aspectRatio) setAspectRatio(d.aspectRatio);
+                if (d.defaultZoom) setDefaultZoom(Number(d.defaultZoom));
+                if (d.visibility) setVisibility(d.visibility);
+                setDraftRestored(true);
+            }
+        } catch {
+            // Ignore corrupt draft
+        }
+    }, []);
+
+    // Auto-save text/config draft
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        if (!title && !titleBn && !description) return;
+        try {
+            localStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify({
+                campaignType, title, titleBn, slug, description, descriptionBn,
+                categoryId, tags, captionTemplate, actionLinkUrl, actionLinkText,
+                aspectRatio, defaultZoom, visibility,
+            }));
+        } catch {
+            // Ignore quota errors
+        }
+    }, [campaignType, title, titleBn, slug, description, descriptionBn, categoryId, tags, captionTemplate, actionLinkUrl, actionLinkText, aspectRatio, defaultZoom, visibility]);
+
+    // Revoke preview object URLs to avoid memory leaks
+    useEffect(() => {
+        return () => {
+            if (framePreviewUrl) URL.revokeObjectURL(framePreviewUrl);
+        };
+    }, [framePreviewUrl]);
+
+    useEffect(() => {
+        return () => {
+            extraPreviewUrls.forEach((u) => URL.revokeObjectURL(u));
+        };
+    }, [extraPreviewUrls]);
+
+    // Bangla-safe auto slug generator from title
     const handleTitleChange = (val: string) => {
         setTitle(val);
-        const generatedSlug = val
-            .toLowerCase()
-            .replace(/[^\w\s-]/g, '')
-            .trim()
-            .replace(/[\s_-]+/g, '-');
-        setSlug(generatedSlug);
+        if (!slugEdited) {
+            setSlug(val.trim() ? slugifyCampaignTitle(val) : '');
+        }
     };
 
-    // File Upload Handler
-    const handleFrameFile = (file: File) => {
-        if (!file.type.includes('png') && !file.type.includes('webp')) {
-            alert('Please upload a transparent PNG or WebP file for best overlay results.');
+    // File Upload Handler + PNG transparency & resolution inspection
+    const handleFrameFile = async (file: File) => {
+        setFrameError(null);
+        if (!['image/png', 'image/webp'].includes(file.type)) {
+            setFrameError(isBn ? 'অনুগ্রহ করে স্বচ্ছ PNG অথবা WebP ফাইল আপলোড করুন।' : 'Please upload a transparent PNG or WebP file.');
             return;
         }
 
         if (file.size > 10 * 1024 * 1024) {
-            alert('File exceeds 10MB limit.');
+            setFrameError(isBn ? 'ফাইলের সাইজ ১০MB-এর বেশি হতে পারবে না।' : 'File exceeds the 10MB limit.');
             return;
         }
 
+        if (framePreviewUrl) {
+            URL.revokeObjectURL(framePreviewUrl);
+        }
         setFrameFile(file);
         const url = URL.createObjectURL(file);
         setFramePreviewUrl(url);
+
+        try {
+            const report = await inspectFrameImage(file, isBn ? 'bn' : 'en');
+            setFrameInspection(report);
+            if (report.aspectHint === '4:5' || report.aspectHint === '9:16' || report.aspectHint === '1:1') {
+                setAspectRatio(report.aspectHint);
+            }
+        } catch {
+            setFrameInspection(null);
+        }
+    };
+
+    const maxExtraAllowed = allowMultiFrame ? Math.max(0, maxFrames - 1) : 0;
+
+    const handleAddExtraFrames = (files: FileList | null) => {
+        if (!files || maxExtraAllowed <= 0) return;
+        setFrameError(null);
+        const remaining = maxExtraAllowed - extraFrames.length;
+        if (remaining <= 0) {
+            setFrameError(isBn ? `সর্বোচ্চ ${maxFrames}টি ফ্রেম (১ মূল + ${maxExtraAllowed} অতিরিক্ত) যোগ করা যাবে।` : `Maximum ${maxFrames} frames allowed.`);
+            return;
+        }
+        const validFiles: File[] = [];
+        for (const f of Array.from(files)) {
+            if (!['image/png', 'image/webp'].includes(f.type)) {
+                setFrameError(isBn ? `"${f.name}" — শুধু PNG বা WebP সমর্থিত।` : `"${f.name}" must be PNG or WebP.`);
+                continue;
+            }
+            if (f.size > 10 * 1024 * 1024) {
+                setFrameError(isBn ? `"${f.name}" — ফাইলের সাইজ ১০MB-এর বেশি।` : `"${f.name}" exceeds 10MB.`);
+                continue;
+            }
+            validFiles.push(f);
+            if (validFiles.length >= remaining) break;
+        }
+        if (validFiles.length === 0) return;
+        setExtraFrames((prev) => [...prev, ...validFiles]);
+        setExtraPreviewUrls((prev) => [...prev, ...validFiles.map((f) => URL.createObjectURL(f))]);
+        setExtraFrameLabels((prev) => [...prev, ...validFiles.map(() => '')]);
+    };
+
+    const handleRemoveExtraFrame = (idx: number) => {
+        const urlToRevoke = extraPreviewUrls[idx];
+        if (urlToRevoke) URL.revokeObjectURL(urlToRevoke);
+        setExtraFrames((prev) => prev.filter((_, i) => i !== idx));
+        setExtraPreviewUrls((prev) => prev.filter((_, i) => i !== idx));
+        setExtraFrameLabels((prev) => prev.filter((_, i) => i !== idx));
     };
 
     // Validation per step
     const canProceed = () => {
         if (step === 1) return true;
         if (step === 2) return !!frameFile;
-        if (step === 3) return title.trim().length > 3 && slug.trim().length > 2 && !!categoryId;
+        if (step === 3) return title.trim().length > 2 && slug.trim().length > 1 && !!categoryId;
         if (step === 4) return true;
         if (step === 5) return true;
         return true;
@@ -148,8 +272,10 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
 
     // Submit handler
     const handleSubmit = (status: 'published' | 'draft') => {
-        if (!frameFile || !title || !slug) {
-            alert('Please fill out all required fields.');
+        setErrors({});
+        setFrameError(null);
+        if (!frameFile || !title.trim() || !slug.trim()) {
+            setErrors({ general: isBn ? 'অনুগ্রহ করে ফ্রেম ফাইল, শিরোনাম ও স্লাগ সঠিকভাবে পূরণ করুন।' : 'Please fill out frame file, title, and slug.' });
             return;
         }
 
@@ -157,6 +283,9 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
         const formData = new FormData();
         formData.append('campaign_type', campaignType);
         formData.append('frame_file', frameFile);
+        if (primaryFrameLabel.trim()) {
+            formData.append('primary_frame_label', primaryFrameLabel.trim());
+        }
         formData.append('title', title);
         formData.append('title_bn', titleBn);
         formData.append('slug', slug);
@@ -167,8 +296,9 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
         formData.append('caption_template', captionTemplate);
         formData.append('action_link_url', actionLinkUrl);
         formData.append('action_link_text', actionLinkText);
-        extraFrames.forEach(f => {
+        extraFrames.forEach((f, idx) => {
             formData.append('extra_frames[]', f);
+            formData.append('extra_frame_labels[]', (extraFrameLabels[idx] || '').trim());
         });
         formData.append('visibility', visibility);
         formData.append('enable_showcase', enableShowcase ? '1' : '0');
@@ -190,6 +320,7 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
 
         router.post('/campaigns', formData, {
             onSuccess: () => {
+                try { localStorage.removeItem(WIZARD_DRAFT_KEY); } catch {}
                 setIsSubmitting(false);
             },
             onError: (errs) => {
@@ -249,6 +380,40 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
                     })}
                 </div>
             </div>
+
+            {/* Draft Restored Notice */}
+            {draftRestored && (
+                <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-emerald-900">
+                    <span>{isBn ? 'আপনার আগের অসম্পূর্ণ খসড়াটি স্বয়ংক্রিয়ভাবে পুনরুদ্ধার করা হয়েছে (শুধু ফ্রেম ছবিটি আবার দিন)।' : 'Your previous text draft was restored (please re-select your frame file).'}</span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            try { localStorage.removeItem(WIZARD_DRAFT_KEY); } catch {}
+                            setTitle(''); setTitleBn(''); setSlug(''); setDescription(''); setDescriptionBn('');
+                            setTags(''); setCaptionTemplate(''); setActionLinkUrl(''); setActionLinkText('');
+                            setDraftRestored(false);
+                        }}
+                        className="px-2.5 py-1 rounded-full bg-white border border-emerald-200 text-rose-600 hover:bg-rose-50 text-[11px]"
+                    >
+                        {isBn ? 'খসড়া মুছুন' : 'Discard'}
+                    </button>
+                </div>
+            )}
+
+            {/* Inline Server / Form Error Summary */}
+            {Object.keys(errors).length > 0 && (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-1.5">
+                    <div className="font-black flex items-center gap-1.5">
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                        <span>{isBn ? 'দয়া করে নিচের ত্রুটিগুলো ঠিক করুন:' : 'Please fix the following errors:'}</span>
+                    </div>
+                    <ul className="list-disc list-inside space-y-0.5 text-[11px] font-semibold">
+                        {Object.entries(errors).map(([key, msg]) => (
+                            <li key={key}>{String(msg)}</li>
+                        ))}
+                    </ul>
+                </div>
+            )}
 
             {/* STEP 1: CAMPAIGN TYPE */}
             {step === 1 && (
@@ -541,48 +706,117 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
                         )}
                     </div>
 
+                    {frameError && (
+                        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold flex items-center gap-2">
+                            <AlertCircle className="w-4 h-4 shrink-0" />
+                            <span>{frameError}</span>
+                        </div>
+                    )}
+
+                    {frameInspection && (
+                        <div className={`p-3.5 rounded-2xl border text-xs space-y-1.5 ${
+                            frameInspection.warnings.length > 0
+                                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                        }`}>
+                            <div className="flex flex-wrap items-center gap-2 font-extrabold">
+                                <span className="inline-flex items-center gap-1">
+                                    {frameInspection.warnings.length > 0 ? <AlertCircle className="w-4 h-4 text-amber-600" /> : <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                                    <span>{frameInspection.width}×{frameInspection.height}px</span>
+                                </span>
+                                <span className="px-2 py-0.5 rounded-full bg-white/80 text-[10px] border border-current/20">
+                                    {frameInspection.hasTransparency
+                                        ? (isBn ? `স্বচ্ছ অংশ: ${Math.round(frameInspection.transparentRatio * 100)}% ✓` : `Transparent: ${Math.round(frameInspection.transparentRatio * 100)}% ✓`)
+                                        : (isBn ? 'স্বচ্ছ অংশ পাওয়া যায়নি!' : 'No transparency detected!')}
+                                </span>
+                                {frameInspection.aspectHint !== 'other' && (
+                                    <span className="px-2 py-0.5 rounded-full bg-white/80 text-[10px] border border-current/20">
+                                        {frameInspection.aspectHint}
+                                    </span>
+                                )}
+                            </div>
+                            {frameInspection.warnings.map((w, i) => (
+                                <p key={i} className="text-[11px] font-semibold leading-snug">{w}</p>
+                            ))}
+                        </div>
+                    )}
+
                     {framePreviewUrl && (
-                        <div className="p-4 rounded-2xl bg-violet-50/50 border border-violet-100 space-y-3">
-                            <div className="flex items-center justify-between gap-2">
-                                <div>
-                                    <span className="text-xs font-bold text-slate-900 block">
-                                        {language === 'bn' ? 'অতিরিক্ত ফ্রেম ভেরিয়েশন (ঐচ্ছিক)' : 'Add Extra Frame Variations (Optional)'}
-                                    </span>
-                                    <span className="text-[11px] text-slate-500">
-                                        {language === 'bn' ? 'স্পিকার/অংশগ্রহণকারী বা বিভিন্ন রঙের বিকল্প যোগ করুন' : 'Provide variations like Male/Female, Speaker/Attendee, or colors'}
-                                    </span>
-                                </div>
-                                <label className="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-all shadow-xs shrink-0">
-                                    + Add Variation
-                                    <input
-                                        type="file"
-                                        accept="image/png,image/webp"
-                                        multiple
-                                        className="hidden"
-                                        onChange={(e) => {
-                                            if (e.target.files) {
-                                                const newFiles = Array.from(e.target.files).slice(0, 4);
-                                                setExtraFrames(prev => [...prev, ...newFiles].slice(0, 4));
-                                            }
-                                        }}
-                                    />
+                        <div className="space-y-3">
+                            <div>
+                                <label className="text-xs font-bold text-slate-700 block mb-1">
+                                    {isBn ? 'মূল ফ্রেমের লেবেল (ঐচ্ছিক — যেমন: পুরুষ / সাধারণ)' : 'Primary Frame Label (Optional)'}
                                 </label>
+                                <input
+                                    type="text"
+                                    maxLength={60}
+                                    value={primaryFrameLabel}
+                                    onChange={(e) => setPrimaryFrameLabel(e.target.value)}
+                                    placeholder={isBn ? 'যেমন: মূল ফ্রেম' : 'e.g. Default Frame'}
+                                    className="w-full sm:max-w-xs px-3.5 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                                />
                             </div>
 
-                            {extraFrames.length > 0 && (
-                                <div className="flex items-center gap-2 flex-wrap pt-1">
-                                    {extraFrames.map((f, idx) => (
-                                        <div key={idx} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-violet-200 text-xs font-medium text-slate-700 shadow-2xs">
-                                            <span>Variation #{idx + 2}: {f.name}</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setExtraFrames(prev => prev.filter((_, i) => i !== idx))}
-                                                className="text-red-500 hover:text-red-700 font-bold ml-1"
-                                            >
-                                                ×
-                                            </button>
+                            {allowMultiFrame && maxExtraAllowed > 0 && (
+                                <div className="p-4 rounded-2xl bg-violet-50/50 border border-violet-100 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <span className="text-xs font-bold text-slate-900 block">
+                                                {isBn ? `অতিরিক্ত ফ্রেম ভেরিয়েশন (${extraFrames.length}/${maxExtraAllowed})` : `Extra Frame Variations (${extraFrames.length}/${maxExtraAllowed})`}
+                                            </span>
+                                            <span className="text-[11px] text-slate-500">
+                                                {isBn ? 'পুরুষ/মহিলা, অতিথি/অংশগ্রহণকারী বা ভিন্ন রঙের বিকল্প যোগ করুন' : 'Add labeled variations like Male/Female, Speaker/Attendee, or colors'}
+                                            </span>
                                         </div>
-                                    ))}
+                                        {extraFrames.length < maxExtraAllowed && (
+                                            <label className="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-all shadow-xs shrink-0">
+                                                + {isBn ? 'ভেরিয়েশন যোগ' : 'Add Variation'}
+                                                <input
+                                                    type="file"
+                                                    accept="image/png,image/webp"
+                                                    multiple
+                                                    className="hidden"
+                                                    onChange={(e) => {
+                                                        handleAddExtraFrames(e.target.files);
+                                                        e.target.value = '';
+                                                    }}
+                                                />
+                                            </label>
+                                        )}
+                                    </div>
+
+                                    {extraFrames.length > 0 && (
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                                            {extraFrames.map((f, idx) => (
+                                                <div key={idx} className="flex items-center gap-2.5 p-2 rounded-xl bg-white border border-violet-200 shadow-2xs">
+                                                    <img
+                                                        src={extraPreviewUrls[idx]}
+                                                        alt={f.name}
+                                                        className="w-11 h-11 rounded-lg object-contain bg-slate-100 border border-slate-200 shrink-0"
+                                                    />
+                                                    <div className="flex-1 min-w-0 space-y-1">
+                                                        <input
+                                                            type="text"
+                                                            maxLength={60}
+                                                            value={extraFrameLabels[idx] || ''}
+                                                            onChange={(e) => setExtraFrameLabels((prev) => prev.map((v, i) => (i === idx ? e.target.value : v)))}
+                                                            placeholder={isBn ? `লেবেল #${idx + 2} (যেমন: মহিলা)` : `Label #${idx + 2}`}
+                                                            className="w-full px-2.5 py-1 text-[11px] font-bold rounded-lg border border-slate-200"
+                                                        />
+                                                        <p className="text-[10px] text-slate-400 truncate">{f.name}</p>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveExtraFrame(idx)}
+                                                        className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 shrink-0"
+                                                        aria-label="ভেরিয়েশন মুছুন"
+                                                    >
+                                                        <Trash2 className="w-3.5 h-3.5" />
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -669,7 +903,10 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
                                     type="text"
                                     required
                                     value={slug}
-                                    onChange={(e) => setSlug(e.target.value)}
+                                    onChange={(e) => {
+                                        setSlugEdited(true);
+                                        setSlug(e.target.value);
+                                    }}
                                     placeholder="independence-day-2026"
                                     className="flex-1 px-4 py-2.5 text-sm rounded-r-xl border border-gray-200 focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
                                 />
@@ -860,7 +1097,7 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
                     <div className="space-y-5">
                         <div className="space-y-2">
                             <label className="text-xs font-bold text-gray-700 block">{t('aspectRatio')}</label>
-                            <div className="grid grid-cols-3 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                 {[
                                     { id: '1:1', label: '1:1 Square (1080×1080)', desc: 'Best for avatars & profile pictures' },
                                     { id: '4:5', label: '4:5 Portrait (1080×1350)', desc: 'Optimized for Instagram & Facebook feeds' },
@@ -927,7 +1164,15 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
                             </div>
                         )}
 
-                        <div className="pt-6 border-t border-gray-100">
+                        <div className="pt-6 border-t border-gray-100 space-y-2">
+                            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 text-[11px] font-semibold text-emerald-900 flex items-center gap-2">
+                                <Info className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+                                <span>
+                                    {isBn
+                                        ? 'ঐচ্ছিক: নিচের ডাইনামিক লেআউট বিল্ডার দিয়ে সাপোর্টারদের জন্য নাম/পদবী/তারিখ ইত্যাদি অতিরিক্ত কাস্টম ফিল্ড যুক্ত ও সাজাতে পারবেন।'
+                                        : 'Optional: Use the dynamic layout builder below to add and position custom supporter fields (name, role, date).'}
+                                </span>
+                            </div>
                             <DynamicLayoutBuilder
                                 campaignTypes={campaignTypes}
                                 selectedTypeId={campaignTypeId}
@@ -952,8 +1197,10 @@ export default function CampaignWizard({ categories, campaignTypes = [], canSell
                     </div>
 
                     <div className="flex flex-col sm:flex-row gap-6 items-center">
-                        <div 
-                            className="w-64 h-64 rounded-2xl overflow-hidden border-2 border-brand-200 relative p-2 shadow-lg"
+                        <div
+                            className={`w-64 rounded-2xl overflow-hidden border-2 border-brand-200 relative p-2 shadow-lg ${
+                                aspectRatio === '4:5' ? 'aspect-[4/5]' : aspectRatio === '9:16' ? 'aspect-[9/16]' : 'aspect-square'
+                            }`}
                             style={{
                                 backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
                                 backgroundSize: '16px 16px',

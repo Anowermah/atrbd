@@ -12,6 +12,7 @@ class CampaignFrame extends Model
 
     protected $fillable = [
         'campaign_id',
+        'label',
         'frame_url',
         'canvas_width',
         'canvas_height',
@@ -32,4 +33,3 @@ class CampaignFrame extends Model
         return $this->belongsTo(Campaign::class);
     }
 }
-

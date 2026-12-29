@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { 
-    Calendar, Clock, MapPin, FileText, Award, User, 
+import {
+    Calendar, Clock, MapPin, FileText, Award, User,
     Camera, Move, Sliders, Check, Sparkles, RotateCcw,
     Eye, Layout, Palette, Type, AlignLeft, AlignCenter, AlignRight,
     Square, Circle, Shapes, Maximize2
 } from 'lucide-react';
+import { BANGLA_FONT_OPTIONS } from '@/lib/canvasTextHelpers';
 
 export type PhotoCutoutShape = 'arch' | 'circle' | 'rectangle' | 'rounded_rectangle' | 'oval';
 
@@ -19,6 +20,10 @@ export interface SlotConfigItem {
     align?: 'left' | 'center' | 'right';
     max_width?: number; // percentage of canvas width (10 - 100)
     shadow?: boolean;
+    shadow_color?: string;
+    shadow_blur?: number;
+    max_lines?: 1 | 2 | 3;
+    line_height?: number;
 }
 
 export interface PhotoSlotConfig {
@@ -42,13 +47,12 @@ export interface SlotsConfig {
     name_slot: SlotConfigItem;
 }
 
-export const FONT_OPTIONS: { id: string; name: string; name_en: string; style: string }[] = [
-    { id: 'Hind Siliguri', name: 'হিন্দ শিলিগুড়ি', name_en: 'Hind Siliguri (Standard)', style: '"Hind Siliguri", sans-serif' },
-    { id: 'Noto Serif Bengali', name: 'নোটো সেরিফ', name_en: 'Noto Serif (Classic)', style: '"Noto Serif Bengali", serif' },
-    { id: 'Anek Bangla', name: 'অনেকা বাংলা', name_en: 'Anek Bangla (Modern Bold)', style: '"Anek Bangla", sans-serif' },
-    { id: 'Tiro Bangla', name: 'তিরো বাংলা', name_en: 'Tiro Bangla (Traditional)', style: '"Tiro Bangla", serif' },
-    { id: 'Inter', name: 'ইন্টার সান্স', name_en: 'Inter (Clean / English)', style: 'Inter, sans-serif' },
-];
+export const FONT_OPTIONS: { id: string; name: string; name_en: string; style: string }[] = BANGLA_FONT_OPTIONS.map((f) => ({
+    id: f.id,
+    name: f.labelBn,
+    name_en: f.label,
+    style: f.stack,
+}));
 
 export const COLOR_PALETTES = [
     { hex: '#FFFFFF', name: 'সাদা' },
@@ -884,6 +888,81 @@ export default function SlotConfigurator({ frameUrl, config, onChange }: SlotCon
                                         >
                                             {item.shadow ? 'ছায়া অন (High Contrast)' : 'ছায়া বন্ধ (None)'}
                                         </button>
+                                    </div>
+                                </div>
+
+                                {/* 7. SHADOW COLOR / BLUR & MULTI-LINE WRAPPING */}
+                                {item.shadow && (
+                                    <div className="grid grid-cols-2 gap-3 pt-1">
+                                        <div className="space-y-1">
+                                            <label className="text-[11px] font-bold text-gray-700 block">শ্যাডো কালার</label>
+                                            <div className="flex items-center gap-2">
+                                                <input
+                                                    type="color"
+                                                    value={item.shadow_color || '#000000'}
+                                                    onChange={(e) => updateTextSlot(slotKey, { shadow_color: e.target.value })}
+                                                    className="w-8 h-8 rounded-lg border border-gray-200 cursor-pointer p-0.5 shrink-0"
+                                                />
+                                                <input
+                                                    type="text"
+                                                    value={item.shadow_color || '#000000'}
+                                                    onChange={(e) => updateTextSlot(slotKey, { shadow_color: e.target.value })}
+                                                    className="w-full px-2 py-1 text-[11px] font-mono rounded-lg border border-gray-200 uppercase"
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="space-y-1">
+                                            <div className="flex justify-between text-[11px] font-bold text-gray-700">
+                                                <span>শ্যাডো ব্লার</span>
+                                                <span>{item.shadow_blur ?? 5}px</span>
+                                            </div>
+                                            <input
+                                                type="range"
+                                                min="0"
+                                                max="24"
+                                                step="1"
+                                                value={item.shadow_blur ?? 5}
+                                                onChange={(e) => updateTextSlot(slotKey, { shadow_blur: parseInt(e.target.value) })}
+                                                className="w-full accent-blue-600 cursor-pointer"
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-2 gap-3 pt-1">
+                                    <div className="space-y-1">
+                                        <label className="text-[11px] font-bold text-gray-700 block">সর্বোচ্চ লাইন সংখ্যা</label>
+                                        <div className="grid grid-cols-3 gap-1">
+                                            {([1, 2, 3] as const).map((cnt) => (
+                                                <button
+                                                    key={cnt}
+                                                    type="button"
+                                                    onClick={() => updateTextSlot(slotKey, { max_lines: cnt })}
+                                                    className={`py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                                                        (item.max_lines ?? (slotKey === 'topic_slot' ? 3 : 1)) === cnt
+                                                            ? 'bg-blue-600 text-white border-blue-600'
+                                                            : 'bg-gray-50 text-gray-600 border-gray-200 hover:border-blue-300'
+                                                    }`}
+                                                >
+                                                    {cnt} লাইন
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <div className="flex justify-between text-[11px] font-bold text-gray-700">
+                                            <span>লাইন গ্যাপ</span>
+                                            <span>{(item.line_height ?? 1.35).toFixed(2)}</span>
+                                        </div>
+                                        <input
+                                            type="range"
+                                            min="1.05"
+                                            max="1.8"
+                                            step="0.05"
+                                            value={item.line_height ?? 1.35}
+                                            onChange={(e) => updateTextSlot(slotKey, { line_height: parseFloat(e.target.value) })}
+                                            className="w-full accent-blue-600 cursor-pointer"
+                                        />
                                     </div>
                                 </div>
                             </div>

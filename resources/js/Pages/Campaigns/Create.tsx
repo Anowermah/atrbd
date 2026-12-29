@@ -8,9 +8,17 @@ interface CreateCampaignProps {
     categories: any[];
     campaignTypes?: any[];
     canSellPaid?: boolean;
+    allowMultiFrame?: boolean;
+    maxFrames?: number;
 }
 
-export default function Create({ categories, campaignTypes = [], canSellPaid = false }: CreateCampaignProps) {
+export default function Create({
+    categories,
+    campaignTypes = [],
+    canSellPaid = false,
+    allowMultiFrame = true,
+    maxFrames = 5,
+}: CreateCampaignProps) {
     const { t } = useLanguage();
 
     return (
@@ -29,7 +37,13 @@ export default function Create({ categories, campaignTypes = [], canSellPaid = f
                     </p>
                 </div>
 
-                <CampaignWizard categories={categories} campaignTypes={campaignTypes} canSellPaid={canSellPaid} />
+                <CampaignWizard
+                    categories={categories}
+                    campaignTypes={campaignTypes}
+                    canSellPaid={canSellPaid}
+                    allowMultiFrame={allowMultiFrame}
+                    maxFrames={maxFrames}
+                />
             </div>
         </MainLayout>
     );
