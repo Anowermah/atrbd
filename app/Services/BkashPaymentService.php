@@ -265,10 +265,13 @@ class BkashPaymentService
             $payerRef = 'user'.$tx->user_id;
         }
 
-        // Use a query-free callback URL because bKash appends ?paymentID=...&status=...
+        // Use a query-free HTTPS callback URL because bKash appends ?paymentID=...&status=...
         $callbackUrl = route('payments.callback', [
             'gateway' => 'bkash',
         ]);
+        if (str_starts_with((string) config('app.url'), 'https://') && str_starts_with($callbackUrl, 'http://')) {
+            $callbackUrl = 'https://'.substr($callbackUrl, strlen('http://'));
+        }
 
         try {
             $resp = Http::withHeaders([
@@ -296,11 +299,24 @@ class BkashPaymentService
             $statusMessage = (string) ($body['statusMessage'] ?? $body['message'] ?? 'Payment creation failed');
 
             if ($resp->successful() && $statusCode === '0000' && $bkashUrl !== '' && $paymentId !== '') {
-                $existingMeta = is_array($tx->metadata) ? $tx->metadata : [];
-                $tx->update([
-                    'gateway_ref' => $paymentId,
-                    'metadata' => array_merge($existingMeta, ['bkash_payment_id' => $paymentId]),
-                ]);
+                try {
+                    Cache::put("bkash_tx_by_payment:{$paymentId}", $tx->id, now()->addHours(2));
+                } catch (\Throwable) {
+                }
+
+                try {
+                    $existingMeta = is_array($tx->metadata) ? $tx->metadata : [];
+                    $tx->update([
+                        'gateway_ref' => $paymentId,
+                        'metadata' => array_merge($existingMeta, ['bkash_payment_id' => $paymentId]),
+                    ]);
+                } catch (\Throwable $e) {
+                    Log::error('Failed to persist bKash paymentID on transaction', [
+                        'tx' => $tx->transaction_id,
+                        'paymentID' => $paymentId,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
 
                 return [
                     'success' => true,

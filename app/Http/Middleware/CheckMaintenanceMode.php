@@ -15,10 +15,10 @@ class CheckMaintenanceMode
             return $next($request);
         }
 
-        // Always allow admins, auth routes, admin panel, health check, and storage assets
+        // Always allow admins, auth routes, payment callbacks, webhooks, admin panel, health check, and storage assets
         if (
             $request->user()?->isAdmin() ||
-            $request->is('admin', 'admin/*', 'login', 'logout', 'stop-impersonating', 'up', 'storage/*', 'robots.txt')
+            $request->is('admin', 'admin/*', 'login', 'logout', 'stop-impersonating', 'payments/callback/*', 'webhooks/*', 'up', 'storage/*', 'robots.txt')
         ) {
             return $next($request);
         }

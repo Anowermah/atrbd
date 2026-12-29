@@ -17,6 +17,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -126,7 +128,7 @@ class PaymentController extends Controller
     {
         $validated = $request->validate([
             'item_type' => 'required|in:plan,campaign,resource,voice_pack,reel_pack,ai_pack',
-            'item_id' => 'nullable|integer',
+            'item_id' => 'required_if:item_type,plan,campaign,resource|nullable|integer|min:1',
             'quantity' => 'nullable|integer|min:1|max:5000',
             'gateway' => 'required|in:bkash,nagad,rocket,sslcommerz,sandbox,wallet,manual_mfs',
             'coupon_code' => 'nullable|string|max:40',
@@ -246,7 +248,7 @@ class PaymentController extends Controller
             return redirect()->route('payments.manual', ['tx' => $init['transaction']->transaction_id]);
         }
 
-        return redirect()->away($init['redirect_url']);
+        return Inertia::location($init['redirect_url']);
     }
 
     /**
@@ -260,7 +262,12 @@ class PaymentController extends Controller
 
         $transaction = PaymentTransaction::where('transaction_id', $tx)
             ->where('user_id', Auth::id())
-            ->firstOrFail();
+            ->first();
+
+        if (! $transaction) {
+            return redirect()->route('dashboard.transactions')
+                ->with('error', 'লেনদেনটি খুঁজে পাওয়া যায়নি বা এটি আপনার অ্যাকাউন্টের নয়।');
+        }
 
         if ($transaction->status === 'paid') {
             return redirect()->route('payments.invoice', ['tx' => $transaction->transaction_id]);
@@ -290,7 +297,12 @@ class PaymentController extends Controller
     {
         $transaction = PaymentTransaction::where('transaction_id', $tx)
             ->where('user_id', Auth::id())
-            ->firstOrFail();
+            ->first();
+
+        if (! $transaction) {
+            return redirect()->route('dashboard.transactions')
+                ->with('error', 'লেনদেনটি খুঁজে পাওয়া যায়নি বা এটি আপনার অ্যাকাউন্টের নয়।');
+        }
 
         if ($transaction->status === 'paid') {
             return redirect()->route('payments.invoice', ['tx' => $transaction->transaction_id]);
@@ -382,8 +394,19 @@ class PaymentController extends Controller
 
         $transaction = PaymentTransaction::where('transaction_id', $tx)
             ->where('user_id', Auth::id())
-            ->where('status', 'pending')
-            ->firstOrFail();
+            ->first();
+
+        if (! $transaction) {
+            return redirect()->route('pricing')
+                ->with('error', 'স্যান্ডবক্স লেনদেনটি খুঁজে পাওয়া যায়নি।');
+        }
+        if ($transaction->status === 'paid') {
+            return redirect()->route('payments.invoice', ['tx' => $transaction->transaction_id]);
+        }
+        if ($transaction->status !== 'pending') {
+            return redirect()->route('pricing')
+                ->with('error', 'এই পেমেন্ট সেশনটি ইতিমধ্যে শেষ বা বাতিল হয়েছে।');
+        }
 
         return Inertia::render('Pricing/SandboxCheckout', [
             'transaction' => $transaction,
@@ -396,21 +419,41 @@ class PaymentController extends Controller
      */
     public function callback(Request $request, string $gateway): RedirectResponse
     {
-        $txId = (string) ($request->input('tx') ?: $request->input('tran_id', ''));
-        $paymentId = (string) $request->input('paymentID', '');
+        $txId = (string) (
+            $request->input('tx')
+            ?: $request->input('tran_id')
+            ?: $request->input('merchantInvoiceNumber')
+            ?: $request->input('merchant_invoice_number', '')
+        );
+        $paymentId = (string) (
+            $request->input('paymentID')
+            ?: $request->input('paymentId')
+            ?: $request->input('payment_id', '')
+        );
 
-        // Handle malformed double-query fallback (e.g. tx=FF123?paymentID=...)
+        // Handle malformed double-query fallbacks (e.g. tx=ATR123?paymentID=... or paymentID=TR123?status=...)
         if (str_contains($txId, '?')) {
             [$cleanTx, $extraQuery] = explode('?', $txId, 2);
             $txId = $cleanTx;
             parse_str($extraQuery, $extraParams);
-            if ($paymentId === '' && ! empty($extraParams['paymentID'])) {
-                $paymentId = (string) $extraParams['paymentID'];
+            if ($paymentId === '') {
+                $paymentId = (string) ($extraParams['paymentID'] ?? $extraParams['paymentId'] ?? $extraParams['payment_id'] ?? '');
             }
             if (! $request->filled('status') && ! empty($extraParams['status'])) {
                 $request->merge(['status' => (string) $extraParams['status']]);
             }
         }
+        if (str_contains($paymentId, '?')) {
+            [$cleanPayId, $extraQuery] = explode('?', $paymentId, 2);
+            $paymentId = $cleanPayId;
+            parse_str($extraQuery, $extraParams);
+            if (! $request->filled('status') && ! empty($extraParams['status'])) {
+                $request->merge(['status' => (string) $extraParams['status']]);
+            }
+        }
+
+        $txId = trim($txId);
+        $paymentId = trim($paymentId);
 
         $tx = null;
         if ($txId !== '') {
@@ -422,8 +465,40 @@ class PaymentController extends Controller
                 ->latest()
                 ->first();
         }
+        if (! $tx && $gateway === 'bkash' && $paymentId !== '') {
+            try {
+                $cachedTxId = Cache::get("bkash_tx_by_payment:{$paymentId}");
+                if ($cachedTxId) {
+                    $tx = PaymentTransaction::where('gateway', 'bkash')->find((int) $cachedTxId);
+                }
+            } catch (\Throwable) {
+            }
+        }
+        if (! $tx && $gateway === 'bkash' && $paymentId !== '') {
+            try {
+                $tx = PaymentTransaction::where('gateway', 'bkash')
+                    ->where('metadata->bkash_payment_id', $paymentId)
+                    ->latest()
+                    ->first();
+            } catch (\Throwable) {
+            }
+        }
         if (! $tx) {
-            abort(404, 'Transaction not found.');
+            Log::warning('Payment callback transaction not found', [
+                'gateway' => $gateway,
+                'method' => $request->method(),
+                'tx' => $txId,
+                'paymentID' => $paymentId,
+                'status' => (string) $request->input('status', ''),
+                'query_keys' => array_keys($request->query()),
+            ]);
+
+            $ref = $paymentId !== '' ? " (Payment ID: {$paymentId})" : '';
+            $fallbackMsg = "পেমেন্ট লেনদেনটি খুঁজে পাওয়া যায়নি{$ref}। টাকা কেটে থাকলে অনুগ্রহ করে লেনদেন ইতিহাস দেখুন অথবা সাপোর্টে যোগাযোগ করুন।";
+
+            return redirect()
+                ->route(Auth::check() ? 'dashboard.transactions' : 'pricing')
+                ->with('error', $fallbackMsg);
         }
 
         if ($tx->gateway !== $gateway && $gateway !== 'sandbox') {
@@ -439,6 +514,11 @@ class PaymentController extends Controller
             $bkashStatus = strtolower((string) $request->input('status', 'failure'));
 
             if ($bkashStatus !== 'success') {
+                Log::warning('bKash callback returned non-success status', [
+                    'tx' => $tx->transaction_id,
+                    'paymentID' => $paymentId,
+                    'status' => $bkashStatus,
+                ]);
                 if ($tx->status === 'pending') {
                     $tx->update(['status' => $bkashStatus === 'cancel' ? 'cancelled' : 'failed']);
                 }
@@ -451,6 +531,11 @@ class PaymentController extends Controller
 
             $exec = app(BkashPaymentService::class)->executePayment($tx, $paymentId);
             if (! $exec['success']) {
+                Log::error('bKash executePayment failed on callback', [
+                    'tx' => $tx->transaction_id,
+                    'paymentID' => $paymentId,
+                    'message' => $exec['message'],
+                ]);
                 if ($tx->status === 'pending') {
                     $tx->update(['status' => 'failed']);
                 }
@@ -516,10 +601,20 @@ class PaymentController extends Controller
         if ($tx->payable_type === Campaign::class) {
             $camp = Campaign::find($tx->payable_id);
             if ($camp) {
-                return redirect()->route('campaigns.editor', $camp->slug)->with('success', $message);
+                $isOwnerOrAdmin = Auth::check() && ((int) Auth::id() === (int) $camp->creator_id || Auth::user()->isAdmin());
+                if (($camp->status === 'published' && $camp->visibility !== 'private') || $isOwnerOrAdmin) {
+                    return redirect()->route('campaigns.editor', $camp->slug)->with('success', $message);
+                }
+
+                return redirect()->route('dashboard.purchased')->with('success', $message);
             }
         }
         if ($tx->payable_type === DesignResource::class) {
+            $resource = DesignResource::find($tx->payable_id);
+            if ($resource && $resource->slug && $resource->status === 'published') {
+                return redirect()->route('resources.show', $resource->slug)->with('success', $message);
+            }
+
             return redirect()->route('resources.index')->with('success', $message);
         }
         if (in_array($tx->payable_type, ['voice_pack', 'reel_pack'], true)) {

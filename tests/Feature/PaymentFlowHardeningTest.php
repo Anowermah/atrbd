@@ -355,4 +355,96 @@ class PaymentFlowHardeningTest extends TestCase
             ->get('/checkout')
             ->assertRedirect(route('pricing'));
     }
+
+    public function test_bkash_callback_fallbacks_maintenance_bypass_validation_and_safe_redirects(): void
+    {
+        PlatformSetting::set('bkash_enabled', true, 'boolean');
+        PlatformSetting::set('bkash_sandbox_mode', false, 'boolean');
+        PlatformSetting::set('bkash_username', 'merchant_user', 'string');
+        PlatformSetting::set('bkash_password', 'merchant_pass', 'string');
+        PlatformSetting::set('bkash_app_key', 'app_key_123', 'string');
+        PlatformSetting::set('bkash_app_secret', 'app_secret_123', 'string');
+
+        $buyer = User::factory()->create(['role' => 'user', 'wallet_balance' => 0]);
+
+        // 1. Missing item_id on plan checkout returns validation error (never 404)
+        $this->actingAs($buyer)->post('/checkout', [
+            'item_type' => 'plan',
+            'gateway' => 'bkash',
+        ])->assertSessionHasErrors('item_id');
+
+        // Enable Maintenance Mode before callback tests
+        PlatformSetting::set('maintenance_mode', true, 'boolean');
+
+        // 2. Unknown bKash callback never throws raw 404 — redirects authenticated user cleanly to transactions even during maintenance
+        $this->get('/payments/callback/bkash?paymentID=MISSING999&status=success')
+            ->assertRedirect(route('dashboard.transactions'))
+            ->assertSessionHas('error');
+
+        // 3. New transaction uses ATR prefix and callback succeeds via metadata fallback & alternate casing during maintenance
+        $creator = User::factory()->create(['role' => 'creator']);
+        $category = Category::create(['name' => 'Private Pro', 'slug' => 'private-pro']);
+        $privateCampaign = Campaign::create([
+            'creator_id' => $creator->id,
+            'category_id' => $category->id,
+            'title' => 'Private Paid Frame',
+            'slug' => 'private-paid-frame',
+            'frame_url' => '/storage/frames/private.png',
+            'status' => 'draft',
+            'visibility' => 'private',
+            'is_premium' => true,
+            'price' => 40,
+        ]);
+
+        $tx = PaymentTransaction::create([
+            'user_id' => $buyer->id,
+            'payable_type' => Campaign::class,
+            'payable_id' => $privateCampaign->id,
+            'gateway' => 'bkash',
+            'transaction_id' => 'ATRTEST12345',
+            'gateway_ref' => null,
+            'amount' => 40,
+            'currency' => 'BDT',
+            'status' => 'pending',
+            'metadata' => ['bkash_payment_id' => 'TR0011META777'],
+        ]);
+
+        Http::fake([
+            'https://tokenized.pay.bka.sh/*/tokenized/checkout/token/grant' => Http::response([
+                'statusCode' => '0000',
+                'id_token' => 'bkash_live_token_meta',
+            ], 200),
+            'https://tokenized.pay.bka.sh/*/tokenized/checkout/execute' => Http::response([
+                'statusCode' => '0000',
+                'transactionStatus' => 'Completed',
+                'trxID' => 'BKA777888',
+                'merchantInvoiceNumber' => $tx->transaction_id,
+                'amount' => '40.00',
+            ], 200),
+        ]);
+
+        // Maintenance ON, alternate casing paymentId, gateway_ref null, draft/private campaign -> redirects to dashboard.purchased (no 404, no 503)
+        $this->actingAs($buyer)
+            ->get('/payments/callback/bkash?paymentId=TR0011META777&status=success')
+            ->assertRedirect(route('dashboard.purchased'))
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('payment_transactions', [
+            'id' => $tx->id,
+            'gateway_ref' => 'BKA777888',
+            'status' => 'paid',
+        ]);
+
+        // 4. Sandbox checkout for missing transaction redirects gracefully instead of 404
+        PlatformSetting::set('maintenance_mode', false, 'boolean');
+        PlatformSetting::set('payment_sandbox_mode', true, 'boolean');
+        $this->actingAs($buyer)
+            ->get('/payments/sandbox/DOESNOTEXIST')
+            ->assertRedirect(route('pricing'))
+            ->assertSessionHas('error');
+
+        // 5. Gateway manager generates ATR prefix for new transactions
+        $init = app(PaymentGatewayManager::class)->initiate($buyer->id, 'wallet_deposit', $buyer->id, 100, 'sandbox');
+        $this->assertStringStartsWith('ATR', $init['transaction']->transaction_id);
+    }
 }

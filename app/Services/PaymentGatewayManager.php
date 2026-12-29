@@ -47,7 +47,7 @@ class PaymentGatewayManager
         string $gateway,
         array $metadata = []
     ): array {
-        $txId = 'FF'.strtoupper(Str::random(10));
+        $txId = 'ATR'.strtoupper(Str::random(10));
 
         $tx = PaymentTransaction::create([
             'user_id' => $userId,
@@ -215,15 +215,19 @@ class PaymentGatewayManager
                         ? 'https://sandbox.sslcommerz.com/gwprocess/v4/api.php'
                         : 'https://securepay.sslcommerz.com/gwprocess/v4/api.php';
 
+                    $forceHttps = fn (string $u): string => (str_starts_with((string) config('app.url'), 'https://') && str_starts_with($u, 'http://'))
+                        ? 'https://'.substr($u, strlen('http://'))
+                        : $u;
+
                     $resp = Http::asForm()->timeout(10)->post($endpoint, [
                         'store_id' => $storeId,
                         'store_passwd' => $storePass,
                         'total_amount' => $amount,
                         'currency' => 'BDT',
                         'tran_id' => $txId,
-                        'success_url' => route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'success']),
-                        'fail_url' => route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'fail']),
-                        'cancel_url' => route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'cancel']),
+                        'success_url' => $forceHttps(route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'success'])),
+                        'fail_url' => $forceHttps(route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'fail'])),
+                        'cancel_url' => $forceHttps(route('payments.callback', ['gateway' => 'sslcommerz', 'tx' => $txId, 'result' => 'cancel'])),
                         'cus_name' => $metadata['customer_name'] ?? 'ATRBD User',
                         'cus_email' => $metadata['customer_email'] ?? 'user@atrbd.com',
                         'cus_phone' => $metadata['customer_phone'] ?? '01700000000',
