@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
@@ -292,6 +293,10 @@ export default function AdminFinance({
             { status, payout_ref: ref, note },
             {
                 preserveScroll: true,
+                onError: (errs) => {
+                    const first = Object.values(errs || {})[0];
+                    toast.error(first ? String(first) : 'উত্তোলন আবেদন আপডেট করা যায়নি।');
+                },
                 onFinish: () => setProcessingPayoutId(null),
             }
         );
@@ -317,6 +322,31 @@ export default function AdminFinance({
         );
     };
 
+    const [processingManualId, setProcessingManualId] = useState<number | null>(null);
+
+    const handleReviewManualPayment = (mp: any, action: 'approve' | 'reject') => {
+        const msg =
+            action === 'approve'
+                ? `আপনি কি নিশ্চিতভাবে ${mp.user_name}-এর ৳${Math.round(Number(mp.amount))} (TrxID: ${mp.trx_id}) পেমেন্ট অনুমোদন করবেন?`
+                : `আপনি কি ${mp.user_name}-এর (TrxID: ${mp.trx_id}) পেমেন্ট আবেদনটি বাতিল করতে চান?`;
+        if (!confirm(msg)) {
+            return;
+        }
+        setProcessingManualId(mp.id);
+        router.post(
+            `/admin/finance/manual-payments/${mp.id}`,
+            { action },
+            {
+                preserveScroll: true,
+                onError: (errs) => {
+                    const first = Object.values(errs || {})[0];
+                    toast.error(first ? String(first) : 'ম্যানুয়াল পেমেন্ট প্রসেস করা যায়নি।');
+                },
+                onFinish: () => setProcessingManualId(null),
+            }
+        );
+    };
+
     const handleSaveSettings = (e: React.FormEvent) => {
         e.preventDefault();
         setSavingSettings(true);
@@ -330,6 +360,10 @@ export default function AdminFinance({
             },
             {
                 preserveScroll: true,
+                onError: (errs) => {
+                    const first = Object.values(errs || {})[0];
+                    toast.error(first ? String(first) : 'ফিন্যান্স সেটিংস সেভ করা যায়নি।');
+                },
                 onFinish: () => setSavingSettings(false),
             }
         );
@@ -382,15 +416,17 @@ export default function AdminFinance({
                                     <div className="flex items-center gap-2 shrink-0">
                                         <button
                                             type="button"
-                                            onClick={() => router.post(`/admin/finance/manual-payments/${mp.id}`, { action: 'approve' }, { preserveScroll: true })}
-                                            className="px-3.5 py-1.5 rounded-full emerald-gradient text-white text-[11px] font-extrabold"
+                                            disabled={processingManualId === mp.id}
+                                            onClick={() => handleReviewManualPayment(mp, 'approve')}
+                                            className="px-3.5 py-1.5 rounded-full emerald-gradient text-white text-[11px] font-extrabold disabled:opacity-50"
                                         >
-                                            ✓ অনুমোদন
+                                            {processingManualId === mp.id ? 'প্রসেস হচ্ছে...' : '✓ অনুমোদন'}
                                         </button>
                                         <button
                                             type="button"
-                                            onClick={() => router.post(`/admin/finance/manual-payments/${mp.id}`, { action: 'reject' }, { preserveScroll: true })}
-                                            className="px-3.5 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-[11px] font-extrabold"
+                                            disabled={processingManualId === mp.id}
+                                            onClick={() => handleReviewManualPayment(mp, 'reject')}
+                                            className="px-3.5 py-1.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 text-[11px] font-extrabold disabled:opacity-50"
                                         >
                                             বাতিল
                                         </button>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CreatorIdCard from '@/Components/CreatorIdCard';
@@ -88,7 +89,7 @@ export default function CreatorShow({
             headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
         });
         if (resp.status === 401) {
-            alert('ফলো করতে অনুগ্রহ করে লগইন করুন।');
+            toast.warning('ফলো করতে অনুগ্রহ করে লগইন করুন।');
             return;
         }
         const data = await resp.json();

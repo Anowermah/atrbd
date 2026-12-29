@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
@@ -615,7 +616,7 @@ export default function Show({
 
                             {/* MAIN CTA BUTTON: CHOOSE YOUR PHOTO OR UNLOCK PRO */}
                             {flash?.error && (
-                                <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700">
+                                <div className="p-3 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-xs font-bold text-rose-700 dark:text-rose-300">
                                     {flash.error}
                                 </div>
                             )}
@@ -1262,10 +1263,10 @@ export default function Show({
                             </button>
                         </div>
 
-                        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 space-y-1">
-                            <div className="text-xs font-extrabold text-slate-900">{title}</div>
-                            <div className="text-lg font-black text-amber-700">৳{Math.round(Number(campaign.price || 30))}</div>
-                            <p className="text-[11px] text-slate-600">একবার পেমেন্ট করলে আজীবন HD ডাউনলোড করতে পারবেন।</p>
+                        <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/70 space-y-1">
+                            <div className="text-xs font-extrabold text-slate-900 dark:text-slate-100">{title}</div>
+                            <div className="text-lg font-black text-amber-700 dark:text-amber-300">৳{Math.round(Number(campaign.price || 30))}</div>
+                            <p className="text-[11px] text-slate-600 dark:text-slate-400">একবার পেমেন্ট করলে আজীবন HD ডাউনলোড করতে পারবেন।</p>
                         </div>
 
                         <div className="space-y-2">
@@ -1290,7 +1291,13 @@ export default function Show({
                                         item_id: campaign.id,
                                         gateway: selectedGateway,
                                     },
-                                    { onFinish: () => setCheckingOut(false) }
+                                    {
+                                        onError: (errs) => {
+                                            const first = Object.values(errs || {})[0];
+                                            toast.error(first ? String(first) : 'পেমেন্ট শুরু করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+                                        },
+                                        onFinish: () => setCheckingOut(false),
+                                    }
                                 );
                             }}
                             className="w-full py-3.5 rounded-2xl emerald-gradient text-white text-sm font-black shadow-md disabled:opacity-50"

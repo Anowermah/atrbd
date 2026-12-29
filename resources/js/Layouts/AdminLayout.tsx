@@ -871,7 +871,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const contentPadding = collapsed ? 'lg:pl-[74px]' : 'lg:pl-[252px]';
 
     return (
-        <div className="admin-themed min-h-screen bg-[#f4faf6] font-sans antialiased text-slate-900 flex w-full max-w-full overflow-x-clip">
+        <div className="admin-themed min-h-screen bg-[#f4faf6] dark:bg-slate-950 font-sans antialiased text-slate-900 dark:text-slate-100 flex w-full max-w-full overflow-x-clip">
             {/* Desktop Fixed Sidebar (Smooth 300ms width transition, no DOM remount!) */}
             <aside className={`hidden lg:block ${sidebarWidth} shrink-0 fixed inset-y-0 left-0 z-40 transition-[width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]`}>
                 {renderSidebarContent(collapsed)}

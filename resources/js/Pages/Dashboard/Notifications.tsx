@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import {
@@ -171,7 +172,7 @@ export default function Notifications({
         if (typeof window !== 'undefined' && 'Notification' in window) {
             const perm = await window.Notification.requestPermission();
             if (perm !== 'granted') {
-                alert('ব্রাউজার নটিফিকেশন চালু করতে অনুগ্রহ করে Allow অনুমতি দিন।');
+                toast.warning('ব্রাউজার নটিফিকেশন চালু করতে অনুগ্রহ করে Allow অনুমতি দিন।');
                 return;
             }
         }

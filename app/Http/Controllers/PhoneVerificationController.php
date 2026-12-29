@@ -8,22 +8,9 @@ use App\Services\ProfileCompletionService;
 use App\Services\SmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Schema;
 
 class PhoneVerificationController extends Controller
 {
-    private function ensurePhoneColumnsExist(): void
-    {
-        if (! Schema::hasColumn('users', 'phone')) {
-            Schema::table('users', function ($table) {
-                $table->string('phone', 20)->nullable()->unique()->after('email');
-                $table->timestamp('phone_verified_at')->nullable()->after('email_verified_at');
-                $table->string('phone_otp', 6)->nullable()->after('phone_verified_at');
-                $table->timestamp('phone_otp_expires_at')->nullable()->after('phone_otp');
-            });
-        }
-    }
-
     /**
      * Send 6-digit OTP to the authenticated user's Bangladeshi mobile number.
      */
@@ -37,8 +24,6 @@ class PhoneVerificationController extends Controller
         if (! filter_var(PlatformSetting::get('enable_sms_verification', true), FILTER_VALIDATE_BOOLEAN)) {
             return back()->with('error', 'SMS ভেরিফিকেশন বর্তমানে সুপার অ্যাডমিন দ্বারা বন্ধ রাখা হয়েছে।');
         }
-
-        $this->ensurePhoneColumnsExist();
 
         $normalized = SmsService::normalizeLocalBdPhone($request->input('phone'));
         $request->merge(['phone' => $normalized]);
@@ -86,8 +71,6 @@ class PhoneVerificationController extends Controller
         if ($user && $user->phone_verified_at !== null) {
             return back()->with('success', 'আপনার মোবাইল নম্বর ইতিমধ্যেই ভেরিফাইড হয়েছে।');
         }
-
-        $this->ensurePhoneColumnsExist();
 
         $normalizedOtp = preg_replace('/\D+/', '', SmsService::toAsciiDigits((string) $request->input('otp', ''))) ?? '';
         $request->merge(['otp' => $normalizedOtp]);

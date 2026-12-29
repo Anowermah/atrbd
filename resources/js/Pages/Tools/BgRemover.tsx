@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
@@ -475,14 +476,14 @@ export default function BgRemover({
             cutout.onerror = () => {
                 setIsRemovingBg(false);
                 setBgRemovalProgress(0);
-                alert(language === 'bn' ? 'কাটআউট ছবি লোড করতে ব্যর্থ হয়েছে।' : 'Failed to load cutout image.');
+                toast.error(language === 'bn' ? 'কাটআউট ছবি লোড করতে ব্যর্থ হয়েছে।' : 'Failed to load cutout image.');
             };
             cutout.src = cutoutUrl;
         } catch (error) {
             console.error('AI background removal error:', error);
             setIsRemovingBg(false);
             setBgRemovalProgress(0);
-            alert(language === 'bn' 
+            toast.error(language === 'bn' 
                 ? 'ব্যাকগ্রাউন্ড রিমুভ করতে সমস্যা হয়েছে। অনুগ্রহ করে ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।' 
                 : 'Background removal failed. Please check your connection and try again.');
         }
@@ -749,7 +750,7 @@ export default function BgRemover({
         } catch (err) {
             console.error('Failed to transfer cutout to campaign frame:', err);
             setIsTransferringToFrame(false);
-            alert(language === 'bn' ? 'ফ্রেমে ট্রান্সফার করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।' : 'Failed to transfer photo to frame. Please try again.');
+            toast.error(language === 'bn' ? 'ফ্রেমে ট্রান্সফার করতে সমস্যা হয়েছে। আবার চেষ্টা করুন।' : 'Failed to transfer photo to frame. Please try again.');
         }
     };
 

@@ -150,10 +150,10 @@ export default function PricingIndex({
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>{gatewayBadgeText}</span>
                     </span>
-                    <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+                    <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
                         {language === 'bn' ? 'সহজ ও সাশ্রয়ী প্রাইসিং প্ল্যান' : 'Simple & Affordable Plans'}
                     </h1>
-                    <p className="text-sm text-slate-500">
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
                         {language === 'bn'
                             ? 'ওয়াটারমার্ক-মুক্ত নিউজ কার্ড, ৬৪ জেলার ডেইলি কার্ড অটো পোস্ট প্রো, রিল ভিডিও ও সব PRO রিসোর্স আনলক করুন।'
                             : 'Unlock watermark-free cards, 64-district daily auto-post, Reel videos & all PRO resources.'}
@@ -179,7 +179,7 @@ export default function PricingIndex({
                 )}
 
                 {/* Unified Emerald Gateway Selector */}
-                <div className="max-w-3xl mx-auto bg-white rounded-[22px] border border-emerald-100 p-4 flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 shadow-card">
+                <div className="max-w-3xl mx-auto bg-white dark:bg-slate-900 rounded-[22px] border border-emerald-100 dark:border-slate-800 p-4 flex flex-col sm:flex-row flex-wrap items-center justify-center gap-3 shadow-card">
                     <span className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5 shrink-0">
                         <CreditCard className="w-4 h-4 text-brand-600" /> পেমেন্ট মাধ্যম:
                     </span>

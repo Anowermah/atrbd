@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
@@ -247,6 +248,11 @@ export default function AdminAccessControl({
         }));
     };
 
+    const notifyValidationError = (errs: Record<string, string>) => {
+        const first = Object.values(errs || {})[0];
+        toast.error(first ? String(first) : 'অ্যাকশনটি সম্পন্ন করা যায়নি। তথ্য যাচাই করুন।');
+    };
+
     const handleSavePolicies = (e: React.FormEvent) => {
         e.preventDefault();
         setSavingPolicies(true);
@@ -259,6 +265,7 @@ export default function AdminAccessControl({
             },
             {
                 preserveScroll: true,
+                onError: notifyValidationError,
                 onFinish: () => setSavingPolicies(false),
             }
         );
@@ -274,6 +281,7 @@ export default function AdminAccessControl({
             },
             {
                 preserveScroll: true,
+                onError: notifyValidationError,
                 onFinish: () => setReviewingAppId(null),
             }
         );
@@ -300,6 +308,7 @@ export default function AdminAccessControl({
                         });
                     }
                 },
+                onError: notifyValidationError,
                 onFinish: () => setSavingUserId(null),
             }
         );
@@ -320,6 +329,7 @@ export default function AdminAccessControl({
         router.post('/admin/access-control/badges', badgeForm, {
             preserveScroll: true,
             onSuccess: () => setBadgeForm({ name: '', name_bn: '', description_bn: '', category: 'Intermediate', icon: 'award', points: 50 }),
+            onError: notifyValidationError,
             onFinish: () => setSavingBadge(false),
         });
     };
@@ -338,6 +348,7 @@ export default function AdminAccessControl({
             {
                 preserveScroll: true,
                 onSuccess: () => setGiftForm({ user_id: '', points: 50, reason: '', badge_id: '' }),
+                onError: notifyValidationError,
                 onFinish: () => setSavingGift(false),
             }
         );
@@ -349,6 +360,7 @@ export default function AdminAccessControl({
         router.post('/admin/access-control/invites', inviteForm, {
             preserveScroll: true,
             onSuccess: () => setInviteForm({ role: 'admin', email: '', expires_hours: 72, note: '', permissions: {} }),
+            onError: notifyValidationError,
             onFinish: () => setSavingInvite(false),
         });
     };

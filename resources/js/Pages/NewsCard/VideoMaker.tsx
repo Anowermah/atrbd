@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
@@ -234,7 +235,7 @@ export default function VideoMaker({
             rec.start();
             setIsMicRecording(true);
         } catch {
-            alert('মাইক্রোফোন অ্যাক্সেস পাওয়া যায়নি।');
+            toast.error('মাইক্রোফোন অ্যাক্সেস পাওয়া যায়নি।');
         }
     };
 
@@ -295,7 +296,7 @@ export default function VideoMaker({
 
         const canvas = canvasRef.current;
         if (!canvas || typeof MediaRecorder === 'undefined') {
-            alert('Your browser does not support client-side video recording.');
+            toast.error('Your browser does not support client-side video recording.');
             return;
         }
 

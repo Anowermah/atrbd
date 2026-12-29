@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { toast } from '@/Context/ToastContext';
 import confetti from 'canvas-confetti';
 import { useLanguage } from '@/Context/LanguageContext';
 import { 
@@ -7,7 +8,7 @@ import {
     CheckCircle2, Share2, ArrowLeft, Eye, ShieldCheck,
     Type, Copy, Check, MessageCircle, Layers,
     Calendar, Clock, MapPin, User, Award, FileText,
-    Palette, Minus, Plus, X, Loader2, Scissors, Undo2, Wand2,
+    Palette, Minus, Plus, X, Loader2, Scissors, Undo2, Redo2, Wand2,
     Eraser, Paintbrush, QrCode, AlignLeft, AlignCenter, AlignRight
 } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
@@ -160,6 +161,147 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     const [saturation, setSaturation] = useState(100);
     const [grayscale, setGrayscale] = useState(0);
     const [sepia, setSepia] = useState(0);
+
+    // Undo / Redo History & Magnetic Snap-to-Center Guidelines
+    type EditorSnapshot = {
+        zoom: number;
+        position: { x: number; y: number };
+        rotation: number;
+        brightness: number;
+        contrast: number;
+        saturation: number;
+        grayscale: number;
+        sepia: number;
+    };
+    const historyPastRef = useRef<EditorSnapshot[]>([]);
+    const historyFutureRef = useRef<EditorSnapshot[]>([]);
+    const [canUndo, setCanUndo] = useState(false);
+    const [canRedo, setCanRedo] = useState(false);
+    const [snapGuides, setSnapGuides] = useState<{ x: boolean; y: boolean }>({ x: false, y: false });
+    const latestEditorStateRef = useRef<EditorSnapshot>({
+        zoom,
+        position,
+        rotation,
+        brightness,
+        contrast,
+        saturation,
+        grayscale,
+        sepia,
+    });
+    latestEditorStateRef.current = { zoom, position, rotation, brightness, contrast, saturation, grayscale, sepia };
+
+    const syncHistoryFlags = useCallback(() => {
+        setCanUndo(historyPastRef.current.length > 0);
+        setCanRedo(historyFutureRef.current.length > 0);
+    }, []);
+
+    const pushEditorSnapshot = useCallback(() => {
+        const s = latestEditorStateRef.current;
+        const snap: EditorSnapshot = {
+            zoom: s.zoom,
+            position: { x: s.position.x, y: s.position.y },
+            rotation: s.rotation,
+            brightness: s.brightness,
+            contrast: s.contrast,
+            saturation: s.saturation,
+            grayscale: s.grayscale,
+            sepia: s.sepia,
+        };
+        const prev = historyPastRef.current[historyPastRef.current.length - 1];
+        if (
+            prev &&
+            prev.zoom === snap.zoom &&
+            prev.position.x === snap.position.x &&
+            prev.position.y === snap.position.y &&
+            prev.rotation === snap.rotation &&
+            prev.brightness === snap.brightness &&
+            prev.contrast === snap.contrast &&
+            prev.saturation === snap.saturation &&
+            prev.grayscale === snap.grayscale &&
+            prev.sepia === snap.sepia
+        ) {
+            return;
+        }
+        historyPastRef.current = [...historyPastRef.current.slice(-29), snap];
+        historyFutureRef.current = [];
+        syncHistoryFlags();
+    }, [syncHistoryFlags]);
+
+    const applyEditorSnapshot = useCallback((snap: EditorSnapshot) => {
+        setZoom(snap.zoom);
+        setPosition({ x: snap.position.x, y: snap.position.y });
+        setRotation(snap.rotation);
+        setBrightness(snap.brightness);
+        setContrast(snap.contrast);
+        setSaturation(snap.saturation);
+        setGrayscale(snap.grayscale);
+        setSepia(snap.sepia);
+    }, []);
+
+    const handleUndo = useCallback(() => {
+        if (historyPastRef.current.length === 0) {
+            return;
+        }
+        const s = latestEditorStateRef.current;
+        const currentSnap: EditorSnapshot = {
+            zoom: s.zoom,
+            position: { x: s.position.x, y: s.position.y },
+            rotation: s.rotation,
+            brightness: s.brightness,
+            contrast: s.contrast,
+            saturation: s.saturation,
+            grayscale: s.grayscale,
+            sepia: s.sepia,
+        };
+        const previous = historyPastRef.current.pop() as EditorSnapshot;
+        historyFutureRef.current.push(currentSnap);
+        applyEditorSnapshot(previous);
+        syncHistoryFlags();
+    }, [applyEditorSnapshot, syncHistoryFlags]);
+
+    const handleRedo = useCallback(() => {
+        if (historyFutureRef.current.length === 0) {
+            return;
+        }
+        const s = latestEditorStateRef.current;
+        const currentSnap: EditorSnapshot = {
+            zoom: s.zoom,
+            position: { x: s.position.x, y: s.position.y },
+            rotation: s.rotation,
+            brightness: s.brightness,
+            contrast: s.contrast,
+            saturation: s.saturation,
+            grayscale: s.grayscale,
+            sepia: s.sepia,
+        };
+        const next = historyFutureRef.current.pop() as EditorSnapshot;
+        historyPastRef.current.push(currentSnap);
+        applyEditorSnapshot(next);
+        syncHistoryFlags();
+    }, [applyEditorSnapshot, syncHistoryFlags]);
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement | null;
+            const tag = target?.tagName?.toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || tag === 'select' || target?.isContentEditable) {
+                return;
+            }
+            if (!(e.ctrlKey || e.metaKey)) {
+                return;
+            }
+            const key = e.key.toLowerCase();
+            if (key === 'z' && !e.shiftKey) {
+                e.preventDefault();
+                handleUndo();
+            } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+                e.preventDefault();
+                handleRedo();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [handleUndo, handleRedo]);
 
     // Export configurations
     const resolveAspect = (val?: string): '1:1' | '4:5' | '3:4' | '9:16' | '16:9' =>
@@ -572,7 +714,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     // Read preloaded user photo from AI Studio / Chatbot if passed
     useEffect(() => {
         try {
-            const preloaded = sessionStorage.getItem('atrbd_preloaded_photo') || sessionStorage.getItem('framefusion_preloaded_photo');
+            const preloaded = sessionStorage.getItem('atrbd_preloaded_photo');
             if (preloaded) {
                 const img = new Image();
                 img.onload = () => {
@@ -580,7 +722,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     setOriginalUserImage(img);
                     setCutoutImage(null);
                     setIsBgRemoved(false);
-                    const savedPos = sessionStorage.getItem('atrbd_preloaded_pos') || sessionStorage.getItem('framefusion_preloaded_pos');
+                    const savedPos = sessionStorage.getItem('atrbd_preloaded_pos');
                     if (savedPos) {
                         try {
                             const parsed = JSON.parse(savedPos);
@@ -591,8 +733,6 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                     }
                     sessionStorage.removeItem('atrbd_preloaded_photo');
                     sessionStorage.removeItem('atrbd_preloaded_pos');
-                    sessionStorage.removeItem('framefusion_preloaded_photo');
-                    sessionStorage.removeItem('framefusion_preloaded_pos');
                 };
                 img.src = preloaded;
             }
@@ -647,7 +787,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     // Handle User Image File Upload
     const handleFileUpload = (file: File) => {
         if (!file.type.startsWith('image/')) {
-            alert('Please select an image file (JPG, PNG, WebP).');
+            toast.warning('Please select an image file (JPG, PNG, WebP).');
             return;
         }
 
@@ -669,6 +809,9 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                 setBgEdgeFeather(2);
                 setBgDeFringe(true);
                 // Reset defaults on new image load, then run AI Smart Auto-Center when enabled
+                historyPastRef.current = [];
+                historyFutureRef.current = [];
+                syncHistoryFlags();
                 setZoom(isEventNotice ? (effectiveSlots.photo_slot.zoom || 1) : 1);
                 setPosition(isEventNotice ? { x: effectiveSlots.photo_slot.x, y: effectiveSlots.photo_slot.y } : { x: 0, y: 0 });
                 setRotation(0);
@@ -783,7 +926,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             console.error('AI background removal failed:', error);
             setIsRemovingBg(false);
             setBgRemovalProgress(0);
-            alert(language === 'bn' 
+            toast.error(language === 'bn' 
                 ? 'এআই ব্যাকগ্রাউন্ড সরাতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন বা অন্য ছবি আপলোড করুন।'
                 : 'AI background removal encountered an issue. Please try again.');
         }
@@ -1275,6 +1418,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             return;
         }
         if (!userImage) return;
+        pushEditorSnapshot();
         setIsDragging(true);
         setDragStart({ x: e.clientX - position.x, y: e.clientY - position.y });
     };
@@ -1292,15 +1436,31 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             const rect = e.currentTarget.getBoundingClientRect();
             const dxPct = ((e.clientX - textDragOrigin.startX) / Math.max(1, rect.width)) * 100;
             const dyPct = ((e.clientY - textDragOrigin.startY) / Math.max(1, rect.height)) * 100;
+            let nextX = Math.min(92, Math.max(8, Math.round(textDragOrigin.origX + dxPct)));
+            let nextY = Math.min(92, Math.max(8, Math.round(textDragOrigin.origY + dyPct)));
+            const snapTx = Math.abs(nextX - 50) <= 2;
+            const snapTy = Math.abs(nextY - 50) <= 2;
+            if (snapTx) nextX = 50;
+            if (snapTy) nextY = 50;
+            setSnapGuides({ x: snapTx, y: snapTy });
             setTextPosition('custom');
-            setTextXOffset(Math.min(92, Math.max(8, Math.round(textDragOrigin.origX + dxPct))));
-            setTextYOffset(Math.min(92, Math.max(8, Math.round(textDragOrigin.origY + dyPct))));
+            setTextXOffset(nextX);
+            setTextYOffset(nextY);
             return;
         }
         if (!isDragging) return;
+        const centerX = isEventNotice ? effectiveSlots.photo_slot.x : 0;
+        const centerY = isEventNotice ? effectiveSlots.photo_slot.y : 0;
+        let nextX = e.clientX - dragStart.x;
+        let nextY = e.clientY - dragStart.y;
+        const snapX = Math.abs(nextX - centerX) <= 10;
+        const snapY = Math.abs(nextY - centerY) <= 10;
+        if (snapX) nextX = centerX;
+        if (snapY) nextY = centerY;
+        setSnapGuides({ x: snapX, y: snapY });
         setPosition({
-            x: e.clientX - dragStart.x,
-            y: e.clientY - dragStart.y,
+            x: nextX,
+            y: nextY,
         });
     };
 
@@ -1310,6 +1470,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             lastBrushPointRef.current = null;
             return;
         }
+        setSnapGuides({ x: false, y: false });
         setIsDraggingText(false);
         setIsDragging(false);
     };
@@ -1321,6 +1482,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             lastBrushPointRef.current = null;
             return;
         }
+        setSnapGuides({ x: false, y: false });
         setIsDraggingText(false);
         setIsDragging(false);
     };
@@ -1349,6 +1511,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             return;
         }
         if (e.touches.length === 1) {
+            pushEditorSnapshot();
             setIsDragging(true);
             const touch = e.touches[0];
             setDragStart({ x: touch.clientX - position.x, y: touch.clientY - position.y });
@@ -1370,9 +1533,16 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             const rect = e.currentTarget.getBoundingClientRect();
             const dxPct = ((touch.clientX - textDragOrigin.startX) / Math.max(1, rect.width)) * 100;
             const dyPct = ((touch.clientY - textDragOrigin.startY) / Math.max(1, rect.height)) * 100;
+            let nextX = Math.min(92, Math.max(8, Math.round(textDragOrigin.origX + dxPct)));
+            let nextY = Math.min(92, Math.max(8, Math.round(textDragOrigin.origY + dyPct)));
+            const snapTx = Math.abs(nextX - 50) <= 2;
+            const snapTy = Math.abs(nextY - 50) <= 2;
+            if (snapTx) nextX = 50;
+            if (snapTy) nextY = 50;
+            setSnapGuides({ x: snapTx, y: snapTy });
             setTextPosition('custom');
-            setTextXOffset(Math.min(92, Math.max(8, Math.round(textDragOrigin.origX + dxPct))));
-            setTextYOffset(Math.min(92, Math.max(8, Math.round(textDragOrigin.origY + dyPct))));
+            setTextXOffset(nextX);
+            setTextYOffset(nextY);
             return;
         }
         if (e.touches.length === 2 && pinchStartDist) {
@@ -1386,9 +1556,18 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
         }
         if (!isDragging || e.touches.length === 0) return;
         const touch = e.touches[0];
+        const centerX = isEventNotice ? effectiveSlots.photo_slot.x : 0;
+        const centerY = isEventNotice ? effectiveSlots.photo_slot.y : 0;
+        let nextX = touch.clientX - dragStart.x;
+        let nextY = touch.clientY - dragStart.y;
+        const snapX = Math.abs(nextX - centerX) <= 10;
+        const snapY = Math.abs(nextY - centerY) <= 10;
+        if (snapX) nextX = centerX;
+        if (snapY) nextY = centerY;
+        setSnapGuides({ x: snapX, y: snapY });
         setPosition({
-            x: touch.clientX - dragStart.x,
-            y: touch.clientY - dragStart.y,
+            x: nextX,
+            y: nextY,
         });
     };
 
@@ -1399,6 +1578,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
             setBrushPos(null);
             return;
         }
+        setSnapGuides({ x: false, y: false });
         setIsDraggingText(false);
         if (e.touches.length < 2) {
             setPinchStartDist(null);
@@ -1410,6 +1590,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
     // Reset position & zoom
     const handleResetTransform = () => {
+        pushEditorSnapshot();
         setZoom(isEventNotice ? (effectiveSlots.photo_slot.zoom || 1) : 1);
         setPosition(isEventNotice ? { x: effectiveSlots.photo_slot.x, y: effectiveSlots.photo_slot.y } : { x: 0, y: 0 });
         setRotation(0);
@@ -1417,6 +1598,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
     // Reset filters
     const handleResetFilters = () => {
+        pushEditorSnapshot();
         setBrightness(100);
         setContrast(100);
         setSaturation(100);
@@ -1425,6 +1607,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     };
 
     const handleAutoEnhance = () => {
+        pushEditorSnapshot();
         setBrightness(105);
         setContrast(108);
         setSaturation(110);
@@ -1465,7 +1648,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     // Download & Export Handler
     const handleDownload = () => {
         if (!auth?.user && !allowGuestDownloads) {
-            alert(language === 'bn' ? 'ছবি ডাউনলোড করতে অনুগ্রহ করে আগে লগইন করুন।' : 'Please log in to download your framed photo.');
+            toast.warning(language === 'bn' ? 'ছবি ডাউনলোড করতে অনুগ্রহ করে আগে লগইন করুন।' : 'Please log in to download your framed photo.');
             if (typeof window !== 'undefined') {
                 window.location.href = '/login';
             }
@@ -1649,6 +1832,7 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
     };
 
     const handleAutoCenter = () => {
+        pushEditorSnapshot();
         if (userImage && aiAutoCenterEnabled) {
             detectSmartSubjectPlacement(
                 userImage,
@@ -2246,8 +2430,28 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
 
                                         <button
                                             type="button"
+                                            onClick={handleUndo}
+                                            disabled={!canUndo}
+                                            className="py-2 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-1 transition-all shrink-0 disabled:opacity-40"
+                                            title={language === 'bn' ? 'আগের অবস্থায় ফিরুন (Ctrl+Z)' : 'Undo (Ctrl+Z)'}
+                                            aria-label="Undo"
+                                        >
+                                            <Undo2 className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={handleRedo}
+                                            disabled={!canRedo}
+                                            className="py-2 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-1 transition-all shrink-0 disabled:opacity-40"
+                                            title={language === 'bn' ? 'পুনরায় করুন (Ctrl+Y)' : 'Redo (Ctrl+Y)'}
+                                            aria-label="Redo"
+                                        >
+                                            <Redo2 className="w-3.5 h-3.5" />
+                                        </button>
+                                        <button
+                                            type="button"
                                             onClick={handleResetTransform}
-                                            className="py-2 px-3 text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl hover:bg-slate-50 flex items-center justify-center gap-1.5 transition-all shrink-0"
+                                            className="py-2 px-3 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-center gap-1.5 transition-all shrink-0"
                                             title="Reset"
                                         >
                                             <RefreshCw className="w-3.5 h-3.5 text-slate-400" />
@@ -3553,6 +3757,20 @@ export default function PhotoEditor({ campaign }: PhotoEditorProps) {
                                             isBrushActive ? 'cursor-crosshair' : 'cursor-move'
                                         }`}
                                     />
+
+                                    {/* Snap-to-Center Alignment Guidelines (never exported) */}
+                                    {snapGuides.x && (
+                                        <div
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[1.5px] bg-emerald-500/90 shadow-[0_0_6px_rgba(16,185,129,0.75)] z-20"
+                                        />
+                                    )}
+                                    {snapGuides.y && (
+                                        <div
+                                            aria-hidden="true"
+                                            className="pointer-events-none absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[1.5px] bg-emerald-500/90 shadow-[0_0_6px_rgba(16,185,129,0.75)] z-20"
+                                        />
+                                    )}
 
                                     {/* Floating Brush Ring Cursor */}
                                     {isBrushActive && brushPos && (

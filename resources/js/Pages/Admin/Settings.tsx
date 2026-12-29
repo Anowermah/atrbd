@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, router, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import SeoStudioTab from '@/Components/SeoStudioTab';
@@ -307,7 +308,12 @@ export default function AdminSettings({
                 setSaved(true);
                 setTimeout(() => setSaved(false), 3000);
             },
-            onError: () => setSaving(false),
+            onError: (errs) => {
+                setSaving(false);
+                const first = Object.values(errs || {})[0];
+                toast.error(first ? String(first) : 'সেটিংস সেভ করা যায়নি। অনুগ্রহ করে তথ্যগুলো যাচাই করুন।');
+            },
+            onFinish: () => setSaving(false),
         });
     };
 
@@ -488,8 +494,9 @@ export default function AdminSettings({
                 setSlideSaving(false);
                 console.error('Slide save error:', errs);
                 const firstMsg = Object.values(errs || {})[0] as string;
-                alert('স্লাইড সংরক্ষণ করতে ব্যর্থ হয়েছে: ' + (firstMsg || 'দয়া করে ফর্মের তথ্য যাচাই করুন'));
+                toast.error('স্লাইড সংরক্ষণ করতে ব্যর্থ হয়েছে: ' + (firstMsg || 'দয়া করে ফর্মের তথ্য যাচাই করুন'));
             },
+            onFinish: () => setSlideSaving(false),
         });
     };
 

@@ -15,7 +15,7 @@ if (! file_exists(__DIR__.'/../vendor/autoload.php')) {
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>FrameFusion Setup Required</title>
+        <title>ATRBD Setup Required</title>
         <style>
             body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #f8fafc; padding: 2rem; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
             .box { background: #1e293b; max-width: 680px; width: 100%; border-radius: 1rem; padding: 2.5rem; border: 1px solid #334155; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); }
@@ -28,7 +28,7 @@ if (! file_exists(__DIR__.'/../vendor/autoload.php')) {
     </head>
     <body>
         <div class="box">
-            <span class="badge">FrameFusion Platform</span>
+            <span class="badge">ATRBD Platform</span>
             <h1>সার্ভার ইনিশিয়ালাইজেশন প্রয়োজন (Setup Required)</h1>
             <?php $openBasedir = (string) ini_get('open_basedir'); ?>
             <?php if ($openBasedir !== '') { ?>

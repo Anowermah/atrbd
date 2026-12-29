@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
@@ -315,7 +316,7 @@ export default function NewsCardMaker({
 
     const handleToggleFavorite = async (templateId: number) => {
         if (!guestQuota.isAuthenticated) {
-            alert(language === 'bn' ? 'পছন্দের তালিকায় রাখতে লগইন করুন।' : 'Please log in to save favorites.');
+            toast.warning(language === 'bn' ? 'পছন্দের তালিকায় রাখতে লগইন করুন।' : 'Please log in to save favorites.');
             return;
         }
         const resp = await fetch('/api/news-card/favorite', {

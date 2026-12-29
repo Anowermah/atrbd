@@ -32,7 +32,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
     const isBgRemoverPage = url.startsWith('/remove-bg');
 
     return (
-        <div className="min-h-screen flex flex-col bg-mint-dots font-sans antialiased text-[#0f172a] w-full max-w-full min-w-0 overflow-x-clip">
+        <div className="min-h-screen flex flex-col bg-mint-dots font-sans antialiased text-[#0f172a] dark:text-slate-100 w-full max-w-full min-w-0 overflow-x-clip">
             {/* Non-sticky Top Strips (keeps mobile scrolled viewport roomy) */}
             {isImpersonating && (
                 <div className="bg-amber-500 text-slate-950 px-3 sm:px-6 py-2 text-xs font-extrabold flex flex-wrap items-center justify-between gap-2 z-50">

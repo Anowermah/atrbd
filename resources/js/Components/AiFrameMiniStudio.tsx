@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Link, usePage } from '@inertiajs/react';
 import { detectSmartSubjectPlacement } from '@/lib/smartAutoCenter';
 import { 
@@ -405,7 +406,7 @@ export default function AiFrameMiniStudio({
                 }
             } catch (err) {
                 console.error('Export failed:', err);
-                alert(language === 'bn' ? 'ডাউনলোড করতে সমস্যা হয়েছে।' : 'Failed to download frame.');
+                toast.error(language === 'bn' ? 'ডাউনলোড করতে সমস্যা হয়েছে।' : 'Failed to download frame.');
             } finally {
                 setIsExporting(false);
             }

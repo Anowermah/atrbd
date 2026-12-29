@@ -1,11 +1,11 @@
 /**
- * FrameFusion Studio Storage Bridge
+ * ATRBD Studio Storage Bridge
  * High-performance client-side storage for cutouts using IndexedDB.
  * Allows seamless transfer of high-resolution transparent photos from
  * Standalone Background Remover to Campaign Frame Editor without server roundtrip.
  */
 
-const DB_NAME = 'FrameFusionStudioDB';
+const DB_NAME = 'AtrbdStudioDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'studio_cutout';
 const KEY = 'active_cutout';

@@ -13,15 +13,26 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const [language, setLanguageState] = useState<Language>('en');
 
     useEffect(() => {
-        const saved = localStorage.getItem('framefusion_lang') as Language;
-        if (saved && (saved === 'en' || saved === 'bn')) {
-            setLanguageState(saved);
+        try {
+            const legacyKey = 'framefusion_lang';
+            const saved = (localStorage.getItem('atrbd_lang') || localStorage.getItem(legacyKey)) as Language;
+            if (saved && (saved === 'en' || saved === 'bn')) {
+                setLanguageState(saved);
+                localStorage.setItem('atrbd_lang', saved);
+                localStorage.removeItem(legacyKey);
+            }
+        } catch {
+            // Ignore storage access errors in private browsing
         }
     }, []);
 
     const setLanguage = (lang: Language) => {
         setLanguageState(lang);
-        localStorage.setItem('framefusion_lang', lang);
+        try {
+            localStorage.setItem('atrbd_lang', lang);
+        } catch {
+            // Ignore storage access errors
+        }
     };
 
     const t = (key: keyof typeof translations['en']): string => {

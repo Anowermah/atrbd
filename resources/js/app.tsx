@@ -5,6 +5,7 @@ import { createInertiaApp, router } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 import { LanguageProvider } from '@/Context/LanguageContext';
+import { ToastProvider } from '@/Context/ToastContext';
 import AppErrorBoundary from '@/Components/AppErrorBoundary';
 
 const appName = import.meta.env.VITE_APP_NAME || 'ATRBD';
@@ -89,7 +90,9 @@ createInertiaApp({
         root.render(
             <AppErrorBoundary>
                 <LanguageProvider>
-                    <App {...props} />
+                    <ToastProvider initialFlash={(props.initialPage?.props as any)?.flash}>
+                        <App {...props} />
+                    </ToastProvider>
                 </LanguageProvider>
             </AppErrorBoundary>
         );

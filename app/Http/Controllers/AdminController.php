@@ -546,19 +546,8 @@ class AdminController extends Controller implements HasMiddleware
     public function toggleUserVerification(int $id)
     {
         $targetUser = User::findOrFail($id);
-        if (! Schema::hasColumn('users', 'is_verified')) {
-            try {
-                Schema::table('users', function ($table) {
-                    $table->boolean('is_verified')->default(false);
-                });
-            } catch (\Throwable $e) {
-            }
-        }
-
-        if (Schema::hasColumn('users', 'is_verified')) {
-            $targetUser->is_verified = ! $targetUser->is_verified;
-            $targetUser->save();
-        }
+        $targetUser->is_verified = ! $targetUser->is_verified;
+        $targetUser->save();
 
         $statusText = ! empty($targetUser->is_verified) ? 'verified as Official Creator' : 'unverified';
 
@@ -1565,48 +1554,10 @@ class AdminController extends Controller implements HasMiddleware
     }
 
     /**
-     * Ensure campaign_types table and campaigns columns exist (for shared hosting without CLI migrate)
-     */
-    private function ensureCampaignTypesSchema(): void
-    {
-        if (! Schema::hasTable('campaign_types')) {
-            Schema::create('campaign_types', function ($table) {
-                $table->id();
-                $table->string('name');
-                $table->string('name_bn')->nullable();
-                $table->string('slug')->unique();
-                $table->string('icon', 60)->default('Sparkles');
-                $table->string('aspect_ratio', 20)->default('1:1');
-                $table->json('default_fields')->nullable();
-                $table->json('field_presets')->nullable();
-                $table->boolean('is_active')->default(true);
-                $table->timestamps();
-            });
-        } elseif (! Schema::hasColumn('campaign_types', 'field_presets')) {
-            Schema::table('campaign_types', function ($table) {
-                $table->json('field_presets')->nullable()->after('default_fields');
-            });
-        }
-
-        if (Schema::hasTable('campaigns')) {
-            Schema::table('campaigns', function ($table) {
-                if (! Schema::hasColumn('campaigns', 'campaign_type_id')) {
-                    $table->unsignedBigInteger('campaign_type_id')->nullable()->after('category_id');
-                }
-                if (! Schema::hasColumn('campaigns', 'layout_config')) {
-                    $table->json('layout_config')->nullable()->after('slots_config');
-                }
-            });
-        }
-    }
-
-    /**
      * Display Admin Campaign Types Management
      */
     public function campaignTypes()
     {
-        $this->ensureCampaignTypesSchema();
-
         $campaignTypes = CampaignType::withCount('campaigns')
             ->orderByDesc('id')
             ->get();
@@ -1621,8 +1572,6 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function storeCampaignType(Request $request)
     {
-        $this->ensureCampaignTypesSchema();
-
         $validated = $request->validate([
             'name' => 'required|string|max:100',
             'name_bn' => 'nullable|string|max:100',
@@ -1657,7 +1606,6 @@ class AdminController extends Controller implements HasMiddleware
      */
     public function updateCampaignType(Request $request, $id)
     {
-        $this->ensureCampaignTypesSchema();
         $campaignType = CampaignType::findOrFail($id);
 
         $validated = $request->validate([

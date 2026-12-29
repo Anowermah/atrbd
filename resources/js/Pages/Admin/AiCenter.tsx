@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
@@ -379,6 +380,10 @@ export default function AiCenter({
             },
             {
                 preserveScroll: true,
+                onError: (errs) => {
+                    const first = Object.values(errs || {})[0];
+                    toast.error(first ? String(first) : 'AI কানেকশন টেস্ট ব্যর্থ হয়েছে।');
+                },
                 onFinish: () => setTestingApi(false),
             }
         );

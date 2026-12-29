@@ -880,8 +880,6 @@ class CampaignController extends Controller
             return back()->with('error', 'সুপার অ্যাডমিন আপনার জন্য ফ্রেম আপলোডের অনুমতি বন্ধ রেখেছেন।');
         }
 
-        $this->ensureTwibbonizeColumnsExist();
-
         $normalizedSlug = SeoMetaService::slugify(
             (string) ($request->input('slug') ?: $request->input('title')),
             'frame-'.Str::lower(Str::random(5))
@@ -1116,8 +1114,6 @@ class CampaignController extends Controller
      */
     public function update(Request $request, string $id)
     {
-        $this->ensureTwibbonizeColumnsExist();
-
         $campaign = is_numeric($id)
             ? Campaign::with(['primaryFrame', 'frames'])->findOrFail((int) $id)
             : Campaign::with(['primaryFrame', 'frames'])->where('slug', $id)->firstOrFail();
@@ -1528,28 +1524,5 @@ class CampaignController extends Controller
         }
 
         return response()->json(['success' => true]);
-    }
-
-    /**
-     * Auto-heal missing Twibbonize columns on campaigns table if migration has not run yet
-     */
-    private function ensureTwibbonizeColumnsExist(): void
-    {
-        try {
-            if (Schema::hasTable('campaigns') && ! Schema::hasColumn('campaigns', 'caption_template')) {
-                Schema::table('campaigns', function ($table) {
-                    if (! Schema::hasColumn('campaigns', 'caption_template')) {
-                        $table->text('caption_template')->nullable();
-                    }
-                    if (! Schema::hasColumn('campaigns', 'action_link_url')) {
-                        $table->string('action_link_url')->nullable();
-                    }
-                    if (! Schema::hasColumn('campaigns', 'action_link_text')) {
-                        $table->string('action_link_text')->nullable();
-                    }
-                });
-            }
-        } catch (\Throwable $e) {
-        }
     }
 }

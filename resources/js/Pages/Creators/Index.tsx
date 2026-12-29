@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { Award, ShieldCheck, Users, UserPlus, Check, Search, Zap, Trophy } from 'lucide-react';
@@ -60,7 +61,7 @@ export default function CreatorsIndex({
             headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
         });
         if (resp.status === 401) {
-            alert('ফলো করতে লগইন করুন।');
+            toast.warning('ফলো করতে লগইন করুন।');
             return;
         }
         const data = await resp.json();

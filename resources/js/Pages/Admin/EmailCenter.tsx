@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
@@ -202,7 +203,7 @@ export default function EmailCenter({
     const handleSend = (e: React.FormEvent) => {
         e.preventDefault();
         if (sendForm.data.audience_type === 'selected' && sendForm.data.user_ids.length === 0) {
-            alert('কমপক্ষে একজন ইউজার সিলেক্ট করুন।');
+            toast.warning('কমপক্ষে একজন ইউজার সিলেক্ট করুন।');
             return;
         }
         if (!confirm('আপনি কি নিশ্চিতভাবে এই ইমেইল নোটিশটি পাঠাতে চান?')) return;

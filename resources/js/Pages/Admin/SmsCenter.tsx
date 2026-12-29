@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
@@ -172,11 +173,11 @@ export default function SmsCenter({
     const handleSend = (e: React.FormEvent) => {
         e.preventDefault();
         if (sendForm.data.audience_type === 'selected' && sendForm.data.user_ids.length === 0) {
-            alert('কমপক্ষে একজন ইউজার সিলেক্ট করুন।');
+            toast.warning('কমপক্ষে একজন ইউজার সিলেক্ট করুন।');
             return;
         }
         if (sendForm.data.audience_type === 'custom' && customNumbersCount === 0) {
-            alert('কমপক্ষে একটি সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।');
+            toast.warning('কমপক্ষে একটি সঠিক ১১ ডিজিটের বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 017XXXXXXXX)।');
             return;
         }
         if (!confirm('আপনি কি নিশ্চিতভাবে এই SMS নোটিশটি পাঠাতে চান?')) return;

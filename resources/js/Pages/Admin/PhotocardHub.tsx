@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
@@ -529,6 +530,10 @@ export default function PhotocardHub({
                                     walletAdjustForm.post('/admin/photocard-hub/wallet-adjust', {
                                         preserveScroll: true,
                                         onSuccess: () => walletAdjustForm.reset('amount', 'note'),
+                                        onError: (errs) => {
+                                            const first = Object.values(errs || {})[0];
+                                            toast.error(first ? String(first) : 'ওয়ালেট আপডেট করা যায়নি।');
+                                        },
                                     });
                                 }}
                                 className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-3"
@@ -671,6 +676,10 @@ export default function PhotocardHub({
                                 templateForm.post('/admin/photocard-hub/templates', {
                                     preserveScroll: true,
                                     onSuccess: () => templateForm.reset(),
+                                    onError: (errs) => {
+                                        const first = Object.values(errs || {})[0];
+                                        toast.error(first ? String(first) : 'টেমপ্লেট সেভ করা যায়নি।');
+                                    },
                                 });
                             }}
                             className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3"
@@ -963,6 +972,10 @@ export default function PhotocardHub({
                                                 bkashForm.setData('bkash_password', '');
                                                 bkashForm.setData('bkash_app_secret', '');
                                             },
+                                            onError: (errs) => {
+                                                const first = Object.values(errs || {})[0];
+                                                toast.error(first ? String(first) : 'bKash সেটিংস সেভ করা যায়নি।');
+                                            },
                                         });
                                     }}
                                     className="space-y-4 pt-2 border-t border-pink-100"
@@ -1123,7 +1136,13 @@ export default function PhotocardHub({
                         <form
                             onSubmit={(e) => {
                                 e.preventDefault();
-                                settingsForm.post('/admin/photocard-hub/gateway-settings', { preserveScroll: true });
+                                settingsForm.post('/admin/photocard-hub/gateway-settings', {
+                                    preserveScroll: true,
+                                    onError: (errs) => {
+                                        const first = Object.values(errs || {})[0];
+                                        toast.error(first ? String(first) : 'গেটওয়ে সেটিংস সেভ করা যায়নি।');
+                                    },
+                                });
                             }}
                             className="bg-white rounded-[24px] border border-emerald-100 shadow-card p-5 space-y-4"
                         >
@@ -1202,6 +1221,10 @@ export default function PhotocardHub({
                                     newPlanForm.post('/admin/photocard-hub/plans', {
                                         preserveScroll: true,
                                         onSuccess: () => newPlanForm.reset('name', 'name_bn'),
+                                        onError: (errs) => {
+                                            const first = Object.values(errs || {})[0];
+                                            toast.error(first ? String(first) : 'নতুন প্ল্যান তৈরি করা যায়নি।');
+                                        },
                                     });
                                 }}
                                 className="p-4 rounded-2xl bg-brand-50/40 border border-emerald-200 space-y-3 text-xs"
@@ -1791,6 +1814,10 @@ export default function PhotocardHub({
                                         videoForm.post('/admin/photocard-hub/tutorials', {
                                             preserveScroll: true,
                                             onSuccess: () => videoForm.reset('title_bn', 'video_url', 'duration'),
+                                            onError: (errs) => {
+                                                const first = Object.values(errs || {})[0];
+                                                toast.error(first ? String(first) : 'টিউটোরিয়াল ভিডিও সেভ করা যায়নি।');
+                                            },
                                         });
                                     }}
                                     className="space-y-3"

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import {
@@ -280,10 +281,10 @@ export default function AutomationHub({
             if (data?.ok && data?.url) {
                 setPreviewUrl(`${data.url}?t=${Date.now()}`);
             } else {
-                alert(data?.error || 'কার্ড প্রিভিউ তৈরি করা যায়নি।');
+                toast.error(data?.error || 'কার্ড প্রিভিউ তৈরি করা যায়নি।');
             }
         } catch {
-            alert('প্রিভিউ লোড করতে সমস্যা হয়েছে।');
+            toast.error('প্রিভিউ লোড করতে সমস্যা হয়েছে।');
         } finally {
             setPreviewLoading(false);
         }

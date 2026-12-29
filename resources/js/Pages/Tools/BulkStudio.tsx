@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { buildZipBlob, ZipEntry } from '@/lib/miniZip';
@@ -115,7 +116,7 @@ export default function BulkStudio({
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.onload = () => setTemplateImg(img);
-        img.onerror = () => alert('টেমপ্লেট ছবিটি লোড করা যায়নি।');
+        img.onerror = () => toast.error('টেমপ্লেট ছবিটি লোড করা যায়নি।');
         img.src = url;
     };
 
@@ -235,7 +236,7 @@ export default function BulkStudio({
             URL.revokeObjectURL(url);
             setDoneMsg(`সফলভাবে ${entries.length}টি HD PNG কার্ড ZIP ফাইলে ডাউনলোড হয়েছে!`);
         } catch {
-            alert('বাল্ক রেন্ডার করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
+            toast.error('বাল্ক রেন্ডার করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
         } finally {
             setGenerating(false);
         }

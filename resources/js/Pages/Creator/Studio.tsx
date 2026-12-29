@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import CreatorIdCard from '@/Components/CreatorIdCard';
@@ -147,7 +148,7 @@ export default function CreatorStudio({
     const handleUploadSubmit = (e: React.FormEvent) => {
         e.preventDefault();
         if (!uploadForm.data.resource_file) {
-            alert('অনুগ্রহ করে একটি ডিজাইন ফাইল নির্বাচন করুন।');
+            toast.warning('অনুগ্রহ করে একটি ডিজাইন ফাইল নির্বাচন করুন।');
             return;
         }
         uploadForm.post('/design-resources', {

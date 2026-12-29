@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { toast } from '@/Context/ToastContext';
 import { Head, Link, router } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import {
@@ -92,10 +93,10 @@ export default function AdminCampaigns({
             if (data?.success && data?.audit) {
                 setAuditResult({ campaign: c, engine: data.engine || 'local', audit: data.audit });
             } else {
-                alert('AI অডিট সম্পন্ন করা যায়নি।');
+                toast.error('AI অডিট সম্পন্ন করা যায়নি।');
             }
         } catch {
-            alert('AI অডিট করতে নেটওয়ার্ক সমস্যা হয়েছে।');
+            toast.error('AI অডিট করতে নেটওয়ার্ক সমস্যা হয়েছে।');
         } finally {
             setAuditingId(null);
         }
@@ -143,9 +144,15 @@ export default function AdminCampaigns({
             { is_premium: isPremium, price: numeric },
             {
                 preserveScroll: true,
+                onSuccess: () => {
+                    setEditingPriceId((curr) => (curr === c.id ? null : curr));
+                },
+                onError: (errs) => {
+                    const first = Object.values(errs || {})[0];
+                    toast.error(first ? String(first) : 'প্রাইসিং আপডেট করা যায়নি।');
+                },
                 onFinish: () => {
                     setBusyId(null);
-                    setEditingPriceId((curr) => (curr === c.id ? null : curr));
                 },
             }
         );
@@ -158,6 +165,10 @@ export default function AdminCampaigns({
             { status: newStatus },
             {
                 preserveScroll: true,
+                onError: (errs) => {
+                    const first = Object.values(errs || {})[0];
+                    toast.error(first ? String(first) : 'স্ট্যাটাস আপডেট করা যায়নি।');
+                },
                 onFinish: () => setBusyId(null),
             }
         );
