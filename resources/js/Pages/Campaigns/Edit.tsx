@@ -155,7 +155,16 @@ export default function Edit({
     const [previewUrl, setPreviewUrl] = useState<string>(initialFrame);
     const [ogImageFile, setOgImageFile] = useState<File | null>(null);
     const [ogPreviewUrl, setOgPreviewUrl] = useState<string>(campaign.og_image_url || '');
+    const [ogObjectUrl, setOgObjectUrl] = useState<string | null>(null);
     const [removeOgImage, setRemoveOgImage] = useState(false);
+
+    useEffect(() => {
+        return () => {
+            if (ogObjectUrl) {
+                URL.revokeObjectURL(ogObjectUrl);
+            }
+        };
+    }, [ogObjectUrl]);
 
     // AI Campaign Co-Pilot
     const [copilotTopic, setCopilotTopic] = useState('');
@@ -312,9 +321,7 @@ export default function Edit({
         if (campaignType === 'event_notice') {
             formData.append('slots_config', JSON.stringify(slotsConfig));
         }
-        if (campaignTypeId) {
-            formData.append('campaign_type_id', String(campaignTypeId));
-        }
+        formData.append('campaign_type_id', campaignTypeId ? String(campaignTypeId) : '');
         formData.append('layout_config', JSON.stringify(layoutConfig));
 
         if (frameFile) {
@@ -887,7 +894,9 @@ export default function Edit({
                                                 if (!file) return;
                                                 setOgImageFile(file);
                                                 setRemoveOgImage(false);
-                                                setOgPreviewUrl(URL.createObjectURL(file));
+                                                const nextObjUrl = URL.createObjectURL(file);
+                                                setOgObjectUrl(nextObjUrl);
+                                                setOgPreviewUrl(nextObjUrl);
                                             }}
                                         />
                                     </label>
@@ -1025,23 +1034,45 @@ export default function Edit({
                                 frameUrl={previewUrl || ''}
                                 config={slotsConfig}
                                 onChange={(newConf) => setSlotsConfig(newConf)}
+                                aspectRatio={aspectRatio}
                             />
                         </div>
                     )}
 
-                    {/* Canva-Style Dynamic Layout Builder */}
-                    <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-xs space-y-6">
-                        <DynamicLayoutBuilder
-                            campaignTypes={campaignTypes}
-                            selectedTypeId={campaignTypeId}
-                            onSelectTypeId={setCampaignTypeId}
-                            layoutConfig={layoutConfig}
-                            onChangeLayout={setLayoutConfig}
-                            previewImageUrl={previewUrl}
-                            aspectRatio={aspectRatio}
-                            onChangeAspectRatio={setAspectRatio}
-                        />
-                    </div>
+                    {/* Canva-Style Dynamic Layout Builder (collapsed when Event Notice primary builder is active) */}
+                    {campaignType === 'event_notice' ? (
+                        <details className="bg-white p-5 sm:p-6 rounded-3xl border border-gray-100 shadow-xs">
+                            <summary className="cursor-pointer text-sm font-extrabold text-slate-800 flex items-center justify-between list-none">
+                                <span>{isBn ? 'ঐচ্ছিক: অতিরিক্ত ডাইনামিক টেক্সট ফিল্ড যুক্ত করুন (Dynamic Layout Builder)' : 'Optional: Add Extra Dynamic Text Fields'}</span>
+                                <span className="text-xs font-bold text-brand-700">{isBn ? 'খুলুন ▾' : 'Expand ▾'}</span>
+                            </summary>
+                            <div className="mt-5">
+                                <DynamicLayoutBuilder
+                                    campaignTypes={campaignTypes}
+                                    selectedTypeId={campaignTypeId}
+                                    onSelectTypeId={setCampaignTypeId}
+                                    layoutConfig={layoutConfig}
+                                    onChangeLayout={setLayoutConfig}
+                                    previewImageUrl={previewUrl}
+                                    aspectRatio={aspectRatio}
+                                    onChangeAspectRatio={setAspectRatio}
+                                />
+                            </div>
+                        </details>
+                    ) : (
+                        <div className="bg-white p-6 sm:p-8 rounded-3xl border border-gray-100 shadow-xs space-y-6">
+                            <DynamicLayoutBuilder
+                                campaignTypes={campaignTypes}
+                                selectedTypeId={campaignTypeId}
+                                onSelectTypeId={setCampaignTypeId}
+                                layoutConfig={layoutConfig}
+                                onChangeLayout={setLayoutConfig}
+                                previewImageUrl={previewUrl}
+                                aspectRatio={aspectRatio}
+                                onChangeAspectRatio={setAspectRatio}
+                            />
+                        </div>
+                    )}
 
                     {/* Bottom Save Action */}
                     <div className="flex items-center justify-end gap-3 pt-4">

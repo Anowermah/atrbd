@@ -1089,6 +1089,7 @@ class CampaignController extends Controller
             'extra_frames.*' => 'nullable|image|mimes:png,webp|max:10240',
             'extra_frame_labels' => 'nullable|array|max:10',
             'extra_frame_labels.*' => 'nullable|string|max:60',
+            'campaign_type_id' => 'nullable|exists:campaign_types,id',
             'og_image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:5120',
         ]);
 
@@ -1356,6 +1357,7 @@ class CampaignController extends Controller
             'existing_frame_labels.*' => 'nullable|string|max:60',
             'remove_frame_ids' => 'nullable|array',
             'remove_frame_ids.*' => 'integer',
+            'campaign_type_id' => 'nullable|exists:campaign_types,id',
             'og_image_file' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:5120',
             'remove_og_image' => 'nullable|boolean',
         ]);
@@ -1449,8 +1451,10 @@ class CampaignController extends Controller
                 $updateData['slots_config'] = $slotsConfig;
             }
         }
-        if ($request->filled('campaign_type_id') && Schema::hasColumn('campaigns', 'campaign_type_id')) {
-            $updateData['campaign_type_id'] = (int) $request->input('campaign_type_id');
+        if ($request->has('campaign_type_id') && Schema::hasColumn('campaigns', 'campaign_type_id')) {
+            $updateData['campaign_type_id'] = $request->filled('campaign_type_id')
+                ? (int) $request->input('campaign_type_id')
+                : null;
         }
         if ($request->filled('layout_config') && Schema::hasColumn('campaigns', 'layout_config')) {
             $rawLayout = $request->input('layout_config');

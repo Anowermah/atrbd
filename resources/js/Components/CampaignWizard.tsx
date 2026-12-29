@@ -7,7 +7,7 @@ import {
     Sparkles, AlertCircle, Info, Type, Gift, Award, Calendar, Trash2
 } from 'lucide-react';
 import SlotConfigurator, { DEFAULT_SLOTS_CONFIG, SlotsConfig } from './SlotConfigurator';
-import DynamicLayoutBuilder, { DEFAULT_LAYOUT_CONFIG, LayoutConfig } from './DynamicLayoutBuilder';
+import DynamicLayoutBuilder, { DEFAULT_LAYOUT_CONFIG, LayoutConfig, applyCampaignTypeToLayout } from './DynamicLayoutBuilder';
 import { inspectFrameImage, slugifyCampaignTitle, FrameInspectionResult } from '@/lib/frameInspect';
 
 const WIZARD_DRAFT_KEY = 'atrbd_campaign_wizard_draft_v1';
@@ -139,6 +139,8 @@ export default function CampaignWizard({
             const d = JSON.parse(raw);
             if (d.title || d.titleBn || d.description) {
                 if (d.campaignType) setCampaignType(d.campaignType);
+                if (d.campaignTypeId !== undefined) setCampaignTypeId(d.campaignTypeId);
+                if (d.primaryFrameLabel) setPrimaryFrameLabel(d.primaryFrameLabel);
                 if (d.title) setTitle(d.title);
                 if (d.titleBn) setTitleBn(d.titleBn);
                 if (d.slug) setSlug(d.slug);
@@ -152,6 +154,12 @@ export default function CampaignWizard({
                 if (d.aspectRatio) setAspectRatio(d.aspectRatio);
                 if (d.defaultZoom) setDefaultZoom(Number(d.defaultZoom));
                 if (d.visibility) setVisibility(d.visibility);
+                if (typeof d.enableShowcase === 'boolean') setEnableShowcase(d.enableShowcase);
+                if (d.showcaseMode === 'instant' || d.showcaseMode === 'approval') setShowcaseMode(d.showcaseMode);
+                if (d.slotsConfig && typeof d.slotsConfig === 'object') setSlotsConfig(d.slotsConfig);
+                if (d.layoutConfig && Array.isArray(d.layoutConfig.fields)) setLayoutConfig(d.layoutConfig);
+                if (typeof d.isPremium === 'boolean') setIsPremium(d.isPremium);
+                if (d.price) setPrice(Number(d.price));
                 setDraftRestored(true);
             }
         } catch {
@@ -165,14 +173,17 @@ export default function CampaignWizard({
         if (!title && !titleBn && !description) return;
         try {
             localStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify({
-                campaignType, title, titleBn, slug, description, descriptionBn,
+                campaignType, campaignTypeId, primaryFrameLabel,
+                title, titleBn, slug, description, descriptionBn,
                 categoryId, tags, captionTemplate, actionLinkUrl, actionLinkText,
                 aspectRatio, defaultZoom, visibility,
+                enableShowcase, showcaseMode, slotsConfig, layoutConfig,
+                isPremium, price,
             }));
         } catch {
             // Ignore quota errors
         }
-    }, [campaignType, title, titleBn, slug, description, descriptionBn, categoryId, tags, captionTemplate, actionLinkUrl, actionLinkText, aspectRatio, defaultZoom, visibility]);
+    }, [campaignType, campaignTypeId, primaryFrameLabel, title, titleBn, slug, description, descriptionBn, categoryId, tags, captionTemplate, actionLinkUrl, actionLinkText, aspectRatio, defaultZoom, visibility, enableShowcase, showcaseMode, slotsConfig, layoutConfig, isPremium, price]);
 
     // Revoke preview object URLs to avoid memory leaks
     useEffect(() => {
@@ -180,6 +191,12 @@ export default function CampaignWizard({
             if (framePreviewUrl) URL.revokeObjectURL(framePreviewUrl);
         };
     }, [framePreviewUrl]);
+
+    useEffect(() => {
+        return () => {
+            if (ogPreviewUrl) URL.revokeObjectURL(ogPreviewUrl);
+        };
+    }, [ogPreviewUrl]);
 
     useEffect(() => {
         return () => {
@@ -501,31 +518,11 @@ export default function CampaignWizard({
                                             onClick={() => {
                                                 setCampaignTypeId(ct.id);
                                                 setCampaignType('frame');
-                                                const builtInIds = layoutConfig.fields.map((f) => f.id);
-                                                const defaultFields: string[] = ct.default_fields || ['photo', 'name'];
-                                                const extraFields = defaultFields
-                                                    .filter((df) => df !== 'photo' && !builtInIds.includes(df))
-                                                    .map((df, idx) => ({
-                                                        id: df,
-                                                        label: df,
-                                                        labelBn: df,
-                                                        enabled: true,
-                                                        x: 50,
-                                                        y: Math.min(92, 65 + idx * 8),
-                                                        fontSize: 28,
-                                                        color: '#FFFFFF',
-                                                        align: 'center' as const,
-                                                    }));
-                                                setLayoutConfig({
-                                                    enablePhoto: defaultFields.includes('photo'),
-                                                    fields: [
-                                                        ...layoutConfig.fields.map((f) => ({
-                                                            ...f,
-                                                            enabled: defaultFields.includes(f.id),
-                                                        })),
-                                                        ...extraFields,
-                                                    ],
-                                                });
+                                                const applied = applyCampaignTypeToLayout(layoutConfig, ct);
+                                                if (applied.aspectRatio) {
+                                                    setAspectRatio(applied.aspectRatio);
+                                                }
+                                                setLayoutConfig(applied.layout);
                                             }}
                                             className={`p-3 rounded-2xl border-2 text-left transition-all ${
                                                 isSelected
@@ -558,9 +555,12 @@ export default function CampaignWizard({
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                         {/* 1. Classic Frame */}
                         <div
-                            onClick={() => setCampaignType('frame')}
+                            onClick={() => {
+                                setCampaignType('frame');
+                                setCampaignTypeId('');
+                            }}
                             className={`p-5 rounded-3xl border-2 cursor-pointer transition-all flex flex-col justify-between ${
-                                campaignType === 'frame'
+                                campaignType === 'frame' && !campaignTypeId
                                     ? 'border-brand-500 bg-brand-50/40 shadow-xs ring-2 ring-brand-100'
                                     : 'border-gray-200 hover:border-gray-300 bg-white'
                             }`}
@@ -581,7 +581,10 @@ export default function CampaignWizard({
 
                         {/* 2. Custom Text & Name Badge (Advanced) */}
                         <div
-                            onClick={() => setCampaignType('custom_text')}
+                            onClick={() => {
+                                setCampaignType('custom_text');
+                                setCampaignTypeId('');
+                            }}
                             className={`p-5 rounded-3xl border-2 cursor-pointer transition-all flex flex-col justify-between relative ${
                                 campaignType === 'custom_text'
                                     ? 'border-violet-600 bg-violet-50/40 shadow-xs ring-2 ring-violet-100'
@@ -607,7 +610,10 @@ export default function CampaignWizard({
 
                         {/* 3. Event & Notice Poster (Juma'ar Khutbah, Mahfil, Seminars) */}
                         <div
-                            onClick={() => setCampaignType('event_notice')}
+                            onClick={() => {
+                                setCampaignType('event_notice');
+                                setCampaignTypeId('');
+                            }}
                             className={`p-5 rounded-3xl border-2 cursor-pointer transition-all flex flex-col justify-between relative ${
                                 campaignType === 'event_notice'
                                     ? 'border-blue-600 bg-blue-50/40 shadow-xs ring-2 ring-blue-100'
@@ -633,7 +639,10 @@ export default function CampaignWizard({
 
                         {/* 4. Greeting & Festival Card (Advanced) */}
                         <div
-                            onClick={() => setCampaignType('greeting_card')}
+                            onClick={() => {
+                                setCampaignType('greeting_card');
+                                setCampaignTypeId('');
+                            }}
                             className={`p-5 rounded-3xl border-2 cursor-pointer transition-all flex flex-col justify-between relative ${
                                 campaignType === 'greeting_card'
                                     ? 'border-rose-500 bg-rose-50/40 shadow-xs ring-2 ring-rose-100'
@@ -659,7 +668,10 @@ export default function CampaignWizard({
 
                         {/* 4. Supporter Badge & Seal */}
                         <div
-                            onClick={() => setCampaignType('sticker_badge')}
+                            onClick={() => {
+                                setCampaignType('sticker_badge');
+                                setCampaignTypeId('');
+                            }}
                             className={`p-5 rounded-3xl border-2 cursor-pointer transition-all flex flex-col justify-between ${
                                 campaignType === 'sticker_badge'
                                     ? 'border-emerald-500 bg-emerald-50/40 shadow-xs ring-2 ring-emerald-100'
@@ -682,7 +694,10 @@ export default function CampaignWizard({
 
                         {/* 5. Background Canvas */}
                         <div
-                            onClick={() => setCampaignType('background')}
+                            onClick={() => {
+                                setCampaignType('background');
+                                setCampaignTypeId('');
+                            }}
                             className={`p-5 rounded-3xl border-2 cursor-pointer transition-all flex flex-col justify-between ${
                                 campaignType === 'background'
                                     ? 'border-amber-500 bg-amber-50/40 shadow-xs ring-2 ring-amber-100'
@@ -1214,30 +1229,55 @@ export default function CampaignWizard({
                                     frameUrl={framePreviewUrl || ''}
                                     config={slotsConfig}
                                     onChange={(newConf) => setSlotsConfig(newConf)}
+                                    aspectRatio={aspectRatio}
                                 />
                             </div>
                         )}
 
-                        <div className="pt-6 border-t border-gray-100 space-y-2">
-                            <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 text-[11px] font-semibold text-emerald-900 flex items-center gap-2">
-                                <Info className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
-                                <span>
-                                    {isBn
-                                        ? 'ঐচ্ছিক: নিচের ডাইনামিক লেআউট বিল্ডার দিয়ে সাপোর্টারদের জন্য নাম/পদবী/তারিখ ইত্যাদি অতিরিক্ত কাস্টম ফিল্ড যুক্ত ও সাজাতে পারবেন।'
-                                        : 'Optional: Use the dynamic layout builder below to add and position custom supporter fields (name, role, date).'}
-                                </span>
+                        {campaignType === 'event_notice' ? (
+                            <details className="pt-4 border-t border-gray-100">
+                                <summary className="cursor-pointer p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 text-xs font-extrabold text-emerald-900 flex items-center justify-between list-none">
+                                    <span className="flex items-center gap-2">
+                                        <Info className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+                                        <span>{isBn ? 'ঐচ্ছিক: অতিরিক্ত ডাইনামিক টেক্সট ফিল্ড যুক্ত করুন' : 'Optional: Add Extra Dynamic Text Fields'}</span>
+                                    </span>
+                                    <span className="text-[11px] font-bold text-emerald-700">{isBn ? 'খুলুন ▾' : 'Expand ▾'}</span>
+                                </summary>
+                                <div className="mt-4">
+                                    <DynamicLayoutBuilder
+                                        campaignTypes={campaignTypes}
+                                        selectedTypeId={campaignTypeId}
+                                        onSelectTypeId={setCampaignTypeId}
+                                        layoutConfig={layoutConfig}
+                                        onChangeLayout={setLayoutConfig}
+                                        previewImageUrl={framePreviewUrl}
+                                        aspectRatio={aspectRatio}
+                                        onChangeAspectRatio={setAspectRatio}
+                                    />
+                                </div>
+                            </details>
+                        ) : (
+                            <div className="pt-6 border-t border-gray-100 space-y-2">
+                                <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-100 text-[11px] font-semibold text-emerald-900 flex items-center gap-2">
+                                    <Info className="w-3.5 h-3.5 shrink-0 text-emerald-700" />
+                                    <span>
+                                        {isBn
+                                            ? 'ঐচ্ছিক: নিচের ডাইনামিক লেআউট বিল্ডার দিয়ে সাপোর্টারদের জন্য নাম/পদবী/তারিখ ইত্যাদি অতিরিক্ত কাস্টম ফিল্ড যুক্ত ও সাজাতে পারবেন।'
+                                            : 'Optional: Use the dynamic layout builder below to add and position custom supporter fields (name, role, date).'}
+                                    </span>
+                                </div>
+                                <DynamicLayoutBuilder
+                                    campaignTypes={campaignTypes}
+                                    selectedTypeId={campaignTypeId}
+                                    onSelectTypeId={setCampaignTypeId}
+                                    layoutConfig={layoutConfig}
+                                    onChangeLayout={setLayoutConfig}
+                                    previewImageUrl={framePreviewUrl}
+                                    aspectRatio={aspectRatio}
+                                    onChangeAspectRatio={setAspectRatio}
+                                />
                             </div>
-                            <DynamicLayoutBuilder
-                                campaignTypes={campaignTypes}
-                                selectedTypeId={campaignTypeId}
-                                onSelectTypeId={setCampaignTypeId}
-                                layoutConfig={layoutConfig}
-                                onChangeLayout={setLayoutConfig}
-                                previewImageUrl={framePreviewUrl}
-                                aspectRatio={aspectRatio}
-                                onChangeAspectRatio={setAspectRatio}
-                            />
-                        </div>
+                        )}
                     </div>
                 </div>
             )}
@@ -1290,6 +1330,37 @@ export default function CampaignWizard({
                                 <div>
                                     <span className="text-xs text-gray-400 uppercase font-bold tracking-wider">Description</span>
                                     <p className="text-xs text-gray-600 leading-relaxed">{description}</p>
+                                </div>
+                            )}
+
+                            {/* Active Advanced Config Summary */}
+                            <div className="flex flex-wrap gap-1.5 pt-2">
+                                <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
+                                    {aspectRatio}
+                                </span>
+                                <span className="px-2.5 py-1 rounded-full bg-purple-50 text-purple-700 text-[11px] font-bold">
+                                    {campaignTypeId
+                                        ? (campaignTypes.find((ct: any) => String(ct.id) === String(campaignTypeId))?.name_bn
+                                            || campaignTypes.find((ct: any) => String(ct.id) === String(campaignTypeId))?.name
+                                            || campaignType)
+                                        : campaignType}
+                                </span>
+                                <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${isPremium && canSellPaid ? 'bg-amber-50 text-amber-800' : 'bg-emerald-50 text-emerald-700'}`}>
+                                    {isPremium && canSellPaid ? `PRO ৳${Math.max(10, price || 30)}` : (isBn ? 'ফ্রি' : 'Free')}
+                                </span>
+                                {layoutConfig.fields.filter((f) => f.enabled).map((f) => (
+                                    <span key={f.id} className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                                        {f.labelBn || f.label}
+                                    </span>
+                                ))}
+                            </div>
+
+                            {ogPreviewUrl && (
+                                <div className="pt-2 space-y-1">
+                                    <span className="text-[11px] text-gray-400 uppercase font-bold tracking-wider block">
+                                        {isBn ? 'কাস্টম শেয়ার ব্যানার' : 'Custom Share Banner'}
+                                    </span>
+                                    <img src={ogPreviewUrl} alt="Custom OG" className="w-48 aspect-[1200/630] object-cover rounded-xl border border-emerald-200" />
                                 </div>
                             )}
                         </div>

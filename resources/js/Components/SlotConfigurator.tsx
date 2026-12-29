@@ -227,9 +227,30 @@ interface SlotConfiguratorProps {
     frameUrl: string;
     config: SlotsConfig;
     onChange: (newConfig: SlotsConfig) => void;
+    aspectRatio?: '1:1' | '4:5' | '3:4' | '9:16' | '16:9' | string;
 }
 
-export default function SlotConfigurator({ frameUrl, config, onChange }: SlotConfiguratorProps) {
+export default function SlotConfigurator({ frameUrl, config, onChange, aspectRatio = '1:1' }: SlotConfiguratorProps) {
+    const slotAspectClass =
+        aspectRatio === '4:5'
+            ? 'aspect-[4/5]'
+            : aspectRatio === '3:4'
+                ? 'aspect-[3/4]'
+                : aspectRatio === '9:16'
+                    ? 'aspect-[9/16]'
+                    : aspectRatio === '16:9'
+                        ? 'aspect-video'
+                        : 'aspect-square';
+    const slotDimLabel =
+        aspectRatio === '4:5'
+            ? '১০৮০×১৩৫০'
+            : aspectRatio === '3:4'
+                ? '১০৮০×১৪৪০'
+                : aspectRatio === '9:16'
+                    ? '১০৮০×১৯২০'
+                    : aspectRatio === '16:9'
+                        ? '১৯২০×১০৮০'
+                        : '১০৮০×১০৮০';
     const [activeSlot, setActiveSlot] = useState<
         'photo' | 'date' | 'time' | 'venue' | 'topic' | 'badge' | 'name'
     >('photo');
@@ -313,11 +334,11 @@ export default function SlotConfigurator({ frameUrl, config, onChange }: SlotCon
                                 <Eye className="w-3.5 h-3.5 text-blue-400" />
                                 <span>লাইভ পজিশন ও ফন্ট প্রিভিউ (Live Overlay)</span>
                             </span>
-                            <span className="text-[10px] text-slate-400">১০৮০×১০৮০ ক্যানভাস</span>
+                            <span className="text-[10px] text-slate-400">{slotDimLabel} ক্যানভাস</span>
                         </div>
 
                         {/* Relative Visual Container */}
-                        <div className="relative w-full aspect-square rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 select-none">
+                        <div className={`relative w-full ${slotAspectClass} rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 select-none`}>
                             {/* Frame PNG */}
                             {frameUrl && (
                                 <img

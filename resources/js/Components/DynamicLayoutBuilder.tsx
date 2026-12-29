@@ -152,6 +152,93 @@ interface DynamicLayoutBuilderProps {
     onChangeAspectRatio?: (ratio: '1:1' | '4:5' | '3:4' | '9:16' | '16:9') => void;
 }
 
+export const buildMergedLayoutField = (base: TextFieldConfig, preset?: Partial<TextFieldConfig>): TextFieldConfig => ({
+    fontFamily: 'Bornomala',
+    fontWeight: 'bold',
+    shadowEnabled: true,
+    shadowColor: '#000000',
+    shadowBlur: 6,
+    shadowOffsetX: 0,
+    shadowOffsetY: 2,
+    strokeEnabled: false,
+    strokeColor: '#000000',
+    strokeWidth: 2,
+    bgEnabled: false,
+    bgColor: '#064e3b',
+    bgOpacity: 0.65,
+    bgRadius: 16,
+    autoShrink: true,
+    rotation: 0,
+    letterSpacing: 0,
+    maxWidth: 82,
+    maxLines: 2,
+    lineHeight: 1.25,
+    ...base,
+    ...(preset || {}),
+});
+
+export const applyCampaignTypeToLayout = (
+    current: LayoutConfig,
+    found: CampaignTypeItem,
+): {
+    layout: LayoutConfig;
+    firstEnabledId?: string;
+    aspectRatio?: '1:1' | '4:5' | '3:4' | '9:16' | '16:9';
+} => {
+    const validRatio = ['1:1', '4:5', '3:4', '9:16', '16:9'].includes(found.aspect_ratio)
+        ? (found.aspect_ratio as '1:1' | '4:5' | '3:4' | '9:16' | '16:9')
+        : undefined;
+
+    if (!found.default_fields) {
+        return { layout: current, aspectRatio: validRatio };
+    }
+
+    const presets = found.field_presets || {};
+    const builtInIds = current.fields.map((f) => f.id);
+    const extraFields: TextFieldConfig[] = found.default_fields
+        .filter((df) => df !== 'photo' && !builtInIds.includes(df))
+        .map((df, idx) =>
+            buildMergedLayoutField(
+                {
+                    id: df,
+                    label: df,
+                    labelBn: df,
+                    enabled: true,
+                    x: 50,
+                    y: Math.min(92, 65 + idx * 9),
+                    fontSize: 30,
+                    color: '#FFFFFF',
+                    align: 'center',
+                },
+                presets[df],
+            ),
+        );
+
+    const nextFields = [
+        ...current.fields.map((f) =>
+            buildMergedLayoutField(
+                {
+                    ...f,
+                    enabled: found.default_fields.includes(f.id),
+                },
+                presets[f.id],
+            ),
+        ),
+        ...extraFields,
+    ];
+
+    const firstEnabled = nextFields.find((f) => f.enabled);
+
+    return {
+        layout: {
+            enablePhoto: found.default_fields.includes('photo'),
+            fields: nextFields,
+        },
+        firstEnabledId: firstEnabled?.id,
+        aspectRatio: validRatio,
+    };
+};
+
 export default function DynamicLayoutBuilder({
     campaignTypes = [],
     selectedTypeId,
@@ -168,82 +255,20 @@ export default function DynamicLayoutBuilder({
     const [sampleTexts, setSampleTexts] = useState<Record<string, string>>({});
     const previewBoxRef = useRef<HTMLDivElement | null>(null);
 
-    const buildMergedField = (base: TextFieldConfig, preset?: Partial<TextFieldConfig>): TextFieldConfig => ({
-        fontFamily: 'Bornomala',
-        fontWeight: 'bold',
-        shadowEnabled: true,
-        shadowColor: '#000000',
-        shadowBlur: 6,
-        shadowOffsetX: 0,
-        shadowOffsetY: 2,
-        strokeEnabled: false,
-        strokeColor: '#000000',
-        strokeWidth: 2,
-        bgEnabled: false,
-        bgColor: '#064e3b',
-        bgOpacity: 0.65,
-        bgRadius: 16,
-        autoShrink: true,
-        rotation: 0,
-        letterSpacing: 0,
-        maxWidth: 82,
-        maxLines: 2,
-        lineHeight: 1.25,
-        ...base,
-        ...(preset || {}),
-    });
-
     const handleTypeChange = (typeId: string) => {
         onSelectTypeId(typeId);
         const found = campaignTypes.find((t) => String(t.id) === typeId);
-        if (found) {
-            if (onChangeAspectRatio && ['1:1', '4:5', '3:4', '9:16', '16:9'].includes(found.aspect_ratio)) {
-                onChangeAspectRatio(found.aspect_ratio as '1:1' | '4:5' | '3:4' | '9:16' | '16:9');
-            }
-            if (found.default_fields) {
-                const presets = found.field_presets || {};
-                const builtInIds = layoutConfig.fields.map((f) => f.id);
-                const extraFields: TextFieldConfig[] = found.default_fields
-                    .filter((df) => df !== 'photo' && !builtInIds.includes(df))
-                    .map((df, idx) =>
-                        buildMergedField(
-                            {
-                                id: df,
-                                label: df,
-                                labelBn: df,
-                                enabled: true,
-                                x: 50,
-                                y: Math.min(92, 65 + idx * 9),
-                                fontSize: 30,
-                                color: '#FFFFFF',
-                                align: 'center',
-                            },
-                            presets[df],
-                        ),
-                    );
-
-                const nextFields = [
-                    ...layoutConfig.fields.map((f) =>
-                        buildMergedField(
-                            {
-                                ...f,
-                                enabled: found.default_fields.includes(f.id),
-                            },
-                            presets[f.id],
-                        ),
-                    ),
-                    ...extraFields,
-                ];
-
-                const firstEnabled = nextFields.find((f) => f.enabled);
-                if (firstEnabled) setActiveFieldId(firstEnabled.id);
-
-                onChangeLayout({
-                    enablePhoto: found.default_fields.includes('photo'),
-                    fields: nextFields,
-                });
-            }
+        if (!found) {
+            return;
         }
+        const applied = applyCampaignTypeToLayout(layoutConfig, found);
+        if (onChangeAspectRatio && applied.aspectRatio) {
+            onChangeAspectRatio(applied.aspectRatio);
+        }
+        if (applied.firstEnabledId) {
+            setActiveFieldId(applied.firstEnabledId);
+        }
+        onChangeLayout(applied.layout);
     };
 
     const handleAddCustomField = () => {
@@ -285,7 +310,7 @@ export default function DynamicLayoutBuilder({
         onChangeLayout({
             ...layoutConfig,
             fields: layoutConfig.fields.map((f) =>
-                f.id === id ? buildMergedField({ ...f, enabled: !f.enabled }) : f
+                f.id === id ? buildMergedLayoutField({ ...f, enabled: !f.enabled }) : f
             ),
         });
         setActiveFieldId(id);
@@ -295,7 +320,7 @@ export default function DynamicLayoutBuilder({
         onChangeLayout({
             ...layoutConfig,
             fields: layoutConfig.fields.map((f) =>
-                f.id === id ? buildMergedField({ ...f, ...patch }) : f
+                f.id === id ? buildMergedLayoutField({ ...f, ...patch }) : f
             ),
         });
     };
@@ -323,7 +348,7 @@ export default function DynamicLayoutBuilder({
         };
         onChangeLayout({
             ...layoutConfig,
-            fields: layoutConfig.fields.map((f) => buildMergedField({ ...f, ...shared })),
+            fields: layoutConfig.fields.map((f) => buildMergedLayoutField({ ...f, ...shared })),
         });
     };
 
@@ -352,7 +377,7 @@ export default function DynamicLayoutBuilder({
 
     const rawActive = layoutConfig.fields.find((f) => f.id === activeFieldId && f.enabled)
         || layoutConfig.fields.find((f) => f.enabled);
-    const activeField = rawActive ? buildMergedField(rawActive) : undefined;
+    const activeField = rawActive ? buildMergedLayoutField(rawActive) : undefined;
 
     const aspectClass = aspectRatio === '4:5'
         ? 'aspect-[4/5]'
@@ -492,7 +517,7 @@ export default function DynamicLayoutBuilder({
                                 <span className="text-xs text-slate-400">ফ্রেম প্রিভিউ (আগে ফ্রেম আপলোড করুন)</span>
                             )}
                             {layoutConfig.fields.filter((f) => f.enabled).map((rawF) => {
-                                const f = buildMergedField(rawF);
+                                const f = buildMergedLayoutField(rawF);
                                 const isActive = activeField?.id === f.id;
                                 const previewText = sampleTexts[f.id]?.trim() || f.labelBn;
                                 const blurPx = f.shadowEnabled !== false ? Math.max(1, Math.round((f.shadowBlur ?? 6) * 0.45)) : 0;
