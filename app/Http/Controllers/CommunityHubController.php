@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Campaign;
 use App\Models\CreatorFollow;
 use App\Models\DesignResource;
 use App\Models\PlatformSetting;
@@ -17,10 +16,13 @@ use App\Services\PaymentGatewayManager;
 use App\Services\PlatformStarterDataService;
 use App\Services\SeoMetaService;
 use App\Services\SmartSearchService;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -319,113 +321,227 @@ class CommunityHubController extends Controller
     }
 
     /**
-     * Creators Leaderboard with follower, portfolio & supporter metrics.
+     * Clear cached creator leaderboard variants.
+     */
+    private function clearCreatorLeaderboardCache(): void
+    {
+        foreach (['supporters', 'followers', 'designs'] as $variant) {
+            Cache::forget("creators:leaderboard:v1:{$variant}");
+        }
+    }
+
+    /**
+     * Creators Leaderboard with follower, portfolio & supporter metrics (zero N+1, cached).
      */
     public function creators(Request $request): Response
     {
         $search = trim((string) $request->query('search', ''));
-        $followedIds = Auth::check() && Schema::hasTable('creator_follows')
-            ? CreatorFollow::where('follower_id', Auth::id())->pluck('creator_id')->all()
+        $activeTab = $request->query('tab') === 'xp' ? 'xp' : 'creators';
+        $sort = (string) $request->query('sort', 'supporters');
+        if (! in_array($sort, ['supporters', 'followers', 'designs'], true)) {
+            $sort = 'supporters';
+        }
+
+        $hasFollows = Schema::hasTable('creator_follows');
+        $followedIds = Auth::check() && $hasFollows
+            ? CreatorFollow::where('follower_id', Auth::id())->pluck('creator_id')->map(fn ($id): int => (int) $id)->all()
             : [];
 
-        $creatorsQuery = User::query()
-            ->whereIn('role', ['creator', 'admin', 'super_admin'])
-            ->where('status', 'active');
+        $baseCreators = Cache::remember("creators:leaderboard:v1:{$sort}", 60, function () use ($hasFollows, $sort): array {
+            $publishedFilter = fn ($q) => $q->where('status', 'published')->where('visibility', 'public');
 
-        if ($search !== '') {
-            $terms = app(SmartSearchService::class)->expandQuery($search)['allTerms'];
-            $creatorsQuery->where(function ($q) use ($terms): void {
-                foreach ($terms as $t) {
-                    $q->orWhere('name', 'like', "%{$t}%")
-                        ->orWhere('username', 'like', "%{$t}%")
-                        ->orWhere('bio', 'like', "%{$t}%");
+            $query = User::query()
+                ->where('status', 'active')
+                ->where(function ($q) use ($publishedFilter): void {
+                    $q->where('role', 'creator')
+                        ->orWhere(function ($adminQ) use ($publishedFilter): void {
+                            $adminQ->whereIn('role', ['admin', 'super_admin'])
+                                ->whereHas('campaigns', $publishedFilter);
+                        });
+                })
+                ->select(['id', 'name', 'username', 'avatar_url', 'bio', 'role', 'is_verified'])
+                ->withCount(['campaigns as campaigns_count' => $publishedFilter])
+                ->withSum(['campaigns as supporters_sum' => $publishedFilter], 'supporters_count');
+
+            if ($hasFollows) {
+                $query->withCount('followers');
+            }
+
+            if ($sort === 'followers' && $hasFollows) {
+                $query->orderByDesc('followers_count')
+                    ->orderByDesc('supporters_sum')
+                    ->orderByDesc('campaigns_count');
+            } elseif ($sort === 'designs') {
+                $query->orderByDesc('campaigns_count')
+                    ->orderByDesc('supporters_sum');
+                if ($hasFollows) {
+                    $query->orderByDesc('followers_count');
                 }
+            } else {
+                $query->orderByDesc('supporters_sum');
+                if ($hasFollows) {
+                    $query->orderByDesc('followers_count');
+                }
+                $query->orderByDesc('campaigns_count');
+            }
+
+            return $query->orderBy('id')
+                ->get()
+                ->values()
+                ->map(function (User $u, int $index) use ($hasFollows): array {
+                    $username = trim((string) ($u->username ?? ''));
+
+                    return [
+                        'id' => $u->id,
+                        'rank' => $index + 1,
+                        'name' => $u->name ?: 'ক্রিয়েটর',
+                        'username' => $username !== '' ? $username : null,
+                        'avatar_url' => $u->avatar_url,
+                        'bio' => $u->bio,
+                        'role' => $u->role,
+                        'is_verified' => (bool) $u->is_verified,
+                        'campaigns_count' => (int) ($u->campaigns_count ?? 0),
+                        'supporters_sum' => (int) ($u->supporters_sum ?? 0),
+                        'followers_count' => $hasFollows ? (int) ($u->followers_count ?? 0) : 0,
+                    ];
+                })
+                ->all();
+        });
+
+        $creatorsCollection = collect($baseCreators);
+        if ($search !== '') {
+            $terms = collect(app(SmartSearchService::class)->expandQuery($search)['allTerms'] ?? [$search])
+                ->map(fn (string $t): string => mb_strtolower(trim($t)))
+                ->filter()
+                ->values()
+                ->all();
+
+            $creatorsCollection = $creatorsCollection->filter(function (array $row) use ($terms): bool {
+                $haystack = mb_strtolower(($row['name'] ?? '').' '.($row['username'] ?? '').' '.($row['bio'] ?? ''));
+                foreach ($terms as $term) {
+                    if (mb_strpos($haystack, $term) !== false) {
+                        return true;
+                    }
+                }
+
+                return false;
             });
         }
 
-        $creators = $creatorsQuery
-            ->withCount('campaigns')
-            ->get()
-            ->map(function (User $u) use ($followedIds) {
-                $followers = Schema::hasTable('creator_follows')
-                    ? CreatorFollow::where('creator_id', $u->id)->count()
-                    : 0;
-                $totalSupporters = Campaign::where('creator_id', $u->id)->sum('supporters_count');
-
-                return [
-                    'id' => $u->id,
-                    'name' => $u->name,
-                    'username' => $u->username,
-                    'avatar_url' => $u->avatar_url,
-                    'bio' => $u->bio,
-                    'is_verified' => (bool) $u->is_verified,
-                    'campaigns_count' => (int) $u->campaigns_count,
-                    'supporters_sum' => (int) $totalSupporters,
-                    'followers_count' => $followers,
-                    'is_following' => in_array($u->id, $followedIds, true),
-                ];
-            })
-            ->sortByDesc('supporters_sum')
+        $creators = $creatorsCollection
+            ->map(fn (array $row): array => array_merge($row, [
+                'is_following' => in_array((int) $row['id'], $followedIds, true),
+            ]))
             ->values();
 
-        $xpLeaderboard = app(GamificationService::class)->leaderboard(30);
+        $xpEnabled = filter_var(PlatformSetting::get('points_system_enabled', true), FILTER_VALIDATE_BOOLEAN);
+        $gamification = app(GamificationService::class);
+
+        $xpLeaderboard = $xpEnabled
+            ? $gamification->leaderboard(30, $search)
+                ->map(fn (array $row): array => array_merge($row, [
+                    'is_following' => in_array((int) $row['id'], $followedIds, true),
+                ]))
+                ->values()
+            : collect([]);
+
+        $myXpRank = ($xpEnabled && Auth::check())
+            ? $gamification->rankForUser(Auth::user())
+            : null;
 
         return Inertia::render('Creators/Index', [
             'creators' => $creators,
             'xpLeaderboard' => $xpLeaderboard,
+            'myXpRank' => $myXpRank,
+            'xpEnabled' => $xpEnabled,
             'search' => $search,
+            'activeTab' => $activeTab,
+            'sort' => $sort,
         ]);
     }
 
     /**
-     * Follow or unfollow a creator.
+     * Follow or unfollow a creator (guards self-follow, inactive/missing targets, and duplicate races).
      */
     public function toggleFollow(int $creatorId): JsonResponse
     {
         if (! Auth::check()) {
-            return response()->json(['success' => false, 'message' => 'Login required'], 401);
+            return response()->json(['success' => false, 'message' => 'ফলো করতে অনুগ্রহ করে লগইন করুন।'], 401);
         }
 
-        $existing = CreatorFollow::where('follower_id', Auth::id())
-            ->where('creator_id', $creatorId)
-            ->first();
+        if (! Schema::hasTable('creator_follows')) {
+            return response()->json(['success' => false, 'message' => 'ফলো সিস্টেম বর্তমানে প্রস্তুত নয়।'], 503);
+        }
 
-        if ($existing) {
-            $existing->delete();
-            $following = false;
-        } else {
-            CreatorFollow::create([
-                'follower_id' => Auth::id(),
-                'creator_id' => $creatorId,
-            ]);
-            $following = true;
+        if ((int) Auth::id() === $creatorId) {
+            return response()->json(['success' => false, 'message' => 'আপনি নিজেকে ফলো করতে পারবেন না।'], 422);
+        }
 
-            if ((int) $creatorId !== (int) Auth::id()) {
-                $creator = User::find($creatorId);
-                if ($creator) {
-                    $followerName = Auth::user()->name ?? 'একজন ব্যবহারকারী';
-                    UserNotification::notifyUser(
-                        $creator->id,
-                        'নতুন ফলোয়ার!',
-                        "{$followerName} আপনাকে ফলো করেছেন।",
-                        'profile',
-                        $creator->username ? '/@'.$creator->username : '/creators'
+        $creator = User::query()
+            ->whereKey($creatorId)
+            ->where('status', 'active')
+            ->first(['id', 'name', 'username', 'role', 'xp_points', 'user_level']);
+
+        if (! $creator) {
+            return response()->json(['success' => false, 'message' => 'ব্যবহারকারী পাওয়া যায়নি বা অ্যাকাউন্টটি নিষ্ক্রিয়।'], 404);
+        }
+
+        $following = false;
+        $newlyFollowed = false;
+        $followersCount = 0;
+
+        try {
+            DB::transaction(function () use ($creatorId, &$following, &$newlyFollowed, &$followersCount): void {
+                $existing = CreatorFollow::query()
+                    ->where('follower_id', Auth::id())
+                    ->where('creator_id', $creatorId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing) {
+                    $existing->delete();
+                    $following = false;
+                } else {
+                    $record = CreatorFollow::firstOrCreate([
+                        'follower_id' => Auth::id(),
+                        'creator_id' => $creatorId,
+                    ]);
+                    $following = true;
+                    $newlyFollowed = $record->wasRecentlyCreated;
+                }
+
+                $followersCount = CreatorFollow::where('creator_id', $creatorId)->count();
+            });
+        } catch (QueryException) {
+            $following = CreatorFollow::where('follower_id', Auth::id())
+                ->where('creator_id', $creatorId)
+                ->exists();
+            $followersCount = CreatorFollow::where('creator_id', $creatorId)->count();
+        }
+
+        $this->clearCreatorLeaderboardCache();
+
+        if ($newlyFollowed) {
+            $followerName = Auth::user()->name ?? 'একজন ব্যবহারকারী';
+            UserNotification::notifyUser(
+                $creator->id,
+                'নতুন ফলোয়ার!',
+                "{$followerName} আপনাকে ফলো করেছেন।",
+                'profile',
+                $creator->username ? '/@'.$creator->username : '/creators'
+            );
+
+            $gamification = app(GamificationService::class);
+            foreach ([10 => 40, 50 => 90, 100 => 150] as $milestone => $xp) {
+                if ($followersCount >= $milestone) {
+                    $gamification->awardEvent(
+                        $creator,
+                        "follower_{$milestone}",
+                        $xp,
+                        "{$milestone} জন ফলোয়ার মাইলস্টোন অর্জন!",
+                        "follower_{$milestone}",
+                        "follower_{$milestone}"
                     );
-
-                    $totalFollowers = CreatorFollow::where('creator_id', $creator->id)->count();
-                    $gamification = app(GamificationService::class);
-                    foreach ([10 => 40, 50 => 90, 100 => 150] as $milestone => $xp) {
-                        if ($totalFollowers >= $milestone) {
-                            $gamification->awardEvent(
-                                $creator,
-                                "follower_{$milestone}",
-                                $xp,
-                                "{$milestone} জন ফলোয়ার মাইলস্টোন অর্জন!",
-                                "follower_{$milestone}",
-                                "follower_{$milestone}"
-                            );
-                        }
-                    }
                 }
             }
         }
@@ -433,7 +549,7 @@ class CommunityHubController extends Controller
         return response()->json([
             'success' => true,
             'following' => $following,
-            'followers_count' => CreatorFollow::where('creator_id', $creatorId)->count(),
+            'followers_count' => $followersCount,
         ]);
     }
 

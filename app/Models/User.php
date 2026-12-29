@@ -233,6 +233,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Campaign::class, 'creator_id');
     }
 
+    public function followers(): HasMany
+    {
+        return $this->hasMany(CreatorFollow::class, 'creator_id');
+    }
+
     public function generatedPhotos(): HasMany
     {
         return $this->hasMany(GeneratedPhoto::class);

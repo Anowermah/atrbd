@@ -79,23 +79,44 @@ export default function CreatorShow({
     const isOwner = Number(auth?.user?.id) === Number(profile.id);
     const [following, setFollowing] = useState(initialFollowing);
     const [followersCount, setFollowersCount] = useState(stats.followers_count);
+    const [followBusy, setFollowBusy] = useState(false);
+    const [avatarFailed, setAvatarFailed] = useState(false);
     const [copied, setCopied] = useState(false);
     const [showIdCard, setShowIdCard] = useState(false);
 
     const handleFollow = async () => {
-        const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
-        const resp = await fetch(`/creators/${profile.id}/follow`, {
-            method: 'POST',
-            headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
-        });
-        if (resp.status === 401) {
-            toast.warning('ফলো করতে অনুগ্রহ করে লগইন করুন।');
-            return;
-        }
-        const data = await resp.json();
-        if (data.success) {
+        if (followBusy || isOwner) return;
+        setFollowBusy(true);
+        try {
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            const resp = await fetch(`/creators/${profile.id}/follow`, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrf, Accept: 'application/json' },
+            });
+            if (resp.status === 401) {
+                toast.warning('ফলো করতে অনুগ্রহ করে লগইন করুন।');
+                return;
+            }
+            if (resp.status === 419) {
+                toast.error('সেশন মেয়াদ শেষ হয়েছে। অনুগ্রহ করে পেজটি রিলোড করুন।');
+                return;
+            }
+            let data: { success?: boolean; following?: boolean; followers_count?: number; message?: string } = {};
+            try {
+                data = await resp.json();
+            } catch {
+                data = {};
+            }
+            if (!resp.ok || !data.success) {
+                toast.error(data.message || 'ফলো আপডেট করা যায়নি। আবার চেষ্টা করুন।');
+                return;
+            }
             setFollowing(Boolean(data.following));
             setFollowersCount(Number(data.followers_count ?? followersCount));
+        } catch {
+            toast.error('নেটওয়ার্ক সমস্যা হয়েছে। আবার চেষ্টা করুন।');
+        } finally {
+            setFollowBusy(false);
         }
     };
 
@@ -123,10 +144,15 @@ export default function CreatorShow({
                         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                             <div className="flex items-end gap-4 min-w-0">
                                 <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl emerald-gradient text-white font-black text-4xl flex items-center justify-center ring-4 ring-white shadow-lg overflow-hidden shrink-0">
-                                    {profile.avatar_url ? (
-                                        <img src={profile.avatar_url} alt={profile.name} className="w-full h-full object-cover" />
+                                    {profile.avatar_url && !avatarFailed ? (
+                                        <img
+                                            src={profile.avatar_url}
+                                            alt={profile.name}
+                                            onError={() => setAvatarFailed(true)}
+                                            className="w-full h-full object-cover"
+                                        />
                                     ) : (
-                                        profile.name.charAt(0).toUpperCase()
+                                        ((profile.name || '').trim().charAt(0) || '?').toUpperCase()
                                     )}
                                 </div>
                                 <div className="min-w-0 pb-1">
@@ -150,15 +176,17 @@ export default function CreatorShow({
                                 {!isOwner && (
                                     <button
                                         type="button"
+                                        disabled={followBusy}
+                                        aria-pressed={following}
                                         onClick={handleFollow}
-                                        className={`px-4 py-2 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition-all ${
+                                        className={`px-4 py-2 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 transition-all disabled:opacity-60 ${
                                             following
                                                 ? 'bg-slate-900 text-white'
                                                 : 'emerald-gradient text-white shadow-sm hover:opacity-95'
                                         }`}
                                     >
                                         {following ? <Check className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
-                                        <span>{following ? 'Following' : 'Follow'}</span>
+                                        <span>{following ? 'ফলো করছেন' : 'ফলো করুন'}</span>
                                     </button>
                                 )}
                                 {profile.is_creator && (

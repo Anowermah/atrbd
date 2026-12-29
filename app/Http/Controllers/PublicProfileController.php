@@ -75,6 +75,7 @@ class PublicProfileController extends Controller
 
         $totalSupporters = (int) Campaign::where('creator_id', $user->id)
             ->where('status', 'published')
+            ->where('visibility', 'public')
             ->sum('supporters_count');
 
         $resources = Schema::hasTable('design_resources')

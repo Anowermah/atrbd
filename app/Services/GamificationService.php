@@ -9,11 +9,14 @@ use App\Models\UserBadge;
 use App\Models\UserNotification;
 use App\Models\XpTransaction;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class GamificationService
 {
+    public const LEADERBOARD_CACHE_KEY = 'gamification:xp_leaderboard:v1';
+
     /**
      * Thresholds for levels 1..10. Higher levels add +800 XP per level.
      *
@@ -184,6 +187,10 @@ class GamificationService
             }
         });
 
+        if ($awarded) {
+            Cache::forget(self::LEADERBOARD_CACHE_KEY);
+        }
+
         if ($leveledUpTo !== null) {
             UserNotification::notifyUser(
                 $user->id,
@@ -334,6 +341,8 @@ class GamificationService
             return ['ok' => false, 'message' => "পর্যাপ্ত XP নেই। এই রিওয়ার্ডের জন্য {$cost} XP প্রয়োজন।"];
         }
 
+        Cache::forget(self::LEADERBOARD_CACHE_KEY);
+
         UserNotification::notifyUser(
             $user->id,
             "রিওয়ার্ড আনলক হয়েছে: {$reward['label_bn']} 🎉",
@@ -439,41 +448,210 @@ class GamificationService
     }
 
     /**
-     * Public XP & Level Leaderboard (zero PII leaked).
+     * SQL expression computing each user's lifetime earned XP (positive XP transactions or current balance, whichever is higher).
+     */
+    private function lifetimeXpSqlExpression(bool $hasTransactions): string
+    {
+        if (! $hasTransactions) {
+            return 'COALESCE(users.xp_points, 0)';
+        }
+
+        $earnedSub = 'COALESCE((SELECT SUM(xp_tx.points) FROM xp_transactions AS xp_tx WHERE xp_tx.user_id = users.id AND xp_tx.points > 0), 0)';
+
+        return "CASE WHEN {$earnedSub} > COALESCE(users.xp_points, 0) THEN {$earnedSub} ELSE COALESCE(users.xp_points, 0) END";
+    }
+
+    /**
+     * Clear the cached XP leaderboard.
+     */
+    public function clearLeaderboardCache(): void
+    {
+        Cache::forget(self::LEADERBOARD_CACHE_KEY);
+    }
+
+    /**
+     * Public XP & Level Leaderboard ordered by lifetime earned XP (zero PII leaked, single SQL query).
      *
      * @return Collection<int, array<string, mixed>>
      */
-    public function leaderboard(int $limit = 30): Collection
+    public function leaderboard(int $limit = 30, string $search = ''): Collection
     {
         if (! Schema::hasColumn('users', 'xp_points')) {
             return collect([]);
         }
 
-        return User::query()
-            ->where('status', 'active')
-            ->where('xp_points', '>', 0)
-            ->orderByDesc('xp_points')
-            ->orderByDesc('user_level')
-            ->limit(max(1, min(100, $limit)))
-            ->get(['id', 'name', 'username', 'avatar_url', 'role', 'is_verified', 'xp_points', 'user_level'])
-            ->map(function (User $u): array {
-                $badgesCount = Schema::hasTable('user_badges')
-                    ? UserBadge::where('user_id', $u->id)->count()
-                    : 0;
+        $safeLimit = max(1, min(100, $limit));
+        $trimmedSearch = trim($search);
 
-                return [
-                    'id' => $u->id,
-                    'name' => $u->name,
-                    'username' => $u->username ?: 'member'.$u->id,
-                    'avatar_url' => $u->avatar_url,
-                    'role' => $u->role,
-                    'is_verified' => (bool) $u->is_verified,
-                    'xp_points' => (int) ($u->xp_points ?? 0),
-                    'user_level' => max(1, (int) ($u->user_level ?? 1)),
-                    'level_title_bn' => $this->levelTitleBn(max(1, (int) ($u->user_level ?? 1))),
-                    'badges_count' => $badgesCount,
-                ];
-            })
-            ->values();
+        $ranked = Cache::remember(self::LEADERBOARD_CACHE_KEY, 60, function (): array {
+            $hasTransactions = Schema::hasTable('xp_transactions');
+            $hasUserBadges = Schema::hasTable('user_badges');
+            $lifetimeExpr = $this->lifetimeXpSqlExpression($hasTransactions);
+            $badgesSub = $hasUserBadges
+                ? '(SELECT COUNT(*) FROM user_badges WHERE user_badges.user_id = users.id)'
+                : '0';
+
+            return User::query()
+                ->where('status', 'active')
+                ->whereRaw("{$lifetimeExpr} > 0")
+                ->select(['id', 'name', 'username', 'avatar_url', 'role', 'is_verified', 'xp_points', 'user_level'])
+                ->selectRaw("{$lifetimeExpr} as lifetime_xp")
+                ->selectRaw("{$badgesSub} as badges_count")
+                ->orderByDesc('lifetime_xp')
+                ->orderByDesc('user_level')
+                ->orderBy('id')
+                ->limit(250)
+                ->get()
+                ->values()
+                ->map(function (User $u, int $index): array {
+                    $username = trim((string) ($u->username ?? ''));
+                    $level = max(1, (int) ($u->user_level ?? 1));
+
+                    return [
+                        'id' => $u->id,
+                        'rank' => $index + 1,
+                        'name' => $u->name ?: 'সদস্য',
+                        'username' => $username !== '' ? $username : null,
+                        'avatar_url' => $u->avatar_url,
+                        'role' => $u->role,
+                        'is_verified' => (bool) $u->is_verified,
+                        'xp_points' => (int) ($u->xp_points ?? 0),
+                        'lifetime_xp' => (int) ($u->getAttribute('lifetime_xp') ?? $u->xp_points ?? 0),
+                        'user_level' => $level,
+                        'level_title_bn' => $this->levelTitleBn($level),
+                        'badges_count' => (int) ($u->getAttribute('badges_count') ?? 0),
+                    ];
+                })
+                ->all();
+        });
+
+        $collection = collect($ranked);
+
+        if ($trimmedSearch !== '') {
+            $terms = collect(app(SmartSearchService::class)->expandQuery($trimmedSearch)['allTerms'] ?? [$trimmedSearch])
+                ->map(fn (string $t): string => mb_strtolower(trim($t)))
+                ->filter()
+                ->values()
+                ->all();
+
+            $collection = $collection->filter(function (array $row) use ($terms): bool {
+                $haystack = mb_strtolower(($row['name'] ?? '').' '.($row['username'] ?? '').' '.($row['level_title_bn'] ?? ''));
+                foreach ($terms as $term) {
+                    if (mb_strpos($haystack, $term) !== false) {
+                        return true;
+                    }
+                }
+
+                return false;
+            });
+
+            if ($collection->isEmpty()) {
+                $hasTransactions = Schema::hasTable('xp_transactions');
+                $hasUserBadges = Schema::hasTable('user_badges');
+                $lifetimeExpr = $this->lifetimeXpSqlExpression($hasTransactions);
+                $badgesSub = $hasUserBadges
+                    ? '(SELECT COUNT(*) FROM user_badges WHERE user_badges.user_id = users.id)'
+                    : '0';
+
+                $fallbackRows = User::query()
+                    ->where('status', 'active')
+                    ->whereRaw("{$lifetimeExpr} > 0")
+                    ->where(function ($q) use ($terms): void {
+                        foreach ($terms as $term) {
+                            $q->orWhere('name', 'like', "%{$term}%")
+                                ->orWhere('username', 'like', "%{$term}%");
+                        }
+                    })
+                    ->select(['id', 'name', 'username', 'avatar_url', 'role', 'is_verified', 'xp_points', 'user_level'])
+                    ->selectRaw("{$lifetimeExpr} as lifetime_xp")
+                    ->selectRaw("{$badgesSub} as badges_count")
+                    ->orderByDesc('lifetime_xp')
+                    ->orderByDesc('user_level')
+                    ->orderBy('id')
+                    ->limit($safeLimit)
+                    ->get();
+
+                return $fallbackRows->map(function (User $u) use ($lifetimeExpr): array {
+                    $username = trim((string) ($u->username ?? ''));
+                    $level = max(1, (int) ($u->user_level ?? 1));
+                    $lifetimeXp = (int) ($u->getAttribute('lifetime_xp') ?? $u->xp_points ?? 0);
+                    $ahead = User::query()
+                        ->where('status', 'active')
+                        ->whereRaw(
+                            "({$lifetimeExpr} > ?) OR ({$lifetimeExpr} = ? AND COALESCE(users.user_level, 1) > ?) OR ({$lifetimeExpr} = ? AND COALESCE(users.user_level, 1) = ? AND users.id < ?)",
+                            [$lifetimeXp, $lifetimeXp, $level, $lifetimeXp, $level, $u->id]
+                        )
+                        ->count();
+
+                    return [
+                        'id' => $u->id,
+                        'rank' => $ahead + 1,
+                        'name' => $u->name ?: 'সদস্য',
+                        'username' => $username !== '' ? $username : null,
+                        'avatar_url' => $u->avatar_url,
+                        'role' => $u->role,
+                        'is_verified' => (bool) $u->is_verified,
+                        'xp_points' => (int) ($u->xp_points ?? 0),
+                        'lifetime_xp' => $lifetimeXp,
+                        'user_level' => $level,
+                        'level_title_bn' => $this->levelTitleBn($level),
+                        'badges_count' => (int) ($u->getAttribute('badges_count') ?? 0),
+                    ];
+                })->values();
+            }
+        }
+
+        return $collection->take($safeLimit)->values();
+    }
+
+    /**
+     * Compute a specific active user's true rank on the lifetime XP leaderboard.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function rankForUser(User $user): ?array
+    {
+        if (! Schema::hasColumn('users', 'xp_points') || $user->status !== 'active') {
+            return null;
+        }
+
+        $hasTransactions = Schema::hasTable('xp_transactions');
+        $hasUserBadges = Schema::hasTable('user_badges');
+        $earned = $hasTransactions
+            ? (int) XpTransaction::where('user_id', $user->id)->where('points', '>', 0)->sum('points')
+            : 0;
+        $lifetimeXp = max($earned, (int) ($user->xp_points ?? 0));
+
+        if ($lifetimeXp <= 0) {
+            return null;
+        }
+
+        $level = max(1, (int) ($user->user_level ?? 1));
+        $lifetimeExpr = $this->lifetimeXpSqlExpression($hasTransactions);
+        $ahead = User::query()
+            ->where('status', 'active')
+            ->whereRaw(
+                "({$lifetimeExpr} > ?) OR ({$lifetimeExpr} = ? AND COALESCE(users.user_level, 1) > ?) OR ({$lifetimeExpr} = ? AND COALESCE(users.user_level, 1) = ? AND users.id < ?)",
+                [$lifetimeXp, $lifetimeXp, $level, $lifetimeXp, $level, $user->id]
+            )
+            ->count();
+
+        $badgesCount = $hasUserBadges ? UserBadge::where('user_id', $user->id)->count() : 0;
+        $username = trim((string) ($user->username ?? ''));
+
+        return [
+            'id' => $user->id,
+            'rank' => $ahead + 1,
+            'name' => $user->name ?: 'সদস্য',
+            'username' => $username !== '' ? $username : null,
+            'avatar_url' => $user->avatar_url,
+            'role' => $user->role,
+            'is_verified' => (bool) $user->is_verified,
+            'xp_points' => (int) ($user->xp_points ?? 0),
+            'lifetime_xp' => $lifetimeXp,
+            'user_level' => $level,
+            'level_title_bn' => $this->levelTitleBn($level),
+            'badges_count' => $badgesCount,
+        ];
     }
 }

@@ -2,10 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\Campaign;
+use App\Models\Category;
 use App\Models\CreatorFollow;
 use App\Models\GamificationBadge;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Models\XpTransaction;
 use App\Services\GamificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
@@ -178,5 +181,216 @@ class PublicProfileXpAdminTest extends TestCase
         $this->assertNull($freshIncomplete->refresh()->profile_reminder_sent_at);
         $this->assertNull($alreadyComplete->refresh()->profile_reminder_sent_at);
         $this->assertSame(1, UserNotification::where('user_id', $oldIncomplete->id)->count());
+    }
+
+    public function test_creators_leaderboard_counts_only_published_public_campaigns_preserves_rank_and_excludes_empty_admins(): void
+    {
+        $category = Category::create([
+            'name' => 'Events',
+            'slug' => 'events',
+            'order' => 1,
+        ]);
+
+        $topCreator = User::factory()->create([
+            'name' => 'Top Designer',
+            'username' => 'top_designer',
+            'role' => 'creator',
+            'status' => 'active',
+        ]);
+        $secondCreator = User::factory()->create([
+            'name' => 'Second Designer',
+            'username' => 'second_designer',
+            'role' => 'creator',
+            'status' => 'active',
+        ]);
+        $emptyAdmin = User::factory()->create([
+            'name' => 'Empty Admin',
+            'username' => 'empty_admin',
+            'role' => 'admin',
+            'status' => 'active',
+        ]);
+        $newCreator = User::factory()->create([
+            'name' => 'Fresh Creator',
+            'username' => 'fresh_creator',
+            'role' => 'creator',
+            'status' => 'active',
+        ]);
+
+        Campaign::create([
+            'creator_id' => $topCreator->id,
+            'category_id' => $category->id,
+            'title' => 'Public Frame',
+            'slug' => 'public-frame',
+            'frame_url' => '/images/f1.png',
+            'status' => 'published',
+            'visibility' => 'public',
+            'supporters_count' => 120,
+        ]);
+        Campaign::create([
+            'creator_id' => $topCreator->id,
+            'category_id' => $category->id,
+            'title' => 'Draft Frame',
+            'slug' => 'draft-frame',
+            'frame_url' => '/images/f2.png',
+            'status' => 'draft',
+            'visibility' => 'public',
+            'supporters_count' => 999,
+        ]);
+        Campaign::create([
+            'creator_id' => $secondCreator->id,
+            'category_id' => $category->id,
+            'title' => 'Second Public',
+            'slug' => 'second-public',
+            'frame_url' => '/images/f3.png',
+            'status' => 'published',
+            'visibility' => 'public',
+            'supporters_count' => 50,
+        ]);
+        Campaign::create([
+            'creator_id' => $secondCreator->id,
+            'category_id' => $category->id,
+            'title' => 'Private Frame',
+            'slug' => 'private-frame',
+            'frame_url' => '/images/f4.png',
+            'status' => 'published',
+            'visibility' => 'private',
+            'supporters_count' => 500,
+        ]);
+
+        // Unfiltered leaderboard
+        $this->get('/creators')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Creators/Index')
+                ->has('creators', 3)
+                ->where('creators.0.id', $topCreator->id)
+                ->where('creators.0.rank', 1)
+                ->where('creators.0.campaigns_count', 1)
+                ->where('creators.0.supporters_sum', 120)
+                ->where('creators.1.id', $secondCreator->id)
+                ->where('creators.1.rank', 2)
+                ->where('creators.1.campaigns_count', 1)
+                ->where('creators.1.supporters_sum', 50)
+                ->where('creators.2.id', $newCreator->id)
+                ->where('creators.2.rank', 3)
+            );
+
+        // Ensure public profile supporters_sum matches /creators exactly
+        $this->get('/@second_designer')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Creators/Show')
+                ->where('stats.supporters_sum', 50)
+                ->where('stats.campaigns_count', 1)
+            );
+
+        // Searching preserves true rank (#2, not #1) and still omits empty admin
+        $this->get('/creators?search=Second')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Creators/Index')
+                ->has('creators', 1)
+                ->where('creators.0.id', $secondCreator->id)
+                ->where('creators.0.rank', 2)
+            );
+        $this->assertNotNull($emptyAdmin->id);
+    }
+
+    public function test_xp_leaderboard_ranks_by_lifetime_xp_filters_search_and_omits_fake_usernames(): void
+    {
+        $redeemedLeader = User::factory()->create([
+            'name' => 'Redeemed Hero',
+            'username' => null,
+            'role' => 'user',
+            'status' => 'active',
+            'xp_points' => 0,
+            'user_level' => 4,
+        ]);
+        XpTransaction::create([
+            'user_id' => $redeemedLeader->id,
+            'event_key' => 'profile_100',
+            'points' => 450,
+            'description_bn' => 'Earned XP',
+            'reference_id' => 'p1',
+            'created_at' => now(),
+        ]);
+        XpTransaction::create([
+            'user_id' => $redeemedLeader->id,
+            'event_key' => 'redeem_ai_5',
+            'points' => -450,
+            'description_bn' => 'Redeemed reward',
+            'reference_id' => 'r1',
+            'created_at' => now(),
+        ]);
+
+        $activeRunner = User::factory()->create([
+            'name' => 'Active Runner',
+            'username' => 'active_runner',
+            'role' => 'user',
+            'status' => 'active',
+            'xp_points' => 250,
+            'user_level' => 3,
+        ]);
+
+        app(GamificationService::class)->clearLeaderboardCache();
+
+        $this->actingAs($activeRunner)
+            ->get('/creators?tab=xp&search=Active')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Creators/Index')
+                ->where('activeTab', 'xp')
+                ->has('xpLeaderboard', 1)
+                ->where('xpLeaderboard.0.id', $activeRunner->id)
+                ->where('xpLeaderboard.0.rank', 2)
+                ->where('myXpRank.id', $activeRunner->id)
+                ->where('myXpRank.rank', 2)
+            );
+
+        $this->get('/creators?tab=xp')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Creators/Index')
+                ->has('xpLeaderboard', 2)
+                ->where('xpLeaderboard.0.id', $redeemedLeader->id)
+                ->where('xpLeaderboard.0.rank', 1)
+                ->where('xpLeaderboard.0.lifetime_xp', 450)
+                ->where('xpLeaderboard.0.xp_points', 0)
+                ->where('xpLeaderboard.0.username', null)
+                ->where('xpLeaderboard.1.id', $activeRunner->id)
+                ->where('xpLeaderboard.1.rank', 2)
+            );
+    }
+
+    public function test_toggle_follow_blocks_self_follow_and_invalid_targets_and_invalidates_cache(): void
+    {
+        $creator = User::factory()->create(['role' => 'creator', 'status' => 'active', 'username' => 'follow_target']);
+        $fan = User::factory()->create(['role' => 'user', 'status' => 'active']);
+        $suspended = User::factory()->create(['role' => 'creator', 'status' => 'suspended']);
+
+        // Self-follow blocked
+        $this->actingAs($creator)
+            ->postJson("/creators/{$creator->id}/follow")
+            ->assertStatus(422)
+            ->assertJson(['success' => false]);
+        $this->assertSame(0, CreatorFollow::where('creator_id', $creator->id)->count());
+
+        // Non-existent and suspended targets rejected with 404
+        $this->actingAs($fan)->postJson('/creators/999999/follow')->assertNotFound();
+        $this->actingAs($fan)->postJson("/creators/{$suspended->id}/follow")->assertNotFound();
+
+        // Warm creators cache, then follow -> follower count immediately updates on /creators
+        $this->get('/creators')->assertOk();
+        $this->actingAs($fan)
+            ->postJson("/creators/{$creator->id}/follow")
+            ->assertOk()
+            ->assertJson(['success' => true, 'following' => true, 'followers_count' => 1]);
+
+        $this->get('/creators?sort=followers')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('creators.0.id', $creator->id)
+                ->where('creators.0.followers_count', 1)
+            );
     }
 }
