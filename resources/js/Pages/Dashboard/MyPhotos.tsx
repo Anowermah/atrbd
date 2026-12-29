@@ -1,7 +1,6 @@
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import DashboardNav from '@/Components/DashboardNav';
+import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import { useLanguage } from '@/Context/LanguageContext';
 import { Download, Image as ImageIcon, Wand2 } from 'lucide-react';
 
@@ -17,11 +16,10 @@ export default function MyPhotos({ photos }: { photos: { data?: any[]; links?: P
     const links = photos?.links || [];
 
     return (
-        <MainLayout>
+        <UserDashboardLayout>
             <Head title="আমার তৈরি ফটোসমূহ | ATRBD" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-                <DashboardNav />
+            <div className="space-y-5">
 
                 <div className="bg-white rounded-[24px] border border-emerald-100 p-5 sm:p-6 shadow-card flex flex-wrap items-center justify-between gap-4">
                     <div>
@@ -112,6 +110,6 @@ export default function MyPhotos({ photos }: { photos: { data?: any[]; links?: P
                     </div>
                 )}
             </div>
-        </MainLayout>
+        </UserDashboardLayout>
     );
 }

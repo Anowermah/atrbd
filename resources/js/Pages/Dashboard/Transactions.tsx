@@ -1,7 +1,6 @@
 import React from 'react';
 import { Head, Link } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import DashboardNav from '@/Components/DashboardNav';
+import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import { Wallet, ArrowDownLeft, ArrowUpRight, CreditCard } from 'lucide-react';
 
 interface PaginationLink {
@@ -33,10 +32,9 @@ export default function Transactions({
     };
 
     return (
-        <MainLayout>
+        <UserDashboardLayout>
             <Head title="ওয়ালেট লেনদেন ইতিহাস | ATRBD" />
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-                <DashboardNav />
+            <div className="space-y-5">
 
                 <div className="bg-white rounded-[24px] border border-emerald-100 p-5 sm:p-6 shadow-card flex flex-wrap items-center justify-between gap-4">
                     <div>
@@ -152,6 +150,6 @@ export default function Transactions({
                     </div>
                 )}
             </div>
-        </MainLayout>
+        </UserDashboardLayout>
     );
 }

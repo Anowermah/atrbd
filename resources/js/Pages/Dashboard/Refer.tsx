@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import DashboardNav from '@/Components/DashboardNav';
+import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import { Gift, Copy, Check, Users, Wallet, Award } from 'lucide-react';
 
 export default function Refer({
@@ -39,10 +38,9 @@ export default function Refer({
     const fbShare = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(referralUrl)}`;
 
     return (
-        <MainLayout>
+        <UserDashboardLayout>
             <Head title={`বন্ধুকে আনুন, পুরস্কার নিন (${pct}% রেফারেল) | ATRBD`} />
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-                <DashboardNav />
+            <div className="space-y-5">
 
                 <div className="rounded-[26px] emerald-gradient text-white p-6 sm:p-8 shadow-lg space-y-3">
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black">
@@ -113,6 +111,6 @@ export default function Refer({
                     </div>
                 )}
             </div>
-        </MainLayout>
+        </UserDashboardLayout>
     );
 }

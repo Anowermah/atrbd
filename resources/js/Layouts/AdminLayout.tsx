@@ -1,6 +1,8 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import PwaInstallBanner from '@/Components/PwaInstallBanner';
+import { ThemeToggleButton } from '@/Components/ThemeToggleButton';
+import { disableGoogleAutoSelectOnLogout } from '@/lib/navigation';
 
 const AdminCopilotDrawer = lazy(() => import('@/Components/AdminCopilotDrawer'));
 import {
@@ -84,15 +86,6 @@ const TEXT_COLOR_PRESETS = [
     { name: 'গাঢ় সবুজ', color: '#064e3b' },
     { name: 'নেভি ব্লু', color: '#172554' },
 ];
-
-const GROUP_ICON_STYLES: Record<string, { tile: string; dot: string }> = {
-    dashboard: { tile: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-100', dot: 'bg-emerald-500' },
-    automation: { tile: 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100', dot: 'bg-indigo-500' },
-    store: { tile: 'bg-violet-50 text-violet-600 group-hover:bg-violet-100', dot: 'bg-violet-500' },
-    hub: { tile: 'bg-amber-50 text-amber-600 group-hover:bg-amber-100', dot: 'bg-amber-500' },
-    money: { tile: 'bg-teal-50 text-teal-600 group-hover:bg-teal-100', dot: 'bg-teal-500' },
-    system: { tile: 'bg-sky-50 text-sky-600 group-hover:bg-sky-100', dot: 'bg-sky-500' },
-};
 
 interface AdminLayoutProps {
     title: string;
@@ -355,7 +348,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             href: '/admin/users',
                             label: 'ইউজার ও এক্সেস',
                             icon: Users,
-                            badge: adminBadges?.pendingKyc || 0,
+                            badge: Number(adminBadges?.pendingKyc || 0) + (isSuperAdmin ? Number(adminBadges?.pendingCreatorApps || 0) : 0),
                             badgeColor: 'amber' as const,
                             matchPaths: ['/admin/users', '/admin/photocard-hub?tab=finance', '/admin/access-control', '/admin/notifications'],
                             subTabs: [
@@ -373,7 +366,7 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             href: isSuperAdmin ? '/admin/finance' : '/admin/photocard-hub?tab=plans',
                             label: 'ফিন্যান্স ও প্ল্যান',
                             icon: Wallet,
-                            badge: adminBadges?.pendingWithdrawals || 0,
+                            badge: isSuperAdmin ? Number(adminBadges?.pendingWithdrawals || 0) : 0,
                             badgeColor: 'amber' as const,
                             matchPaths: ['/admin/finance', '/admin/photocard-hub?tab=gateway', '/admin/photocard-hub?tab=plans', '/admin/growth'],
                             subTabs: [
@@ -417,16 +410,25 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
 
     const matchesHref = (targetHref: string, exact = false): boolean => {
         const cleanHref = targetHref.split('#')[0];
-        if (cleanHref.includes('?tab=')) {
-            if (cleanHref === '/admin/photocard-hub?tab=finance') {
-                return url === '/admin/photocard-hub' || url === '/admin/photocard-hub?tab=finance';
+        if (cleanHref.includes('?')) {
+            const [targetPath, targetQuery] = cleanHref.split('?');
+            const [curPath, curQuery = ''] = url.split('?');
+            if (curPath !== targetPath) return false;
+            const targetParams = new URLSearchParams(targetQuery);
+            const curParams = new URLSearchParams(curQuery);
+            if (targetParams.get('tab') === 'finance' && !curParams.has('tab')) {
+                return true;
             }
-            return url === cleanHref;
+            for (const [key, val] of targetParams.entries()) {
+                if (curParams.get(key) !== val) return false;
+            }
+            return true;
         }
+        const curPath = url.split('?')[0];
         if (exact) {
-            return url === cleanHref || url === `${cleanHref}/`;
+            return curPath === cleanHref || curPath === `${cleanHref}/`;
         }
-        return url === cleanHref || url.startsWith(`${cleanHref}/`) || url.startsWith(`${cleanHref}?`);
+        return curPath === cleanHref || curPath.startsWith(`${cleanHref}/`);
     };
 
     const isItemActive = (item: NavItem): boolean => {
@@ -445,15 +447,6 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
             }
         }
         return null;
-    }, [url]);
-
-    const activeGroupId = useMemo(() => {
-        for (const g of navGroups) {
-            if (g.items.some((item) => isItemActive(item))) {
-                return g.id;
-            }
-        }
-        return 'dashboard';
     }, [url]);
 
     const [openSubMenus, setOpenSubMenus] = useState<Record<string, boolean>>(() => ({
@@ -485,23 +478,24 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
     const pendingQueues = useMemo(
         () =>
             [
-                { label: 'পেন্ডিং KYC ভেরিফিকেশন', count: Number(adminBadges?.pendingKyc || 0), href: '/admin/photocard-hub?tab=finance', color: 'text-amber-700 bg-amber-50 border-amber-200' },
-                { label: 'পেন্ডিং টাকা উত্তোলন', count: Number(adminBadges?.pendingWithdrawals || 0), href: '/admin/finance?tab=payouts', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
-                { label: 'পেন্ডিং ডিজাইন রিসোর্স', count: Number(adminBadges?.pendingResources || 0), href: '/admin/photocard-hub?tab=resources', color: 'text-purple-700 bg-purple-50 border-purple-200' },
-                { label: 'পেন্ডিং কমিউনিটি ছবি', count: Number(adminBadges?.pendingSupporters || 0), href: '/admin/community-feed?status=pending', color: 'text-teal-700 bg-teal-50 border-teal-200' },
-                { label: 'পেন্ডিং ফ্রেম / ক্যাম্পেইন', count: Number(adminBadges?.pendingCampaigns || 0), href: '/admin/campaigns?status=pending', color: 'text-sky-700 bg-sky-50 border-sky-200' },
-                { label: 'খোলা সাপোর্ট টিকিট', count: Number(adminBadges?.openTickets || 0), href: '/admin/support', color: 'text-rose-700 bg-rose-50 border-rose-200' },
-                { label: 'পেন্ডিং রিপোর্ট', count: Number(adminBadges?.pendingReports || 0), href: '/admin/reports', color: 'text-rose-700 bg-rose-50 border-rose-200' },
+                ...(canAdmin('manage_kyc_support') ? [{ label: 'পেন্ডিং KYC ভেরিফিকেশন', count: Number(adminBadges?.pendingKyc || 0), href: '/admin/photocard-hub?tab=finance', color: 'text-amber-700 bg-amber-50 border-amber-200' }] : []),
+                ...(isSuperAdmin ? [{ label: 'পেন্ডিং ক্রিয়েটর আবেদন', count: Number(adminBadges?.pendingCreatorApps || 0), href: '/admin/access-control', color: 'text-indigo-700 bg-indigo-50 border-indigo-200' }] : []),
+                ...(isSuperAdmin ? [{ label: 'পেন্ডিং টাকা উত্তোলন', count: Number(adminBadges?.pendingWithdrawals || 0), href: '/admin/finance?tab=payouts', color: 'text-emerald-700 bg-emerald-50 border-emerald-200' }] : []),
+                ...(canAdmin('manage_hub_content') ? [{ label: 'পেন্ডিং ডিজাইন রিসোর্স', count: Number(adminBadges?.pendingResources || 0), href: '/admin/photocard-hub?tab=resources', color: 'text-purple-700 bg-purple-50 border-purple-200' }] : []),
+                ...(canAdmin('manage_campaigns') ? [{ label: 'পেন্ডিং কমিউনিটি ছবি', count: Number(adminBadges?.pendingSupporters || 0), href: '/admin/community-feed?status=pending', color: 'text-teal-700 bg-teal-50 border-teal-200' }] : []),
+                ...(canAdmin('manage_campaigns') ? [{ label: 'পেন্ডিং ফ্রেম / ক্যাম্পেইন', count: Number(adminBadges?.pendingCampaigns || 0), href: '/admin/campaigns?status=pending', color: 'text-sky-700 bg-sky-50 border-sky-200' }] : []),
+                ...(canAdmin('manage_kyc_support') ? [{ label: 'খোলা সাপোর্ট টিকিট', count: Number(adminBadges?.openTickets || 0), href: '/admin/support', color: 'text-rose-700 bg-rose-50 border-rose-200' }] : []),
+                ...(canAdmin('manage_reports') ? [{ label: 'পেন্ডিং রিপোর্ট', count: Number(adminBadges?.pendingReports || 0), href: '/admin/reports', color: 'text-rose-700 bg-rose-50 border-rose-200' }] : []),
             ],
-        [adminBadges]
+        [adminBadges, isSuperAdmin]
     );
-    const totalPendingCount = Number(adminBadges?.totalPending || 0);
+    const totalPendingCount = pendingQueues.reduce((sum, q) => sum + q.count, 0);
 
     const quickCommands = useMemo(
         () => [
             { label: 'ওভারভিউ / Admin Home', keywords: 'overview home dashboard summary', href: '/admin', icon: LayoutDashboard },
             { label: 'অ্যাডমিন প্রোফাইল ও সিকিউরিটি', keywords: 'admin profile password sessions team avatar', href: '/admin/profile', icon: UserCog },
-            { label: 'ইউজার ও রোল ম্যানেজমেন্ট', keywords: 'users role verify suspend ban', href: '/admin/users', icon: Users },
+            ...(canAdmin('manage_users') ? [{ label: 'ইউজার ও রোল ম্যানেজমেন্ট', keywords: 'users role verify suspend ban', href: '/admin/users', icon: Users }] : []),
             ...(isSuperAdmin
                 ? [
                     { label: 'Super Admin AI Copilot (অ্যাকশন চ্যাট ও অডিট)', keywords: 'copilot ai chat action cache maintenance report কোপাইলট চ্যাট অ্যাকশন', href: '/admin/copilot', icon: Sparkles },
@@ -509,33 +503,59 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                     { label: 'ফিন্যান্স, আয়-ব্যয় ও ক্রিয়েটর লেভেল হিসাব', keywords: 'finance accounting ledger commission level payout withdraw revenue bkash balance sheet', href: '/admin/finance', icon: Wallet },
                     { label: 'ইমেইল নোটিশ সেন্টার ও SMTP', keywords: 'email mail notice smtp send bulk users', href: '/admin/emails', icon: Mail },
                     { label: 'SMS নোটিশ সেন্টার ও BulkSMSBD', keywords: 'sms bulksmsbd phone notice text otp balance', href: '/admin/sms', icon: MessageSquareText },
+                    { label: 'সিস্টেম হেলথ ও এরর লগ', keywords: 'system logs error debug php disk cache backup লগ এরর', href: '/admin/system-logs', icon: Terminal },
                 ]
                 : []),
-            { label: 'ফ্রেম ও ক্যাম্পেইন ম্যানেজার', keywords: 'campaigns frames approve feature trending', href: '/admin/campaigns', icon: Layers },
+            ...(canAdmin('manage_campaigns')
+                ? [
+                    { label: 'ফ্রেম ও ক্যাম্পেইন ম্যানেজার', keywords: 'campaigns frames approve feature trending', href: '/admin/campaigns', icon: Layers },
+                    { label: 'কমিউনিটি ফিড মডারেশন', keywords: 'community feed supporter photos gallery approve কমিউনিটি ফিড', href: '/admin/community-feed', icon: Camera },
+                ]
+                : []),
             { label: 'নতুন ফ্রেম তৈরি করুন', keywords: 'create new campaign add frame', href: '/campaigns/create', icon: Plus },
-            { label: 'পেমেন্ট (bKash), KYC ও হাব', keywords: 'bkash payment photocard hub kyc withdraw wallet plans templates', href: '/admin/photocard-hub', icon: Newspaper },
-            { label: 'টিউটোরিয়াল ভিডিও ও গাইড কন্ট্রোল', keywords: 'tutorials video youtube guide polls routines', href: '/admin/photocard-hub?tab=community', icon: PlayCircle },
-            { label: 'ক্যাটাগরি ম্যানেজার', keywords: 'categories group sort', href: '/admin/categories', icon: Grid },
-            { label: 'ক্যাম্পেইন টাইপ', keywords: 'types layout builder', href: '/admin/campaign-types', icon: Wand2 },
-            { label: 'বিজ্ঞাপন ম্যানেজার (Ads)', keywords: 'ads banners popup monetization', href: '/admin/advertisements', icon: Megaphone },
-            { label: 'হিরো স্লাইডার সেটিংস', keywords: 'hero slider banner event', href: '/admin/settings?tab=hero', icon: Layout },
-            { label: 'হোমপেজ বিল্ডার ও ৩টি টেম্পলেট', keywords: 'homepage builder layout template order section হোমপেজ টেম্পলেট', href: '/admin/settings?tab=homepage', icon: Layers },
-            { label: 'রিপোর্ট ও মডারেশন', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert },
-            { label: 'ভিজিটর অ্যানালিটিক্স', keywords: 'analytics traffic visitors stats', href: '/admin/analytics', icon: BarChart3 },
-            { label: 'Telegram ও WhatsApp ফটোকার্ড বট কন্ট্রোল', keywords: 'telegram whatsapp bot webhook photocard বট টেলিগ্রাম হোয়াটসঅ্যাপ', href: '/admin/bots', icon: Bot },
-            { label: 'বাংলা AI ভয়েস স্টুডিও ও TTS কন্ট্রোল', keywords: 'ai voice tts bangla mp3 audio speech ভয়েস অডিও', href: '/admin/ai-voice', icon: Mic },
-            { label: 'নিউজ সাইট চেকার ও অডিট লিড (/checker)', keywords: 'site checker audit seo rss portal lead নিউজ সাইট চেকার অডিট', href: '/admin/site-checker', icon: Globe },
-            { label: 'সোশ্যাল অটোমেশন, Facebook/Reels, YouTube Shorts ও ক্রন', keywords: 'social automation facebook page reels youtube shorts telegram cron autopost সোশ্যাল অটোমেশন ইউটিউব ক্রন', href: '/admin/social-automation', icon: Share2 },
-            { label: 'ATRBD AI কন্ট্রোল সেন্টার ও Gemini', keywords: 'ai gemini chatbot studio assistant caption headline এআই জেমিনি চ্যাটবট', href: '/admin/ai', icon: Sparkles },
-            { label: 'নিউজ কার্ড ও ডেইলি অটো-পোস্ট হাব', keywords: 'news card template top10 ratio backdrop daily autopost নিউজ কার্ড টপ ১০', href: '/admin/photocard-hub?tab=templates', icon: Newspaper },
-            { label: 'কমিউনিটি ফিড মডারেশন', keywords: 'community feed supporter photos gallery approve কমিউনিটি ফিড', href: '/admin/community-feed', icon: Camera },
-            { label: 'সাপোর্ট টিকিট হেল্প ডেস্ক', keywords: 'support ticket help desk message reply সাপোর্ট টিকিট', href: '/admin/support', icon: LifeBuoy },
-            { label: 'গ্রোথ, কুপন, PWA ও ডাটাবেজ ব্যাকআপ', keywords: 'growth coupon pwa referral watermark backup sql গ্রোথ কুপন ব্যাকআপ', href: '/admin/growth', icon: Tag },
-            { label: 'Google, One Tap, Facebook ও SMS OTP লগইন', keywords: 'google facebook one tap oauth sms otp auto login গুগল ফেসবুক ওটিপি লগইন', href: '/admin/settings?tab=social', icon: KeyRound },
-            { label: 'ফিচার সুইচ ও মেইনটেন্যান্স', keywords: 'features maintenance watermark qr switches', href: '/admin/settings?tab=features', icon: Sliders },
-            { label: 'SEO ও অ্যানালিটিক্স স্ক্রিপ্ট', keywords: 'seo meta google analytics verification', href: '/admin/settings?tab=seo', icon: Globe },
-            { label: 'সিস্টেম হেলথ ও এরর লগ', keywords: 'system logs error debug php disk cache backup লগ এরর', href: '/admin/system-logs', icon: Terminal },
-            { label: 'সব সাইট সেটিংস', keywords: 'settings branding logo color', href: '/admin/settings', icon: Settings },
+            ...(canAdmin('manage_kyc_support') || canAdmin('manage_hub_content') || isSuperAdmin
+                ? [{ label: 'পেমেন্ট (bKash), KYC ও হাব', keywords: 'bkash payment photocard hub kyc withdraw wallet plans templates', href: '/admin/photocard-hub', icon: Newspaper }]
+                : []),
+            ...(canAdmin('manage_hub_content')
+                ? [
+                    { label: 'টিউটোরিয়াল ভিডিও ও গাইড কন্ট্রোল', keywords: 'tutorials video youtube guide polls routines', href: '/admin/photocard-hub?tab=community', icon: PlayCircle },
+                    { label: 'নিউজ কার্ড ও ডেইলি অটো-পোস্ট হাব', keywords: 'news card template top10 ratio backdrop daily autopost নিউজ কার্ড টপ ১০', href: '/admin/photocard-hub?tab=templates', icon: Newspaper },
+                ]
+                : []),
+            ...(canAdmin('manage_categories')
+                ? [
+                    { label: 'ক্যাটাগরি ম্যানেজার', keywords: 'categories group sort', href: '/admin/categories', icon: Grid },
+                    { label: 'ক্যাম্পেইন টাইপ', keywords: 'types layout builder', href: '/admin/campaign-types', icon: Wand2 },
+                ]
+                : []),
+            ...(canAdmin('manage_ads')
+                ? [{ label: 'বিজ্ঞাপন ম্যানেজার (Ads)', keywords: 'ads banners popup monetization', href: '/admin/advertisements', icon: Megaphone }]
+                : []),
+            ...(canAdmin('manage_reports')
+                ? [{ label: 'রিপোর্ট ও মডারেশন', keywords: 'reports abuse flag safety', href: '/admin/reports', icon: ShieldAlert }]
+                : []),
+            ...(canAdmin('view_analytics')
+                ? [{ label: 'ভিজিটর অ্যানালিটিক্স', keywords: 'analytics traffic visitors stats', href: '/admin/analytics', icon: BarChart3 }]
+                : []),
+            ...(canAdmin('manage_kyc_support')
+                ? [{ label: 'সাপোর্ট টিকিট হেল্প ডেস্ক', keywords: 'support ticket help desk message reply সাপোর্ট টিকিট', href: '/admin/support', icon: LifeBuoy }]
+                : []),
+            ...(canAdmin('manage_settings')
+                ? [
+                    { label: 'হিরো স্লাইডার সেটিংস', keywords: 'hero slider banner event', href: '/admin/settings?tab=hero', icon: Layout },
+                    { label: 'হোমপেজ বিল্ডার ও ৩টি টেম্পলেট', keywords: 'homepage builder layout template order section হোমপেজ টেম্পলেট', href: '/admin/settings?tab=homepage', icon: Layers },
+                    { label: 'Telegram ও WhatsApp ফটোকার্ড বট কন্ট্রোল', keywords: 'telegram whatsapp bot webhook photocard বট টেলিগ্রাম হোয়াটসঅ্যাপ', href: '/admin/bots', icon: Bot },
+                    { label: 'বাংলা AI ভয়েস স্টুডিও ও TTS কন্ট্রোল', keywords: 'ai voice tts bangla mp3 audio speech ভয়েস অডিও', href: '/admin/ai-voice', icon: Mic },
+                    { label: 'নিউজ সাইট চেকার ও অডিট লিড (/checker)', keywords: 'site checker audit seo rss portal lead নিউজ সাইট চেকার অডিট', href: '/admin/site-checker', icon: Globe },
+                    { label: 'সোশ্যাল অটোমেশন, Facebook/Reels, YouTube Shorts ও ক্রন', keywords: 'social automation facebook page reels youtube shorts telegram cron autopost সোশ্যাল অটোমেশন ইউটিউব ক্রন', href: '/admin/social-automation', icon: Share2 },
+                    { label: 'ATRBD AI কন্ট্রোল সেন্টার ও Gemini', keywords: 'ai gemini chatbot studio assistant caption headline এআই জেমিনি চ্যাটবট', href: '/admin/ai', icon: Sparkles },
+                    { label: 'গ্রোথ, কুপন, PWA ও ডাটাবেজ ব্যাকআপ', keywords: 'growth coupon pwa referral watermark backup sql গ্রোথ কুপন ব্যাকআপ', href: '/admin/growth', icon: Tag },
+                    { label: 'Google, One Tap, Facebook ও SMS OTP লগইন', keywords: 'google facebook one tap oauth sms otp auto login গুগল ফেসবুক ওটিপি লগইন', href: '/admin/settings?tab=social', icon: KeyRound },
+                    { label: 'ফিচার সুইচ ও মেইনটেন্যান্স', keywords: 'features maintenance watermark qr switches', href: '/admin/settings?tab=features', icon: Sliders },
+                    { label: 'SEO ও অ্যানালিটিক্স স্ক্রিপ্ট', keywords: 'seo meta google analytics verification', href: '/admin/settings?tab=seo', icon: Globe },
+                    { label: 'সব সাইট সেটিংস', keywords: 'settings branding logo color', href: '/admin/settings', icon: Settings },
+                ]
+                : []),
         ],
         [isSuperAdmin]
     );
@@ -553,7 +573,10 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
         router.post('/admin/clear-cache', {}, { preserveScroll: true, onFinish: () => setClearingCache(false) });
     };
 
-    const handleLogout = () => router.post('/logout');
+    const handleLogout = () => {
+        disableGoogleAutoSelectOnLogout();
+        router.post('/logout');
+    };
     const handleStopImpersonating = () => router.post('/stop-impersonating');
 
     const renderSidebarContent = (isCompact = false) => (
@@ -812,6 +835,16 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
 
                     {!isCompact && (
                         <div className="flex items-center gap-1 shrink-0">
+                            <button
+                                type="button"
+                                onClick={handleClearCache}
+                                disabled={clearingCache}
+                                title="ক্যাশ ক্লিয়ার করুন"
+                                aria-label="ক্যাশ ক্লিয়ার করুন"
+                                className="sm:hidden p-1.5 rounded-lg text-slate-500 hover:text-brand-700 hover:bg-emerald-50 border border-transparent hover:border-emerald-200/70 transition-colors disabled:opacity-50"
+                            >
+                                <RefreshCw className={`w-3.5 h-3.5 ${clearingCache ? 'animate-spin text-brand-600' : ''}`} />
+                            </button>
                             <Link
                                 href="/dashboard"
                                 title="ইউজার ড্যাশবোর্ডে যান"
@@ -966,6 +999,8 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             <button
                                 type="button"
                                 onClick={() => {
+                                    setPendingOpen(false);
+                                    setThemeOpen(false);
                                     setCommandQuery('');
                                     setCommandOpen(true);
                                 }}
@@ -979,6 +1014,8 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             <button
                                 type="button"
                                 onClick={() => {
+                                    setPendingOpen(false);
+                                    setThemeOpen(false);
                                     setCommandQuery('');
                                     setCommandOpen(true);
                                 }}
@@ -991,12 +1028,22 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                 <kbd className="px-1.5 py-0.5 text-[10px] font-bold bg-white text-slate-400 rounded border border-emerald-100">⌘K</kbd>
                             </button>
 
-                            {/* Live Font, Size & Color Customizer Popover (always visible & prominent) */}
+                            <div className="hidden sm:flex shrink-0">
+                                <ThemeToggleButton />
+                            </div>
+
+                            {/* Live Font, Size & Color Customizer Popover */}
                             <div ref={themeRef} className="relative">
                                 <button
                                     type="button"
-                                    onClick={() => setThemeOpen((v) => !v)}
-                                    className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full border text-xs font-extrabold transition-all shadow-2xs ${
+                                    onClick={() => {
+                                        setPendingOpen(false);
+                                        setCommandOpen(false);
+                                        setThemeOpen((v) => !v);
+                                    }}
+                                    aria-expanded={themeOpen}
+                                    aria-label="ফন্ট, লেখার সাইজ ও কালার পরিবর্তন করুন"
+                                    className={`inline-flex items-center gap-1.5 p-2 sm:px-3 sm:py-2 rounded-full border text-xs font-extrabold transition-all shadow-2xs ${
                                         themeOpen
                                             ? 'emerald-gradient text-white border-transparent shadow-sm'
                                             : 'bg-emerald-50 hover:bg-emerald-100 text-brand-700 border-emerald-300'
@@ -1202,7 +1249,13 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                             <div ref={pendingRef} className="relative">
                                 <button
                                     type="button"
-                                    onClick={() => setPendingOpen((v) => !v)}
+                                    onClick={() => {
+                                        setThemeOpen(false);
+                                        setCommandOpen(false);
+                                        setPendingOpen((v) => !v);
+                                    }}
+                                    aria-expanded={pendingOpen}
+                                    aria-label="পেন্ডিং কাজের তালিকা"
                                     className="relative p-2 rounded-full bg-white hover:bg-brand-50 text-slate-600 hover:text-brand-700 border border-emerald-200/80 transition-all"
                                     title="পেন্ডিং কাজের তালিকা"
                                 >
@@ -1245,8 +1298,9 @@ export default function AdminLayout({ title, subtitle, actions, children }: Admi
                                 type="button"
                                 onClick={handleClearCache}
                                 disabled={clearingCache}
-                                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full bg-white hover:bg-brand-50 hover:text-brand-700 border border-emerald-200/80 text-xs font-bold text-slate-700 transition-all disabled:opacity-60"
+                                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-full bg-white hover:bg-brand-50 hover:text-brand-700 border border-emerald-200/80 text-xs font-bold text-slate-700 transition-all disabled:opacity-60"
                                 title="ক্যাশ ক্লিয়ার করুন"
+                                aria-label="ক্যাশ ক্লিয়ার করুন"
                             >
                                 <RefreshCw className={`w-3.5 h-3.5 ${clearingCache ? 'animate-spin text-brand-600' : 'text-brand-600'}`} />
                                 <span className="hidden xl:inline">ক্যাশ ক্লিয়ার</span>

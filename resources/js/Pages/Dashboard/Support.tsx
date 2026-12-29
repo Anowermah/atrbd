@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
+import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import {
     LifeBuoy,
     Plus,
@@ -87,10 +87,10 @@ export default function DashboardSupport({ tickets = [] }: { tickets: TicketItem
     };
 
     return (
-        <MainLayout>
+        <UserDashboardLayout>
             <Head title="সাপোর্ট ও হেল্প ডেস্ক | ATRBD" />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+            <div className="space-y-6">
                 {/* Hero Header */}
                 <div className="rounded-[24px] emerald-gradient p-6 text-white shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div className="space-y-1">
@@ -308,6 +308,6 @@ export default function DashboardSupport({ tickets = [] }: { tickets: TicketItem
                     </div>
                 </div>
             </div>
-        </MainLayout>
+        </UserDashboardLayout>
     );
 }

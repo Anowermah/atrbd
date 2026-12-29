@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import DashboardNav from '@/Components/DashboardNav';
+import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import {
     Bell,
     CheckCheck,
@@ -188,11 +187,10 @@ export default function Notifications({
     };
 
     return (
-        <MainLayout>
+        <UserDashboardLayout>
             <Head title="নটিফিকেশন সেন্টার | ATRBD" />
 
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-                <DashboardNav />
+            <div className="space-y-5">
 
                 {flash?.success && (
                     <div className="px-4 py-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
@@ -423,6 +421,6 @@ export default function Notifications({
                     )}
                 </div>
             </div>
-        </MainLayout>
+        </UserDashboardLayout>
     );
 }

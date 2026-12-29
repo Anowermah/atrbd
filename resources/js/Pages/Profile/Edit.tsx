@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import DashboardNav from '@/Components/DashboardNav';
+import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import DeleteUserForm from './Partials/DeleteUserForm';
 import UpdatePasswordForm from './Partials/UpdatePasswordForm';
 import GamificationCard, { GamificationData } from '@/Components/GamificationCard';
@@ -236,15 +235,11 @@ export default function Edit({
     };
 
     return (
-        <MainLayout>
+        <UserDashboardLayout>
             <Head title="প্রোফাইল সেটিংস" />
 
             {/* Soft Radial Mint Hero Header */}
-            <section className="relative bg-gradient-to-b from-emerald-100/80 via-[#f0fdf4] to-transparent pt-6 pb-12 border-b border-emerald-100/70">
-                <div className="max-w-5xl mx-auto px-4 mb-5">
-                    <DashboardNav />
-                </div>
-
+            <section className="relative bg-gradient-to-b from-emerald-100/80 via-[#f0fdf4] to-white dark:from-emerald-950/40 dark:via-slate-900 dark:to-slate-900 pt-6 pb-8 rounded-3xl border border-emerald-100/80 dark:border-slate-800 shadow-card">
                 <div className="max-w-3xl mx-auto px-4 text-center space-y-2.5">
                     <div className="flex flex-wrap items-center justify-center gap-2">
                         <Link
@@ -1067,6 +1062,6 @@ export default function Edit({
                     </form>
                 </div>
             )}
-        </MainLayout>
+        </UserDashboardLayout>
     );
 }

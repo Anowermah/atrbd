@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
-import MainLayout from '@/Layouts/MainLayout';
-import DashboardNav from '@/Components/DashboardNav';
+import UserDashboardLayout from '@/Layouts/UserDashboardLayout';
 import GamificationCard, { GamificationData } from '@/Components/GamificationCard';
 import { useLanguage } from '@/Context/LanguageContext';
 import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
@@ -229,10 +228,10 @@ export default function Overview({
         : '/contact';
 
     return (
-        <MainLayout>
+        <UserDashboardLayout>
             <Head title={`ড্যাশবোর্ড - ${user?.name || 'User'}`} />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+            <div className="space-y-5">
                 {flash?.success && (
                     <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold shadow-2xs">
                         {flash.success}
@@ -345,9 +344,6 @@ export default function Overview({
                         </Link>
                     </div>
                 </div>
-
-                {/* Floating Subnav */}
-                <DashboardNav />
 
                 {/* Profile 100% Completion Card (shown prominently until 100%) */}
                 {profileCompletion && !profileCompletion.is_complete && (
@@ -998,6 +994,6 @@ export default function Overview({
                     </form>
                 </div>
             )}
-        </MainLayout>
+        </UserDashboardLayout>
     );
 }
