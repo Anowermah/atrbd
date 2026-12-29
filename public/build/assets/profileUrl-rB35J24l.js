@@ -1,0 +1,1 @@
+const r=/^[A-Za-z0-9._-]+$/;function e(n){if(!n)return null;const t=String(n.username||"").trim().replace(/^@+/,"");return t&&r.test(t)?`/@${t}`:typeof n.id=="number"&&n.id>0?`/u/${n.id}`:null}export{e as p};

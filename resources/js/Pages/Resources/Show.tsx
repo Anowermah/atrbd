@@ -6,6 +6,7 @@ import MainLayout from '@/Layouts/MainLayout';
 import Breadcrumbs from '@/Components/Breadcrumbs';
 import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
 import { useLanguage } from '@/Context/LanguageContext';
+import { profileHref } from '@/lib/profileUrl';
 import { ArrowLeft, BadgeCheck, CheckCircle2, Download, FileCode, Lock, ShoppingCart, HardDrive } from 'lucide-react';
 
 interface ResourceDetail {
@@ -23,7 +24,7 @@ interface ResourceDetail {
     price: string | number;
     downloads_count: number;
     created_at?: string;
-    creator?: { id: number; name: string; username?: string; is_verified?: boolean } | null;
+    creator?: { id: number; name: string; username?: string | null; is_verified?: boolean } | null;
 }
 
 export default function ResourceShow({
@@ -185,7 +186,14 @@ export default function ResourceShow({
                             </span>
                             {resource.creator && (
                                 <span className="inline-flex items-center gap-1">
-                                    ক্রিয়েটর: <strong className="text-slate-900">{resource.creator.name}</strong>
+                                    ক্রিয়েটর:{' '}
+                                    {profileHref(resource.creator) ? (
+                                        <Link href={profileHref(resource.creator)!} className="font-extrabold text-brand-700 hover:underline">
+                                            {resource.creator.name}
+                                        </Link>
+                                    ) : (
+                                        <strong className="text-slate-900">{resource.creator.name}</strong>
+                                    )}
                                     {resource.creator.is_verified && <BadgeCheck className="w-4 h-4 text-emerald-600" />}
                                 </span>
                             )}

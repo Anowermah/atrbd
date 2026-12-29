@@ -528,7 +528,7 @@ class CommunityHubController extends Controller
                 'নতুন ফলোয়ার!',
                 "{$followerName} আপনাকে ফলো করেছেন।",
                 'profile',
-                $creator->username ? '/@'.$creator->username : '/creators'
+                $creator->publicProfilePath()
             );
 
             $gamification = app(GamificationService::class);

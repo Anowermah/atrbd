@@ -447,10 +447,11 @@ class HomeController extends Controller
         try {
             if ((bool) PlatformSetting::get('design_resources_enabled', true) && Schema::hasTable('design_resources')) {
                 $recentResources = DesignResource::query()
+                    ->with('creator:id,name,username,is_verified')
                     ->where('status', 'published')
                     ->latest()
                     ->take(6)
-                    ->get(['id', 'title', 'title_bn', 'slug', 'category', 'file_format', 'preview_url', 'is_premium', 'price', 'downloads_count'])
+                    ->get(['id', 'user_id', 'title', 'title_bn', 'slug', 'category', 'file_format', 'preview_url', 'is_premium', 'price', 'downloads_count'])
                     ->map(function (DesignResource $r): array {
                         $previewRaw = (string) ($r->preview_url ?? '');
 
@@ -466,6 +467,12 @@ class HomeController extends Controller
                             'is_premium' => (bool) $r->is_premium,
                             'price' => (float) ($r->price ?? 0),
                             'downloads_count' => (int) ($r->downloads_count ?? 0),
+                            'creator' => $r->creator ? [
+                                'id' => $r->creator->id,
+                                'name' => $r->creator->name,
+                                'username' => trim((string) ($r->creator->username ?? '')) ?: null,
+                                'is_verified' => (bool) $r->creator->is_verified,
+                            ] : null,
                         ];
                     })
                     ->all();

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from '@inertiajs/react';
+import { profileHref } from '@/lib/profileUrl';
 import CampaignCard, { CampaignData } from '@/Components/CampaignCard';
 import {
     ArrowRight,
@@ -191,6 +192,7 @@ export interface HomeResourceItem {
     is_premium: boolean;
     price: number;
     downloads_count: number;
+    creator?: { id: number; name: string; username?: string | null; is_verified?: boolean } | null;
 }
 
 export interface HomeLegacyConfig {
@@ -2020,8 +2022,9 @@ export function CreatorsResourcesPreviewSection({
                                     </div>
                                 </div>
                             );
-                            return c.username ? (
-                                <Link key={c.id} href={`/@${c.username}`} className="block">{content}</Link>
+                            const href = profileHref(c);
+                            return href ? (
+                                <Link key={c.id} href={href} className="block">{content}</Link>
                             ) : (
                                 <div key={c.id}>{content}</div>
                             );
@@ -2063,8 +2066,9 @@ export function CreatorsResourcesPreviewSection({
                                     </span>
                                 </div>
                             );
-                            return m.username ? (
-                                <Link key={m.id} href={`/@${m.username}`} className="block">{rowBody}</Link>
+                            const href = profileHref(m);
+                            return href ? (
+                                <Link key={m.id} href={href} className="block">{rowBody}</Link>
                             ) : (
                                 <div key={m.id}>{rowBody}</div>
                             );
@@ -2080,44 +2084,58 @@ export function CreatorsResourcesPreviewSection({
                     </div>
                 ) : (
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                        {recentResources.slice(0, limit).map((r) => (
-                            <Link
-                                key={r.id}
-                                href={`/design-resources/${r.slug}`}
-                                className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-brand-400 overflow-hidden transition-all"
-                            >
-                                <div className="aspect-[4/3] bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
-                                    {(r.thumb_url || r.preview_url) ? (
-                                        <img
-                                            src={r.thumb_url || r.preview_url || ''}
-                                            alt={language === 'bn' ? r.title_bn : r.title}
-                                            loading="lazy"
-                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                        />
-                                    ) : (
-                                        <div className="w-full h-full flex items-center justify-center text-slate-400">
-                                            <FolderOpen className="w-8 h-8" />
+                        {recentResources.slice(0, limit).map((r) => {
+                            const creatorUrl = profileHref(r.creator);
+                            return (
+                                <div
+                                    key={r.id}
+                                    className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-brand-400 overflow-hidden transition-all flex flex-col"
+                                >
+                                    <Link href={`/design-resources/${r.slug}`} className="block">
+                                        <div className="aspect-[4/3] bg-slate-100 dark:bg-slate-800 relative overflow-hidden">
+                                            {(r.thumb_url || r.preview_url) ? (
+                                                <img
+                                                    src={r.thumb_url || r.preview_url || ''}
+                                                    alt={language === 'bn' ? r.title_bn : r.title}
+                                                    loading="lazy"
+                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                />
+                                            ) : (
+                                                <div className="w-full h-full flex items-center justify-center text-slate-400">
+                                                    <FolderOpen className="w-8 h-8" />
+                                                </div>
+                                            )}
+                                            <span className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                                r.is_premium ? 'bg-amber-400 text-slate-950' : 'bg-emerald-600 text-white'
+                                            }`}>
+                                                {r.is_premium ? `PRO ৳${Math.round(r.price)}` : language === 'bn' ? 'ফ্রি' : 'FREE'}
+                                            </span>
                                         </div>
-                                    )}
-                                    <span className={`absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-black ${
-                                        r.is_premium ? 'bg-amber-400 text-slate-950' : 'bg-emerald-600 text-white'
-                                    }`}>
-                                        {r.is_premium ? `PRO ৳${Math.round(r.price)}` : language === 'bn' ? 'ফ্রি' : 'FREE'}
-                                    </span>
+                                        <div className="px-3 pt-3 pb-1">
+                                            <h3 className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-1 group-hover:text-brand-700 dark:group-hover:text-emerald-400">
+                                                {language === 'bn' ? r.title_bn : r.title}
+                                            </h3>
+                                        </div>
+                                    </Link>
+                                    <div className="px-3 pb-3 mt-auto space-y-1">
+                                        {r.creator?.name && creatorUrl && (
+                                            <Link
+                                                href={creatorUrl}
+                                                className="text-[10px] font-bold text-brand-700 dark:text-emerald-400 hover:underline truncate block"
+                                            >
+                                                {r.creator.name}
+                                            </Link>
+                                        )}
+                                        <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center justify-between gap-1">
+                                            <span>{r.file_format}</span>
+                                            <span className="inline-flex items-center gap-0.5">
+                                                <Download className="w-3 h-3" /> {r.downloads_count.toLocaleString('en-US')}
+                                            </span>
+                                        </p>
+                                    </div>
                                 </div>
-                                <div className="p-3 space-y-1">
-                                    <h3 className="text-xs font-extrabold text-slate-900 dark:text-white line-clamp-1">
-                                        {language === 'bn' ? r.title_bn : r.title}
-                                    </h3>
-                                    <p className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase flex items-center justify-between gap-1">
-                                        <span>{r.file_format}</span>
-                                        <span className="inline-flex items-center gap-0.5">
-                                            <Download className="w-3 h-3" /> {r.downloads_count.toLocaleString('en-US')}
-                                        </span>
-                                    </p>
-                                </div>
-                            </Link>
-                        ))}
+                            );
+                        })}
                     </div>
                 )
             )}

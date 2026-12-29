@@ -6,7 +6,7 @@ interface CreatorIdCardProps {
     profile: {
         id: number;
         name: string;
-        username: string;
+        username?: string | null;
         avatar_url?: string | null;
         district?: string | null;
         designation?: string | null;
@@ -77,9 +77,10 @@ export default function CreatorIdCard({ profile, stats }: CreatorIdCardProps) {
         ctx.font = '900 48px sans-serif';
         ctx.fillText(profile.name.slice(0, 24), 72, 245);
 
+        const handleText = profile.username ? `@${profile.username}` : `ID #ATR-${String(profile.id).padStart(4, '0')}`;
         ctx.fillStyle = '#6ee7b7';
         ctx.font = '700 24px sans-serif';
-        ctx.fillText(`@${profile.username}`, 72, 286);
+        ctx.fillText(handleText, 72, 286);
 
         ctx.fillStyle = '#ecfdf5';
         ctx.font = '600 22px sans-serif';
@@ -117,12 +118,16 @@ export default function CreatorIdCard({ profile, stats }: CreatorIdCardProps) {
         ctx.fillStyle = '#d1fae5';
         ctx.font = '700 16px sans-serif';
         ctx.fillText('SCAN TO VERIFY', 816, 492);
+        const urlText = profile.username
+            ? 'atrbd.com/@' + profile.username.slice(0, 20)
+            : `atrbd.com/u/${profile.id}`;
+        const fileSlug = profile.username || `u${profile.id}`;
         ctx.fillStyle = '#6ee7b7';
         ctx.font = '600 14px sans-serif';
-        ctx.fillText('atrbd.com/@' + profile.username.slice(0, 20), 776, 520);
+        ctx.fillText(urlText, 776, 520);
 
         const link = document.createElement('a');
-        link.download = `atrbd-creator-card-${profile.username}.png`;
+        link.download = `atrbd-creator-card-${fileSlug}.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
     };
@@ -162,7 +167,9 @@ export default function CreatorIdCard({ profile, stats }: CreatorIdCardProps) {
                     </div>
                     <div>
                         <p className="text-xl sm:text-2xl font-black truncate">{profile.name}</p>
-                        <p className="text-xs font-bold text-emerald-200">@{profile.username}</p>
+                        <p className="text-xs font-bold text-emerald-200">
+                            {profile.username ? `@${profile.username}` : `সদস্য #${profile.id}`}
+                        </p>
                     </div>
                     <p className="text-xs text-emerald-100">
                         {[profile.designation || 'ATRBD Creator', profile.district || 'বাংলাদেশ'].join(' · ')}

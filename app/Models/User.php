@@ -320,6 +320,43 @@ class User extends Authenticatable implements MustVerifyEmail
         app(AdminMailService::class)->sendPasswordReset($this, (string) $token);
     }
 
+    public function publicProfilePath(): string
+    {
+        $clean = ltrim(trim((string) ($this->username ?? '')), '@');
+        if ($clean !== '' && preg_match('/^[A-Za-z0-9._-]+$/', $clean)) {
+            return '/@'.$clean;
+        }
+
+        return '/u/'.$this->id;
+    }
+
+    public function ensureUsername(): string
+    {
+        $existing = ltrim(trim((string) ($this->username ?? '')), '@');
+        if ($existing !== '') {
+            return $existing;
+        }
+
+        $emailPrefix = strstr((string) ($this->email ?? ''), '@', true) ?: '';
+        $base = Str::slug((string) ($this->name ?? ''), '_');
+        if ($base === '') {
+            $base = Str::slug($emailPrefix, '_');
+        }
+        $base = strtolower(preg_replace('/[^a-zA-Z0-9._-]/', '', $base) ?: 'member');
+        $base = substr($base, 0, 32);
+
+        $candidate = $base;
+        $counter = 1;
+        while (self::where('username', $candidate)->where('id', '!=', $this->id)->exists()) {
+            $candidate = $base.'_'.$counter++;
+        }
+
+        $this->username = $candidate;
+        $this->save();
+
+        return $candidate;
+    }
+
     public function ensureReferralCode(): string
     {
         if (! empty($this->referral_code)) {

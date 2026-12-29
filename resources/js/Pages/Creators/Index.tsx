@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { toast } from '@/Context/ToastContext';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
+import { profileHref } from '@/lib/profileUrl';
 import { Award, ShieldCheck, Users, UserPlus, Check, Search, Zap, Trophy, X, Sparkles } from 'lucide-react';
 
 interface CreatorItem {
@@ -419,6 +420,7 @@ export default function CreatorsIndex({
                                     {visibleXp.map((m) => {
                                         const isSelf = authUserId !== null && authUserId === Number(m.id);
                                         const isBusy = Boolean(busyIds[m.id]);
+                                        const memberHref = profileHref(m);
                                         const infoContent = (
                                             <>
                                                 <div className="flex items-center gap-1.5 min-w-0">
@@ -445,19 +447,28 @@ export default function CreatorsIndex({
                                                     <span className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-black shrink-0 ${rankBadgeClass(m.rank)}`}>
                                                         #{m.rank}
                                                     </span>
-                                                    <AvatarCircle
-                                                        name={m.name}
-                                                        avatarUrl={m.avatar_url}
-                                                        sizeClass="w-10 h-10"
-                                                        roundedClass="rounded-full"
-                                                        toneClass="emerald-gradient text-white"
-                                                    />
-                                                    {m.username ? (
-                                                        <Link href={`/@${m.username}`} className="min-w-0 group flex-1">
-                                                            {infoContent}
+                                                    {memberHref ? (
+                                                        <Link href={memberHref} className="flex items-center gap-3 min-w-0 flex-1 group">
+                                                            <AvatarCircle
+                                                                name={m.name}
+                                                                avatarUrl={m.avatar_url}
+                                                                sizeClass="w-10 h-10"
+                                                                roundedClass="rounded-full"
+                                                                toneClass="emerald-gradient text-white"
+                                                            />
+                                                            <div className="min-w-0 flex-1">{infoContent}</div>
                                                         </Link>
                                                     ) : (
-                                                        <div className="min-w-0 flex-1">{infoContent}</div>
+                                                        <>
+                                                            <AvatarCircle
+                                                                name={m.name}
+                                                                avatarUrl={m.avatar_url}
+                                                                sizeClass="w-10 h-10"
+                                                                roundedClass="rounded-full"
+                                                                toneClass="emerald-gradient text-white"
+                                                            />
+                                                            <div className="min-w-0 flex-1">{infoContent}</div>
+                                                        </>
                                                     )}
                                                 </div>
                                                 <div className="flex items-center gap-2 shrink-0 ml-auto">
@@ -505,6 +516,7 @@ export default function CreatorsIndex({
                         {visibleCreators.map((c) => {
                             const isSelf = authUserId !== null && authUserId === Number(c.id);
                             const isBusy = Boolean(busyIds[c.id]);
+                            const creatorHref = profileHref(c);
                             const creatorHeading = (
                                 <>
                                     <h3 className="text-sm font-extrabold text-slate-900 dark:text-white group-hover:text-brand-700 dark:group-hover:text-emerald-400 flex items-center gap-1 min-w-0">
@@ -531,22 +543,29 @@ export default function CreatorsIndex({
                                     className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-xs"
                                 >
                                     <div className="flex items-center justify-between gap-2">
-                                        <div className="flex items-center gap-3 min-w-0 flex-1">
-                                            <AvatarCircle
-                                                name={c.name}
-                                                avatarUrl={c.avatar_url}
-                                                sizeClass="w-12 h-12"
-                                                roundedClass="rounded-2xl"
-                                                toneClass="bg-brand-50 dark:bg-slate-800 text-brand-700 dark:text-emerald-300 text-lg"
-                                            />
-                                            {c.username ? (
-                                                <Link href={`/@${c.username}`} className="block group min-w-0 flex-1">
-                                                    {creatorHeading}
-                                                </Link>
-                                            ) : (
+                                        {creatorHref ? (
+                                            <Link href={creatorHref} className="flex items-center gap-3 min-w-0 flex-1 group">
+                                                <AvatarCircle
+                                                    name={c.name}
+                                                    avatarUrl={c.avatar_url}
+                                                    sizeClass="w-12 h-12"
+                                                    roundedClass="rounded-2xl"
+                                                    toneClass="bg-brand-50 dark:bg-slate-800 text-brand-700 dark:text-emerald-300 text-lg"
+                                                />
                                                 <div className="min-w-0 flex-1">{creatorHeading}</div>
-                                            )}
-                                        </div>
+                                            </Link>
+                                        ) : (
+                                            <div className="flex items-center gap-3 min-w-0 flex-1">
+                                                <AvatarCircle
+                                                    name={c.name}
+                                                    avatarUrl={c.avatar_url}
+                                                    sizeClass="w-12 h-12"
+                                                    roundedClass="rounded-2xl"
+                                                    toneClass="bg-brand-50 dark:bg-slate-800 text-brand-700 dark:text-emerald-300 text-lg"
+                                                />
+                                                <div className="min-w-0 flex-1">{creatorHeading}</div>
+                                            </div>
+                                        )}
                                         {!isSelf && (
                                             <button
                                                 type="button"

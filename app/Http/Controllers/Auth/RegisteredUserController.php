@@ -7,6 +7,7 @@ use App\Models\LoginHistory;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\AdminMailService;
+use App\Services\SmsService;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class RegisteredUserController extends Controller
     public function store(Request $request): RedirectResponse
     {
         if ($request->has('phone')) {
-            $request->merge(['phone' => \App\Services\SmsService::normalizeLocalBdPhone($request->input('phone'))]);
+            $request->merge(['phone' => SmsService::normalizeLocalBdPhone($request->input('phone'))]);
         }
 
         $request->validate([
@@ -68,6 +69,9 @@ class RegisteredUserController extends Controller
         }
 
         $user = User::create($userData);
+        if (Schema::hasColumn('users', 'username')) {
+            $user->ensureUsername();
+        }
         if (Schema::hasColumn('users', 'referral_code')) {
             $user->ensureReferralCode();
         }

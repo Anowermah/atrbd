@@ -9,6 +9,7 @@ use App\Models\GamificationBadge;
 use App\Models\User;
 use App\Models\UserBadge;
 use App\Services\GamificationService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -17,32 +18,88 @@ use Inertia\Response;
 class PublicProfileController extends Controller
 {
     /**
+     * Public profile columns (strictly non-PII).
+     *
+     * @var list<string>
+     */
+    private const PUBLIC_COLUMNS = [
+        'id',
+        'name',
+        'username',
+        'avatar_url',
+        'bio',
+        'district',
+        'designation',
+        'organization',
+        'social_links',
+        'role',
+        'is_verified',
+        'xp_points',
+        'user_level',
+        'created_at',
+    ];
+
+    /**
      * Public shareable user / creator profile page (/@{username}).
      * Exposes strictly non-PII fields only.
      */
     public function show(string $username, GamificationService $gamification): Response
     {
-        $clean = ltrim(trim($username), '@');
+        $clean = ltrim(trim(urldecode($username)), '@');
+        if ($clean === '') {
+            abort(404);
+        }
+
         $user = User::query()
             ->where('username', $clean)
             ->where('status', 'active')
-            ->firstOrFail([
-                'id',
-                'name',
-                'username',
-                'avatar_url',
-                'bio',
-                'district',
-                'designation',
-                'organization',
-                'social_links',
-                'role',
-                'is_verified',
-                'xp_points',
-                'user_level',
-                'created_at',
-            ]);
+            ->first(self::PUBLIC_COLUMNS);
 
+        if (! $user) {
+            $user = User::query()
+                ->whereRaw('LOWER(username) = ?', [mb_strtolower($clean)])
+                ->where('status', 'active')
+                ->first(self::PUBLIC_COLUMNS);
+        }
+
+        if (! $user) {
+            $user = User::query()
+                ->where('username', '@'.$clean)
+                ->where('status', 'active')
+                ->first(self::PUBLIC_COLUMNS);
+        }
+
+        if (! $user) {
+            abort(404);
+        }
+
+        return $this->renderProfile($user, $gamification);
+    }
+
+    /**
+     * Fallback public profile route by user ID (/u/{userId}).
+     * Canonicalizes via 301 to /@{username} when the user has a valid ASCII username.
+     */
+    public function showById(int $userId, GamificationService $gamification): Response|RedirectResponse
+    {
+        $user = User::query()
+            ->whereKey($userId)
+            ->where('status', 'active')
+            ->firstOrFail(self::PUBLIC_COLUMNS);
+
+        $clean = ltrim(trim((string) ($user->username ?? '')), '@');
+        if ($clean !== '' && preg_match('/^[A-Za-z0-9._-]+$/', $clean)) {
+            return redirect()->route('profile.public', ['username' => $clean], 301);
+        }
+
+        return $this->renderProfile($user, $gamification);
+    }
+
+    /**
+     * Build non-PII profile Inertia response for Creators/Show.
+     */
+    private function renderProfile(User $user, GamificationService $gamification): Response
+    {
         $safeSocials = [];
         $rawSocials = is_array($user->social_links) ? $user->social_links : [];
         foreach (['facebook', 'website', 'youtube', 'instagram', 'linkedin', 'behance'] as $key) {
@@ -107,13 +164,14 @@ class PublicProfileController extends Controller
         }
 
         $level = max(1, (int) ($user->user_level ?? 1));
-        $profileUrl = url('/@'.$user->username);
+        $cleanUsername = ltrim(trim((string) ($user->username ?? '')), '@');
+        $profileUrl = url($user->publicProfilePath());
 
         return Inertia::render('Creators/Show', [
             'profile' => [
                 'id' => $user->id,
                 'name' => $user->name,
-                'username' => $user->username,
+                'username' => $cleanUsername !== '' ? $cleanUsername : null,
                 'avatar_url' => $user->avatar_url,
                 'bio' => $user->bio,
                 'district' => $user->district,

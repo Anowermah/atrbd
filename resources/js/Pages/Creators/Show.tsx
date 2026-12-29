@@ -25,7 +25,7 @@ import {
 interface PublicProfile {
     id: number;
     name: string;
-    username: string;
+    username?: string | null;
     avatar_url?: string | null;
     bio?: string | null;
     district?: string | null;
@@ -132,7 +132,7 @@ export default function CreatorShow({
 
     return (
         <MainLayout>
-            <Head title={`${profile.name} (@${profile.username}) — ATRBD`} />
+            <Head title={profile.username ? `${profile.name} (@${profile.username}) — ATRBD` : `${profile.name} — ATRBD`} />
 
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
                 {/* Profile Hero Card */}
@@ -166,7 +166,7 @@ export default function CreatorShow({
                                         </span>
                                     </div>
                                     <p className="text-xs font-bold text-slate-500 mt-0.5">
-                                        @{profile.username}
+                                        {profile.username ? `@${profile.username}` : `সদস্য #${profile.id}`}
                                         {profile.joined_label ? ` · যুক্ত: ${profile.joined_label}` : ''}
                                     </p>
                                 </div>

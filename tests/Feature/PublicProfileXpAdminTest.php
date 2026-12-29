@@ -393,4 +393,74 @@ class PublicProfileXpAdminTest extends TestCase
                 ->where('creators.0.followers_count', 1)
             );
     }
+
+    public function test_profiles_open_via_id_fallback_case_insensitive_unicode_and_register_auto_generates_username(): void
+    {
+        $noUsername = User::factory()->create([
+            'name' => 'No Handle User',
+            'username' => null,
+            'status' => 'active',
+            'email' => 'hidden-email@example.com',
+        ]);
+        $asciiUser = User::factory()->create([
+            'name' => 'Ascii Designer',
+            'username' => 'ascii_designer',
+            'status' => 'active',
+        ]);
+        $unicodeUser = User::factory()->create([
+            'name' => 'Bangla Creator',
+            'username' => 'বাংলা_ডিজাইনার',
+            'status' => 'active',
+        ]);
+        $suspendedUser = User::factory()->create([
+            'name' => 'Suspended',
+            'username' => null,
+            'status' => 'suspended',
+        ]);
+
+        // User without username opens cleanly via /u/{id} with zero PII leaked
+        $resp = $this->get("/u/{$noUsername->id}")->assertOk();
+        $resp->assertInertia(fn ($page) => $page
+            ->component('Creators/Show')
+            ->where('profile.id', $noUsername->id)
+            ->where('profile.username', null)
+            ->missing('profile.email')
+        );
+        $this->assertStringNotContainsString('hidden-email@example.com', $resp->getContent());
+
+        // User with ASCII username redirects canonically 301 from /u/{id} to /@{username}
+        $this->get("/u/{$asciiUser->id}")
+            ->assertStatus(301)
+            ->assertRedirect(route('profile.public', ['username' => 'ascii_designer']));
+
+        // Case-insensitive lookup works on /@{username}
+        $this->get('/@ASCII_Designer')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Creators/Show')
+                ->where('profile.id', $asciiUser->id)
+            );
+
+        // Unicode/Bangla username works on /@{username}
+        $this->get('/@'.rawurlencode('বাংলা_ডিজাইনার'))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Creators/Show')
+                ->where('profile.id', $unicodeUser->id)
+            );
+
+        // Suspended user stays blocked
+        $this->get("/u/{$suspendedUser->id}")->assertNotFound();
+
+        // New email registration auto-generates a clean username
+        $this->post('/register', [
+            'name' => 'Karim Uddin',
+            'email' => 'karim.auto@example.com',
+            'password' => 'Password123!',
+            'password_confirmation' => 'Password123!',
+        ]);
+        $registered = User::where('email', 'karim.auto@example.com')->firstOrFail();
+        $this->assertNotEmpty($registered->username);
+        $this->get('/@'.$registered->username)->assertOk();
+    }
 }

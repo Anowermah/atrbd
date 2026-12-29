@@ -145,7 +145,8 @@ Route::post('/design-resources', [CommunityHubController::class, 'storeResource'
 Route::get('/design-resources/{id}/download', [CommunityHubController::class, 'downloadResource'])->whereNumber('id')->name('resources.download');
 Route::get('/design-resources/{slug}', [CommunityHubController::class, 'showResource'])->name('resources.show');
 Route::get('/creators', [CommunityHubController::class, 'creators'])->name('creators.index');
-Route::get('/@{username}', [PublicProfileController::class, 'show'])->where('username', '[A-Za-z0-9._-]+')->name('profile.public');
+Route::get('/@{username}', [PublicProfileController::class, 'show'])->where('username', '[^/]+')->name('profile.public');
+Route::get('/u/{userId}', [PublicProfileController::class, 'showById'])->whereNumber('userId')->name('profile.public.id');
 Route::get('/admin/invite/{token}', [AdminInviteController::class, 'show'])->where('token', '[A-Za-z0-9]{20,80}')->name('admin.invites.show');
 Route::post('/admin/invite/{token}/accept', [AdminInviteController::class, 'accept'])->where('token', '[A-Za-z0-9]{20,80}')->middleware('auth')->name('admin.invites.accept');
 Route::get('/two-factor-challenge', [TwoFactorController::class, 'showChallenge'])->name('two-factor.challenge');

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import MainLayout from '@/Layouts/MainLayout';
 import { useLanguage } from '@/Context/LanguageContext';
+import { profileHref } from '@/lib/profileUrl';
 import PaymentGatewaySelector, { buildGatewayOptions, GatewayId, resolveDefaultGateway } from '@/Components/PaymentGatewaySelector';
 import { Search, Download, Lock, Layers, Upload, ShoppingCart, CheckCircle2, X } from 'lucide-react';
 
@@ -18,7 +19,7 @@ interface ResourceItem {
     is_premium: boolean;
     price: string | number;
     downloads_count: number;
-    creator?: { id: number; name: string; is_verified?: boolean } | null;
+    creator?: { id: number; name: string; username?: string | null; is_verified?: boolean } | null;
 }
 
 export default function ResourcesIndex({
@@ -249,7 +250,19 @@ export default function ResourcesIndex({
                                             <h3 className="text-sm font-black text-slate-900">{item.title_bn || item.title}</h3>
                                         </Link>
                                         <p className="text-[11px] text-slate-500 mt-0.5">
-                                            {item.creator?.name ? `ক্রিয়েটর: ${item.creator.name} · ` : ''}
+                                            {item.creator?.name ? (
+                                                <>
+                                                    ক্রিয়েটর:{' '}
+                                                    {profileHref(item.creator) ? (
+                                                        <Link href={profileHref(item.creator)!} className="font-bold text-brand-700 hover:underline">
+                                                            {item.creator.name}
+                                                        </Link>
+                                                    ) : (
+                                                        item.creator.name
+                                                    )}
+                                                    {' · '}
+                                                </>
+                                            ) : null}
                                             {item.file_size_kb} KB · {item.downloads_count} ডাউনলোড
                                         </p>
                                     </div>
